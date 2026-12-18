@@ -359,6 +359,9 @@ const WHISPER_RADIUS = 9;
 /** Tunnel Whisperer: invisible except chalk scratches; keep moving or it locks on and ambushes. */
 export class Whisperer extends Hallucination {
   lock = 0;
+  needNow = 4;
+  strikeMs = 0;
+  private told = false;
   private whisperMs = 600;
   private moveGrace = 0;
   constructor(id: string, ownerId: string, x: number, z: number) {
@@ -380,24 +383,42 @@ export class Whisperer extends Hallucination {
     if (d <= WHISPER_RADIUS && still) this.lock = Math.min(need, this.lock + dt);
     else this.lock = Math.max(0, this.lock - dt * 1.5);
 
+    this.needNow = need;
+    const urgent = this.lock / need;
+    const stage = this.strikeMs > 0 ? 4 : urgent >= 0.8 ? 3 : urgent >= 0.5 ? 2 : urgent >= 0.25 ? 1 : 0;
+    // Readable rule, owner-only: the first time it starts to lock on, tell them how to break it.
+    if (stage >= 2 && !this.told) { this.told = true; room.notice(o, "It is listening. Keep moving."); }
+    if (stage === 0) this.told = this.told && this.lock > 0;
+
     this.whisperMs -= dt * 1000;
-    if (this.whisperMs <= 0) {
-      const urgent = this.lock / need;
+    if (this.whisperMs <= 0 && this.strikeMs <= 0) {
       this.whisperMs = rnd(1800, 3200) * (1 - 0.6 * urgent);
-      room.split.audio(o, "whisper", [round2(this.x - o.x), 0.6, round2(this.z - o.z)], rnd(0.8, 1.15), 1600);
-      if (urgent > 0.4) room.split.audio(o, "scratch", [round2(this.x - o.x), 1.0, round2(this.z - o.z)], rnd(0.9, 1.2), 900);
+      const ox = round2(this.x - o.x), oz = round2(this.z - o.z);
+      // directional approach: it gets louder, lower and closer as it locks on
+      room.split.audio(o, "whisper", [ox, 0.6, oz], round2(1.15 - 0.35 * urgent), 1600);
+      if (stage >= 1) room.split.audio(o, "scratch", [round2(ox * 0.6), 1.0, round2(oz * 0.6)], rnd(0.9, 1.2), 900);
+      // chalk marks sweep from the whisperer toward the owner as the lock rises
+      if (stage >= 1) {
+        const k = 0.15 + 0.7 * urgent;
+        room.fx(o, "chalk_note", [round2(this.x + (o.x - this.x) * k), 1.1, round2(this.z + (o.z - this.z) * k)], stage);
+      }
     }
-    if (this.lock >= need) {
-      room.lucidity.drain(o, 14);
-      room.fx(o, "static_shriek", [round2(o.x), 1.4, round2(o.z)], 0, "ambush");
-      room.split.audio(o, "static", [0, 1.6, 0], 1, 1100);
-      o.blurMs = Math.max(o.blurMs, 1500);
-      this.fade(room, true);
+    if (this.strikeMs <= 0 && this.lock >= need) { this.strikeMs = 700; room.fx(o, "static_shriek", [round2(this.x), 1.4, round2(this.z)], 0, "tell"); room.split.audio(o, "static", [round2(this.x - o.x), 1.2, round2(this.z - o.z)], 0.8, 700); }
+    if (this.strikeMs > 0) {
+      // telegraphed, avoidable ambush: any movement during the 700 ms window cancels it
+      this.strikeMs -= dt * 1000; this.anim = "attack_tell";
+      if (o.moving) { this.strikeMs = 0; this.lock = need * 0.4; this.anim = "lurk"; room.split.audio(o, "whisper", [round2(this.x - o.x), 0.6, round2(this.z - o.z)], 0.6, 900); }
+      else if (this.strikeMs <= 0) {
+        room.lucidity.drain(o, 14);
+        room.fx(o, "static_shriek", [round2(o.x), 1.4, round2(o.z)], 0, "ambush");
+        room.split.audio(o, "static", [0, 1.6, 0], 1, 1100);
+        o.blurMs = Math.max(o.blurMs, 1500);
+        this.fade(room, true);
+      }
     }
   }
   protected override decorate(e: SnapshotEntity): void {
-    const need = 4;
-    e.alert = round2(Math.min(1, this.lock / need));
+    e.alert = this.strikeMs > 0 ? 1 : round2(Math.min(0.95, this.lock / this.needNow));
   }
 }
 

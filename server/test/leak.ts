@@ -266,6 +266,15 @@ async function main() {
   // shock_tick carries the owner's own position; it must never be the other player's
   const bad = [...tickA.filter((f) => f.pos && f.at && Math.hypot(f.pos[0]! - f.at[0]!, f.pos[2]! - f.at[1]!) > 3), ...tickB.filter((f) => f.pos && f.at && Math.hypot(f.pos[0]! - f.at[0]!, f.pos[2]! - f.at[1]!) > 3)];
   check(bad.length === 0, "every shock_tick is anchored on its own recipient");
+  // Whisperer cues (chalk_note fx, keep-moving notice) are owner-only
+  await api("clear", {});
+  await api("lucidity", { player: a.id, value: 20, pin: 1 }); // pinned: no automatic culling of the forced whisperer
+  const wh = await api("spawn", { owner: a.id, arch: "whisperer", x: (await api("state", {})).players.find((p: Json) => p.id === a.id).x + 0.4, z: (await api("state", {})).players.find((p: Json) => p.id === a.id).z });
+  a.fx.length = 0; b.fx.length = 0;
+  await sleep(5000);
+  check(a.fx.some((f) => f.kind === "chalk_note"), "owner receives chalk_note fx from its whisperer");
+  check(!b.fx.some((f) => f.kind === "chalk_note"), "non-owner never receives chalk_note");
+  void wh;
   const audioA = a.raw.slice(rawA0).filter((r) => r.includes('"hallucination_audio"')).length, audioB = b.raw.slice(rawB0).filter((r) => r.includes('"hallucination_audio"')).length;
   check(audioA > 0 && audioB > 0, `micro audio delivered per owner (A ${audioA}, B ${audioB})`);
   // Fix-up: with both players' micro events running, ids/hallucination sets must still not cross (existing id audit re-run on new frames)

@@ -9,7 +9,7 @@
  *   npx tsx server/test/ai.ts
  */
 import { FOREMAN, SPRINT_SPEED, TICK_MS, WINDUP_MS, flinchMs, foremanSpeed, generateLevel, PACING, ENEMY_STATS, hasLineOfSight, isWalkable } from "@stratum/shared";
-import { Foreman, StaticHusk, SpiralHound, GrinningMan } from "../systems/enemyAI";
+import { Whisperer, Foreman, StaticHusk, SpiralHound, GrinningMan } from "../systems/enemyAI";
 import { Pacing } from "../systems/pacing";
 
 const check = (c: unknown, m: string) => { if (!c) { console.error("FAIL: " + m); process.exit(1); } console.log("  ok  " + m); };
@@ -186,5 +186,26 @@ console.log("Pacing");
   while (pc.relaxing && room.tick - before < 100 * 20) { room.tick++; pc.update(); }
   const relaxMs = (room.tick - before) * TICK_MS;
   check(relaxMs <= PACING.relaxMsMax && !pc.relaxing, `RELAX ends within ${PACING.relaxMsMax / 1000}s (${(relaxMs / 1000).toFixed(0)}s remaining)`);
+}
+// ── Whisperer legibility + fair ambush ──
+console.log("Whisperer");
+for (const moveDuring of [false, true]) {
+  const o: any = { ...mkP("w", 8, 8), moving: false, watchUntilTick: 0, blurMs: 0 };
+  const { room, events } = stubRoom([o]);
+  const fxs: string[] = [], notices: string[] = []; let drained = 0;
+  room.fx = (_p: unknown, k: string) => fxs.push(k); room.notice = (_p: unknown, t: string) => notices.push(t);
+  room.lucidity.drain = () => { drained++; };
+  const w = new Whisperer("wh", "w", 10, 8);
+  let maxAlert = 0, prev = 0, mono = true, struck = false;
+  for (let i = 0; i < 20 * 12 && !w.removed; i++) {
+    room.tick = i; w.update(room, DT);
+    const a = (w as any).toEntity(i).alert as number; maxAlert = Math.max(maxAlert, a);
+    if (w.strikeMs > 0 && moveDuring) o.moving = true;
+    if (w.lock >= 1 && !w.strikeMs && a < prev - 0.3) mono = false;
+    prev = a; struck ||= drained > 0;
+  }
+  if (!moveDuring) { check(struck && fxs.includes("chalk_note") && notices.some((n) => n.includes("Keep moving")), "still player: chalk notes, keep-moving rule, then telegraphed strike"); check(maxAlert === 1, "alert rises to 1 at strike telegraph"); }
+  else check(!struck && !w.removed, "moving during the 700 ms telegraph cancels the ambush (no damage/drain)");
+  void events; void mono;
 }
 console.log("ai tests passed");

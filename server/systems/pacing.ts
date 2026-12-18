@@ -160,7 +160,7 @@ export class Pacing {
   /** Harmless clear-band micro events (no lucidity cost): stopping footsteps, a knock, a lamp flicker. */
   private microTick(alive: Player[], t: number): void {
     const room = this.room;
-    if (this.state === "relax" && room.floor < 3) return;
+    if (this.state === "relax" && room.floor < 3 && !FAST) return;
     for (const pl of alive) {
       const s = this.p(pl);
       const moved = Math.hypot(pl.x - s.lastPos[0], pl.z - s.lastPos[1]) > 0.05;
