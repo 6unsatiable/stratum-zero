@@ -1,0 +1,13 @@
+{
+  "name": "@stratum/client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && vite build"
+  },
+  "dependencies": { "@stratum/shared": "*", "three": "^0.170.0" },
+  "devDependencies": { "@types/three": "^0.170.0", "vite": "^6.0.0" }
+}
