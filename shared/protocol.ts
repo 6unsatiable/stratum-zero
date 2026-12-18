@@ -53,7 +53,7 @@ export type ClientMsg =
   | { t: "kick"; id: string }                        // host only, lobby only
   | { t: "mute"; id: string; muted: boolean }        // per-listener chat mute
   | { t: "room_opts"; public: boolean }              // host only: list room in the public browser
-  | { t: "start"; mode?: RunMode; resume?: boolean } // host only (solo ok): hub -> run. mode defaults to "normal"; resume = continue the host's saved run
+  | { t: "start"; mode?: RunMode; resume?: boolean; tier?: number /* 0..3 difficulty tier, gated by the host account's career */ } // host only (solo ok): hub -> run. mode defaults to "normal"; resume = continue the host's saved run
   | { t: "buy_upgrade"; id: string }                 // server-validated purchase (hub phase)
   | { t: "set_character"; character: CharacterConfig }
   | { t: "journal_sync"; journal: JournalData }       // account players: client-side journal progress (logs, c_* achievements) to persist

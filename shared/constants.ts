@@ -1,3 +1,4 @@
+import { floorSeed, mulberry32 } from "./rng";
 export const TICK_RATE = 20;
 export const TICK_MS = 1000 / TICK_RATE;
 export const CELL_SIZE = 4.0;
@@ -69,6 +70,8 @@ export interface FloorTuning {
   miniBoss: "static_husk" | "grinning_man" | null;
   /** chance (0..1) per floor of each scripted event */
   blackout: number; whisperStorm: number;
+  /** flat max-HP bonus for every miner (Dread Cards) */
+  playerHp: number;
 }
 
 type Row = [
@@ -104,11 +107,17 @@ const rowToTuning = (r: Row, floor: number): FloorTuning => ({
   counts: { static_husk: r[0], spiral_hound: r[1], mimic: r[2], grinning_man: r[3], shadow_tall: r[4] },
   hpMult: r[5], dmgMult: r[6], lootMult: r[7], collapseMin: r[8],
   cave_in: r[9], gas: r[10], timber: r[11], flood: r[12], ore: r[13],
-  miniBoss: miniBossFor(floor), blackout: r[14], whisperStorm: r[15],
+  miniBoss: miniBossFor(floor), blackout: r[14], whisperStorm: r[15], playerHp: 0,
 });
 
 /** Per-floor tuning. Floors 1-12 are hand-authored (above); deeper (endless) floors extrapolate with hard caps. */
-export function tuningFor(floor: number): FloorTuning {
+export function tuningFor(floor: number, cards?: readonly string[], tier = 0): FloorTuning {
+  const base = baseTuning(floor);
+  const t = tier > 0 ? applyTier(base, tier) : base;
+  return cards && cards.length ? applyCards(t, cards) : t;
+}
+
+function baseTuning(floor: number): FloorTuning {
   const f = Math.max(1, Math.floor(floor));
   if (f <= TABLE.length) return rowToTuning(TABLE[f - 1]!, f);
   const extra = f - TABLE.length;
@@ -122,7 +131,7 @@ export function tuningFor(floor: number): FloorTuning {
     hpMult: last.hpMult * 1.05 ** extra, dmgMult: Math.min(2.6, last.dmgMult * 1.03 ** extra), lootMult: last.lootMult * 1.07 ** extra,
     collapseMin: Math.max(5, last.collapseMin - 0.12 * extra),
     cave_in: grow(last.cave_in, 2, 9), gas: grow(last.gas, 2, 7), timber: grow(last.timber, 3, 7), flood: grow(last.flood, 3, 6), ore: Math.min(10, last.ore + Math.floor(extra / 3)),
-    miniBoss: miniBossFor(f), blackout: Math.min(0.95, last.blackout + 0.02 * extra), whisperStorm: Math.min(0.9, last.whisperStorm + 0.02 * extra),
+    miniBoss: miniBossFor(f), blackout: Math.min(0.95, last.blackout + 0.02 * extra), whisperStorm: Math.min(0.9, last.whisperStorm + 0.02 * extra), playerHp: 0,
   };
 }
 
@@ -148,3 +157,74 @@ export const ORE_HP = 84;
 export const CRACK_HP = 40;
 export const RUBBLE_HP = 52;
 /** UTC-date daily seed lives in shared/daily.ts */
+
+
+// ───────────── Dread Cards (D1) ─────────────
+/** Each card is a boon with a price: a pure transform of the floor tuning, so server and tests agree. */
+export interface CardDef { id: string; name: string; desc: string; boon: boolean; apply: (t: FloorTuning) => FloorTuning }
+const withCounts = (t: FloorTuning, d: Partial<Record<SpawnArch, number>>): FloorTuning => {
+  const counts = { ...t.counts };
+  for (const k of Object.keys(d) as SpawnArch[]) counts[k] = Math.max(0, counts[k] + (d[k] ?? 0));
+  return { ...t, counts };
+};
+export const CARDS: readonly CardDef[] = [
+  { id: "deep_pockets", name: "Deep Pockets", desc: "+25% loot value. Everything hits 10% harder.", boon: true, apply: (t) => ({ ...t, lootMult: t.lootMult * 1.25, dmgMult: t.dmgMult * 1.1 }) },
+  { id: "borrowed_face", name: "Borrowed Face", desc: "+1 mimic walks among you. +20% loot.", boon: false, apply: (t) => ({ ...withCounts(t, { mimic: 1 }), lootMult: t.lootMult * 1.2 }) },
+  { id: "quiet_mine", name: "Quiet Mine", desc: "+1 minute before collapse. One more hound hunts.", boon: true, apply: (t) => ({ ...withCounts(t, { spiral_hound: 1 }), collapseMin: t.collapseMin + 1 }) },
+  { id: "short_fuse", name: "Short Fuse", desc: "Collapse comes 1.5 min sooner. +30% loot.", boon: false, apply: (t) => ({ ...t, collapseMin: Math.max(4, t.collapseMin - 1.5), lootMult: t.lootMult * 1.3 }) },
+  { id: "thick_skin", name: "Thick Skin", desc: "+20 max HP. Creatures have 15% more HP.", boon: true, apply: (t) => ({ ...t, playerHp: t.playerHp + 20, hpMult: t.hpMult * 1.15 }) },
+  { id: "gas_leak", name: "Gas Leak", desc: "+2 gas pockets, +2 ore veins.", boon: false, apply: (t) => ({ ...t, gas: t.gas + 2, ore: Math.min(10, t.ore + 2) }) },
+  { id: "heavy_hand", name: "Heavy Hand", desc: "+3 ore veins, +1 loose timber.", boon: false, apply: (t) => ({ ...t, ore: Math.min(10, t.ore + 3), timber: t.timber + 1 }) },
+  { id: "hollow_choir", name: "Hollow Choir", desc: "+1 shadow, +1 husk. +35% loot.", boon: false, apply: (t) => ({ ...withCounts(t, { shadow_tall: 1, static_husk: 1 }), lootMult: t.lootMult * 1.35 }) },
+  { id: "lean_times", name: "Lean Times", desc: "Fewer husks (-1) and -10% loot.", boon: true, apply: (t) => ({ ...withCounts(t, { static_husk: -1 }), lootMult: t.lootMult * 0.9 }) },
+];
+export const CARD_BY_ID: ReadonlyMap<string, CardDef> = new Map(CARDS.map((c) => [c.id, c]));
+export const CARD_SALT = 0x0dd5ca4d;
+export const CARD_OFFER_COUNT = 3;
+export const CARD_DRAFT_MS = 20_000;
+export function applyCards(t: FloorTuning, cards: readonly string[]): FloorTuning {
+  let out = t;
+  for (const id of cards) { const c = CARD_BY_ID.get(id); if (c) out = c.apply(out); }
+  return out;
+}
+/** Deterministic offer: identical for every squad on the same daily seed. Never offers an owned card. */
+export function offerCards(seed: number, floor: number, owned: readonly string[], n = CARD_OFFER_COUNT): string[] {
+  const rng = mulberry32((floorSeed(seed, floor) ^ CARD_SALT) >>> 0);
+  const pool = CARDS.filter((c) => !owned.includes(c.id)).map((c) => c.id);
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [pool[i], pool[j]] = [pool[j]!, pool[i]!]; }
+  return pool.slice(0, n);
+}
+
+// ───────────── Difficulty tiers (D4) ─────────────
+export const MAX_TIER = 3;
+export const TIER_NAMES = ["Standard", "Dread I", "Dread II", "Dread III"] as const;
+/** Higher tiers: tougher, deadlier creatures and richer loot. Tier 0 returns the table unchanged. */
+export function applyTier(t: FloorTuning, tier: number): FloorTuning {
+  const k = Math.max(0, Math.min(MAX_TIER, Math.floor(tier)));
+  if (k === 0) return t;
+  return { ...t, hpMult: t.hpMult * (1 + 0.15 * k), dmgMult: t.dmgMult * (1 + 0.1 * k), lootMult: t.lootMult * (1 + 0.15 * k), collapseMin: Math.max(4, t.collapseMin - 0.25 * k) };
+}
+
+// ───────────── Floor themes (D5) ─────────────
+export interface ThemeDef { id: string; title: string; fog: string }
+export const THEMES: readonly ThemeDef[] = [
+  { id: "flooded_shaft", title: "The Drowned Level", fog: "#1c3038" },
+  { id: "rust_gallery", title: "Rust Gallery", fog: "#3a2318" },
+  { id: "bone_cellar", title: "The Bone Cellar", fog: "#2b2a22" },
+  { id: "crimson_vein", title: "Crimson Vein", fog: "#3a1416" },
+  { id: "static_hall", title: "Hall of Static", fog: "#222a3a" },
+  { id: "foremans_rest", title: "Foreman's Rest", fog: "#1a1a1a" },
+];
+/** Deterministic per (runSeed, floor); never the same theme on consecutive floors. Floor 12 is always the finale. */
+export function themeFor(runSeed: number, floor: number): ThemeDef {
+  if (floor === CAMPAIGN_FLOORS) return THEMES[THEMES.length - 1]!;
+  const pick = (f: number) => Math.floor(mulberry32((floorSeed(runSeed, f) ^ 0x7e3e5eed) >>> 0)() * (THEMES.length - 1));
+  let idx = pick(floor);
+  if (floor > 1 && floor - 1 !== CAMPAIGN_FLOORS) {
+    // walk the chain so consecutive floors differ regardless of how each floor's roll lands
+    let prev = pick(1);
+    for (let f = 2; f <= floor; f++) { let cur = pick(f); if (cur === prev) cur = (cur + 1) % (THEMES.length - 1); prev = cur; }
+    idx = prev;
+  }
+  return THEMES[idx]!;
+}

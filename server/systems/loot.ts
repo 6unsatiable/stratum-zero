@@ -64,14 +64,14 @@ function placeBarricades(level: Level, rng: Rng, floor: number): Barricade[] {
 }
 
 /** Deterministically populate a floor with loot, tool pickups and barricaded rooms. */
-export function populateFloor(level: Level, runSeed: number, floor: number): FloorContent {
+export function populateFloor(level: Level, runSeed: number, floor: number, tuningOverride?: ReturnType<typeof tuningFor>): FloorContent {
   const rng = mulberry32((floorSeed(runSeed, floor) ^ 0x5bd1e995) >>> 0);
   const items: WorldItem[] = [];
   let n = 0;
   const nid = (p: string) => `${p}${floor}_${n++}`;
   const barricades = placeBarricades(level, rng, floor);
   const sealedRooms = new Set([...barricades.map((b) => b.roomIndex), ...(level.features?.doorRooms ?? [])]);
-  const tuning = tuningFor(floor);
+  const tuning = tuningOverride ?? tuningFor(floor);
 
   const lootEntries: Array<[string, number]> = LOOT_IDS.map((id) => [
     id, (LOOT_WEIGHTS[id] ?? 1) * (id === "scrap_copper" ? 1 : 1 + 0.08 * (floor - 1)),

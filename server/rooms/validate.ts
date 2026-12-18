@@ -65,7 +65,7 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
     case "kick": return typeof o.id === "string" ? { t: "kick", id: o.id.slice(0, 40) } : null;
     case "mute": return typeof o.id === "string" ? { t: "mute", id: o.id.slice(0, 40), muted: o.muted === true } : null;
     case "room_opts": return { t: "room_opts", public: o.public === true };
-    case "start": return { t: "start", mode: RUN_MODES.includes(o.mode as RunMode) ? (o.mode as RunMode) : undefined, resume: o.resume === true };
+    case "start": return { t: "start", mode: RUN_MODES.includes(o.mode as RunMode) ? (o.mode as RunMode) : undefined, resume: o.resume === true, tier: int(o.tier, 0, 3, 0) };
     case "buy_upgrade": return typeof o.id === "string" && o.id.length <= 32 ? { t: "buy_upgrade", id: o.id } : null;
     case "set_character": return { t: "set_character", character: sanitizeCharacter(o.character) };
     case "journal_sync": return { t: "journal_sync", journal: sanitizeJournal(o.journal) };

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { dailyId, dailySeed, type RunMode, type RunStats } from "@stratum/shared";
+import { MAX_TIER, dailyId, dailySeed, type RunMode, type RunStats } from "@stratum/shared";
 import { carriedValue, resetPlayerForRun, type Player } from "../rooms/state";
 import type { GameRoom } from "../rooms/GameRoom";
 import { accounts } from "./service";
@@ -76,4 +76,11 @@ export function checkpointOne(room: GameRoom, p: Player): void {
 /** Run over: credit cash + persist the career server-side and clear run saves. Returns achievement ids newly unlocked on the account. */
 export function settleRun(_room: GameRoom, p: Player, earned: number, stats: RunStats): string[] {
   return accounts().settle(p, earned, stats);
+}
+
+/** Difficulty tier gate: Standard until the host account has extracted once; then one tier above their best cleared tier. */
+export function allowedTier(host: Player, wanted: number): number {
+  const prof = host.meta.profile;
+  const unlocked = prof.extractions > 0 ? Math.min(MAX_TIER, (prof.maxTier ?? 0) + 1) : 0;
+  return Math.max(0, Math.min(unlocked, Math.floor(wanted) || 0));
 }

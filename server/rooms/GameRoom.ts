@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { WebSocket } from "ws";
 import {
   CELL_SIZE, RECONNECT_GRACE_MS, TICK_MS, biomeForFloor, collapseMsForFloor, dailyId, dailySeed, generateLevel, hasFreightElevator,
-  hasLineOfSight, isFinalFloor, needsBreaker, pushMultiplier, solidAt, spawnWorldPos, stepPlayer, tuningFor, worldToCell,
+  hasLineOfSight, isFinalFloor, needsBreaker, pushMultiplier, solidAt, spawnWorldPos, stepPlayer, tuningFor, worldToCell, CARD_BY_ID, CARD_DRAFT_MS, offerCards, themeFor, MAX_TIER,
   type ClientMsg, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunMode, type RunPhase, type ServerMsg, type Vec3,
   type ItemView, type Room,
 } from "@stratum/shared";
@@ -10,7 +10,8 @@ import {
   EMPTY_SLOT, carriedValue, createPlayer, packCapFor, pingRange, resetPlayerForRun, round2, sprintCostMult, staminaRegenMult,
   type Barricade, type LightZone, type NoiseEvent, type Player, type SnapshotEntity, type SnapshotMsg, type WorldItem,
 } from "./state";
-import { beginRun, bindJoin, checkpointAll, checkpointOne, handleProfileMsg, sendProfile, settleRun } from "../accounts/roomHooks";
+import { allowedTier, beginRun, bindJoin, checkpointAll, checkpointOne, handleProfileMsg, sendProfile, settleRun } from "../accounts/roomHooks";
+import { maxHpFor } from "./state";
 import { EnemyManager } from "../systems/enemyAI";
 import { bankCarried, dropCrate, extractPayout, populateFloor, promptForItem, tryPickup, PICKUP_RANGE } from "../systems/loot";
 import { cancelChannel, handleAction, startHandRevive, updateStatus } from "../systems/combat";
@@ -61,6 +62,11 @@ export class GameRoom {
   collapseTotalMs = 0;
   collapseMsLeft = 0;
   elevatorOpen = false;
+  /** Dread Cards taken this run, difficulty tier, and the open draft (if any) */
+  cards: string[] = [];
+  tier = 0;
+  draft: { offers: string[]; votes: Map<string, string>; deadlineTick: number } | null = null;
+  get tuning() { return tuningFor(this.floor, this.cards, this.tier); }
   onEmpty: (() => void) | null = null;
   /** Tick cost telemetry (EMA + max since last read) for the load tests. */
   stepAvgMs = 0;
@@ -206,7 +212,7 @@ export class GameRoom {
     if (isSocialMsg(msg)) { handleSocial(this, p, msg); return; }
     switch (msg.t) {
       case "ping_keepalive": this.send(p, { t: "pong_keepalive", ts: msg.ts }); return;
-      case "start": this.handleStart(p, msg.mode, msg.resume === true); return;
+      case "start": this.handleStart(p, msg.mode, msg.resume === true, msg.tier ?? 0); return;
       case "buy_upgrade": case "set_character": case "journal_sync": handleProfileMsg(this, p, msg); return;
       case "return_hub": this.handleReturnHub(); return;
       case "input": this.handleInput(p, msg); return;
@@ -234,10 +240,12 @@ export class GameRoom {
     });
   }
 
-  private handleStart(p: Player, mode: RunMode = "normal", resume = false) {
+  private handleStart(p: Player, mode: RunMode = "normal", resume = false, tier = 0) {
     if (p.id !== this.hostId) { this.notice(p, "Only the host can start the run"); return; }
     if (this.phase !== "hub") return;
     if (!canStart(this, p)) return;
+    this.cards = []; this.draft = null;
+    this.tier = resume ? 0 : allowedTier(p, tier);
     beginRun(this, p, mode, resume); // mode/seed/floor (or the host's saved run), restored players, per-run stats
     this.phase = "run";
     this.startFloor();
@@ -281,7 +289,7 @@ export class GameRoom {
   private startFloor() {
     this.level = generateLevel(this.runSeed, this.floor);
     this.items.clear(); this.barricades.clear();
-    const content = populateFloor(this.level, this.runSeed, this.floor);
+    const content = populateFloor(this.level, this.runSeed, this.floor, this.tuning);
     for (const it of content.items) this.items.set(it.id, it);
     for (const b of content.barricades) this.barricades.set(b.cy * this.level.w + b.cx, b);
     this.world.load(this.level, this.runSeed, this.floor);
@@ -289,7 +297,7 @@ export class GameRoom {
     const secretRooms = (this.level.features?.secrets ?? []).map((s) => this.level.rooms[s.room]!);
     this.enemies.spawnForFloor(this.level, this.floor, this.players.size, (x, y) => secretRooms.some((r) => x >= r.x - 1 && x <= r.x + r.w && y >= r.y - 1 && y <= r.y + r.h));
     this.split.reset(); this.lucidity.reset();
-    this.collapseTotalMs = collapseMsForFloor(this.floor);
+    this.collapseTotalMs = this.tuning.collapseMin * 60_000;
     this.collapseMsLeft = this.collapseTotalMs;
     this.elevatorOpen = false; this.elevatorDirty = true;
     this.director.reset();
@@ -304,7 +312,8 @@ export class GameRoom {
       if (p.state === "down") { p.state = "alive"; p.hp = Math.min(p.maxHp, 25); p.bleedMs = 0; }
       p.stamina = 100; p.exhausted = false; p.channel = null;
       p.inputQueue = []; p.inElevator = false; p.moveBudget = 0.1;
-      p.lampMs = 0; p.gasAcc = 0;
+      p.lampMs = 0; p.gasAcc = 0; p.lamp = 1;
+      const bonus = this.tuning.playerHp; p.maxHp = maxHpFor(p) + bonus; p.hp = Math.min(p.maxHp, p.hp + (p.hp >= maxHpFor(p) ? bonus : 0));
       this.sendFloorInit(p);
     }
     checkpointAll(this);
@@ -312,12 +321,14 @@ export class GameRoom {
 
   private sendFloorInit(p: Player) {
     const [sx, sy, sz] = spawnWorldPos(this.level);
+    const theme = themeFor(this.runSeed, this.floor);
     this.send(p, {
       t: "floor_init", floor: this.floor, seed: this.runSeed, biome: biomeForFloor(this.floor),
       gridW: this.level.w, gridH: this.level.h, spawn: [sx, sy, sz],
       collapseTotalMs: this.collapseTotalMs, hasElevator: hasFreightElevator(this.floor),
       mode: this.mode, dailyId: this.dailyId, final: isFinalFloor(this.floor, this.mode), breaker: needsBreaker(this.floor),
-      miniBoss: tuningFor(this.floor).miniBoss ?? undefined,
+      miniBoss: this.tuning.miniBoss ?? undefined,
+      theme: theme.id, title: theme.title, contracts: this.meta.contractViews(), cards: [...this.cards], tier: this.tier || undefined,
     });
     p.itemEnc.invalidate();
     this.sendFloorState(p);
@@ -332,11 +343,77 @@ export class GameRoom {
     if (p) this.send(p, msg); else this.broadcast(msg);
   }
 
+  /** Test hooks (STRATUM_TEST only). */
+  testAdvance() { if (this.phase === "run") this.advance(); }
+  testEnd(reason: "extract" | "wipe") { this.endRun(reason); }
+
   /** Test hook: jump straight to a floor of the current run (STRATUM_TEST only). */
   testJumpToFloor(floor: number) {
     if (this.phase !== "run") return;
     this.floor = Math.max(1, floor);
     this.startFloor();
+  }
+
+  /** Handshake: +6 lucidity each, a 60s verified ring (mimics can't wear a verified mate), 40s cooldown per pair. */
+  private claspCooldown = new Map<string, number>();
+  private pairKey(a: Player, b: Player) { return a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`; }
+  private claspReady(a: Player, b: Player) { return this.tick >= (this.claspCooldown.get(this.pairKey(a, b)) ?? 0); }
+  private clasp(a: Player, b: Player) {
+    if (!this.claspReady(a, b) || b.state !== "alive") return;
+    this.claspCooldown.set(this.pairKey(a, b), this.tick + Math.ceil(40_000 / TICK_MS));
+    const until = Date.now() + 60_000;
+    for (const q of [a, b]) {
+      q.verifiedUntil = until; q.lucidity = Math.min(100, q.lucidity + 6);
+      q.stats.clasps = (q.stats.clasps ?? 0) + 1;
+      this.fx(q, "flash", [q.x, 1.5, q.z], 0, "clasp");
+    }
+    this.meta.note("clasp", `${a.name} and ${b.name} clasped hands.`, 5, a.id);
+  }
+
+  /** Odd-floor exit and elevator push both end up here: Dread Card draft first, then the next floor. */
+  private advance() {
+    if (this.draft) return;
+    const offers = offerCards(this.runSeed, this.floor, this.cards);
+    if (offers.length === 0) { this.descend(); return; }
+    this.draft = { offers, votes: new Map(), deadlineTick: this.tick + Math.ceil(CARD_DRAFT_MS / TICK_MS) };
+    this.sendOffer();
+  }
+
+  private sendOffer(picked?: string) {
+    const d = this.draft;
+    const views = (d?.offers ?? []).map((id) => { const c = CARD_BY_ID.get(id)!; return { id, name: c.name, desc: c.desc, boon: c.boon }; });
+    const votes: Record<string, string> = {};
+    if (d) for (const [k, v] of d.votes) votes[k] = v;
+    const left = d ? Math.max(0, (d.deadlineTick - this.tick) * TICK_MS) : 0;
+    this.broadcast({ t: "cards_offer", floor: this.floor, offers: views, deadlineMs: left, votes, picked });
+  }
+
+  private handleCardVote(p: Player, id: string) {
+    const d = this.draft;
+    if (!d || this.phase !== "run" || p.state === "dead" || !d.offers.includes(id)) return;
+    d.votes.set(p.id, id);
+    this.sendOffer();
+    const voters = [...this.players.values()].filter((q) => q.connected && q.state !== "dead");
+    if (voters.every((q) => d.votes.has(q.id))) this.resolveDraft();
+  }
+
+  /** Majority of living voters; host breaks ties; no votes -> first offer. */
+  private resolveDraft() {
+    const d = this.draft;
+    if (!d) return;
+    const tally = new Map<string, number>();
+    for (const [pid, id] of d.votes) if (this.players.get(pid)?.state !== "dead") tally.set(id, (tally.get(id) ?? 0) + 1);
+    let top = 0;
+    for (const n of tally.values()) top = Math.max(top, n);
+    const leaders = d.offers.filter((id) => (tally.get(id) ?? 0) === top);
+    const hostVote = d.votes.get(this.hostId);
+    const pick = (top === 0 ? d.offers[0] : leaders.includes(hostVote ?? "") ? hostVote : leaders[0])!;
+    this.sendOffer(pick);
+    this.draft = null;
+    this.cards.push(pick);
+    for (const q of this.players.values()) { (q.stats.cards ??= []).push(pick); }
+    this.meta.note("card", `The squad took "${CARD_BY_ID.get(pick)?.name}".`, 6);
+    this.descend();
   }
 
   private descend() {
@@ -361,7 +438,7 @@ export class GameRoom {
       sendProfile(this, p); // before run_end, so the summary screen already sees the new stash
       this.send(p, {
         t: "run_end", reason, floor: this.floor, earned, banked: p.banked, carried, mode: this.mode, dailyId: this.dailyId,
-        stats, achievements: [...new Set([...this.meta.achievementIds(p), ...careerMarks])], bestiary: [...new Set([...stats.seen, ...Object.keys(stats.kills) as typeof stats.seen])],
+        stats, achievements: [...new Set([...this.meta.achievementIds(p), ...careerMarks])], ...this.meta.testimony(), cards: [...this.cards], contractsDone: this.meta.contracts.filter((c) => c.done).map((c) => c.view.id), bestiary: [...new Set([...stats.seen, ...Object.keys(stats.kills) as typeof stats.seen])],
       });
     }
     this.enemies.clear(); this.split.reset();
@@ -462,7 +539,7 @@ export class GameRoom {
   }
 
   private findInteract(p: Player, dir?: [number, number, number]):
-    | { kind: "item"; item: WorldItem } | { kind: "revive"; target: Player } | { kind: "feature"; feat: FeatureInteract } | { kind: "exit" } | null {
+    | { kind: "item"; item: WorldItem } | { kind: "revive"; target: Player } | { kind: "clasp"; target: Player } | { kind: "feature"; feat: FeatureInteract } | { kind: "exit" } | null {
     let best: WorldItem | null = null, bs = Infinity;
     const fx = dir ? dir[0] : -Math.sin(p.yaw), fz = dir ? dir[2] : -Math.cos(p.yaw);
     const fl = Math.hypot(fx, fz) || 1;
@@ -489,6 +566,9 @@ export class GameRoom {
     }
     const feat = this.world.interactFor(p);
     if (feat) return { kind: "feature", feat };
+    for (const o of this.players.values()) {
+      if (o !== p && o.state === "alive" && Math.hypot(o.x - p.x, o.z - p.z) < 1.8 && this.claspReady(p, o)) return { kind: "clasp", target: o };
+    }
     if (this.inExit(p)) return { kind: "exit" };
     return null;
   }
@@ -500,6 +580,7 @@ export class GameRoom {
     if (!t) return "";
     if (t.kind === "item") return promptForItem(t.item);
     if (t.kind === "revive") return `Revive ${t.target.name}`;
+    if (t.kind === "clasp") return `Clasp hands with ${t.target.name}`;
     if (t.kind === "feature") return t.feat.prompt;
     if (hasFreightElevator(this.floor)) {
       if (this.elevatorOpen) return "Use the Freight Elevator panel";
@@ -525,6 +606,7 @@ export class GameRoom {
       return;
     }
     if (t.kind === "feature") { t.feat.run(); return; }
+    if (t.kind === "clasp") { this.clasp(p, t.target); return; }
     if (hasFreightElevator(this.floor)) {
       if (!this.elevatorOpen) {
         if (!this.world.powered) { this.notice(p, "No power. Find the fuses and restore the breaker panel."); return; }
@@ -535,12 +617,9 @@ export class GameRoom {
       }
       this.elevatorDirty = true;
     } else {
-      this.descend();
+      this.advance();
     }
   }
-
-  /** Dread Card draft vote (D1). Stub until the draft lands. */
-  private handleCardVote(_p: Player, _id: string) { /* implemented with D1 */ }
 
   private handleElevator(p: Player, choice: "bank" | "push" | "extract" | "recall", _targetId?: string) {
     if (this.phase !== "run" || p.state !== "alive") return;
@@ -561,7 +640,7 @@ export class GameRoom {
     } else if (choice === "push") {
       if (isFinalFloor(this.floor, this.mode)) { this.notice(p, "The mine ends here. Extract."); return; }
       checkpointAll(this);
-      this.descend();
+      this.advance();
     } else {
       this.endRun("extract");
     }
@@ -587,6 +666,10 @@ export class GameRoom {
   private step() {
     this.tick++;
     const now = Date.now();
+    for (const q of this.players.values()) {
+      q.noiseNow *= 0.9; if (q.noiseNow < 0.05) q.noiseNow = 0;
+      if (q.headlamp && q.state === "alive") q.lamp = Math.max(0, q.lamp - TICK_MS / (7 * 60_000));
+    }
 
     for (const p of [...this.players.values()]) {
       if (!p.connected && now - p.disconnectedAt > RECONNECT_GRACE_MS) this.removePlayer(p);
@@ -608,6 +691,7 @@ export class GameRoom {
     this.zones = this.zones.filter((z) => z.expiresTick > this.tick);
     this.noises = this.noises.filter((n) => this.tick - n.tick <= 40);
 
+    if (this.draft && this.tick >= this.draft.deadlineTick) this.resolveDraft();
     this.collapseMsLeft = Math.max(0, this.collapseMsLeft - TICK_MS);
     if (this.collapseMsLeft <= 0 && !this.enemies.hasForeman) this.enemies.spawnForeman(this);
     this.world.update();
@@ -738,6 +822,7 @@ export class GameRoom {
     if (p.prompt) self.prompt = p.prompt;
     if (p.blurMs > 0) self.blurMs = Math.round(p.blurMs);
     if (p.status.length) self.status = p.status;
+    self.noise = round2(Math.min(1, p.noiseNow / 14)); self.lamp = round2(p.lamp);
     const others: SnapshotMsg["players"] = [];
     for (const o of this.players.values()) {
       if (o === p) continue;

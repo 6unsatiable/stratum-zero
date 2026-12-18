@@ -1,4 +1,7 @@
-import { ACHIEVEMENTS, TICK_MS, emptyProfile, evaluateAchievements, type EnemyId, type RunMode, type RunStats } from "@stratum/shared";
+import {
+  ACHIEVEMENTS, TICK_MS, TESTIMONY_RING, emptyProfile, evaluateAchievements, metricOf, pickContracts, pickHighlights, statMetric, superlatives,
+  type ContractView, type EnemyId, type RunMode, type RunStats, type Superlative, type TestimonyEntry,
+} from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { beginRunStats, type Player } from "../rooms/state";
 import type { Enemy } from "./enemyAI";
@@ -8,15 +11,67 @@ import { gazeAngle, DEG } from "./perception";
  * Per-run meta tracking: stats, bestiary sightings/kills and mid-run achievements. Pure data goes out through
  * RunStats (shared/achievements.ts); persistence is the accounts branch's job via applyRunResult(profile, stats).
  */
+interface ActiveContract { view: ContractView; base: number; done: boolean; lastProgress: number }
+
 export class RunMeta {
   constructor(private readonly room: GameRoom) {}
+  /** Testimony ring buffer (<=120). Only ever leaves the server inside run_end. */
+  readonly log: TestimonyEntry[] = [];
+  contracts: ActiveContract[] = [];
+  private lastState = new Map<string, string>();
+  private runMs = 0;
 
   startRun(mode: RunMode, dailyId?: string): void {
-    for (const p of this.room.players.values()) beginRunStats(p, mode, dailyId);
+    this.log.length = 0; this.lastState.clear(); this.runMs = 0; this.contracts = [];
+    for (const p of this.room.players.values()) { beginRunStats(p, mode, dailyId); p.stats.tier = this.room.tier; }
   }
 
   floorReached(floor: number): void {
     for (const p of this.room.players.values()) p.stats.floorReached = Math.max(p.stats.floorReached, floor);
+    if (floor > 1) this.note("floor", `The squad reached floor ${floor}.`, 6);
+    this.startContracts(floor);
+  }
+
+  /** Append a Testimony event. `score` ranks it for the highlight reel. */
+  note(kind: string, text: string, score: number, playerId?: string): void {
+    this.log.push({ tMs: Math.round(this.runMs), floor: this.room.floor, kind, text, playerId, score });
+    if (this.log.length > TESTIMONY_RING) this.log.shift();
+  }
+
+  private squadSum(metric: Parameters<typeof statMetric>[1]): number {
+    let n = 0;
+    for (const p of this.room.players.values()) n += statMetric(p.stats, metric);
+    return n;
+  }
+
+  startContracts(floor: number): void {
+    const room = this.room;
+    this.contracts = pickContracts(room.runSeed, floor).map((view) => ({ view, base: this.squadSum(metricOf(view.id)!), done: false, lastProgress: -1 }));
+  }
+  contractViews(): ContractView[] { return this.contracts.map((c) => c.view); }
+
+  private updateContracts(): void {
+    const room = this.room;
+    for (const c of this.contracts) {
+      if (c.done) continue;
+      const progress = Math.min(c.view.target, this.squadSum(metricOf(c.view.id)!) - c.base);
+      if (progress !== c.lastProgress) { c.lastProgress = progress; room.broadcast({ t: "contract_progress", id: c.view.id, progress, target: c.view.target }); }
+      if (progress < c.view.target) continue;
+      c.done = true;
+      for (const p of room.players.values()) {
+        if (p.state !== "alive") continue;
+        p.banked += c.view.reward; // paid as banked cash (survives a wipe)
+        p.stats.contractsDone = (p.stats.contractsDone ?? 0) + 1;
+        room.send(p, { t: "contract_done", id: c.view.id, name: c.view.name, reward: c.view.reward });
+      }
+      this.note("contract", `Contract complete: ${c.view.name} (+$${c.view.reward} each).`, 7);
+    }
+  }
+
+  /** Testimony + superlatives for run_end. */
+  testimony(): { testimony: TestimonyEntry[]; superlatives: Superlative[] } {
+    const ps = [...this.room.players.values()].map((p) => ({ id: p.id, name: p.name, stats: p.stats }));
+    return { testimony: pickHighlights(this.log), superlatives: superlatives(ps) };
   }
 
   onKill(e: Enemy): void {
@@ -27,7 +82,7 @@ export class RunMeta {
     for (const p of credit) {
       p.stats.killsTotal++;
       p.stats.kills[e.archetype] = (p.stats.kills[e.archetype] ?? 0) + 1;
-      if (e.boss) p.stats.bossesKilled++;
+      if (e.boss) { p.stats.bossesKilled++; this.note("boss", `${p.name} brought down a ${e.archetype.replace("_", " ")}.`, 9, p.id); }
       if (!p.killedArch.has(e.archetype)) { p.killedArch.add(e.archetype); room.send(p, { t: "bestiary", id: e.archetype, how: "killed" }); }
     }
   }
@@ -39,7 +94,18 @@ export class RunMeta {
   /** Per-tick: playtime, sightings (every 10 ticks), achievements (every 20 ticks). */
   update(): void {
     const room = this.room, tick = room.tick;
-    for (const p of room.players.values()) p.stats.timeMs += TICK_MS;
+    this.runMs += TICK_MS;
+    for (const p of room.players.values()) {
+      p.stats.timeMs += TICK_MS;
+      const prev = this.lastState.get(p.id);
+      if (prev && prev !== p.state) {
+        if (p.state === "down") { this.note("down", `${p.name} went down.`, 8, p.id); }
+        else if (p.state === "dead") this.note("dead", `${p.name} was lost to the dark.`, 10, p.id);
+        else if (p.state === "alive" && prev === "down") this.note("revive", `${p.name} was pulled back up.`, 8, p.id);
+      }
+      this.lastState.set(p.id, p.state);
+    }
+    if (tick % 5 === 0) this.updateContracts();
     if (tick % 10 === 0) this.sightings();
     if (tick % 20 === 0) for (const p of room.players.values()) this.checkAchievements(p);
   }
