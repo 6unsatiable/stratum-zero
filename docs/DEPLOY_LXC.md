@@ -55,20 +55,25 @@ server {
   root /opt/stratum-zero/app/client/dist;
   index index.html;
   gzip on; gzip_types text/css application/javascript application/json image/svg+xml;
+  location /ws {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_read_timeout 300s; proxy_send_timeout 300s;
+  }
+  location = /health { proxy_pass http://127.0.0.1:8080/health; }
   location /assets/ { expires 1y; add_header Cache-Control "public, immutable"; }
   location / { try_files $uri /index.html; }
 }
 ```
 `nginx -t && systemctl reload nginx`
 
-## 6. Zoraxy rules (on the proxy host)
-| Path | Target | Notes |
-|---|---|---|
-| `/ws` | `ws://LXC_IP:8080` | WebSocket upgrade ON (`Upgrade`, `Connection: Upgrade`); read/send timeout >= 180s |
-| `/health` | `http://LXC_IP:8080/health` | uptime check |
-| `/` | `http://LXC_IP:80` | enable gzip/brotli |
+## 6. Zoraxy rule (on the proxy host)
+Zoraxy virtual directories mangled paths in practice. Use ONE rule for `stratum.noahs.world` -> `http://LXC_IP:80` with WebSocket support on, and no virtual directories. nginx in the LXC (step 5) routes `/ws` and `/health` to :8080. TLS via Cloudflare (proxied). The client's 25s keepalive stays under Cloudflare's ~100s idle limit.
 
-Domain `stratum.noahs.world`, TLS via Cloudflare (proxied/orange cloud). The client sends a keepalive every 25s, under Cloudflare's ~100s idle limit.
+**Live deployment:** LXC 131 `stratum` on pve (.40), 192.168.1.79 (reserve it on the router).
 
 ## 7. Verify (report results back)
 ```bash
