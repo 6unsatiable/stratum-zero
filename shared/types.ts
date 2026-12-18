@@ -21,6 +21,8 @@ export interface CharacterConfig {
 export interface InventorySlot {
   itemId: string;
   count: number;
+  /** loot only: cash value at pickup time (floor loot multiplier baked in). Falls back to the item's base value. */
+  value?: number;
 }
 
 export interface EntityState {

@@ -8,7 +8,7 @@
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { WebSocket } from "ws";
-import type { CharacterConfig, ClientMsg, ServerMsg } from "@stratum/shared";
+import { ItemMirror, type CharacterConfig, type ClientMsg, type ServerMsg } from "@stratum/shared";
 
 type Snap = Extract<ServerMsg, { t: "snapshot" }>;
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -30,6 +30,7 @@ class Bot {
   ws!: WebSocket;
   id = "";
   raw: string[] = [];
+  mirror = new ItemMirror();
   snap: Snap | null = null;
   fx: Array<{ kind: string; text?: string }> = [];
   results: Array<{ outcome: string; targetPos: number[] }> = [];
@@ -44,7 +45,8 @@ class Bot {
         this.raw.push(txt);
         const m = JSON.parse(txt) as ServerMsg;
         if (m.t === "joined") this.id = m.id;
-        else if (m.t === "snapshot") this.snap = m;
+        else if (m.t === "floor_init") this.mirror.reset();
+        else if (m.t === "snapshot") { m.items = this.mirror.apply(m); this.snap = m; }
         else if (m.t === "fx") this.fx.push({ kind: m.kind, text: m.text });
         else if (m.t === "reality_result") this.results.push({ outcome: m.outcome, targetPos: m.targetPos });
         else if (m.t === "hallucination_audio") this.audio++;
@@ -231,6 +233,22 @@ async function main() {
   const bPrivFrames = b.raw.filter((r) => r.includes('"scope":"private"')).length;
   check(bPrivFrames > 0, "B does see its OWN private copy (sanity)");
   check(araw.includes('"fake":true'), "A saw fake:true while its watch was active");
+
+  // Item delta sync keeps the guarantee: deltas are per-viewer, so removals/updates only name ids that viewer was sent.
+  const parsedA = a.raw.filter((r) => r.startsWith('{"t":"snapshot"')).map((r) => JSON.parse(r) as Snap);
+  const parsedB = b.raw.filter((r) => r.startsWith('{"t":"snapshot"')).map((r) => JSON.parse(r) as Snap);
+  check(parsedA.some((m) => m.itemsD?.del?.includes(crate.id)), "the fake crate's removal travelled only as a delta in A's own stream");
+  check(parsedB.some((m) => m.itemsFull) && parsedB.filter((m) => m.itemsFull).length >= 2, "B receives periodic full item resyncs");
+  check(parsedB.filter((m) => !m.itemsFull).length > parsedB.length * 0.8, "most of B's snapshots are deltas (not full lists)");
+  const sentB = new Set<string>();
+  let orphanRef = 0;
+  for (const m of parsedB) {
+    if (m.itemsFull) { sentB.clear(); for (const v of m.items) sentB.add(v.id); continue; }
+    for (const v of [...(m.itemsD?.add ?? [])]) sentB.add(v.id);
+    for (const v of m.itemsD?.upd ?? []) if (!sentB.has(v.id)) orphanRef++;
+    for (const id of m.itemsD?.del ?? []) { if (!sentB.has(id)) orphanRef++; sentB.delete(id); }
+  }
+  check(orphanRef === 0, "B's deltas only ever update/remove ids B was already sent");
 
   console.log("PASS (split-reality leak test)");
   a.ws.close(); b.ws.close();

@@ -4,7 +4,7 @@
 //   node e2e/playthrough.mjs solo mp    only the named scenarios
 //   E2E_SOAK_MS=240000 node e2e/playthrough.mjs soak     long leak/console soak (default 25s)
 // Screenshots land in e2e/out/. Exit code is non-zero when any check fails.
-import { chromium, BROWSER_ARGS, startStack, check, results, section, newPage, G, shot, waitFor, openGame, soloRun, self, dbg, sleep, OUT } from "./lib.mjs";
+import { chromium, BROWSER_ARGS, startStack, check, results, section, newPage, G, shot, waitFor, openGame, skipTitle, soloRun, self, dbg, sleep, OUT } from "./lib.mjs";
 import { WebSocket } from "ws";
 
 const want = new Set(process.argv.slice(2).filter((a) => !a.startsWith("-")));
@@ -295,6 +295,7 @@ async function scenarioLoop(S, browser) {
   check("buying upgrades spends cash (150 + 200)", stash2 === afterBank.banked - 350, `stash=${stash2}`);
   await page.reload();
   await waitFor(page, "g && g.mode==='hub'", 20000, "reload");
+  await skipTitle(page);
   const stash3 = Number((await page.locator(".stash .cash").innerText()).replace(/[^0-9]/g, ""));
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("stratum-zero/meta/v1")));
   check("cash + upgrades persist after reload", stash3 === stash2 && saved.upgrades.headlamp === 1 && saved.upgrades.grounding_kit === 1, JSON.stringify(saved.upgrades));
@@ -654,6 +655,111 @@ const overlaps = (list, ignore = []) => {
   return bad;
 };
 
+
+/** First-launch flow: photosensitivity notice -> title menu -> settings persistence -> bestiary/journal -> training -> pause/confirm. */
+async function scenarioMenu(S, browser) {
+  section("11. first launch: warning, title menu, settings persistence, training skip, quick-chat, pause");
+  const { ctx, page } = await newPage(browser);
+  await openGame(page, S.base, "", { fresh: true });
+  await waitFor(page, "g.shell", 5000);
+  check("first launch shows the photosensitivity warning", (await page.locator(".warn-screen:not(.hidden)").count()) === 1);
+  await shot(page, "60-warning");
+  await page.click("#warn-reduce"); await sleep(400);
+  const prefs0 = await page.evaluate(() => JSON.parse(localStorage.getItem("stratum-zero/prefs/v1")));
+  check("reduce-flashing choice is persisted", prefs0.photoAck === true && prefs0.reducedFlicker === true && prefs0.reducedShake === true, JSON.stringify(prefs0));
+  check("title menu is shown with every entry", (await page.locator(".title:not(.hidden)").count()) === 1 && (await page.locator(".tmenu .tbtn").count()) === 8);
+  await sleep(1200); await shot(page, "61-title");
+  // keyboard navigation of the menu
+  await page.keyboard.press("ArrowDown"); await sleep(100);
+  const f1 = await page.evaluate(() => document.activeElement && document.activeElement.id);
+  check("arrow keys move focus through the title menu", f1 === "menu-coop", String(f1));
+  // settings: change values, rebind a key, close, reload, values survive
+  await page.click("#menu-settings"); await sleep(300);
+  await page.evaluate(() => { const i = document.getElementById("s-fov"); i.value = "90"; i.dispatchEvent(new Event("input", { bubbles: true })); });
+  await page.click("#s-dither").catch(() => {});
+  await page.evaluate(() => { const i = document.getElementById("s-dither"); i.value = "0.4"; i.dispatchEvent(new Event("input", { bubbles: true })); });
+  await page.click("#set-tab-controls"); await sleep(150);
+  await page.click("#s-invert");
+  await page.click("#bind-lamp"); await page.keyboard.press("KeyL"); await sleep(150);
+  await page.click("#set-tab-access"); await sleep(150);
+  await page.click("#s-captions .segbtn[data-v=all]"); await page.click("#s-color .segbtn[data-v=deuteranopia]");
+  await page.evaluate(() => { const i = document.getElementById("s-text"); i.value = "1.25"; i.dispatchEvent(new Event("input", { bubbles: true })); });
+  await sleep(200);
+  const live = await page.evaluate(() => ({ fov: window.__game.camera.fov, dither: window.__game.renderer.ditherStrength, cb: document.body.classList.contains("cb-deuteranopia"), ts: getComputedStyle(document.documentElement).getPropertyValue("--tscale") }));
+  check("settings apply live (dither, colour-blind class, text scale)", Math.abs(live.dither - 0.4) < 0.01 && live.cb && live.ts.trim() === "1.25", JSON.stringify(live));
+  await shot(page, "62-settings-access");
+  await page.keyboard.press("Escape"); await sleep(200);
+  await page.reload(); await waitFor(page, "g && g.mode==='hub'", 20000);
+  const p1 = await page.evaluate(() => JSON.parse(localStorage.getItem("stratum-zero/prefs/v1")));
+  check("settings persist across reload", p1.fov === 90 && p1.invertY === true && p1.bindings.lamp === "KeyL" && p1.captions === "all" && p1.colorMode === "deuteranopia" && Math.abs(p1.textScale - 1.25) < 0.01 && Math.abs(p1.dither - 0.4) < 0.01, JSON.stringify({ fov: p1.fov, inv: p1.invertY, lamp: p1.bindings.lamp, cap: p1.captions, cb: p1.colorMode }));
+  check("warning is not shown again after acknowledging", (await page.locator(".warn-screen:not(.hidden)").count()) === 0 && (await page.locator(".title:not(.hidden)").count()) === 1);
+  check("persisted settings are re-applied on boot", (await G(page, "g.renderer.ditherStrength")) === 0.4 && (await page.evaluate(() => document.body.classList.contains("cb-deuteranopia"))));
+  // bestiary / achievements / logs reachable from the title
+  await page.click("#menu-bestiary"); await sleep(400);
+  check("bestiary lists all eight creatures with art", (await page.locator(".bcard").count()) === 8 && (await page.locator(".bdetail canvas.sketch").count()) >= 1);
+  await shot(page, "63-bestiary");
+  await page.keyboard.press("Escape"); await sleep(150);
+  await page.click("#menu-achievements"); await sleep(250);
+  check("achievements screen lists marks", (await page.locator(".ach").count()) >= 15);
+  await page.keyboard.press("Escape"); await sleep(150);
+  await page.click("#menu-journal"); await sleep(250);
+  check("mine log viewer lists pages", (await page.locator(".logbtn").count()) >= 10);
+  await page.keyboard.press("Escape"); await sleep(150);
+  // training: the guided overlay starts on the first real floor and is skippable
+  await page.click("#menu-training");
+  await waitFor(page, "g.mode==='run' && g.snap && g.fm && !g.shell.screens.isActive", 40000, "training run");
+  await sleep(400);
+  check("training overlay is shown on the first floor", (await page.locator(".tutorial:not(.hidden)").count()) === 1 && /TRAINING 1\//.test(await page.locator(".tu-head").innerText()));
+  await shot(page, "64-training");
+  await page.keyboard.press("Backspace"); await sleep(250); // pointer is locked during play: training is keyboard-driven
+  const p2 = await page.evaluate(() => JSON.parse(localStorage.getItem("stratum-zero/prefs/v1")));
+  check("skipping training hides it and remembers", (await page.locator(".tutorial:not(.hidden)").count()) === 0 && p2.tutorialDone === true);
+  // rebound key works in the run: L toggles the headlamp, F no longer does
+  const room = await G(page, "g.roomCode");
+  await S.T("enemies", { room, clear: 1 });
+  await lockMouse(page);
+  const lamp0 = await G(page, "g.renderer.lamp.isOn");
+  await page.keyboard.press("KeyF"); await sleep(250);
+  const afterF = await G(page, "g.lastInput && g.lastInput.headlamp");
+  await page.keyboard.press("KeyL"); await sleep(250);
+  const afterL = await G(page, "g.lastInput && g.lastInput.headlamp");
+  check("rebound headlamp key (L) works and the old key (F) is free", lamp0 === true && afterF === true && afterL === false, `${lamp0} ${afterF} ${afterL}`);
+  // quick chat wheel
+  await page.keyboard.down("KeyG"); await sleep(250);
+  check("holding the chat key opens the quick-chat wheel", (await page.locator(".cwheel:not(.hidden)").count()) === 1 && (await page.locator(".cbtn").count()) === 8);
+  await page.evaluate(() => window.dispatchEvent(new MouseEvent("mousemove", { movementX: 0, movementY: -40 })));
+  await sleep(150); await shot(page, "65-chat-wheel");
+  await page.keyboard.up("KeyG"); await sleep(300);
+  check("releasing sends the phrase to the chat feed", /Do you see that/.test(await page.locator(".chatfeed").innerText()), await page.locator(".chatfeed").innerText());
+  // hold-to-show scoreboard
+  await page.keyboard.down("Tab"); await sleep(250);
+  check("holding Tab shows the squad scoreboard", (await page.locator(".scoreboard:not(.hidden) .squad").count()) === 1);
+  await page.keyboard.up("Tab"); await sleep(200);
+  // sound captions with a direction arrow
+  await page.evaluate(() => window.__game.injectMsg({ t: "hallucination_audio", soundId: "whisper", offset: [3, 0, 0], pitch: 1, durationMs: 800 })); await sleep(250);
+  check("hallucination sounds are captioned with a direction arrow", (await page.locator(".cap .carrow").count()) >= 1 && /whisper/.test(await page.locator(".captions").innerText()));
+  await shot(page, "66-caption");
+  // pause -> abandon needs confirmation
+  await page.evaluate(() => document.exitPointerLock()); await sleep(500);
+  check("pause menu opens when the mouse is released", (await page.locator(".pause:not(.hidden)").count()) === 1);
+  await page.keyboard.press("ArrowDown"); await sleep(100);
+  check("pause menu is keyboard navigable", (await page.evaluate(() => document.activeElement && document.activeElement.tagName)) === "BUTTON");
+  await page.click("text=Abandon Descent"); await sleep(250);
+  check("abandon asks for confirmation", (await page.locator(".sz-confirm:not(.hidden)").count()) === 1);
+  await page.keyboard.press("Escape"); await sleep(200);
+  check("Esc cancels the confirmation and keeps the run", (await page.locator(".sz-confirm:not(.hidden)").count()) === 0 && (await G(page, "g.mode")) === "run");
+  // death recap with squad table
+  await page.click("#resume-btn"); await sleep(200);
+  await S.T("spawnshared", { room, arch: "static_husk" });
+  await S.T("hp", { room, player: await G(page, "g.selfId"), value: 0 }); await sleep(1800);
+  await waitFor(page, "g.mode==='ended'", 15000, "run end");
+  const txt = await page.locator(".runbox").innerText().catch(() => "");
+  check("wipe recap shows what killed you, stats and loot split", /SQUAD LOST/.test(txt) && /WHAT KILLED YOU/.test(txt) && /LOST CARRYING/.test(txt) && /LOWEST LUCIDITY/.test(txt), txt.replace(/\n+/g, " | ").slice(0, 300));
+  await shot(page, "67-recap");
+  check("no console errors through the menu flow", page.errs.length === 0, page.errs.join(" | ").slice(0, 400));
+  await ctx.close();
+}
+
 async function scenarioMobile(S, browser) {
   section("8. mobile 390x844 + 844x390 with touch: usable UI, no overlap, no scroll/zoom");
   for (const [label, w, h] of [["portrait", 390, 844], ["landscape", 844, 390]]) {
@@ -994,7 +1100,9 @@ async function scenarioItems(S, browser) {
   // abandon via the pause menu: back to hub, slot freed
   await lockMouse(page);
   await page.evaluate(() => document.exitPointerLock()); await sleep(600);
-  await page.click("text=Abandon Descent"); await sleep(800);
+  await page.click("text=Abandon Descent"); await sleep(300);
+  check("abandoning asks for confirmation first", (await page.locator(".sz-confirm:not(.hidden)").count()) === 1 && (await G(page, "g.mode")) === "run");
+  await page.click("#confirm-ok"); await sleep(800);
   check("Abandon Descent returns to the hub and frees the room slot", (await G(page, "g.mode")) === "hub" && (await S.T("info", { room }).catch(() => ({ error: 1 }))).error !== undefined);
   await ctx.close();
 }
@@ -1014,6 +1122,7 @@ async function main() {
       ["extract", scenarioExtract],
       ["foreman", scenarioForeman],
       ["lucidity", scenarioLucidity],
+      ["menu", scenarioMenu],
       ["mobile", scenarioMobile],
       ["soak", scenarioSoak],
       ["perf", scenarioPerf],

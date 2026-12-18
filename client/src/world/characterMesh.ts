@@ -387,6 +387,62 @@ export function buildItemModel(itemId: string, opts: { overlay?: boolean } = {})
       kit.box(g, 0.006, 0.05, 0.004, kit.mat("#000", { basic: true }), [0, 0, -0.088]);
       tick = (_d, t) => { iris.scale.setScalar(1 + Math.sin(t * 1.3) * 0.1); };
       break; }
+    case "sledgehammer": {
+      kit.cyl(g, 0.02, 0.024, 0.95, 6, wood, [0, 0, -0.3], [Math.PI / 2, 0, 0]);
+      kit.box(g, 0.13, 0.12, 0.22, iron, [0, 0, -0.78]);
+      kit.box(g, 0.15, 0.03, 0.04, steel, [0, 0.07, -0.78]);
+      break; }
+    case "blast_charge": {
+      kit.cyl(g, 0.035, 0.035, 0.5, 8, iron, [0, 0, -0.25], [Math.PI / 2, 0, 0]);
+      kit.cyl(g, 0.03, 0.03, 0.5, 8, iron, [0.04, 0, -0.25], [Math.PI / 2, 0, 0]);
+      kit.box(g, 0.1, 0.1, 0.22, wood, [0.02, -0.03, 0.08]);
+      muzzle = new THREE.Object3D(); muzzle.position.set(0.02, 0, -0.52); g.add(muzzle);
+      break; }
+    case "noise_maker": {
+      kit.cyl(g, 0.06, 0.06, 0.1, 8, kit.mat("#8a8a6a"), [0, 0, 0]);
+      kit.box(g, 0.02, 0.07, 0.02, kit.mat("#c03020", { basic: true }), [0, 0.08, 0]);
+      kit.cyl(g, 0.012, 0.012, 0.05, 6, steel, [0.05, 0.07, 0]);
+      break; }
+    case "chalk_ward": {
+      kit.box(g, 0.14, 0.04, 0.09, kit.mat("#e8e4d4", { emissive: 0.2 }), [0, 0, 0]);
+      kit.box(g, 0.1, 0.012, 0.005, kit.mat("#5a5a58", { basic: true }), [0, 0.021, 0.02]);
+      break; }
+    case "smoke_flare": {
+      kit.cyl(g, 0.022, 0.022, 0.3, 8, kit.mat("#8a2a1c", { emissive: 0.15 }), [0, 0, -0.1], [Math.PI / 2, 0, 0]);
+      kit.cyl(g, 0.016, 0.016, 0.02, 8, kit.mat("#d8d0b0"), [0, 0, -0.26], [Math.PI / 2, 0, 0]);
+      break; }
+    case "battery": {
+      kit.box(g, 0.07, 0.12, 0.05, kit.mat("#c8a838", { emissive: 0.2 }), [0, 0, 0]);
+      kit.box(g, 0.03, 0.02, 0.03, steel, [0, 0.07, 0]);
+      break; }
+    case "gas_mask": {
+      kit.sph(g, 0.09, kit.mat("#3d4540"), [0, 0, 0], 8, 6);
+      kit.cyl(g, 0.035, 0.035, 0.06, 8, kit.mat("#2a2e2a"), [0, -0.04, -0.09], [Math.PI / 2, 0, 0]);
+      kit.sph(g, 0.03, kit.mat("#a8c8d0", { emissive: 0.2 }), [-0.04, 0.03, -0.07], 6, 4); kit.sph(g, 0.03, kit.mat("#a8c8d0", { emissive: 0.2 }), [0.04, 0.03, -0.07], 6, 4);
+      break; }
+    case "key_rust": case "key_brass": {
+      const km = kit.mat(itemId === "key_rust" ? "#9a4a28" : "#c09a38", { emissive: 0.25 });
+      kit.cyl(g, 0.035, 0.035, 0.02, 8, km, [0, 0.07, 0], [Math.PI / 2, 0, 0]);
+      kit.box(g, 0.015, 0.14, 0.015, km, [0, -0.02, 0]); kit.box(g, 0.04, 0.015, 0.015, km, [0.02, -0.07, 0]);
+      break; }
+    case "fuse": {
+      kit.cyl(g, 0.025, 0.025, 0.12, 8, kit.mat("#c8d8e0", { emissive: 0.2, opacity: 0.6 }), [0, 0, 0]);
+      kit.box(g, 0.01, 0.1, 0.01, kit.mat("#ff9a30", { basic: true }), [0, 0, 0]);
+      kit.cyl(g, 0.03, 0.03, 0.015, 8, kit.mat("#8a6a30"), [0, 0.065, 0]); kit.cyl(g, 0.03, 0.03, 0.015, 8, kit.mat("#8a6a30"), [0, -0.065, 0]);
+      break; }
+    case "ore_chunk": {
+      kit.sph(g, 0.07, kit.mat("#3a3630"), [0, 0, 0], 6, 4);
+      for (const [x, y, z] of [[0.04, 0.03, -0.05], [-0.03, 0.04, -0.05], [0.0, -0.04, -0.06]] as const) kit.box(g, 0.02, 0.02, 0.02, kit.mat("#d58a52", { basic: true }), [x, y, z]);
+      break; }
+    case "gem_geode": {
+      kit.sph(g, 0.08, kit.mat("#5d5a4c"), [0, 0, 0], 7, 5);
+      kit.sph(g, 0.05, kit.mat("#a878d0", { emissive: 0.5 }), [0, 0, -0.04], 6, 4);
+      break; }
+    case "shrine_idol": {
+      kit.sph(g, 0.04, kit.mat("#e8e4d4", { emissive: 0.25 }), [0, 0.1, 0], 6, 4);
+      kit.cyl(g, 0.035, 0.06, 0.14, 6, kit.mat("#e8e4d4", { emissive: 0.25 }), [0, 0, 0]);
+      kit.box(g, 0.012, 0.012, 0.004, kit.mat("#000", { basic: true }), [0, 0.1, -0.04]);
+      break; }
     default: {
       kit.box(g, 0.1, 0.1, 0.1, kit.mat("#777777"));
     }
@@ -411,6 +467,13 @@ const HOLD: Record<string, { pos: Vec3; rot: Vec3; scale?: number }> = {
   rx_pills: { pos: [0, 0.05, -0.04], rot: [0, 0, 0] },
   pocket_watch: { pos: [0, 0.05, -0.04], rot: [-0.6, 0, 0] },
   med_kit: { pos: [0, 0.04, -0.08], rot: [0.3, 0, 0] },
+  sledgehammer: { pos: [0.02, 0.0, -0.02], rot: [0.9, 0.1, 0.0] },
+  blast_charge: { pos: [0, 0.02, -0.02], rot: [0.1, 0, 0] },
+  smoke_flare: { pos: [0, 0.03, -0.02], rot: [0.75, 0, 0] },
+  noise_maker: { pos: [0, 0.05, -0.04], rot: [0, 0, 0] },
+  chalk_ward: { pos: [0, 0.05, -0.04], rot: [0.3, 0, 0] },
+  battery: { pos: [0, 0.05, -0.04], rot: [0, 0, 0] },
+  gas_mask: { pos: [0, 0.05, -0.05], rot: [0.2, 0, 0] },
 };
 const DUR: Record<string, number> = { swing: 0.42, charge: 0.6, fire: 0.28, use: 0.9, equip: 0.35, check: 1.5 };
 const ease = (x: number) => x * x * (3 - 2 * x);
@@ -428,6 +491,7 @@ export class ViewModel {
   private chain!: THREE.Mesh;
   private charmV = new THREE.Vector3(); private charmP = new THREE.Vector3(); private prevAnchor = new THREE.Vector3();
   private anim: { kind: ViewAnim; t: number; dur: number; hold?: boolean } | null = null;
+  /** settings: 0..1.5 multiplier for the walking bob of the held item */ bobScale = 1;
   private t = 0; private bob = 0; private sway = new THREE.Vector2(); private swayV = new THREE.Vector2();
   private sprintK = 0; private crouchK = 0;
   private wasHeld = false;
@@ -499,7 +563,7 @@ export class ViewModel {
     this.sprintK += (((u.sprint && sp > 1) ? 1 : 0) - this.sprintK) * Math.min(1, dt * 8);
     this.crouchK += ((u.crouch ? 1 : 0) - this.crouchK) * Math.min(1, dt * 8);
     this.bob += dt * (sp * 2.0 + 0.0);
-    const bobAmt = Math.min(1, sp / 3.2);
+    const bobAmt = Math.min(1, sp / 3.2) * this.bobScale;
     // look sway spring
     this.swayV.x += (-(u.yawDelta ?? 0) * 6 - this.sway.x * 120 * dt) * 1.0 - this.swayV.x * 9 * dt;
     this.swayV.y += (-(u.pitchDelta ?? 0) * 6 - this.sway.y * 120 * dt) * 1.0 - this.swayV.y * 9 * dt;

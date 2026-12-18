@@ -116,6 +116,8 @@ export class Headlamp {
   private widthMul = 1;
   /** 0..1 how dim the battery is (cosmetic, e.g. when collapsing). */
   dim = 0;
+  /** 1 = full flicker, 0 = steady (reduced-flicker accessibility option) */
+  flickerScale = 1;
 
   constructor(shadows: boolean) {
     this.cookie = makeCookie();
@@ -154,6 +156,7 @@ export class Headlamp {
     this.t += dt;
     this.flickerBurst = Math.max(0, this.flickerBurst - dt);
     let k = this.on ? 1 : 0;
+    const k0 = k;
     // low lucidity -> subtle instability
     const unstable = Math.max(0, 0.5 - lucidity01) * 1.4;
     if (this.flickerBurst > 0) {
@@ -161,6 +164,7 @@ export class Headlamp {
     } else if (unstable > 0 && Math.sin(this.t * 7.3) * Math.sin(this.t * 2.9 + 1.2) > 0.93 - unstable * 0.1) {
       k *= 0.35;
     }
+    if (this.flickerScale < 1) k = k0 + (k - k0) * this.flickerScale;
     k *= 1 - this.dim * 0.6;
     this.light.intensity = this.baseIntensity * k;
     this.light.color.copy(this.tint).lerp(COLD_TINT, this.cold);
@@ -184,6 +188,7 @@ uniform float uIns;     // insanity 0..1 = (100-lucidity)/100
 uniform float uBlur;    // 0..1
 uniform float uBreath;
 uniform float uLevels;
+uniform float uDither;  // 0 = flat posterise, 1 = full Bayer
 uniform float uFlash;   // 0..1 white/hurt flash
 uniform vec3 uFlashColor;
 
@@ -237,7 +242,7 @@ void main(){
   col = mix(col, uFlashColor, uFlash * 0.55);
   // 4x4 Bayer ordered dither, quantised to a gritty palette
   float b = bayer4(floor(uv * uRes));
-  col = floor(col * uLevels + b) / uLevels;
+  col = floor(col * uLevels + mix(0.5, b, uDither)) / uLevels;
   gl_FragColor = vec4(col, 1.0);
 }
 `;
@@ -273,6 +278,9 @@ export class Renderer {
   rtWidth = 1; rtHeight = 1;
   /** Internal render-target width as a fraction of the viewport (settings: low-res scale). */
   resScale = 0.42;
+  /** accessibility / settings hooks: Bayer strength 0..1 and a multiplier for full-screen flashes */
+  ditherStrength = 1;
+  flashScale = 1;
 
   constructor(canvas: HTMLCanvasElement, opts: RendererOptions = {}) {
     this.canvas = canvas;
@@ -295,7 +303,7 @@ export class Renderer {
         tDiffuse: { value: this.rt.texture },
         uRes: { value: new THREE.Vector2(2, 2) },
         uTime: { value: 0 }, uIns: { value: 0 }, uBlur: { value: 0 }, uBreath: { value: 0 },
-        uLevels: { value: this.gradeLevels }, uFlash: { value: 0 }, uFlashColor: { value: this.flashColor },
+        uLevels: { value: this.gradeLevels }, uDither: { value: 1 }, uFlash: { value: 0 }, uFlashColor: { value: this.flashColor },
       },
     });
     this.blitScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.blitMat));
@@ -334,7 +342,7 @@ export class Renderer {
   /** hudOverride.breathingWallIntensity 0..1 */
   setBreathing(v: number) { this.breathOverride = v; }
   /** Flash overlay (hurt = red, shatter = white). */
-  flashScreen(strength = 1, color = "#ff2a1a") { this.flash = Math.max(this.flash, strength); this.flashColor.set(color); }
+  flashScreen(strength = 1, color = "#ff2a1a") { this.flash = Math.max(this.flash, strength * this.flashScale); this.flashColor.set(color); }
   get insanity() { return (100 - this.lucidity) / 100; }
 
   /** Configure scene fog/ambient for a biome. Call after creating the scene. */
@@ -367,7 +375,7 @@ export class Renderer {
     const u = this.blitMat.uniforms;
     u.uTime!.value = this.time; u.uIns!.value = ins; u.uBlur!.value = this.blur; u.uBreath!.value = breath;
     u.uFlash!.value = this.flash;
-    u.uLevels!.value = 30 - ins * 10;
+    u.uLevels!.value = 30 - ins * 10; u.uDither!.value = this.ditherStrength;
     if (this.fog) this.fog.density = this.fogBase * (1 + ins * 0.22);
     if (!camera.parent) scene.add(camera);
     if (this.canvas.clientWidth && (this.canvas.clientWidth !== this.width || this.canvas.clientHeight !== this.height)) {

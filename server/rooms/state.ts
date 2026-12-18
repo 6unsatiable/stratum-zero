@@ -1,7 +1,7 @@
 import type { WebSocket } from "ws";
 import {
-  BASE_PACK, HOTBAR_SLOTS, ITEMS, UPGRADES, MAX_LUCIDITY,
-  type CharacterConfig, type InventorySlot, type ServerMsg,
+  BASE_PACK, HOTBAR_SLOTS, ITEMS, UPGRADES, MAX_LUCIDITY, ItemDeltaEncoder, emptyRunStats,
+  type CharacterConfig, type EnemyId, type InventorySlot, type RunMode, type RunStats, type ServerMsg, type StatusTag,
 } from "@stratum/shared";
 
 export type PlayerState = "alive" | "down" | "dead";
@@ -28,7 +28,7 @@ export interface Channel {
 export interface WorldItem {
   id: string;
   itemId: string;
-  kind: "loot" | "tool" | "crate" | "flare";
+  kind: "loot" | "tool" | "crate" | "flare" | "key" | "fuse";
   x: number; y: number; z: number;
   value?: number;
   count?: number; // tool stack / ammo count
@@ -100,6 +100,18 @@ export interface Player {
   inElevator: boolean;
   prompt: string;
   lastMsgAt: number;
+  /** per-viewer item delta encoder (server side of the item sync) */
+  itemEnc: ItemDeltaEncoder;
+  /** run stats for this miner (emitted in run_end) and the one-shot sets that keep events from repeating */
+  stats: RunStats;
+  achieved: Set<string>;
+  seenArch: Set<EnemyId>;
+  killedArch: Set<EnemyId>;
+  /** headlamp overcharge (spare battery), ms */
+  lampMs: number;
+  /** transient environment flags, refreshed every tick by FloorState.update */
+  inGas: boolean; inFlood: boolean; inWard: boolean; inSmoke: boolean; status: StatusTag[];
+  gasAcc: number;
 }
 
 export function sanitizeUpgrades(raw: unknown): Record<string, number> {
@@ -117,8 +129,17 @@ export function maxHpFor(p: Pick<Player, "character">): number {
 }
 
 export function packCapFor(p: Pick<Player, "character" | "upgrades">): number {
-  return BASE_PACK + (p.upgrades.backpack ?? 0) * 2 + (p.character.trait === "hauler" ? 2 : 0);
+  return BASE_PACK + (p.upgrades.backpack ?? 0) * 2 + (p.upgrades.harness ?? 0) + (p.character.trait === "hauler" ? 2 : 0);
 }
+
+/** Upgrade-derived multipliers (all server-authoritative). */
+export const lucidityDrainMult = (p: Pick<Player, "upgrades">): number => 1 - 0.08 * (p.upgrades.lucidity_res ?? 0);
+export const sprintCostMult = (p: Pick<Player, "upgrades">): number => 1 - 0.12 * (p.upgrades.stamina ?? 0);
+export const staminaRegenMult = (p: Pick<Player, "upgrades">): number => 1 + 0.1 * (p.upgrades.stamina ?? 0);
+export const medHeal = (p: Pick<Player, "upgrades">): number => 55 + 8 * (p.upgrades.med_eff ?? 0);
+export const medChannelMs = (p: Pick<Player, "upgrades">, base: number): number => base * (1 - 0.1 * (p.upgrades.med_eff ?? 0));
+export const pingRange = (p: Pick<Player, "upgrades">): number => 40 + 15 * (p.upgrades.ping_range ?? 0);
+export const scannerRange = (p: Pick<Player, "upgrades">): number => ((p.upgrades.ore_scanner ?? 0) > 0 ? 8 + 8 * (p.upgrades.ore_scanner ?? 0) : 0);
 
 export function startingHotbar(p: Pick<Player, "upgrades">): InventorySlot[] {
   const bar: InventorySlot[] = [];
@@ -127,12 +148,24 @@ export function startingHotbar(p: Pick<Player, "upgrades">): InventorySlot[] {
   const g = p.upgrades.grounding_kit ?? 0;
   if (g >= 1) bar[1] = { itemId: "rx_pills", count: 1 };
   if (g >= 2) bar[2] = { itemId: "road_flare", count: 1 };
+  // Starting Kit upgrade: extras go into whatever hotbar room is left
+  const k = p.upgrades.kit_slots ?? 0;
+  const extras: Array<[string, number]> = [];
+  if (k >= 1) extras.push(["med_kit", 1]);
+  if (k >= 2) extras.push(["gas_mask", 45], ["noise_maker", 1]);
+  if (k >= 3) extras.push(["chalk_ward", 2], ["battery", 1]);
+  for (const [id, n] of extras) {
+    const at = bar.findIndex((b) => !b.itemId);
+    if (at >= 0) bar[at] = { itemId: id, count: n };
+  }
   return bar;
 }
 
+export const slotValue = (s: InventorySlot): number => s.value ?? ITEMS[s.itemId]?.value ?? 0;
+
 export function carriedValue(p: Pick<Player, "pack">): number {
   let v = 0;
-  for (const s of p.pack) v += ITEMS[s.itemId]?.value ?? 0;
+  for (const s of p.pack) v += slotValue(s);
   return v;
 }
 
@@ -149,6 +182,13 @@ export function resetPlayerForRun(p: Player): void {
   p.channel = null; p.pillsMs = 0; p.blurMs = 0; p.watchUntilTick = 0; p.bleedDotMs = 0; p.bleedAcc = 0;
   p.inputQueue = []; p.moveBudget = 0.1;
   p.inElevator = false; p.prompt = "";
+  p.lampMs = 0; p.inGas = p.inFlood = p.inWard = p.inSmoke = false; p.status = []; p.gasAcc = 0;
+  p.seenArch = new Set(); p.killedArch = new Set(); p.achieved = new Set();
+}
+
+export function beginRunStats(p: Player, mode: RunMode, dailyId?: string): void {
+  p.stats = emptyRunStats(mode, dailyId);
+  p.achieved.clear(); p.seenArch.clear(); p.killedArch.clear();
 }
 
 let playerCounter = 0;
@@ -167,6 +207,8 @@ export function createPlayer(init: {
     ackSeq: 0, lastQueuedSeq: 0, inputQueue: [], moveBudget: 0.1,
     nextActionTick: 0, channel: null, pillsMs: 0, blurMs: 0, watchUntilTick: 0, bleedDotMs: 0, bleedAcc: 0,
     stepNoiseMs: 0, inElevator: false, prompt: "", lastMsgAt: Date.now(),
+    itemEnc: new ItemDeltaEncoder(), stats: emptyRunStats(), achieved: new Set(), seenArch: new Set(), killedArch: new Set(),
+    lampMs: 0, inGas: false, inFlood: false, inWard: false, inSmoke: false, status: [], gasAcc: 0,
   };
   resetPlayerForRun(p);
   return p;

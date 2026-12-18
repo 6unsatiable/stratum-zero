@@ -5,7 +5,7 @@
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { WebSocket } from "ws";
-import { generateLevel, worldToCell, type ClientMsg, type ServerMsg, type CharacterConfig, type Level } from "@stratum/shared";
+import { ItemMirror, generateLevel, isBlockerKind, worldToCell, type ClientMsg, type ServerMsg, type CharacterConfig, type Level } from "@stratum/shared";
 import { cellCenter, findPath } from "../systems/pathing";
 
 type Snap = Extract<ServerMsg, { t: "snapshot" }>;
@@ -27,6 +27,7 @@ class Bot {
   hostId = "";
   lobbyPlayers = 0;
   snap: Snap | null = null;
+  mirror = new ItemMirror();
   floorInit: Extract<ServerMsg, { t: "floor_init" }> | null = null;
   fxKinds: string[] = [];
   notices: string[] = [];
@@ -51,8 +52,8 @@ class Bot {
     switch (m.t) {
       case "joined": this.id = m.id; this.token = m.token; this.hostId = m.hostId; break;
       case "lobby": this.hostId = m.hostId; this.lobbyPlayers = m.players.length; break;
-      case "floor_init": this.floorInit = m; break;
-      case "snapshot": this.snap = m; break;
+      case "floor_init": this.floorInit = m; this.mirror.reset(); break;
+      case "snapshot": m.items = this.mirror.apply(m); this.snap = m; break;
       case "fx": this.fxKinds.push(m.kind); break;
       case "notice": this.notices.push(m.text); break;
       case "pong_keepalive": this.pong = true; break;
@@ -116,7 +117,7 @@ async function main() {
   if (a.snap!.players.length !== 1) fail("expected 1 other player in snapshot");
 
   // Walk to nearest reachable loot using A* over the shared level.
-  const barricadeCells = () => new Set((a.snap!.items.filter((i) => i.kind === "barricade")).map((i) => { const [cx, cy] = worldToCell(i.pos[0], i.pos[2]); return cy * level.w + cx; }));
+  const barricadeCells = () => new Set((a.snap!.items.filter((i) => isBlockerKind(i.kind))).map((i) => { const [cx, cy] = worldToCell(i.pos[0], i.pos[2]); return cy * level.w + cx; }));
   const startPos = [...s0.pos] as [number, number, number];
   let moved = false;
   const deadline = Date.now() + 45_000;

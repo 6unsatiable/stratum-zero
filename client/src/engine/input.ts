@@ -1,5 +1,17 @@
 import { isMobileDevice } from "./device";
 
+/** One frame of gamepad intent (see game/gamepad.ts). Edge flags are true for a single poll. */
+export interface PadFrame {
+  move: [number, number]; yaw: number; pitch: number; sprint: boolean;
+  primary: boolean; primaryHeld: boolean; secondary: boolean; interact: boolean; ping: boolean;
+  realityHeld: boolean; realityEdge: boolean; lamp: boolean; crouch: boolean; hotbar?: number;
+}
+/** Runtime-configurable input options (settings screen). Action ids match game/prefs.ts ActionId. */
+export interface InputTuning {
+  bindings?: Record<string, string>; invertY?: boolean; sprintToggle?: boolean; crouchHold?: boolean; realityToggle?: boolean;
+  leftHanded?: boolean; buttonSize?: number;
+}
+
 /**
  * Unified desktop (PointerLock + keyboard) and mobile (floating thumbstick + look drag + buttons) input.
  *
@@ -72,11 +84,11 @@ function pixIcon(name: string, color = "#e8e0c8"): string {
 
 const CSS = `
 .sz-touch,.sz-touch *{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}
-.sz-touch{position:fixed;inset:0;z-index:30;pointer-events:none;--u:calc(min(100vw,100vh)/100);font-family:"Courier New",monospace;font-weight:bold;image-rendering:pixelated}
+.sz-touch{position:fixed;inset:0;z-index:30;pointer-events:none;--bs:1;--u:calc(min(100vw,100vh)/100);font-family:"Courier New",monospace;font-weight:bold;image-rendering:pixelated}
 .sz-zone{position:absolute;inset:0;pointer-events:auto}
 .sz-btn{position:absolute;pointer-events:auto;display:flex;align-items:center;justify-content:center;color:#e8e0c8;
  background:rgba(18,16,12,.5);border:calc(var(--u)*.7) solid #8d8670;box-shadow:calc(var(--u)*.7) calc(var(--u)*.7) 0 #000,inset 0 0 0 calc(var(--u)*.4) rgba(0,0,0,.5);
- border-radius:0;font-size:calc(var(--u)*3.4);letter-spacing:.05em;text-transform:uppercase;text-shadow:1px 1px #000}
+ border-radius:0;font-size:calc(var(--u)*3.4);letter-spacing:.05em;text-transform:uppercase;text-shadow:1px 1px #000;transform:scale(var(--bs));transform-origin:center}
 .sz-btn.on{background:rgba(120,100,50,.65);border-color:#f0e6b0}
 .sz-btn.dn{background:rgba(160,150,110,.55);border-color:#fff}
 .sz-primary{width:calc(var(--u)*20);height:calc(var(--u)*20);right:calc(var(--u)*4 + env(safe-area-inset-right,0px));bottom:calc(var(--u)*17 + env(safe-area-inset-bottom,0px))}
@@ -94,6 +106,10 @@ const CSS = `
 .sz-stick-base{position:absolute;pointer-events:none;border:calc(var(--u)*.7) dashed rgba(200,192,160,.55);border-radius:50%;background:rgba(10,10,8,.28);display:none}
 .sz-stick-base.sprint{border-color:rgba(255,220,120,.9);background:rgba(80,60,10,.3)}
 .sz-stick-knob{position:absolute;left:50%;top:50%;width:42%;height:42%;margin:-21% 0 0 -21%;border:calc(var(--u)*.7) solid #e8e0c8;background:rgba(232,224,200,.35);border-radius:50%}
+.sz-touch.lefty .sz-primary{right:auto;left:calc(var(--u)*4 + env(safe-area-inset-left,0px))}
+.sz-touch.lefty .sz-eye{right:auto;left:calc(var(--u)*8 + env(safe-area-inset-left,0px));bottom:calc(var(--u)*34 + env(safe-area-inset-bottom,0px))}
+.sz-touch.lefty .sz-interact{right:auto;left:calc(var(--u)*26 + env(safe-area-inset-left,0px))}
+.sz-touch.lefty .sz-crouch{right:auto;left:calc(var(--u)*26 + env(safe-area-inset-left,0px))}
 .sz-stick-idle{position:absolute;pointer-events:none;border:calc(var(--u)*.5) dashed rgba(200,192,160,.18);border-radius:50%}
 `;
 
@@ -103,6 +119,11 @@ export class Input {
   sensitivity: number;
   /** mobile look sensitivity multiplier */
   touchSensitivity = 1;
+  /** gamepad source polled once per poll() (set by the game); null on devices without one */
+  padSource: (() => PadFrame | null) | null = null;
+  private invertY = false; private sprintToggle = false; private realityToggle = false; private lefty = false;
+  private sprintLatch = false; private latchAt = 0;
+  private codeToAction = new Map<string, string>();
 
   private enabled = true;
   private keys = new Set<string>();
@@ -135,6 +156,7 @@ export class Input {
     this.element = opts.element;
     this.isMobile = opts.forceMobile ?? isMobileDevice;
     this.sensitivity = opts.sensitivity ?? 0.0022;
+    this.setTuning({ bindings: { forward: "KeyW", back: "KeyS", left: "KeyA", right: "KeyD", sprint: "ShiftLeft", crouch: "KeyC", lamp: "KeyF", interact: "KeyE", use: "KeyQ", ping: "KeyV", slot1: "Digit1", slot2: "Digit2", slot3: "Digit3", slot4: "Digit4" } });
     this.element.style.touchAction = "none";
     if (this.isMobile) this.buildTouch(opts.container ?? document.body);
     else this.bindDesktop();
@@ -169,6 +191,19 @@ export class Input {
   /** Show/hide the touch overlay without disabling input. */
   setOverlayVisible(v: boolean) { if (this.root) this.root.style.display = v ? "" : "none"; }
 
+  /** Apply settings (key bindings, invert Y, hold/toggle modes, mobile layout). Safe to call any time. */
+  setTuning(t: InputTuning) {
+    if (t.bindings) { this.codeToAction.clear(); for (const [a, c] of Object.entries(t.bindings)) this.codeToAction.set(c, a); }
+    if (t.invertY !== undefined) this.invertY = t.invertY;
+    if (t.sprintToggle !== undefined) { this.sprintToggle = t.sprintToggle; if (!t.sprintToggle) this.sprintLatch = false; }
+    if (t.crouchHold !== undefined) this.crouchHold_ = t.crouchHold;
+    if (t.realityToggle !== undefined) this.realityToggle = t.realityToggle;
+    if (t.leftHanded !== undefined) { this.lefty = t.leftHanded; this.root?.classList.toggle("lefty", t.leftHanded); this.layoutIdle?.(); }
+    if (t.buttonSize !== undefined) this.root?.style.setProperty("--bs", String(t.buttonSize));
+  }
+  private crouchHold_ = false;
+  private layoutIdle?: () => void;
+
   setHeadlamp(on: boolean) { this.lamp = on; this.syncButtons(); }
   setCrouchToggle(on: boolean) { this.crouchToggle = on; this.syncButtons(); }
 
@@ -198,18 +233,35 @@ export class Input {
       if (this.isMobile) { mx = this.stickVec[0]; mf = this.stickVec[1]; sprint = this.stickSprint; }
       else {
         const k = this.keys;
-        mf = (k.has("KeyW") || k.has("ArrowUp") ? 1 : 0) - (k.has("KeyS") || k.has("ArrowDown") ? 1 : 0);
-        mx = (k.has("KeyD") || k.has("ArrowRight") ? 1 : 0) - (k.has("KeyA") || k.has("ArrowLeft") ? 1 : 0);
-        sprint = k.has("ShiftLeft") || k.has("ShiftRight");
-        this.crouchHold = k.has("ControlLeft") || k.has("ControlRight");
+        const down = (a: string) => { for (const [c, act] of this.codeToAction) if (act === a && k.has(c)) return true; return false; };
+        mf = (down("forward") || k.has("ArrowUp") ? 1 : 0) - (down("back") || k.has("ArrowDown") ? 1 : 0);
+        mx = (down("right") || k.has("ArrowRight") ? 1 : 0) - (down("left") || k.has("ArrowLeft") ? 1 : 0);
+        if (this.sprintLatch && mx === 0 && mf === 0 && performance.now() - this.latchAt > 400) this.sprintLatch = false; // stopping ends a toggled sprint
+        sprint = this.sprintToggle ? this.sprintLatch : (down("sprint") || k.has("ShiftRight"));
+        this.crouchHold = k.has("ControlLeft") || k.has("ControlRight") || (this.crouchHold_ && down("crouch"));
       }
+    }
+    // gamepad merges in as another device
+    const pad = this.enabled ? this.padSource?.() ?? null : null;
+    if (pad) {
+      if (Math.hypot(pad.move[0], pad.move[1]) > Math.hypot(mx, mf)) { mx = pad.move[0]; mf = pad.move[1]; }
+      sprint = sprint || pad.sprint;
+      if (pad.lamp) { this.lamp = !this.lamp; this.lampEdge = true; }
+      if (pad.crouch) this.crouchToggle = !this.crouchToggle;
+      if (pad.primary) { this.primaryEdge = true; }
+      if (pad.secondary) this.secondaryEdge = true;
+      if (pad.interact) this.interactEdge = true;
+      if (pad.ping) this.pingEdge = true;
+      if (pad.realityEdge) this.realityEdge = true;
+      if (pad.hotbar !== undefined) this.hotbarReq = pad.hotbar;
+      this.yaw += pad.yaw; this.pitch += pad.pitch;
     }
     const crouch = this.crouchToggle || this.crouchHold;
     if (crouch) sprint = false;
     const s: InputState = {
       move: [mx, mf], yawDelta: this.yaw, pitchDelta: this.pitch, sprint, crouch, headlamp: this.lamp, headlampToggled: this.lampEdge,
-      primary: this.primaryEdge, primaryHeld: this.primaryDown, secondary: this.secondaryEdge, interact: this.interactEdge, ping: this.pingEdge,
-      hotbar: this.hotbarReq, realityCheck: this.realityDown, realityCheckPressed: this.realityEdge,
+      primary: this.primaryEdge, primaryHeld: this.primaryDown || !!pad?.primaryHeld, secondary: this.secondaryEdge, interact: this.interactEdge, ping: this.pingEdge,
+      hotbar: this.hotbarReq, realityCheck: this.realityDown || !!pad?.realityHeld, realityCheckPressed: this.realityEdge,
     };
     this.yaw = this.pitch = 0; this.primaryEdge = this.secondaryEdge = this.interactEdge = this.pingEdge = this.realityEdge = this.lampEdge = false;
     this.hotbarReq = undefined;
@@ -233,18 +285,19 @@ export class Input {
       if ((e.target as HTMLElement)?.tagName === "INPUT" || (e.target as HTMLElement)?.tagName === "TEXTAREA") return;
       if (e.repeat) { if (this.locked) e.preventDefault(); return; }
       this.keys.add(e.code);
-      switch (e.code) {
-        case "KeyF": this.lamp = !this.lamp; this.lampEdge = true; break;
-        case "KeyE": this.interactEdge = true; break;
-        case "KeyQ": this.secondaryEdge = true; break;
-        case "KeyV": this.pingEdge = true; break;
-        case "KeyC": this.crouchToggle = !this.crouchToggle; break;
-        case "Digit1": this.hotbarReq = 0; break;
-        case "Digit2": this.hotbarReq = 1; break;
-        case "Digit3": this.hotbarReq = 2; break;
-        case "Digit4": this.hotbarReq = 3; break;
-        case "Tab": case "Space": if (this.locked) e.preventDefault(); break;
+      switch (this.codeToAction.get(e.code)) {
+        case "lamp": this.lamp = !this.lamp; this.lampEdge = true; break;
+        case "interact": this.interactEdge = true; break;
+        case "use": this.secondaryEdge = true; break;
+        case "ping": this.pingEdge = true; break;
+        case "crouch": if (!this.crouchHold_) this.crouchToggle = !this.crouchToggle; break;
+        case "sprint": if (this.sprintToggle) { this.sprintLatch = !this.sprintLatch; this.latchAt = performance.now(); } break;
+        case "slot1": this.hotbarReq = 0; break;
+        case "slot2": this.hotbarReq = 1; break;
+        case "slot3": this.hotbarReq = 2; break;
+        case "slot4": this.hotbarReq = 3; break;
       }
+      if ((e.code === "Tab" || e.code === "Space") && this.locked) e.preventDefault();
       if (this.locked && (e.code === "ControlLeft" || e.code.startsWith("Arrow"))) e.preventDefault();
     });
     on("keyup", (e) => { this.keys.delete(e.code); });
@@ -253,15 +306,15 @@ export class Input {
       if (!this.enabled) return;
       if (!this.locked) { if (e.button === 0 && e.target === el) this.requestPointerLock(); return; }
       if (e.button === 0) { this.primaryEdge = true; this.primaryDown = true; }
-      else if (e.button === 2) { this.realityDown = true; this.realityEdge = true; }
+      else if (e.button === 2) { this.realityDown = this.realityToggle ? !this.realityDown : true; this.realityEdge = true; }
     });
-    on("mouseup", (e) => { if (e.button === 0) this.primaryDown = false; else if (e.button === 2) this.realityDown = false; });
+    on("mouseup", (e) => { if (e.button === 0) this.primaryDown = false; else if (e.button === 2 && !this.realityToggle) this.realityDown = false; });
     on("contextmenu", (e) => { if (this.locked || e.target === el) e.preventDefault(); });
     on("mousemove", (e) => {
       if (!this.locked || !this.enabled) return;
       if (Math.abs(e.movementX) > 300 || Math.abs(e.movementY) > 300) return; // chrome pointer-lock spikes
       this.yaw -= e.movementX * this.sensitivity;
-      this.pitch -= e.movementY * this.sensitivity;
+      this.pitch -= e.movementY * this.sensitivity * (this.invertY ? -1 : 1);
     });
     on("wheel", (e) => {
       if (!this.locked || !this.enabled) return;
@@ -297,7 +350,7 @@ export class Input {
       });
     }
     this.hold(this.primaryBtn, () => { this.primaryEdge = true; this.primaryDown = true; }, () => { this.primaryDown = false; });
-    this.hold(this.eyeBtn, () => { this.realityDown = true; this.realityEdge = true; }, () => { this.realityDown = false; });
+    this.hold(this.eyeBtn, () => { this.realityDown = this.realityToggle ? !this.realityDown : true; this.realityEdge = true; }, () => { if (!this.realityToggle) this.realityDown = false; });
     this.hold(this.interactBtn, () => { this.interactEdge = true; });
     this.hold(this.lampBtn, () => { this.lamp = !this.lamp; this.lampEdge = true; this.syncButtons(); });
     this.hold(this.crouchBtn, () => { this.crouchToggle = !this.crouchToggle; this.syncButtons(); });
@@ -308,14 +361,15 @@ export class Input {
       e.preventDefault();
       zone.setPointerCapture(e.pointerId);
       const w = window.innerWidth, h = window.innerHeight;
-      if (e.clientX < w * 0.5 && this.stickId < 0 && e.clientY > h * 0.18) {
+      const stickSide = this.lefty ? e.clientX >= w * 0.5 : e.clientX < w * 0.5;
+      if (stickSide && this.stickId < 0 && e.clientY > h * 0.18) {
         this.stickId = e.pointerId; this.stickOrigin = [e.clientX, e.clientY];
         this.stickR = Math.max(44, Math.min(78, Math.min(w, h) * 0.17));
         const b = this.stickBase!; const d = this.stickR * 2;
         b.style.display = "block"; b.style.width = b.style.height = `${d}px`; b.style.left = `${e.clientX - this.stickR}px`; b.style.top = `${e.clientY - this.stickR}px`;
         this.stickIdle!.style.display = "none";
         this.updateStick(e.clientX, e.clientY);
-      } else if (e.clientX >= w * 0.5 && this.lookId < 0) {
+      } else if (!stickSide && this.lookId < 0) {
         this.lookId = e.pointerId; this.lookLast = [e.clientX, e.clientY];
       }
     });
@@ -326,7 +380,7 @@ export class Input {
         const dx = e.clientX - this.lookLast[0], dy = e.clientY - this.lookLast[1];
         this.lookLast = [e.clientX, e.clientY];
         const k = 0.0052 * this.touchSensitivity;
-        this.yaw -= dx * k; this.pitch -= dy * k;
+        this.yaw -= dx * k; this.pitch -= dy * k * (this.invertY ? -1 : 1);
       }
     });
     const end = (e: PointerEvent) => {
@@ -342,9 +396,9 @@ export class Input {
     container.appendChild(root);
     const layoutIdle = () => {
       const w = window.innerWidth, h = window.innerHeight, r = Math.max(44, Math.min(78, Math.min(w, h) * 0.17));
-      const i = this.stickIdle!; i.style.width = i.style.height = `${r * 2}px`; i.style.left = `${Math.min(w * 0.25, w * 0.5 - r - 6) - r}px`; i.style.top = `${h - r * 2 - Math.max(16, h * 0.08) - (w < h ? h * 0.07 : 0)}px`;
+      const i = this.stickIdle!; i.style.width = i.style.height = `${r * 2}px`; i.style.left = `${(this.lefty ? w - Math.min(w * 0.25, w * 0.5 - r - 6) : Math.min(w * 0.25, w * 0.5 - r - 6)) - r}px`; i.style.top = `${h - r * 2 - Math.max(16, h * 0.08) - (w < h ? h * 0.07 : 0)}px`;
     };
-    layoutIdle(); window.addEventListener("resize", layoutIdle); this.cleanups.push(() => window.removeEventListener("resize", layoutIdle));
+    this.layoutIdle = layoutIdle; layoutIdle(); window.addEventListener("resize", layoutIdle); this.cleanups.push(() => window.removeEventListener("resize", layoutIdle));
     this.syncButtons();
     this.setHotbar([], 0);
   }

@@ -34,6 +34,7 @@ export function senseRange(base: number, p: Player): number {
   let r = base;
   if (p.crouch) r *= 0.55;
   if (!p.headlamp) r *= 0.7;
+  if (p.inSmoke) r *= 0.3; // smoke flare: monsters lose track
   return r;
 }
 

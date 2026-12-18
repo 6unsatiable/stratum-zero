@@ -9,7 +9,7 @@ body { margin: 0; -webkit-tap-highlight-color: transparent; }
 #ui {
   position: fixed; inset: 0; pointer-events: none; z-index: 40; color: var(--bone);
   font-family: "Courier New", Courier, ui-monospace, Menlo, Consolas, monospace; font-weight: bold;
-  font-size: clamp(11px, calc(var(--u) * 1.2 + 6.5px), 16px); line-height: 1.25;
+  font-size: calc(clamp(11px, calc(var(--u) * 1.2 + 6.5px), 16px) * var(--tscale, 1)); line-height: 1.25;
   -webkit-font-smoothing: none; font-smooth: never; text-rendering: optimizeSpeed;
   text-shadow: 1px 1px 0 #000;
   -webkit-user-select: none; user-select: none; touch-action: none;

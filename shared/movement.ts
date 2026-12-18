@@ -1,4 +1,5 @@
-import { CELL_SIZE } from "./constants";
+import { CELL_SIZE, FLOOD_SPEED_MULT } from "./constants";
+import { isFlooded } from "./features";
 import type { Level, Room } from "./levelGen";
 import { isWalkable } from "./levelGen";
 import type { Vec3 } from "./types";
@@ -36,7 +37,8 @@ export function stepPlayer(level: Level, x: number, z: number, input: MoveInput,
   const len = Math.hypot(mx, mf);
   if (len > 1) { mx /= len; mf /= len; }
   const s = Math.sin(input.yaw), c = Math.cos(input.yaw);
-  const sp = moveSpeed(input, speedMult) * dt;
+  const [fcx, fcy] = worldToCell(x, z);
+  const sp = moveSpeed(input, isFlooded(level, fcx, fcy) ? speedMult * FLOOD_SPEED_MULT : speedMult) * dt;
   let nx = x + (-s * mf + c * mx) * sp;
   let nz = z + (-c * mf - s * mx) * sp;
   return resolveCollision(level, nx, nz, PLAYER_RADIUS, blocked);

@@ -1,0 +1,107 @@
+import { h, clear } from "./dom";
+import { InkTunnel } from "./inkTunnel";
+import { prefs } from "../game/prefs";
+import { journal } from "../game/journal";
+import { meta } from "../game/meta";
+
+export interface TitleCallbacks {
+  play(): void; coop(): void; training(): void; settings(): void; bestiary(): void; journal(): void; achievements(): void; credits(): void;
+}
+
+const TAGLINES = [
+  "The mine remembers what you take.",
+  "Your eyes lie. Your squad is the only truth you have.",
+  "Do you see that tall thing by the track?",
+  "Bank it before the ground gives out.",
+  "Check what you see. Then check who is checking.",
+];
+
+/** Photosensitivity / content notice shown once on first launch. */
+export class WarnScreen {
+  readonly el = h("div", { class: "warn-screen hidden" });
+  onDone: () => void = () => {};
+  constructor() {
+    const go = (reduce: boolean) => {
+      if (reduce) { prefs.data.reducedFlicker = true; prefs.data.reducedShake = true; }
+      prefs.data.photoAck = true; prefs.save(); this.hide(); this.onDone();
+    };
+    this.el.append(h("div", { class: "px warnbox" },
+      h("div", { class: "warn-icon" }, h("span", null, "!")),
+      h("div", { class: "rtitle" }, "PHOTOSENSITIVITY WARNING"),
+      h("p", null, "STRATUM ZERO contains flashing lights, strobing static, screen shake, sudden loud noises and disturbing imagery. Some players may experience seizures or discomfort."),
+      h("p", { class: "dim" }, "You can change this at any time in Settings > Accessibility."),
+      h("button", { class: "btn primary big", id: "warn-reduce", type: "button", "data-autofocus": "1", on: { click: () => go(true) } }, "Reduce flashing and shake"),
+      h("button", { class: "btn", id: "warn-ok", type: "button", on: { click: () => go(false) } }, "Continue as is")));
+  }
+  show() { this.el.classList.remove("hidden"); }
+  hide() { this.el.classList.add("hidden"); }
+  get visible() { return !this.el.classList.contains("hidden"); }
+}
+
+/** Title screen: ink tunnel backdrop, logo, menu. Sits above the hub lobby until the player picks a path. */
+export class TitleScreen {
+  readonly el = h("div", { class: "title hidden" });
+  readonly tunnel = new InkTunnel();
+  private menu = h("nav", { class: "tmenu", "aria-label": "Main menu" });
+  private tag = h("div", { class: "ttag" });
+  private foot = h("div", { class: "tfoot" });
+  private tagI = 0; private tagTimer = 0;
+
+  constructor(private cb: TitleCallbacks) {
+    const logo = h("div", { class: "tlogo" }, h("div", { class: "t1" }, "STRATUM"), h("div", { class: "t2", "data-text": "ZERO" }, "ZERO"));
+    this.el.append(this.tunnel.canvas, h("div", { class: "tshade" }), h("div", { class: "tcol" }, logo, this.tag, this.menu, this.foot));
+    this.buildMenu();
+    meta.subscribe(() => this.refreshFoot()); journal.subscribe(() => this.refreshFoot());
+    prefs.subscribe((p) => this.tunnel.setReduced(p.reducedFlicker));
+    this.tunnel.setReduced(prefs.data.reducedFlicker);
+    this.refreshFoot();
+  }
+
+  private buildMenu() {
+    clear(this.menu);
+    const b = (id: string, label: string, sub: string, fn: () => void, cls = "") =>
+      h("button", { class: `btn tbtn ${cls}`, id: `menu-${id}`, type: "button", ...(id === "play" ? { "data-autofocus": "1" } : {}), on: { click: () => fn() } }, h("b", null, label), h("small", null, sub));
+    this.menu.append(
+      b("play", "Play", "Begin a run", this.cb.play, "primary"),
+      b("coop", "Co-op", "Squad of 1-4", this.cb.coop),
+      b("training", "Training", "Learn the mine", this.cb.training),
+      b("settings", "Settings", "Graphics, controls, access", this.cb.settings),
+      b("bestiary", "Bestiary", "What lives down there", this.cb.bestiary),
+      b("journal", "Mine Logs", "Recovered pages", this.cb.journal),
+      b("achievements", "Achievements", "Your marks", this.cb.achievements),
+      b("credits", "Credits", "", this.cb.credits));
+  }
+
+  private refreshFoot() {
+    const s = meta.data.stats;
+    this.foot.textContent = `${s.runs} descents - deepest floor ${s.deepest || "none"} - ${journal.unlockedCount()}/${journal.total()} marks - Arrow keys / D-pad to navigate`;
+  }
+
+  get visible() { return !this.el.classList.contains("hidden"); }
+  show() {
+    this.el.classList.remove("hidden"); this.tunnel.start();
+    this.tag.textContent = TAGLINES[this.tagI % TAGLINES.length]!;
+    clearInterval(this.tagTimer);
+    this.tagTimer = window.setInterval(() => {
+      this.tagI++; this.tag.classList.add("swap");
+      setTimeout(() => { this.tag.textContent = TAGLINES[this.tagI % TAGLINES.length]!; this.tag.classList.remove("swap"); }, 420);
+    }, 6500);
+    this.refreshFoot();
+  }
+  hide() { this.el.classList.add("hidden"); this.tunnel.stop(); clearInterval(this.tagTimer); }
+}
+
+export function creditsPanel(): HTMLElement {
+  const row = (a: string, b: string) => h("div", { class: "cr-row" }, h("span", { class: "k" }, a), h("b", null, b));
+  return h("div", { class: "credits" },
+    h("div", { class: "tlogo small" }, h("div", { class: "t1" }, "STRATUM"), h("div", { class: "t2" }, "ZERO")),
+    h("p", { class: "dim" }, "A co-op split-reality extraction horror game."),
+    row("Design and engineering", "The Stratum Survey Company"),
+    row("Renderer", "Three.js, one low-res target, one Bayer blit"),
+    row("Networking", "Authoritative Node server, 20 Hz, zero-leak split reality"),
+    row("Art direction", "Outsider charcoal, ballpoint ink, PS1 dither"),
+    row("Sound", "Procedural Web Audio: drones, drips, whispers"),
+    h("p", { class: "quote" }, "\"Keep the lamp lit. Check what you see with someone you trust. And when the ground shakes, do not look back for the pack. Just go up.\""),
+    h("p", { class: "dim" }, "- Last mine log, unsigned"),
+    h("p", { class: "dim" }, "Thank you for descending."));
+}

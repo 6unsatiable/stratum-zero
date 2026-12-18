@@ -1,0 +1,447 @@
+import * as THREE from "three";
+import { CELL_SIZE, CEILING_HEIGHT, isFlooded, isWalkable, mulberry32, type FloorFeatures, type ItemView, type Level, type Room, type RoomVariant } from "@stratum/shared";
+
+/**
+ * Visuals for the floor-feature layer: room-variant dressing and flooded cells (static, built from the shared level) and
+ * the dynamic item kinds the server streams (locked doors, cracked walls, rubble, ore veins, keys, fuses, the breaker
+ * panel, cave-in / gas / timber hazards, chalk wards, smoke, decoys). Everything is low-poly, nearest-filtered canvas
+ * textures, shared geometries, and disposed with the floor.
+ */
+export const FEATURE_KINDS: ReadonlySet<string> = new Set(["door", "crack", "rubble", "ore", "key", "fuse", "panel", "hazard", "ward", "decoy", "smoke"]);
+
+const LOCK_COLOR: Record<string, number> = { rust: 0x9a4a28, brass: 0xc09a38 };
+const ORE_TINT = [0xc87a45, 0x6fd0c8, 0xf0c850];
+
+interface Vis {
+  group: THREE.Group;
+  kind: string; itemId: string; state: number; value: number; seed: number;
+  billboards: THREE.Object3D[];
+  dust?: Array<{ m: THREE.Mesh; v: number; life: number }>;
+  update?: (t: number, dt: number, cam: THREE.Vector3) => void;
+  extra: Array<() => void>;
+}
+
+export class FeatureVisuals {
+  readonly group = new THREE.Group();
+  private items = new Map<string, Vis>();
+  private disposables: Array<{ dispose(): void }> = [];
+  private t = 0;
+  private water: THREE.InstancedMesh | null = null;
+  private waterTex: THREE.CanvasTexture | null = null;
+  private box = new THREE.BoxGeometry(1, 1, 1);
+  private plane = new THREE.PlaneGeometry(1, 1);
+  private texCache = new Map<string, THREE.CanvasTexture>();
+  private matCache = new Map<string, THREE.Material>();
+  private anim: Array<(t: number, dt: number, cam: THREE.Vector3) => void> = [];
+
+  constructor(private readonly level: Level, private readonly biome: string) {
+    this.disposables.push(this.box, this.plane);
+    this.group.name = "feature-visuals";
+    this.buildDecor();
+  }
+
+  // ───────────────────────── helpers ─────────────────────────
+  private tex(key: string, w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void, repeat = false): THREE.CanvasTexture {
+    let t = this.texCache.get(key);
+    if (t) return t;
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const g = c.getContext("2d")!; g.imageSmoothingEnabled = false;
+    draw(g, w, h);
+    t = new THREE.CanvasTexture(c);
+    t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter;
+    if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    this.texCache.set(key, t); this.disposables.push(t);
+    return t;
+  }
+  private lambert(key: string, color: number, o: { map?: THREE.Texture; emissive?: number; transparent?: boolean; opacity?: number; side?: THREE.Side } = {}): THREE.MeshLambertMaterial {
+    let m = this.matCache.get(key) as THREE.MeshLambertMaterial | undefined;
+    if (m) return m;
+    const params: THREE.MeshLambertMaterialParameters = { color, emissive: new THREE.Color(color).multiplyScalar(o.emissive ?? 0.05), opacity: o.opacity ?? 1 };
+    if (o.map) params.map = o.map;
+    if (o.transparent) params.transparent = true;
+    if (o.side !== undefined) params.side = o.side;
+    m = new THREE.MeshLambertMaterial(params);
+    this.matCache.set(key, m); this.disposables.push(m);
+    return m;
+  }
+  private basic(key: string, o: THREE.MeshBasicMaterialParameters): THREE.MeshBasicMaterial {
+    let m = this.matCache.get(key) as THREE.MeshBasicMaterial | undefined;
+    if (m) return m;
+    m = new THREE.MeshBasicMaterial(o);
+    this.matCache.set(key, m); this.disposables.push(m);
+    return m;
+  }
+  private mesh(g: THREE.BufferGeometry, m: THREE.Material, sx = 1, sy = 1, sz = 1): THREE.Mesh {
+    const me = new THREE.Mesh(g, m); me.scale.set(sx, sy, sz); return me;
+  }
+  private soft(): THREE.CanvasTexture {
+    return this.tex("soft", 64, 64, (g, w, h) => {
+      const gr = g.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2);
+      gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.5, "rgba(255,255,255,.45)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    });
+  }
+  private rockTex(): THREE.CanvasTexture {
+    return this.tex("rock", 64, 64, (g, w, h) => {
+      g.fillStyle = "#4a463e"; g.fillRect(0, 0, w, h);
+      let s = 7; const r = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+      for (let i = 0; i < 260; i++) { const v = 50 + r() * 50; g.fillStyle = `rgb(${v},${v - 4},${v - 10})`; g.fillRect(r() * w, r() * h, 2 + r() * 5, 2 + r() * 4); }
+    }, true);
+  }
+  private crackTex(): THREE.CanvasTexture {
+    return this.tex("crack", 64, 64, (g, w, h) => {
+      g.fillStyle = "#3b372f"; g.fillRect(0, 0, w, h);
+      let s = 91; const r = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+      for (let i = 0; i < 180; i++) { const v = 40 + r() * 40; g.fillStyle = `rgb(${v},${v - 3},${v - 8})`; g.fillRect(r() * w, r() * h, 2 + r() * 4, 2 + r() * 3); }
+      g.strokeStyle = "#0c0b09"; g.lineWidth = 2;
+      for (let k = 0; k < 3; k++) { g.beginPath(); let x = 8 + r() * 48, y = 0; g.moveTo(x, y); while (y < h) { x += (r() - 0.5) * 14; y += 6 + r() * 8; g.lineTo(x, y); } g.stroke(); }
+      g.strokeStyle = "#c9c2a8"; g.lineWidth = 1; g.beginPath(); g.moveTo(w / 2, 6); g.lineTo(w / 2 + 3, 30); g.lineTo(w / 2 - 2, 58); g.stroke();
+    });
+  }
+  private oreTex(tier: number): THREE.CanvasTexture {
+    return this.tex(`ore${tier}`, 32, 32, (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      let s = 40 + tier * 13; const r = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+      g.fillStyle = "#2c2924";
+      g.beginPath(); g.moveTo(3, 8); g.lineTo(14, 1); g.lineTo(28, 6); g.lineTo(31, 19); g.lineTo(22, 30); g.lineTo(8, 28); g.lineTo(1, 17); g.closePath(); g.fill();
+      const tint = ["#d58a52", "#7fe0d4", "#ffd75a"][tier - 1]!;
+      for (let i = 0; i < 26; i++) { g.fillStyle = r() < 0.6 ? tint : "#fff4d0"; g.fillRect(4 + r() * 24, 4 + r() * 24, 2, 2 + (r() < 0.3 ? 1 : 0)); }
+    });
+  }
+  private chalkTex(kind: "circle" | "scribble" | "ward"): THREE.CanvasTexture {
+    return this.tex(`chalk_${kind}`, 128, 128, (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      g.strokeStyle = "rgba(235,230,215,.92)"; g.lineWidth = 3; g.lineCap = "round";
+      let s = kind === "circle" ? 5 : kind === "ward" ? 17 : 29; const r = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+      if (kind === "circle" || kind === "ward") {
+        const cx = w / 2, cy = h / 2;
+        for (const rad of kind === "ward" ? [56, 46] : [58, 40]) { g.beginPath(); for (let a = 0; a <= 6.4; a += 0.2) { const rr = rad + (r() - 0.5) * 3; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.stroke(); }
+        const n = kind === "ward" ? 8 : 5;
+        for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; g.beginPath(); g.moveTo(cx + Math.cos(a) * 30, cy + Math.sin(a) * 30); g.lineTo(cx + Math.cos(a + 0.5) * 50, cy + Math.sin(a + 0.5) * 50); g.lineTo(cx + Math.cos(a - 0.4) * 44, cy + Math.sin(a - 0.4) * 44); g.stroke(); }
+        g.beginPath(); g.arc(cx, cy, 8, 0, 6.3); g.stroke();
+      } else {
+        g.beginPath(); let a = 0, rr = 4; g.moveTo(w / 2, h / 2);
+        for (let i = 0; i < 60; i++) { a += 0.5; rr += 0.9; g.lineTo(w / 2 + Math.cos(a) * rr, h / 2 + Math.sin(a) * rr); } g.stroke();
+        for (let i = 0; i < 3; i++) { const x = 16 + r() * 96, y = 16 + r() * 96; g.beginPath(); g.arc(x, y, 5, 0, 6.3); g.stroke(); g.beginPath(); g.arc(x, y, 1.5, 0, 6.3); g.stroke(); }
+      }
+    });
+  }
+
+  private billboard(mat: THREE.Material, size: number): THREE.Mesh { const m = new THREE.Mesh(this.plane, mat); m.scale.setScalar(size); return m; }
+  private roomSpots(r: Room, rng: () => number, n: number): Array<[number, number]> {
+    const out: Array<[number, number]> = [];
+    for (let i = 0; i < n; i++) out.push([(r.x + 0.4 + rng() * (r.w - 0.8)) * CELL_SIZE, (r.y + 0.4 + rng() * (r.h - 0.8)) * CELL_SIZE]);
+    return out;
+  }
+  /** (cell, direction-to-wall) pairs along a room's walls */
+  private wallFaces(r: Room): Array<{ cx: number; cy: number; dx: number; dy: number }> {
+    const out: Array<{ cx: number; cy: number; dx: number; dy: number }> = [];
+    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++)
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) if (!isWalkable(this.level, x + dx, y + dy)) out.push({ cx: x, cy: y, dx, dy });
+    return out;
+  }
+  private floorDecal(x: number, z: number, size: number, tex: THREE.Texture, opacity = 0.9, key = "decal"): THREE.Mesh {
+    const m = new THREE.Mesh(this.plane, this.basic(`${key}${tex.uuid}${opacity}`, { map: tex, transparent: true, depthWrite: false, opacity, side: THREE.DoubleSide }));
+    m.rotation.x = -Math.PI / 2; m.position.set(x, 0.06, z); m.scale.setScalar(size);
+    return m;
+  }
+
+  // ───────────────────────── static decor ─────────────────────────
+  private buildDecor() {
+    const l = this.level, f: FloorFeatures | undefined = l.features;
+    if (!f) return;
+    const steel = this.lambert("steel", 0x4a4e52), rust = this.lambert("rustmetal", 0x6b4a32), dark = this.lambert("dark", 0x26231f);
+    const wood = this.lambert("wood", 0x6b5230);
+    l.rooms.forEach((r, i) => {
+      const v: RoomVariant = f.variants[i] ?? "plain";
+      if (v === "plain") return;
+      const rng = mulberry32((l.seed ^ Math.imul(i + 1, 0x9e3779b1)) >>> 0);
+      switch (v) {
+        case "machine_shop": {
+          for (const [x, z] of this.roomSpots(r, rng, 2 + (r.w * r.h > 4 ? 1 : 0))) {
+            const mach = new THREE.Group();
+            mach.add(this.mesh(this.box, steel, 1.2, 1.3, 0.9).translateY(0.65));
+            mach.add(this.mesh(this.box, rust, 0.5, 0.7, 0.5).translateY(1.65).translateX(0.2));
+            mach.add(this.mesh(this.box, this.basic("lampA", { color: 0xe0a030 }), 0.1, 0.1, 0.05).translateY(1.1).translateX(-0.35).translateZ(0.46));
+            mach.position.set(x, 0, z); mach.rotation.y = rng() * Math.PI;
+            this.group.add(mach);
+          }
+          for (const wf of this.wallFaces(r).slice(0, 2)) {
+            const bench = this.mesh(this.box, wood, wf.dx ? 0.7 : 2.8, 0.12, wf.dx ? 2.8 : 0.7);
+            const [wx, wz] = [(wf.cx + 0.5) * CELL_SIZE + wf.dx * 1.5, (wf.cy + 0.5) * CELL_SIZE + wf.dy * 1.5];
+            bench.position.set(wx, 0.9, wz); this.group.add(bench);
+            for (const o of [-1.1, 1.1]) { const leg = this.mesh(this.box, wood, 0.1, 0.9, 0.1); leg.position.set(wx + (wf.dx ? 0 : o), 0.45, wz + (wf.dx ? o : 0)); this.group.add(leg); }
+          }
+          break;
+        }
+        case "pump_room": {
+          const pipe = this.lambert("pipe", 0x55503f);
+          const cyl = new THREE.CylinderGeometry(0.16, 0.16, 1, 8); this.disposables.push(cyl);
+          const tank = new THREE.CylinderGeometry(0.75, 0.75, 1.9, 10); this.disposables.push(tank);
+          const [tx, tz] = this.roomSpots(r, rng, 1)[0]!;
+          const t = new THREE.Mesh(tank, this.lambert("tank", 0x3d4c4a)); t.position.set(tx, 0.95, tz); this.group.add(t);
+          for (let k = 0; k < 3; k++) {
+            const p = new THREE.Mesh(cyl, pipe); p.rotation.z = Math.PI / 2; p.scale.set(1, r.w * CELL_SIZE, 1);
+            p.position.set((r.x + r.w / 2) * CELL_SIZE, 2.4 + k * 0.35, (r.y + 0.3 + (k + 0.5) * (r.h - 0.6) / 3) * CELL_SIZE); this.group.add(p);
+          }
+          const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.05, 6, 10), this.lambert("wheel", 0x8a2a1c)); this.disposables.push(wheel.geometry);
+          wheel.position.set(tx, 1.2, tz + 0.78); this.group.add(wheel);
+          break;
+        }
+        case "shrine": {
+          const [cx, cz] = [(r.x + r.w / 2) * CELL_SIZE, (r.y + r.h / 2) * CELL_SIZE];
+          this.group.add(this.floorDecal(cx, cz, Math.min(r.w, r.h) * CELL_SIZE * 0.95, this.chalkTex("circle"), 0.85, "shr"));
+          const wax = this.lambert("wax", 0xd9d0b8, { emissive: 0.2 });
+          const flame = this.basic("flame", { color: 0xffc070 });
+          for (let k = 0; k < 5; k++) {
+            const a = (k / 5) * Math.PI * 2 + 0.3, rad = Math.min(r.w, r.h) * CELL_SIZE * 0.36;
+            const c = this.mesh(this.box, wax, 0.1, 0.32, 0.1); c.position.set(cx + Math.cos(a) * rad, 0.16, cz + Math.sin(a) * rad); this.group.add(c);
+            const fl = this.mesh(this.box, flame, 0.06, 0.1, 0.06); fl.position.set(c.position.x, 0.38, c.position.z); this.group.add(fl);
+            const off = rng() * 6;
+            this.anim.push((t) => { fl.scale.y = 0.1 * (0.8 + 0.4 * Math.sin(t * 17 + off)); });
+          }
+          for (const wf of this.wallFaces(r).slice(0, 4)) {
+            const gm = this.basic(`gr${wf.cx},${wf.cy}`, { map: this.chalkTex("scribble"), transparent: true, depthWrite: false, side: THREE.DoubleSide });
+            const m = new THREE.Mesh(this.plane, gm); m.scale.setScalar(2.2);
+            m.position.set((wf.cx + 0.5) * CELL_SIZE + wf.dx * (CELL_SIZE / 2 - 0.05), 1.7, (wf.cy + 0.5) * CELL_SIZE + wf.dy * (CELL_SIZE / 2 - 0.05));
+            m.rotation.y = Math.atan2(-wf.dx, -wf.dy); this.group.add(m);
+          }
+          break;
+        }
+        case "collapsed_hall": {
+          const rub = this.lambert("rubble", 0x57524a);
+          for (const [x, z] of this.roomSpots(r, rng, 3)) {
+            for (let k = 0; k < 9; k++) {
+              const s = 0.25 + rng() * 0.6, b = this.mesh(this.box, rub, s, s * (0.5 + rng() * 0.7), s);
+              b.position.set(x + (rng() - 0.5) * 1.8, s * 0.3, z + (rng() - 0.5) * 1.8); b.rotation.set(rng() * 0.8, rng() * 3, rng() * 0.8); this.group.add(b);
+            }
+          }
+          const beam = this.mesh(this.box, wood, 0.28, 0.28, 3.4);
+          const [bx, bz] = this.roomSpots(r, rng, 1)[0]!; beam.position.set(bx, 1.1, bz); beam.rotation.set(0.5, rng() * 3, 0.2); this.group.add(beam);
+          break;
+        }
+        default: break;
+      }
+    });
+
+    // water: sump rooms and wet corridor stretches share one instanced plane
+    const cells: Array<[number, number]> = [];
+    for (let y = 0; y < l.h; y++) for (let x = 0; x < l.w; x++) if (isFlooded(l, x, y)) cells.push([x, y]);
+    if (cells.length) {
+      this.waterTex = this.tex("water", 64, 64, (g, w, h) => {
+        g.fillStyle = "#20323a"; g.fillRect(0, 0, w, h);
+        let s = 3; const r = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+        for (let i = 0; i < 70; i++) { g.fillStyle = r() < 0.5 ? "#2c4752" : "#16242b"; g.fillRect(r() * w, r() * h, 6 + r() * 12, 1 + r() * 2); }
+      }, true);
+      const mat = new THREE.MeshBasicMaterial({ map: this.waterTex, transparent: true, opacity: 0.62, depthWrite: false, color: this.biome === "seepage" ? 0x9ab8c4 : 0x8aa0a8 });
+      this.disposables.push(mat);
+      this.water = new THREE.InstancedMesh(this.plane, mat, cells.length);
+      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
+      cells.forEach(([x, y], i) => { m4.compose(new THREE.Vector3((x + 0.5) * CELL_SIZE, 0.14, (y + 0.5) * CELL_SIZE), q, new THREE.Vector3(CELL_SIZE, CELL_SIZE, 1)); this.water!.setMatrixAt(i, m4); });
+      this.water.instanceMatrix.needsUpdate = true;
+      this.group.add(this.water);
+      this.anim.push((t) => { this.waterTex!.offset.set(t * 0.015, t * 0.01); });
+    }
+    void dark; void CEILING_HEIGHT;
+  }
+
+  // ───────────────────────── dynamic items ─────────────────────────
+  private make(iv: ItemView): Vis {
+    const group = new THREE.Group();
+    const vis: Vis = { group, kind: iv.kind, itemId: iv.itemId, state: iv.state ?? 0, value: iv.value ?? 0, seed: Math.random() * 100, billboards: [], extra: [] };
+    group.position.set(iv.pos[0], iv.pos[1], iv.pos[2]);
+    const [cx, cy] = [Math.floor(iv.pos[0] / CELL_SIZE), Math.floor(iv.pos[2] / CELL_SIZE)];
+    let s = (Math.abs(iv.pos[0] * 31 + iv.pos[2] * 17) | 0) >>> 0;
+    const rnd = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+    switch (iv.kind) {
+      case "door": {
+        const lock = iv.itemId.replace("door_", "");
+        const col = LOCK_COLOR[lock] ?? 0x888888;
+        const alongX = isWalkable(this.level, cx - 1, cy) && isWalkable(this.level, cx + 1, cy);
+        const slab = this.mesh(this.box, this.lambert(`door${lock}`, col, { map: this.tex("planks", 32, 32, (g, w, h) => {
+          g.fillStyle = "#7a5a3a"; g.fillRect(0, 0, w, h);
+          for (let i = 0; i < 4; i++) { g.fillStyle = i % 2 ? "#6a4c30" : "#85643e"; g.fillRect(i * 8, 0, 7, h); g.fillStyle = "#2a1c10"; g.fillRect(i * 8 + 7, 0, 1, h); }
+          g.fillStyle = "#222"; for (const y of [4, 26]) g.fillRect(0, y, w, 3);
+        }) }), alongX ? 0.4 : 3.9, 3.3, alongX ? 3.9 : 0.4);
+        slab.position.y = 1.65; group.add(slab);
+        const lockBox = this.mesh(this.box, this.lambert(`lock${lock}`, col, { emissive: 0.5 }), 0.4, 0.45, 0.4); lockBox.position.set(0, 1.35, 0); group.add(lockBox);
+        const shackle = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.045, 6, 10, Math.PI), this.lambert("shackle", 0x777777)); this.disposables.push(shackle.geometry);
+        shackle.position.set(0, 1.6, 0); group.add(shackle);
+        break;
+      }
+      case "crack": {
+        const m = this.mesh(this.box, this.lambert("crackwall", 0x8a867c, { map: this.crackTex() }), CELL_SIZE - 0.02, CEILING_HEIGHT - 0.02, CELL_SIZE - 0.02);
+        m.position.y = CEILING_HEIGHT / 2; group.add(m);
+        const dustMat = this.basic("crackglow", { map: this.soft(), transparent: true, depthWrite: false, opacity: 0.18, color: 0xcfc6a8 });
+        const g = this.billboard(dustMat, 2.2); g.position.y = 1.4; vis.billboards.push(g); group.add(g);
+        break;
+      }
+      case "rubble": {
+        const rub = this.lambert("rubblepile", 0x5d574d, { map: this.rockTex() });
+        for (let k = 0; k < 26; k++) {
+          const sz = 0.5 + rnd() * 0.9, b = this.mesh(this.box, rub, sz, sz * (0.6 + rnd() * 0.7), sz);
+          const a = rnd() * 6.283, rad = rnd() * 1.5;
+          b.position.set(Math.cos(a) * rad, 0.3 + (1.5 - rad) * 0.5 + rnd() * 0.3, Math.sin(a) * rad); b.rotation.set(rnd(), rnd() * 3, rnd()); group.add(b);
+        }
+        break;
+      }
+      case "ore": {
+        const tier = Math.max(1, Math.min(3, iv.state ?? 1));
+        const m = new THREE.Mesh(this.plane, this.lambert(`ore${tier}`, 0xffffff, { map: this.oreTex(tier), transparent: true, emissive: 0.35, side: THREE.DoubleSide }));
+        (m.material as THREE.MeshLambertMaterial).alphaTest = 0.4; m.scale.set(1.5, 1.5, 1); m.rotation.y = iv.face ?? 0; group.add(m);
+        const gl = this.billboard(this.basic(`oreglint${tier}`, { map: this.soft(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: ORE_TINT[tier - 1] }), 1.1);
+        gl.position.set(0, 0, 0.1); vis.billboards.push(gl); group.add(gl);
+        const sc = this.billboard(this.basic(`orescan${tier}`, { map: this.soft(), transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, color: ORE_TINT[tier - 1], opacity: 0.85 }), 1.2);
+        sc.renderOrder = 999; sc.visible = false; sc.name = "scan"; vis.billboards.push(sc); group.add(sc);
+        vis.update = (t) => { (gl.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.35 * Math.sin(t * 2.2 + vis.seed); };
+        break;
+      }
+      case "key": {
+        const col = LOCK_COLOR[iv.itemId.replace("key_", "")] ?? 0xcccccc;
+        const mat = this.lambert(`key${col}`, col, { emissive: 0.45 });
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.035, 6, 10), mat); this.disposables.push(ring.geometry);
+        ring.position.y = 0.28; group.add(ring);
+        const shaft = this.mesh(this.box, mat, 0.05, 0.36, 0.05); shaft.position.y = 0.0; group.add(shaft);
+        for (const y of [-0.12, -0.04]) { const tooth = this.mesh(this.box, mat, 0.14, 0.05, 0.05); tooth.position.set(0.06, y, 0); group.add(tooth); }
+        group.position.y = 0.7;
+        const gl = this.billboard(this.basic("keyglint", { map: this.soft(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: col, opacity: 0.6 }), 0.9); gl.position.y = 0.05; vis.billboards.push(gl); group.add(gl);
+        vis.update = (t) => { group.rotation.y = t * 1.6; group.position.y = 0.7 + Math.sin(t * 2 + vis.seed) * 0.06; };
+        break;
+      }
+      case "fuse": {
+        const glass = this.lambert("fuseglass", 0xc8d8e0, { transparent: true, opacity: 0.55, emissive: 0.2 });
+        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.46, 8), glass); this.disposables.push(cyl.geometry);
+        group.add(cyl);
+        const core = this.mesh(this.box, this.basic("fusecore", { color: 0xff9a30 }), 0.04, 0.34, 0.04); group.add(core);
+        for (const y of [-0.25, 0.25]) { const cap = this.mesh(this.box, this.lambert("fusecap", 0x8a6a30), 0.26, 0.05, 0.26); cap.position.y = y; group.add(cap); }
+        group.position.y = 0.65;
+        const gl = this.billboard(this.basic("fuseglint", { map: this.soft(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xff9a30, opacity: 0.55 }), 0.9); vis.billboards.push(gl); group.add(gl);
+        vis.update = (t) => { group.rotation.y = t * 1.2; group.position.y = 0.65 + Math.sin(t * 2 + vis.seed) * 0.06; core.scale.y = 0.34 * (0.8 + 0.2 * Math.sin(t * 9)); };
+        break;
+      }
+      case "panel": {
+        const body = this.mesh(this.box, this.lambert("panelbody", 0x3a3f42), 1.1, 1.8, 0.5); body.position.y = 0.9; group.add(body);
+        const door = this.mesh(this.box, this.lambert("paneldoor", 0x4a5054), 0.95, 1.6, 0.06); door.position.set(0, 0.9, 0.28); group.add(door);
+        const lamps: THREE.Mesh[] = [];
+        for (let k = 0; k < 3; k++) {
+          const lm = this.mesh(this.box, this.basic(`lamp${k}`, { color: 0xff3020 }).clone(), 0.12, 0.12, 0.05); lm.position.set(-0.28 + k * 0.28, 1.45, 0.33); lamps.push(lm); group.add(lm);
+          vis.extra.push(() => (lm.material as THREE.Material).dispose());
+        }
+        vis.update = (t) => {
+          lamps.forEach((lm, k) => {
+            const lit = k < vis.state;
+            (lm.material as THREE.MeshBasicMaterial).color.setHex(lit ? 0x40ff70 : 0xff3020);
+            lm.visible = lit || Math.sin(t * 5 + k) > -0.3;
+          });
+        };
+        break;
+      }
+      case "hazard": this.makeHazard(iv, vis, rnd); break;
+      case "ward": {
+        const m = this.floorDecal(0, 0, 8.4, this.chalkTex("ward"), 0.9, "ward"); m.position.y = 0.07; group.add(m);
+        vis.update = (t) => { m.rotation.z = t * 0.08; (m.material as THREE.MeshBasicMaterial).opacity = Math.min(0.9, (vis.value / 6) * 0.9) * (0.85 + 0.15 * Math.sin(t * 3)); };
+        break;
+      }
+      case "smoke": {
+        const mat = this.basic("smokepuff", { map: this.soft(), transparent: true, depthWrite: false, color: 0xc86a58, opacity: 0.5 });
+        for (let k = 0; k < 10; k++) { const p = this.billboard(mat.clone(), 3.2 + rnd() * 2); p.position.set((rnd() - 0.5) * 6, 0.6 + rnd() * 1.8, (rnd() - 0.5) * 6); vis.billboards.push(p); group.add(p); vis.extra.push(() => (p.material as THREE.Material).dispose()); }
+        vis.update = (t) => { group.children.forEach((c, k) => { c.position.y += Math.sin(t * 0.7 + k) * 0.002; ((c as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = Math.min(0.5, vis.value / 3) * (0.75 + 0.25 * Math.sin(t + k)); }); };
+        break;
+      }
+      case "decoy": {
+        const b = this.mesh(this.box, this.lambert("decoybody", 0x5a5a4a), 0.28, 0.2, 0.2); b.position.y = 0.1; group.add(b);
+        const led = this.mesh(this.box, this.basic("decoyled", { color: 0xff3020 }).clone(), 0.07, 0.07, 0.07); led.position.set(0.08, 0.24, 0); group.add(led);
+        vis.extra.push(() => (led.material as THREE.Material).dispose());
+        vis.update = (t) => { led.visible = Math.sin(t * 22) > 0; b.rotation.y = Math.sin(t * 30) * 0.12; };
+        break;
+      }
+    }
+    this.group.add(group);
+    return vis;
+  }
+
+  private makeHazard(iv: ItemView, vis: Vis, rnd: () => number) {
+    const group = vis.group;
+    if (iv.itemId === "cave_in") {
+      const decal = new THREE.Mesh(this.plane, this.basic("ceilcrack", { map: this.crackTex(), transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
+      decal.rotation.x = Math.PI / 2; decal.position.y = CEILING_HEIGHT - 0.03; decal.scale.setScalar(3.6); group.add(decal);
+      vis.dust = [];
+      const baseX = group.position.x;
+      const dustMat = this.basic("dustbit", { color: 0xb5ad98 });
+      vis.update = (t, dt) => {
+        const warn = vis.state === 1;
+        (decal.material as THREE.MeshBasicMaterial).opacity = warn ? 0.95 : 0.45;
+        group.position.x = baseX + (warn ? Math.sin(t * 60) * 0.05 : 0); // the ceiling shudders
+        if (warn) {
+          if (Math.random() < dt * 60 && vis.dust!.length < 26) {
+            const m = this.mesh(this.box, dustMat, 0.07, 0.07, 0.07);
+            m.position.set((Math.random() - 0.5) * 3.8, CEILING_HEIGHT - 0.1, (Math.random() - 0.5) * 3.8); group.add(m);
+            vis.dust!.push({ m, v: 0, life: 1.2 });
+          }
+        }
+        for (let i = vis.dust!.length - 1; i >= 0; i--) {
+          const d = vis.dust![i]!; d.v += dt * 7; d.m.position.y -= d.v * dt; d.life -= dt;
+          if (d.life <= 0 || d.m.position.y <= 0.05) { d.m.removeFromParent(); vis.dust!.splice(i, 1); }
+        }
+      };
+    } else if (iv.itemId === "gas") {
+      const mat = this.basic("gaspuff", { map: this.soft(), transparent: true, depthWrite: false, color: 0x7fd860, opacity: 0.34 });
+      for (let k = 0; k < 8; k++) {
+        const p = this.billboard(mat.clone(), 2.4 + rnd() * 1.8); p.position.set((rnd() - 0.5) * 4.6, 0.3 + rnd() * 1.5, (rnd() - 0.5) * 4.6);
+        p.userData.o = rnd() * 6; vis.billboards.push(p); group.add(p); vis.extra.push(() => (p.material as THREE.Material).dispose());
+      }
+      vis.update = (t) => { group.children.forEach((c) => { const o = c.userData.o as number; c.position.x += Math.sin(t * 0.6 + o) * 0.003; c.position.y += Math.cos(t * 0.5 + o) * 0.002; ((c as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.26 + 0.1 * Math.sin(t * 1.3 + o); }); };
+    } else if (iv.itemId === "timber") {
+      const wood = this.lambert("timber", 0x6e5532);
+      const sprung = vis.state === 1;
+      for (let k = 0; k < 6; k++) {
+        const p = this.mesh(this.box, wood, sprung ? 0.7 + rnd() * 0.7 : 1.6, 0.08, 0.26);
+        p.position.set((rnd() - 0.5) * (sprung ? 2.6 : 0.9), 0.05 + k * 0.012, (k - 2.5) * 0.28 + (sprung ? (rnd() - 0.5) * 1.4 : 0));
+        p.rotation.y = sprung ? rnd() * 3 : (rnd() - 0.5) * 0.12; if (sprung) p.rotation.z = (rnd() - 0.5) * 0.4;
+        group.add(p);
+      }
+      if (!sprung) { const nail = this.mesh(this.box, this.basic("nail", { color: 0xaaa090 }), 0.05, 0.02, 0.05); nail.position.y = 0.17; group.add(nail); }
+    }
+  }
+
+  // ───────────────────────── frame ─────────────────────────
+  sync(items: readonly ItemView[], dt: number, cam: THREE.Vector3, scanLevel = 0) {
+    this.t += dt;
+    const seen = new Set<string>();
+    for (const iv of items) {
+      if (!FEATURE_KINDS.has(iv.kind)) continue;
+      seen.add(iv.id);
+      let v = this.items.get(iv.id);
+      // rebuild when a stateful hazard changes phase (cave-in warn, timber sprung) or a panel/ward needs new geometry
+      if (v && v.kind === "hazard" && v.state !== (iv.state ?? 0) && iv.itemId === "timber") { this.remove(iv.id); v = undefined; }
+      if (!v) { v = this.make(iv); this.items.set(iv.id, v); }
+      v.state = iv.state ?? 0; v.value = iv.value ?? 0;
+      for (const b of v.billboards) {
+        if (b.name === "scan") b.visible = !!iv.scan;
+        b.rotation.y = Math.atan2(cam.x - (v.group.position.x + b.position.x), cam.z - (v.group.position.z + b.position.z));
+      }
+      v.update?.(this.t, dt, cam);
+    }
+    for (const id of [...this.items.keys()]) if (!seen.has(id)) this.remove(id);
+    for (const a of this.anim) a(this.t, dt, cam);
+    void scanLevel;
+  }
+
+  private remove(id: string) {
+    const v = this.items.get(id); if (!v) return;
+    v.extra.forEach((f) => f());
+    v.group.removeFromParent();
+    this.items.delete(id);
+  }
+
+  /** Brief dust/impact burst helper for the layer (positions in world space). */
+  get counts() { return { items: this.items.size }; }
+
+  dispose() {
+    for (const id of [...this.items.keys()]) this.remove(id);
+    this.water?.dispose();
+    for (const d of this.disposables) d.dispose();
+    this.disposables = []; this.texCache.clear(); this.matCache.clear(); this.anim = [];
+    this.group.removeFromParent(); this.group.clear();
+  }
+}

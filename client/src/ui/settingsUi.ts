@@ -1,0 +1,125 @@
+import { meta } from "../game/meta";
+import { ACTIONS, DEFAULT_PREFS, keyLabel, prefs, type CaptionMode, type ColorMode } from "../game/prefs";
+import { isMobileDevice } from "../engine/device";
+import { h, clear } from "./dom";
+
+/**
+ * Tabbed settings: Graphics / Audio / Controls / Access. Every control writes straight into the persisted stores and calls
+ * `onChange`, so the game applies the new value on the spot (no "Apply" button).
+ */
+type TabId = "graphics" | "audio" | "controls" | "access";
+let lastTab: TabId = "graphics";
+
+export function settingsPanel(onChange: () => void, opts: { startTab?: TabId } = {}): HTMLElement {
+  const s = meta.data.settings, p = prefs.data;
+  const commitMeta = () => { meta.save(); onChange(); };
+  const commitPrefs = () => { prefs.save(); onChange(); };
+  const body = h("div", { class: "set-body" });
+  const tabs = h("div", { class: "set-tabs", role: "tablist" });
+
+  const slider = (id: string, label: string, desc: string, min: number, max: number, step: number, get: () => number, set: (v: number) => void, fmt: (v: number) => string, commit: () => void) => {
+    const val = h("span", { class: "sval" }, fmt(get()));
+    const inp = h("input", { type: "range", id, min: String(min), max: String(max), step: String(step), value: String(get()), "aria-label": label });
+    inp.addEventListener("input", () => { set(Number(inp.value)); val.textContent = fmt(get()); commit(); });
+    return h("label", { class: "srow" }, h("span", { class: "sl" }, label, desc ? h("small", null, desc) : null), inp, val);
+  };
+  const toggle = (id: string, label: string, desc: string, get: () => boolean, set: (v: boolean) => void, commit: () => void) => {
+    const b = h("button", { class: `toggle${get() ? " on" : ""}`, id, type: "button", role: "switch", "aria-checked": String(get()) }, get() ? "ON" : "OFF");
+    b.addEventListener("click", () => { set(!get()); b.classList.toggle("on", get()); b.textContent = get() ? "ON" : "OFF"; b.setAttribute("aria-checked", String(get())); commit(); });
+    return h("div", { class: "srow" }, h("span", { class: "sl" }, label, desc ? h("small", null, desc) : null), b);
+  };
+  const choice = <T extends string>(id: string, label: string, desc: string, opts2: Array<[T, string]>, get: () => T, set: (v: T) => void, commit: () => void) => {
+    const wrap = h("div", { class: "seg", role: "radiogroup", "aria-label": label });
+    const paint = () => { for (const c of Array.from(wrap.children)) c.classList.toggle("on", (c as HTMLElement).dataset.v === get()); };
+    for (const [v, t] of opts2) wrap.append(h("button", { class: "segbtn", type: "button", role: "radio", "data-v": v, on: { click: () => { set(v); paint(); commit(); } } }, t));
+    paint();
+    return h("div", { class: "srow col", id }, h("span", { class: "sl" }, label, desc ? h("small", null, desc) : null), wrap);
+  };
+  const head = (t: string) => h("div", { class: "shead" }, t);
+
+  const graphics = () => [
+    head("Image"),
+    slider("s-res", "Render scale", "Lower is chunkier and faster", 0.28, 0.6, 0.02, () => s.resScale, (v) => (s.resScale = v), (v) => Math.round(v * 100) + "% " + (v < 0.34 ? "chunky" : v < 0.46 ? "classic" : "crisp"), commitMeta),
+    slider("s-dither", "Dither strength", "Bayer pattern vs flat colour bands", 0, 1, 0.05, () => p.dither, (v) => (p.dither = v), (v) => (v <= 0.02 ? "off" : Math.round(v * 100) + "%"), commitPrefs),
+    toggle("s-jitter", "Vertex jitter", "PS1-style wobbling geometry", () => s.jitter, (v) => (s.jitter = v), commitMeta),
+    slider("s-fov", "Field of view", "Wider sees more, bends the edges", 60, 100, 1, () => p.fov, (v) => (p.fov = v), (v) => `${Math.round(v)} deg`, commitPrefs),
+    slider("s-bob", "View bob", "Head and tool sway while walking", 0, 1.5, 0.05, () => p.viewBob, (v) => (p.viewBob = v), (v) => (v <= 0.02 ? "off" : Math.round(v * 100) + "%"), commitPrefs),
+    head("Overlay"),
+    toggle("s-stats", "Show ping / FPS", "Network and frame stats", () => s.showStats, (v) => (s.showStats = v), commitMeta),
+  ];
+  const audio = () => [
+    head("Volume"),
+    slider("s-vol", "Master volume", "", 0, 1, 0.01, () => s.volume, (v) => (s.volume = v), (v) => Math.round(v * 100) + "%", commitMeta),
+    h("div", { class: "hint", id: "settings-audio-extra" }, "Sounds are generated live. Spatial audio works best on headphones."),
+  ];
+  const controls = () => {
+    const out: Array<HTMLElement | null> = [
+      head("Look"),
+      slider("s-sens", "Mouse sensitivity", "", 0.2, 3, 0.05, () => s.sensitivity, (v) => (s.sensitivity = v), (v) => v.toFixed(2) + "x", commitMeta),
+      isMobileDevice ? slider("s-tsens", "Touch look sensitivity", "", 0.3, 3, 0.05, () => s.touchSensitivity, (v) => (s.touchSensitivity = v), (v) => v.toFixed(2) + "x", commitMeta) : null,
+      toggle("s-invert", "Invert Y axis", "Push up to look down", () => p.invertY, (v) => (p.invertY = v), commitPrefs),
+      head("Hold or toggle"),
+      toggle("s-sprint-toggle", "Toggle sprint", "Tap once to run until you stop", () => p.sprintToggle, (v) => (p.sprintToggle = v), commitPrefs),
+      toggle("s-crouch-hold", "Hold to crouch", "Off: press once to crouch, again to stand", () => p.crouchHold, (v) => (p.crouchHold = v), commitPrefs),
+      toggle("s-reality-toggle", "Toggle Reality Check", "Off: hold the button while checking", () => p.realityToggle, (v) => (p.realityToggle = v), commitPrefs),
+    ];
+    if (isMobileDevice) {
+      out.push(head("Touch layout"),
+        toggle("s-lefty", "Left-handed layout", "Swaps the thumbstick and the buttons", () => p.leftHanded, (v) => (p.leftHanded = v), commitPrefs),
+        slider("s-btnsize", "Button size", "", 0.8, 1.4, 0.05, () => p.buttonSize, (v) => (p.buttonSize = v), (v) => Math.round(v * 100) + "%", commitPrefs));
+    }
+    out.push(head("Gamepad"),
+      slider("s-pad-sens", "Look speed", "Right stick", 0.4, 2.5, 0.05, () => p.gamepadSens, (v) => (p.gamepadSens = v), (v) => v.toFixed(2) + "x", commitPrefs),
+      slider("s-pad-dead", "Stick dead zone", "Raise it if the view drifts", 0.05, 0.4, 0.01, () => p.gamepadDeadzone, (v) => (p.gamepadDeadzone = v), (v) => Math.round(v * 100) + "%", commitPrefs));
+    if (!isMobileDevice) out.push(head("Key bindings"), bindingsTable(), h("button", { class: "btn small", id: "reset-binds", type: "button", on: { click: () => { prefs.resetBindings(); onChange(); render(); } } }, "Reset to defaults"));
+    return out;
+  };
+  const access = () => [
+    head("Photosensitivity"),
+    toggle("s-flicker", "Reduce flicker and flashing", "Steadier lamp, dimmer screen flashes, no strobing", () => p.reducedFlicker, (v) => (p.reducedFlicker = v), commitPrefs),
+    toggle("s-shake", "Reduce camera shake", "Calmer hits, tremors and roars", () => p.reducedShake, (v) => (p.reducedShake = v), commitPrefs),
+    head("Captions"),
+    choice<CaptionMode>("s-captions", "Sound captions", "Direction arrows show where a sound came from", [["off", "Off"], ["hallucinations", "Phantom sounds"], ["all", "All sounds"]],
+      () => (s.subtitles ? p.captions === "all" ? "all" : "hallucinations" : "off"),
+      (v) => { s.subtitles = v !== "off"; p.captions = v; meta.save(); }, commitPrefs),
+    head("Vision"),
+    choice<ColorMode>("s-color", "Colour-blind HUD", "Re-colours health, Lucidity and alerts", [["off", "Off"], ["deuteranopia", "Deuter."], ["protanopia", "Protan."], ["tritanopia", "Tritan."], ["mono", "Mono"]], () => p.colorMode, (v) => (p.colorMode = v), commitPrefs),
+    toggle("s-contrast", "High contrast text", "Solid backing behind small text", () => p.highContrast, (v) => (p.highContrast = v), commitPrefs),
+    slider("s-text", "Text size", "", 0.85, 1.5, 0.05, () => p.textScale, (v) => (p.textScale = v), (v) => Math.round(v * 100) + "%", commitPrefs),
+    head("Guidance"),
+    toggle("s-hints", "Contextual hints", "One-time tips the first time something happens", () => p.hints, (v) => (p.hints = v), commitPrefs),
+    h("button", { class: "btn small", id: "reset-hints", type: "button", on: { click: () => { prefs.resetOnboarding(); onChange(); render(); } } }, "Replay training and hints"),
+  ];
+
+  function bindingsTable(): HTMLElement {
+    const t = h("div", { class: "binds" });
+    for (const a of ACTIONS) {
+      const btn = h("button", { class: "keycap", id: `bind-${a.id}`, type: "button" }, keyLabel(p.bindings[a.id]));
+      btn.addEventListener("click", () => {
+        btn.textContent = "press a key..."; btn.classList.add("capture"); btn.dataset.capture = "1";
+        const done = (code?: string) => {
+          window.removeEventListener("keydown", on, true); delete btn.dataset.capture; btn.classList.remove("capture");
+          if (code) { prefs.bind(a.id, code); onChange(); render(); } else btn.textContent = keyLabel(p.bindings[a.id]);
+        };
+        const on = (e: KeyboardEvent) => { e.preventDefault(); e.stopPropagation(); done(e.code === "Escape" ? undefined : e.code); };
+        window.addEventListener("keydown", on, true);
+      });
+      t.append(h("div", { class: "brow2" }, h("span", null, a.label), btn));
+    }
+    return t;
+  }
+
+  const defs: Array<[TabId, string, () => Array<HTMLElement | null>]> = [["graphics", "Graphics", graphics], ["audio", "Audio", audio], ["controls", "Controls", controls], ["access", "Access", access]];
+  let cur: TabId = opts.startTab ?? lastTab;
+  function render() {
+    lastTab = cur;
+    const keep = body.scrollTop;
+    clear(tabs); clear(body);
+    for (const [id, label] of defs) tabs.append(h("button", { class: `tab${cur === id ? " on" : ""}`, id: `set-tab-${id}`, type: "button", role: "tab", "aria-selected": String(cur === id), ...(cur === id ? { "data-autofocus": "1" } : {}), on: { click: () => { cur = id; render(); body.scrollTop = 0; } } }, label));
+    for (const el of defs.find((d) => d[0] === cur)![2]()) if (el) body.append(el);
+    body.scrollTop = keep;
+  }
+  render();
+  void DEFAULT_PREFS;
+  return h("div", { class: "settings sx" }, tabs, body);
+}

@@ -17,7 +17,7 @@ import { generateTexture } from "./textures";
 
 export interface EntityView {
   id: string; archetype: EnemyId; scope?: "shared" | "private"; pos: Vec3; yaw: number; anim?: string; frame?: number;
-  hp?: number; maxHp?: number; disguise?: string; alert?: number; staggered?: boolean;
+  hp?: number; maxHp?: number; disguise?: string; alert?: number; staggered?: boolean; boss?: boolean;
 }
 
 // ───────────────────────── sprite drawing ─────────────────────────
@@ -213,6 +213,16 @@ const DRAW: Record<EnemyId, (g: G, f: number, base: Rng, j: Rng) => void> = {
   shadow_tall: drawShadowTall, eye_cluster: drawEyeCluster, static_husk: drawHusk, mimic: drawSpider,
   whisperer: drawMarks, grinning_man: drawGrinner, spiral_hound: drawHound, foreman: drawForeman,
 };
+
+/** Draw one frame of an archetype's ink sketch onto a fresh canvas (journal / bestiary UI reuses the in-game art). */
+export function archetypeSketch(arch: EnemyId, frame = 0): HTMLCanvasElement {
+  const s = SPECS[arch];
+  let seed = 0; for (let i = 0; i < arch.length; i++) seed = (seed * 31 + arch.charCodeAt(i)) >>> 0;
+  const c = document.createElement("canvas"); c.width = s.cw; c.height = s.ch;
+  DRAW[arch](c.getContext("2d")!, frame % s.frames, mulberry32(seed), mulberry32(seed + ((frame % s.frames) + 1) * 977));
+  return c;
+}
+export const archetypeFrameCount = (arch: EnemyId) => SPECS[arch].frames;
 
 function makeFrames(arch: EnemyId): THREE.CanvasTexture[] {
   const s = SPECS[arch];
@@ -414,7 +424,8 @@ export class EntityRenderer {
       m.position.set(e.pos[0] + Math.cos(yawToCam) * v.jx, e.pos[1] + v.jy, e.pos[2] - Math.sin(yawToCam) * v.jx);
       m.rotation.set(0, yawToCam, v.jr + (attacking ? Math.sin(this.t * 50) * 0.03 : 0));
       const pop = Math.min(1, age * 4);
-      m.scale.set(spec.w * v.js * pop, spec.h * v.js * sizeK * pop, 1);
+      const bossK = e.boss ? 1.5 : 1;
+      m.scale.set(spec.w * v.js * pop * bossK, spec.h * v.js * sizeK * pop * bossK, 1);
       if (v.arch === "eye_cluster") { m.position.y = e.pos[1] + 0.2; }
       if (v.arch === "spiral_hound") m.position.y += 0.02;
       if (v.arch === "grinning_man") m.position.y += 0.06 + Math.sin(this.t * 1.6) * 0.03;

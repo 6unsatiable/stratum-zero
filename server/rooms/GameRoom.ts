@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { WebSocket } from "ws";
 import {
-  CELL_SIZE, RECONNECT_GRACE_MS, TICK_MS, biomeForFloor, collapseMsForFloor, generateLevel, hasFreightElevator,
-  hasLineOfSight, ITEMS, pushMultiplier, solidAt, spawnWorldPos, stepPlayer, worldToCell,
-  type ClientMsg, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunPhase, type ServerMsg, type Vec3,
+  CELL_SIZE, RECONNECT_GRACE_MS, TICK_MS, biomeForFloor, collapseMsForFloor, dailyId, dailySeed, generateLevel, hasFreightElevator,
+  hasLineOfSight, isFinalFloor, needsBreaker, pushMultiplier, solidAt, spawnWorldPos, stepPlayer, tuningFor, worldToCell,
+  type ClientMsg, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunMode, type RunPhase, type ServerMsg, type Vec3,
   type ItemView, type Room,
 } from "@stratum/shared";
 import {
-  EMPTY_SLOT, carriedValue, createPlayer, packCapFor, resetPlayerForRun, round2,
+  EMPTY_SLOT, carriedValue, createPlayer, packCapFor, pingRange, resetPlayerForRun, round2, sprintCostMult, staminaRegenMult,
   type Barricade, type LightZone, type NoiseEvent, type Player, type SnapshotEntity, type SnapshotMsg, type WorldItem,
 } from "./state";
 import { sanitizeUpgrades } from "./state";
@@ -16,11 +16,16 @@ import { bankCarried, dropCrate, extractPayout, populateFloor, promptForItem, tr
 import { cancelChannel, handleAction, startHandRevive, updateStatus } from "../systems/combat";
 import { LucidityManager } from "../systems/lucidity";
 import { SplitReality } from "../systems/splitReality";
+import { FloorState, type FeatureInteract } from "../systems/floorState";
+import { Director } from "../systems/director";
+import { RunMeta } from "../systems/runMeta";
 
 export const MAX_PLAYERS = 4;
 const TICK_S = TICK_MS / 1000;
 const BLEED_OUT_MS = 45_000;
 const ITEM_VIEW_RANGE = 40;
+/** Benchmark/escape hatch: STRATUM_FULL_ITEMS=1 sends the whole item list every snapshot (the pre-delta behaviour). */
+const FULL_ITEMS = process.env.STRATUM_FULL_ITEMS === "1";
 
 export interface JoinRequest { roomCode: string; name: string; character: Player["character"]; token?: string; upgrades: Record<string, number> }
 
@@ -45,6 +50,11 @@ export class GameRoom {
   readonly enemies = new EnemyManager();
   readonly lucidity = new LucidityManager(this);
   readonly split = new SplitReality(this);
+  readonly world = new FloorState(this);
+  readonly director = new Director(this);
+  readonly meta = new RunMeta(this);
+  mode: RunMode = "normal";
+  dailyId: string | undefined;
   collapseTotalMs = 0;
   collapseMsLeft = 0;
   elevatorOpen = false;
@@ -158,7 +168,7 @@ export class GameRoom {
   send(p: Player, msg: ServerMsg) {
     const ws = p.ws;
     if (!ws || ws.readyState !== ws.OPEN) return;
-    if (ws.bufferedAmount > 512 * 1024 && msg.t === "snapshot") return; // drop snapshots for slow consumers
+    if (ws.bufferedAmount > 512 * 1024 && msg.t === "snapshot") { p.itemEnc.invalidate(); return; } // drop snapshots for slow consumers (the next one resyncs items in full)
     try { ws.send(JSON.stringify(msg)); } catch { /* ignore */ }
   }
 
@@ -179,7 +189,7 @@ export class GameRoom {
     p.lastMsgAt = Date.now();
     switch (msg.t) {
       case "ping_keepalive": this.send(p, { t: "pong_keepalive", ts: msg.ts }); return;
-      case "start": this.handleStart(p); return;
+      case "start": this.handleStart(p, msg.mode); return;
       case "return_hub": this.handleReturnHub(); return;
       case "input": this.handleInput(p, msg); return;
       case "hotbar":
@@ -205,12 +215,15 @@ export class GameRoom {
     });
   }
 
-  private handleStart(p: Player) {
+  private handleStart(p: Player, mode: RunMode = "normal") {
     if (p.id !== this.hostId) { this.notice(p, "Only the host can start the run"); return; }
     if (this.phase !== "hub") return;
-    this.runSeed = (Math.random() * 0xffffffff) >>> 0;
+    this.mode = mode;
+    this.dailyId = mode === "daily" ? dailyId() : undefined;
+    this.runSeed = mode === "daily" ? dailySeed(this.dailyId) : (Math.random() * 0xffffffff) >>> 0;
     this.floor = 1;
     for (const q of this.players.values()) resetPlayerForRun(q);
+    this.meta.startRun(this.mode, this.dailyId);
     this.phase = "run";
     this.startFloor();
     this.broadcastLobby();
@@ -221,6 +234,7 @@ export class GameRoom {
     this.phase = "hub";
     this.items.clear(); this.barricades.clear(); this.zones = []; this.noises = [];
     this.enemies.clear(); this.split.reset(); this.lucidity.reset();
+    this.world.deploy = [];
     for (const q of [...this.players.values()]) {
       resetPlayerForRun(q);
       if (!q.connected) this.removePlayer(q);
@@ -233,7 +247,7 @@ export class GameRoom {
     switch (msg.kind) {
       case "interact": this.handleInteract(p); return;
       case "ping": {
-        const t = this.rayDistance(p.x, p.z, msg.dir[0] || 1e-6, msg.dir[2], 40, false);
+        const t = this.rayDistance(p.x, p.z, msg.dir[0] || 1e-6, msg.dir[2], pingRange(p), false);
         const l = Math.hypot(msg.dir[0], msg.dir[2]) || 1;
         this.fxAll("flash", [round2(p.x + (msg.dir[0] / l) * t), 1, round2(p.z + (msg.dir[2] / l) * t)], 0, `ping:${p.id}`);
         return;
@@ -255,12 +269,16 @@ export class GameRoom {
     const content = populateFloor(this.level, this.runSeed, this.floor);
     for (const it of content.items) this.items.set(it.id, it);
     for (const b of content.barricades) this.barricades.set(b.cy * this.level.w + b.cx, b);
+    this.world.load(this.level, this.runSeed, this.floor);
     this.zones = []; this.noises = [];
-    this.enemies.spawnForFloor(this.level, this.floor, this.players.size);
+    const secretRooms = (this.level.features?.secrets ?? []).map((s) => this.level.rooms[s.room]!);
+    this.enemies.spawnForFloor(this.level, this.floor, this.players.size, (x, y) => secretRooms.some((r) => x >= r.x - 1 && x <= r.x + r.w && y >= r.y - 1 && y <= r.y + r.h));
     this.split.reset(); this.lucidity.reset();
     this.collapseTotalMs = collapseMsForFloor(this.floor);
     this.collapseMsLeft = this.collapseTotalMs;
     this.elevatorOpen = false; this.elevatorDirty = true;
+    this.director.reset();
+    this.meta.floorReached(this.floor);
 
     const [sx, , sz] = spawnWorldPos(this.level);
     const offsets: Array<[number, number]> = [[-1.2, -1.2], [1.2, -1.2], [-1.2, 1.2], [1.2, 1.2]];
@@ -271,6 +289,7 @@ export class GameRoom {
       if (p.state === "down") { p.state = "alive"; p.hp = Math.min(p.maxHp, 25); p.bleedMs = 0; }
       p.stamina = 100; p.exhausted = false; p.channel = null;
       p.inputQueue = []; p.inElevator = false; p.moveBudget = 0.1;
+      p.lampMs = 0; p.gasAcc = 0;
       this.sendFloorInit(p);
     }
   }
@@ -281,7 +300,27 @@ export class GameRoom {
       t: "floor_init", floor: this.floor, seed: this.runSeed, biome: biomeForFloor(this.floor),
       gridW: this.level.w, gridH: this.level.h, spawn: [sx, sy, sz],
       collapseTotalMs: this.collapseTotalMs, hasElevator: hasFreightElevator(this.floor),
+      mode: this.mode, dailyId: this.dailyId, final: isFinalFloor(this.floor, this.mode), breaker: needsBreaker(this.floor),
+      miniBoss: tuningFor(this.floor).miniBoss ?? undefined,
     });
+    p.itemEnc.invalidate();
+    this.sendFloorState(p);
+  }
+
+  private sendFloorState(p?: Player) {
+    const w = this.world;
+    const msg: ServerMsg = {
+      t: "floor_state", keys: [...w.keys], fuses: w.fusesHeld, fusesNeeded: w.fusesNeeded, breaker: w.breaker, powered: w.powered,
+      secretsFound: w.secretsFound, secretsTotal: this.level.features?.secrets.length ?? 0, oreLeft: w.oreLeft,
+    };
+    if (p) this.send(p, msg); else this.broadcast(msg);
+  }
+
+  /** Test hook: jump straight to a floor of the current run (STRATUM_TEST only). */
+  testJumpToFloor(floor: number) {
+    if (this.phase !== "run") return;
+    this.floor = Math.max(1, floor);
+    this.startFloor();
   }
 
   private descend() {
@@ -301,14 +340,18 @@ export class GameRoom {
         for (const it of this.items.values()) if (it.kind === "crate" && it.ownerHint === p.name) carried += it.value ?? 0;
       }
       const earned = reason === "extract" ? extractPayout(p, mult) : p.banked;
-      this.send(p, { t: "run_end", reason, floor: this.floor, earned, banked: p.banked, carried });
+      const stats = this.meta.finish(p, reason === "extract", earned, this.floor);
+      this.send(p, {
+        t: "run_end", reason, floor: this.floor, earned, banked: p.banked, carried, mode: this.mode, dailyId: this.dailyId,
+        stats, achievements: this.meta.achievementIds(p), bestiary: [...new Set([...stats.seen, ...Object.keys(stats.kills) as typeof stats.seen])],
+      });
     }
     this.enemies.clear(); this.split.reset();
     this.broadcastLobby();
   }
 
   // ───────────── World helpers (used by systems) ─────────────
-  readonly blockFn = (cx: number, cy: number): boolean => this.barricades.has(cy * this.level.w + cx);
+  readonly blockFn = (cx: number, cy: number): boolean => this.barricades.has(cy * this.level.w + cx) || this.world.blocks(cx, cy);
 
   lineClear(ax: number, az: number, bx: number, bz: number, ignoreBarricades: boolean): boolean {
     return hasLineOfSight(this.level, ax, az, bx, bz, ignoreBarricades ? undefined : this.blockFn);
@@ -349,6 +392,7 @@ export class GameRoom {
     if (p.channel) cancelChannel(this, p, "Interrupted");
     if (p.state === "down") { this.killPlayer(p); return; }
     p.hp -= dmg;
+    p.stats.damageTaken += dmg;
     this.fx(p, "hurt", [p.x, 1, p.z], dmg);
     if (knock > 0) {
       const dx = p.x - fromX, dz = p.z - fromZ;
@@ -367,6 +411,7 @@ export class GameRoom {
 
   private downPlayer(p: Player) {
     p.hp = 0; p.state = "down"; p.bleedMs = BLEED_OUT_MS; p.channel = null; p.pillsMs = 0;
+    p.stats.downs++;
     p.inputQueue = [];
     this.fxAll("down", [p.x, 0.5, p.z]);
     this.broadcastNotice(`${p.name} is down!`);
@@ -375,6 +420,7 @@ export class GameRoom {
   killPlayer(p: Player) {
     if (p.state === "dead") return;
     p.state = "dead"; p.hp = 0; p.bleedMs = 0; p.channel = null; p.inputQueue = [];
+    p.stats.deaths++;
     dropCrate(this, p);
     this.fxAll("down", [p.x, 0.5, p.z], 1);
     this.broadcastNotice(`${p.name} has died.`);
@@ -385,6 +431,7 @@ export class GameRoom {
     target.state = "alive"; target.hp = Math.max(1, hp); target.bleedMs = 0;
     target.lucidity = Math.max(target.lucidity, 30);
     this.fxAll("revive", [target.x, 1, target.z], hp);
+    if (by) by.stats.revives++;
     if (by) this.broadcastNotice(`${by.name} stabilised ${target.name}.`);
   }
 
@@ -397,7 +444,7 @@ export class GameRoom {
   }
 
   private findInteract(p: Player, dir?: [number, number, number]):
-    | { kind: "item"; item: WorldItem } | { kind: "revive"; target: Player } | { kind: "exit" } | null {
+    | { kind: "item"; item: WorldItem } | { kind: "revive"; target: Player } | { kind: "feature"; feat: FeatureInteract } | { kind: "exit" } | null {
     let best: WorldItem | null = null, bs = Infinity;
     const fx = dir ? dir[0] : -Math.sin(p.yaw), fz = dir ? dir[2] : -Math.cos(p.yaw);
     const fl = Math.hypot(fx, fz) || 1;
@@ -422,6 +469,8 @@ export class GameRoom {
     for (const o of this.players.values()) {
       if (o !== p && o.state === "down" && Math.hypot(o.x - p.x, o.z - p.z) < 2.4) return { kind: "revive", target: o };
     }
+    const feat = this.world.interactFor(p);
+    if (feat) return { kind: "feature", feat };
     if (this.inExit(p)) return { kind: "exit" };
     return null;
   }
@@ -433,7 +482,13 @@ export class GameRoom {
     if (!t) return "";
     if (t.kind === "item") return promptForItem(t.item);
     if (t.kind === "revive") return `Revive ${t.target.name}`;
-    if (hasFreightElevator(this.floor)) return this.elevatorOpen ? "Use the Freight Elevator panel" : "Power the Freight Elevator";
+    if (t.kind === "feature") return t.feat.prompt;
+    if (hasFreightElevator(this.floor)) {
+      if (this.elevatorOpen) return "Use the Freight Elevator panel";
+      if (!this.world.powered) return `Elevator dead: restore the breaker (${this.world.fusesInserted}/${this.world.fusesNeeded} fuses)`;
+      if (this.tick < this.world.powerReadyTick) return "Elevator power surging...";
+      return "Power the Freight Elevator";
+    }
     return `Descend to floor ${this.floor + 1}`;
   }
 
@@ -451,8 +506,11 @@ export class GameRoom {
       this.notice(p, `Stabilising ${t.target.name}...`);
       return;
     }
+    if (t.kind === "feature") { t.feat.run(); return; }
     if (hasFreightElevator(this.floor)) {
       if (!this.elevatorOpen) {
+        if (!this.world.powered) { this.notice(p, "No power. Find the fuses and restore the breaker panel."); return; }
+        if (this.tick < this.world.powerReadyTick) { this.notice(p, "The power is still surging. Hold on."); return; }
         this.elevatorOpen = true;
         this.fxAll("flash", [p.x, 1.5, p.z], 0, "elevator_power");
         this.broadcastNotice("Freight Elevator powered. Bank, push, or extract.");
@@ -478,6 +536,7 @@ export class GameRoom {
       if (!any) this.notice(p, "Nothing to bank");
       this.elevatorDirty = true;
     } else if (choice === "push") {
+      if (isFinalFloor(this.floor, this.mode)) { this.notice(p, "The mine ends here. Extract."); return; }
       this.descend();
     } else {
       this.endRun("extract");
@@ -527,9 +586,13 @@ export class GameRoom {
 
     this.collapseMsLeft = Math.max(0, this.collapseMsLeft - TICK_MS);
     if (this.collapseMsLeft <= 0 && !this.enemies.hasForeman) this.enemies.spawnForeman(this);
+    this.world.update();
+    this.director.update();
     this.enemies.update(this, TICK_S);
     this.lucidity.update(TICK_S);
     this.split.update();
+    this.meta.update();
+    if (this.world.dirty) { this.world.dirty = false; this.sendFloorState(); }
 
     this.sendElevatorStates();
 
@@ -562,7 +625,7 @@ export class GameRoom {
       const sprint = inp.sprint && !inp.crouch && wantsMove && !p.exhausted && p.stamina > 0;
       p.sprint = sprint;
       if (sprint) {
-        p.stamina = Math.max(0, p.stamina - 22 * dt);
+        p.stamina = Math.max(0, p.stamina - 22 * dt * sprintCostMult(p));
         p.staminaDelayMs = 700;
         if (p.stamina <= 0) p.exhausted = true;
       } else this.regenStamina(p, dt);
@@ -575,6 +638,7 @@ export class GameRoom {
           let r = sprint ? 9 : 3.5;
           r *= 1 - 0.18 * (p.upgrades.boots ?? 0);
           if (p.character.trait === "quiet_step") r *= 0.6;
+          r *= this.world.noiseMultAt(nx, nz);
           this.emitNoise(nx, nz, r, p.id, sprint ? "sprint" : "step");
         }
       }
@@ -586,7 +650,7 @@ export class GameRoom {
 
   private regenStamina(p: Player, dt: number) {
     if (p.staminaDelayMs > 0) { p.staminaDelayMs -= dt * 1000; return; }
-    p.stamina = Math.min(100, p.stamina + 15 * dt);
+    p.stamina = Math.min(100, p.stamina + 15 * dt * staminaRegenMult(p));
     if (p.exhausted && p.stamina >= 25) p.exhausted = false;
   }
 
@@ -628,6 +692,7 @@ export class GameRoom {
     for (const z of this.zones) {
       if (near(z.x, z.z)) out.push({ id: z.id, itemId: z.kind === "road_flare" ? "road_flare" : "flare_gun", kind: "flare", pos: [round2(z.x), 0.2, round2(z.z)], value: Math.max(0, z.expiresTick - this.tick) });
     }
+    for (const v of this.world.views(viewer, near)) out.push(v);
     for (const v of this.split.itemsFor(viewer)) out.push(v);
     return out;
   }
@@ -648,6 +713,7 @@ export class GameRoom {
     if (p.state === "down") self.bleedMs = Math.round(p.bleedMs);
     if (p.prompt) self.prompt = p.prompt;
     if (p.blurMs > 0) self.blurMs = Math.round(p.blurMs);
+    if (p.status.length) self.status = p.status;
     const others: SnapshotMsg["players"] = [];
     for (const o of this.players.values()) {
       if (o === p) continue;
@@ -659,7 +725,7 @@ export class GameRoom {
     const snap: SnapshotMsg = {
       t: "snapshot", tick: this.tick, ackSeq: p.ackSeq,
       collapse: round2(this.collapseTotalMs > 0 ? this.collapseMsLeft / this.collapseTotalMs : 0),
-      self, players: others, entities: this.buildEntitiesFor(p), items: this.buildItemsFor(p),
+      self, players: others, entities: this.buildEntitiesFor(p), ...p.itemEnc.encode(this.tick, this.buildItemsFor(p), FULL_ITEMS),
     };
     const hud = this.lucidity.hudOverrideFor(p);
     if (hud) snap.hudOverride = hud;

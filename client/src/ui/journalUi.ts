@@ -1,0 +1,117 @@
+import { ACHIEVEMENTS as SERVER_ACHIEVEMENTS, ENEMY_STATS, type EnemyId } from "@stratum/shared";
+import { archetypeFrameCount, archetypeSketch } from "../world/entityVisuals";
+import { journal } from "../game/journal";
+import { ACHIEVEMENTS, BEASTS, MINE_LOGS, statRows, type BeastEntry } from "../game/lore";
+import { h, clear } from "./dom";
+
+/** Bestiary (ink sketches reuse the in-game sprite painter), mine-log viewer and achievements list. */
+
+const sketchCache = new Map<string, HTMLCanvasElement>();
+function sketch(id: EnemyId, frame = 0, scale = 1): HTMLCanvasElement {
+  const key = `${id}:${frame}`;
+  let src = sketchCache.get(key);
+  if (!src) { src = archetypeSketch(id, frame); sketchCache.set(key, src); }
+  const c = document.createElement("canvas"); c.width = src.width; c.height = src.height; c.className = "sketch";
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#d8cfb4"; g.fillRect(0, 0, c.width, c.height); // paper
+  g.drawImage(src, 0, 0);
+  c.style.width = `${src.width * scale}px`; c.style.height = `${src.height * scale}px`;
+  return c;
+}
+
+/** Slowly stepped stop-motion animation of the sketch, like in-game (4-6 FPS jitter). Returns the canvas and a stopper. */
+function animatedSketch(id: EnemyId, scale: number): { el: HTMLCanvasElement; stop: () => void } {
+  const n = archetypeFrameCount(id);
+  const el = document.createElement("canvas");
+  let f = 0;
+  const draw = () => {
+    const c = sketch(id, f % n, scale);
+    el.width = c.width; el.height = c.height; el.className = "sketch"; el.style.width = c.style.width; el.style.height = c.style.height;
+    el.getContext("2d")!.drawImage(c, 0, 0);
+  };
+  draw();
+  const t = window.setInterval(() => { f++; if (document.body.contains(el)) draw(); }, 190);
+  return { el, stop: () => clearInterval(t) };
+}
+
+const stars = (n: number) => h("span", { class: "danger", "aria-label": `danger ${n} of 5` }, ...Array.from({ length: 5 }, (_, i) => h("i", { class: i < n ? "on" : "" })));
+
+export function bestiaryPanel(): HTMLElement {
+  const root = h("div", { class: "bestiary sx" });
+  const list = h("div", { class: "bgrid" });
+  const detail = h("div", { class: "bdetail" });
+  let stop: (() => void) | null = null;
+  let selected: EnemyId = BEASTS.find((b) => journal.hasSeen(b.id))?.id ?? BEASTS[0]!.id;
+
+  const showDetail = (b: BeastEntry) => {
+    stop?.(); clear(detail);
+    const known = journal.hasSeen(b.id);
+    const a = animatedSketch(b.id, 1); stop = a.stop;
+    const rec = journal.data.seen[b.id];
+    detail.append(
+      h("div", { class: "dhead" }, a.el, h("div", { class: "dtitle" },
+        h("div", { class: "dname" }, b.name), h("div", { class: "dalias" }, `"${b.alias}"`),
+        h("div", { class: "dmeta" }, h("span", { class: "k" }, "REALITY"), h("b", null, b.reality)),
+        h("div", { class: "dmeta" }, h("span", { class: "k" }, "DANGER"), stars(b.danger)),
+        h("div", { class: "dmeta" }, h("span", { class: "k" }, "ENCOUNTERS"), h("b", null, known ? String(rec?.count ?? 1) : "none yet")),
+        known && b.id !== "foreman" && ENEMY_STATS[b.id].hp > 0 ? h("div", { class: "dmeta" }, h("span", { class: "k" }, "DEFEATED"), h("b", null, String(rec?.kills ?? 0))) : null)),
+      h("div", { class: "dsec" }, h("div", { class: "shead" }, "How to survive"), h("ul", { class: "tips" }, ...b.counter.map((c) => h("li", null, c)))),
+      h("div", { class: "dsec" }, h("div", { class: "shead" }, "Telltale"), h("p", null, b.tell)),
+      h("div", { class: "dsec" }, h("div", { class: "shead" }, "Statistics"),
+        h("table", { class: "stats-t" }, h("tbody", null, ...statRows(b.id).map((r) => h("tr", null, h("td", null, r[0]), h("td", null, r[1])))))),
+      h("div", { class: "dsec" }, h("div", { class: "shead" }, "Field notes"),
+        known ? h("div", { class: "lore" }, h("p", { class: "motif" }, b.motif), ...b.lore.map((p) => h("p", null, p)))
+          : h("div", { class: "lore sealed" }, "The page is torn out. Survive an encounter and the notes will turn up in your journal.")));
+  };
+  const renderList = () => {
+    clear(list);
+    for (const b of BEASTS) {
+      const known = journal.hasSeen(b.id);
+      const btn = h("button", { class: `bcard${b.id === selected ? " on" : ""}${known ? "" : " unknown"}`, id: `beast-${b.id}`, type: "button", on: { click: () => { selected = b.id; renderList(); showDetail(b); } } },
+        (() => { const c = sketch(b.id, 0, 0.42); return c; })(), h("span", { class: "bn" }, b.name), h("em", null, known ? "met" : "unmet"));
+      list.append(btn);
+    }
+  };
+  renderList(); showDetail(BEASTS.find((b) => b.id === selected)!);
+  root.append(h("div", { class: "bhead" }, `${journal.seenCount()}/${BEASTS.length} creatures encountered`), h("div", { class: "bwrap" }, list, detail));
+  const obs = new MutationObserver(() => { if (!document.body.contains(root)) { stop?.(); obs.disconnect(); } });
+  obs.observe(document.body, { childList: true, subtree: true });
+  return root;
+}
+
+export function logsPanel(): HTMLElement {
+  const root = h("div", { class: "logs sx" });
+  const list = h("div", { class: "loglist" }), page = h("div", { class: "logpage" });
+  let sel = MINE_LOGS.find((l) => journal.hasLog(l.id))?.id ?? MINE_LOGS[0]!.id;
+  const show = () => {
+    clear(list); clear(page);
+    for (const l of MINE_LOGS) {
+      const has = journal.hasLog(l.id);
+      list.append(h("button", { class: `logbtn${l.id === sel ? " on" : ""}${has ? "" : " locked"}`, id: `log-${l.id}`, type: "button", on: { click: () => { sel = l.id; show(); } } },
+        h("span", { class: "k" }, l.day), h("b", null, has ? l.title : "Unrecovered page")));
+    }
+    const l = MINE_LOGS.find((x) => x.id === sel)!;
+    if (journal.hasLog(l.id)) page.append(h("div", { class: "lp-t" }, l.title), h("div", { class: "lp-by" }, `${l.by} - ${l.day}`), ...l.lines.map((t) => h("p", null, t)));
+    else page.append(h("div", { class: "lp-t" }, "Unrecovered page"), h("p", { class: "dim" }, "Pick up a Redacted Mine Log in the mine to read this page. Each one you bring back opens the next."));
+  };
+  show();
+  root.append(h("div", { class: "bhead" }, `${journal.data.logs.length}/${MINE_LOGS.length} pages recovered`), h("div", { class: "logwrap" }, list, page));
+  return root;
+}
+
+export function achievementsPanel(): HTMLElement {
+  const row = (id: string, name: string, desc: string, goal: number, secret: boolean) => {
+    const has = journal.hasAch(id), pr = journal.progress(id), hide = secret && !has;
+    return h("li", { class: `ach${has ? " got" : ""}`, id: `ach-${id}` },
+      h("span", { class: "amark" }, has ? "X" : ""),
+      h("div", { class: "atxt" }, h("b", null, hide ? "???" : name), h("span", null, hide ? "A secret. Keep exploring." : desc),
+        !has && !hide && goal > 1 ? h("div", { class: "abar", title: `${pr}/${goal}` }, h("i", { style: { width: `${Math.round(Math.min(1, pr / goal) * 100)}%` } })) : null),
+      has && journal.data.ach[id] ? h("em", null, new Date(journal.data.ach[id]!.at).toLocaleDateString()) : h("em", null, goal > 1 && !hide ? `${Math.min(pr, goal)}/${goal}` : ""));
+  };
+  return h("div", { class: "achs sx" },
+    h("div", { class: "bhead" }, `${journal.unlockedCount()}/${journal.total()} marks earned`),
+    h("div", { class: "shead" }, "Expedition marks"),
+    h("ul", { class: "achlist" }, ...SERVER_ACHIEVEMENTS.map((a) => row(a.id, a.name, a.description, 1, !!a.secret))),
+    h("div", { class: "shead" }, "Field marks"),
+    h("ul", { class: "achlist" }, ...ACHIEVEMENTS.map((a) => row(a.id, a.name, a.desc, a.goal, !!a.secret))));
+}

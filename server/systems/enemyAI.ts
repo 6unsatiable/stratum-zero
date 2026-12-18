@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import {
-  CELL_SIZE, ENEMY_STATS, ITEMS, LOOT_WEIGHTS, bfs, biomeForFloor, isWalkable, mulberry32, resolveCollision, rngShuffle,
-  worldToCell, type EnemyId, type Level, type Vec3,
+  CELL_SIZE, ENEMY_STATS, ITEMS, LOOT_WEIGHTS, MAX_SHARED_ENEMIES, bfs, isWalkable, mulberry32, resolveCollision, rngShuffle, scaledCount, tuningFor,
+  worldToCell, type EnemyId, type Level, type SpawnArch, type Vec3,
 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { round2, type Player, type SnapshotEntity, type WorldItem } from "../rooms/state";
@@ -27,6 +27,10 @@ export abstract class Enemy {
   ownerId = "";
   /** Marked for removal by the manager. */
   removed = false;
+  /** Mini-boss variant (bigger, tougher Husk/Grinner). */
+  boss = false;
+  /** Player id of the last attacker (kill credit for run stats). */
+  lastHitBy = "";
   /** Contagious hallucinations can jump to low-lucidity teammates. */
   contagious = false;
   /** Test hook: AI frozen in place. */
@@ -69,6 +73,7 @@ export abstract class Enemy {
     };
     if (this.killable && this.scope === "shared") { e.hp = Math.max(0, Math.round(this.hp)); e.maxHp = Math.round(this.maxHp); }
     if (this.staggerMs > 0) e.staggered = true;
+    if (this.boss) e.boss = true;
     this.decorate(e);
     return e;
   }
@@ -398,7 +403,7 @@ export class StaticHusk extends Walker {
     this.zoneCd = Math.max(0, this.zoneCd - dtMs);
     const lit = litBy(room, this.x, this.z, 0.5);
     if (lit && this.zoneCd <= 0) {
-      this.stagger(3000); this.zoneCd = 8000; this.mode = "recoil"; this.modeMs = 3000 + 2200;
+      this.stagger(this.boss ? 1400 : 3000); this.zoneCd = 8000; this.mode = "recoil"; this.modeMs = 3000 + 2200;
       this.lastSeen = [lit.x, lit.z]; this.resetPath();
     }
     if (this.stunned()) return;
@@ -554,8 +559,8 @@ export class GrinningMan extends Walker {
     for (const p of alive) {
       if (p.headlamp && isLookingAt(room, p, this.x, this.z, 35, 16)) { beams++; cx += p.x; cz += p.z; }
     }
-    if (zone || beams >= 2) {
-      this.fleeMs = 3500;
+    if (zone || beams >= (this.boss ? 3 : 2)) {
+      this.fleeMs = this.boss ? 1800 : 3500;
       this.fleeFrom = zone ? [zone.x, zone.z] : [cx / beams, cz / beams];
       this.resetPath();
     }
@@ -735,23 +740,15 @@ export class Foreman extends Enemy {
 }
 
 // ───────────────────────────── Manager / spawn tables ─────────────────────────────
-interface SpawnPlan { arch: "static_husk" | "spiral_hound" | "mimic" | "grinning_man" | "shadow_tall"; count: number }
+interface SpawnPlan { arch: SpawnArch; count: number }
 
-/** Floor spawn table: scales with depth, flavoured by biome. */
+/** Floor spawn table: driven by the difficulty curve in shared/constants.ts (tuningFor), scaled a little by squad size. */
 export function spawnPlan(floor: number, playerCount: number): SpawnPlan[] {
-  const biome = biomeForFloor(floor);
-  const plan: SpawnPlan[] = [];
-  let husk = Math.min(4, 1 + Math.floor(floor / 3));
-  if (biome === "sub_basalt") husk++;
-  plan.push({ arch: "static_husk", count: Math.min(5, husk) });
-  if (floor >= 2) plan.push({ arch: "spiral_hound", count: Math.min(4, 1 + Math.floor((floor - 2) / 3) + (biome === "seepage" ? 1 : 0)) });
-  if (floor >= 3 && playerCount >= 2) plan.push({ arch: "mimic", count: floor >= 7 ? 2 : 1 });
-  if (floor >= 4) plan.push({ arch: "grinning_man", count: floor >= 8 ? 2 : 1 });
-  if (floor >= 3) plan.push({ arch: "shadow_tall", count: (floor >= 6 ? 2 : 1) + (biome === "scribble_core" ? 1 : 0) });
-  return plan;
+  const t = tuningFor(floor);
+  const order: SpawnArch[] = ["static_husk", "spiral_hound", "mimic", "grinning_man", "shadow_tall"];
+  return order.map((arch) => ({ arch, count: scaledCount(arch, t.counts[arch], playerCount) })).filter((p) => p.count > 0);
 }
 
-const MAX_SHARED = 14;
 const newId = () => "e" + randomBytes(5).toString("hex");
 
 export class EnemyManager {
@@ -766,21 +763,34 @@ export class EnemyManager {
   clear(): void { this.enemies.length = 0; this.foremanSpawned = false; this.alive = []; }
 
   /** Reset for a new floor and populate it from the spawn table. */
-  spawnForFloor(level: Level, floor: number, playerCount = 1): void {
+  spawnForFloor(level: Level, floor: number, playerCount = 1, exclude?: (x: number, y: number) => boolean): void {
     this.clear();
     const rng = mulberry32(((level.seed ^ Math.imul(floor, 0x9e3779b1)) >>> 0) ^ 0xa5a5a5);
     const dist = bfs(level, level.spawn.x, level.spawn.y);
     const cells: Array<[number, number]> = [];
-    for (let y = 0; y < level.h; y++) for (let x = 0; x < level.w; x++) if ((dist[y * level.w + x] ?? -1) >= 7) cells.push([x, y]);
+    for (let y = 0; y < level.h; y++) for (let x = 0; x < level.w; x++) if ((dist[y * level.w + x] ?? -1) >= 7 && !exclude?.(x, y)) cells.push([x, y]);
     rngShuffle(rng, cells);
     const taken: Array<[number, number]> = [];
-    const hpScale = 1 + 0.05 * (floor - 1), dmgScale = 1 + 0.03 * (floor - 1);
+    const t = tuningFor(floor);
+    const hpScale = t.hpMult, dmgScale = t.dmgMult;
     for (const { arch, count } of spawnPlan(floor, playerCount)) {
-      for (let k = 0; k < count && this.enemies.length < MAX_SHARED; k++) {
+      for (let k = 0; k < count && this.enemies.length < MAX_SHARED_ENEMIES; k++) {
         const c = cells.find(([x, y]) => taken.every(([tx, ty]) => Math.abs(tx - x) + Math.abs(ty - y) >= 5));
         if (!c) break;
         taken.push(c);
         const e = this.make(arch, hpScale, dmgScale);
+        [e.x, e.z] = cellCenter(c[0], c[1]);
+        this.enemies.push(e);
+      }
+    }
+    if (t.miniBoss) {
+      // far from the spawn lift: the farthest candidate that is not crowded by another monster
+      const far = cells.filter(([x, y]) => dist[y * level.w + x]! >= 10).sort((a, b) => dist[b[1] * level.w + b[0]]! - dist[a[1] * level.w + a[0]]!);
+      const c = far.find(([x, y]) => taken.every(([tx, ty]) => Math.abs(tx - x) + Math.abs(ty - y) >= 4)) ?? far[0] ?? cells[0];
+      if (c) {
+        const husk = t.miniBoss === "static_husk";
+        const e = this.make(t.miniBoss, hpScale * (husk ? 3.0 : 2.6), dmgScale * 1.3);
+        e.boss = true; e.radius *= 1.35;
         [e.x, e.z] = cellCenter(c[0], c[1]);
         this.enemies.push(e);
       }
@@ -812,7 +822,7 @@ export class EnemyManager {
     let best = [level.spawn.x, level.spawn.y] as [number, number], bestScore = -1;
     const spawnDist = bfs(level, level.spawn.x, level.spawn.y);
     for (let y = 0; y < level.h; y++) for (let x = 0; x < level.w; x++) {
-      if (!isWalkable(level, x, y) || spawnDist[y * level.w + x]! < 0) continue;
+      if (!isWalkable(level, x, y) || spawnDist[y * level.w + x]! < 0 || room.world.inSecretRoom(x, y)) continue;
       const [cx, cz] = cellCenter(x, y);
       let m = Infinity;
       for (const p of alive) m = Math.min(m, Math.hypot(p.x - cx, p.z - cz));
@@ -860,13 +870,14 @@ export class EnemyManager {
 
   /** Loot drops for killed monsters. */
   private onDeath(room: GameRoom, e: Enemy): void {
+    room.meta.onKill(e);
     const drop = (itemId: string, kind: "tool" | "loot", count = 1) => {
       const def = ITEMS[itemId];
       if (!def) return;
       const a = Math.random() * Math.PI * 2, r = Math.random() * 0.6;
       const [x, z] = resolveCollision(room.level, e.x + Math.cos(a) * r, e.z + Math.sin(a) * r, 0.3, room.blockFn);
       const it: WorldItem = { id: room.nextId(kind === "loot" ? "l" : "t"), itemId, kind, x, y: 0.35, z };
-      if (kind === "loot") it.value = def.value; else it.count = count;
+      if (kind === "loot") it.value = Math.round((def.value ?? 0) * tuningFor(room.floor).lootMult); else it.count = count;
       room.items.set(it.id, it);
     };
     const lootRoll = () => {
@@ -877,6 +888,15 @@ export class EnemyManager {
       for (const i of ids) { r -= LOOT_WEIGHTS[i] ?? 1; if (r <= 0) return i; }
       return "scrap_copper";
     };
+    if (e.boss) {
+      // mini-boss purse: guaranteed supplies and a pile of the good stuff
+      drop("med_kit", "tool"); drop("rx_pills", "tool");
+      for (const id of ["survey_compass", "mine_log", "gem_geode", "quartz_cluster"]) drop(id, "loot");
+      if (Math.random() < 0.6) drop("blast_charge", "tool", 2);
+      room.fxAll("dust_pop", [round2(e.x), 1, round2(e.z)]);
+      room.broadcastNotice("It falls apart into graphite dust, and something glints in the pile.");
+      return;
+    }
     switch (e.archetype) {
       case "static_husk": if (Math.random() < 0.4) { if (Math.random() < 0.6) drop("road_flare", "tool", 1 + Math.floor(Math.random() * 2)); else drop("rivet_gun", "tool", 3); } break;
       case "spiral_hound": if (Math.random() < 0.2) drop("rx_pills", "tool"); break;

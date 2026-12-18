@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import {
-  EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, bfs, biomeForFloor, generateLevel, hasLineOfSight, isWalkable, pushMultiplier, worldToCell,
+  ACHIEVEMENTS as SERVER_ACHS, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, bfs, biomeForFloor, generateLevel, hasLineOfSight, isWalkable, pushMultiplier, worldToCell,
   type Biome, type CharacterConfig, type ClientMsg, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunPhase,
   type ServerMsg, type Vec3,
 } from "@stratum/shared";
@@ -16,10 +16,18 @@ import { EntityRenderer, type EntityView } from "../world/entityVisuals";
 import { WsClient, clearSession, loadSession, type NetStatus } from "../net/wsClient";
 import { Hud, biomeName, subtitleFor, type HudState, type MarkerView, type TagView } from "../ui/hud";
 import { Lobby, type RoomView } from "../ui/lobby";
-import { ElevatorPanel, Modal, PausePanel, RunEndPanel, helpPanel, settingsPanel, type ElevatorData } from "../ui/overlays";
+import { ElevatorPanel, Modal, PausePanel, type ElevatorData } from "../ui/overlays";
 import { itemIconHtml } from "../ui/icons";
 import { h, money } from "../ui/dom";
 import { HubScene } from "./hubScene";
+import { FeatureLayer } from "./featureLayer";
+import { selectedMode } from "../ui/modeSelect";
+import { isBlockerKind, type ItemView } from "@stratum/shared";
+import { Shell } from "./shell";
+import { RunTracker } from "./runTracker";
+import { journal } from "./journal";
+import { prefs, applyPrefsToDom } from "./prefs";
+
 import { DEFAULT_CHARACTER, meta, sanitizeCharacter, type Settings } from "./meta";
 
 type Snap = Extract<ServerMsg, { t: "snapshot" }>;
@@ -53,9 +61,20 @@ export class Game {
   private root: HTMLElement;
   private hud = new Hud();
   private elevator = new ElevatorPanel();
-  private runEnd = new RunEndPanel();
   private pause = new PausePanel();
   private modal = new Modal();
+  readonly shell: Shell;
+  private get runEnd() { return this.shell.recap; }
+  private tracker = new RunTracker();
+  private forceTutorial = false;
+  private bobPhase = 0;
+  private reconnectAt = 0;
+  private lastNet: NetStatus = "idle";
+  private lastBan = "";
+  private lastRoomCode = "";
+  private deathCard = false;
+  private modalReturn: HTMLElement | null = null;
+  private specLatch = 0;
   private lockHint = h("div", { class: "lockhint hidden" }, h("b", null, "CLICK TO CAPTURE MOUSE"), h("span", null, "Esc to release - F to toggle headlamp"));
   private connBanner = h("div", { class: "connbanner hidden" });
   private pauseBtn = h("button", { class: "pausebtn hidden", type: "button", "aria-label": "Pause" }, "II");
@@ -65,6 +84,9 @@ export class Game {
   // run scene
   private scene = new THREE.Scene();
   private entities = new EntityRenderer();
+  private feat!: FeatureLayer;
+  private baseItemsSrc: readonly ItemView[] | undefined;
+  private baseItems: ItemView[] = [];
   private mirrors: MirrorRig;
   private view3d: ViewModel;
   private selfAvatar: Avatar | null = null;
@@ -143,21 +165,30 @@ export class Game {
       solo: () => this.startRoom(randCode(6, "S"), true),
       create: () => this.startRoom(randCode(5), false),
       join: (code) => this.startRoom(code, false),
-      start: () => this.net.send({ t: "start" }),
+      start: () => this.net.send({ t: "start", mode: selectedMode() }),
       leave: () => this.leaveRoom(),
       openSettings: () => this.openSettings(),
       openHelp: () => this.openHelp(),
+      openMenu: () => this.shell.showTitle(),
+      training: () => { this.forceTutorial = true; this.startRoom(randCode(6, "S"), true); },
       gesture: () => { void this.audio.ctx?.resume(); },
     });
+    this.shell = new Shell(this.shellHost());
+    this.input.padSource = () => this.shell.pad.frame();
+    prefs.subscribe(() => this.applySettings());
     this.lobby.mount(root);
     this.hud.mount(root);
-    root.append(this.dust, this.elevator.el, this.runEnd.el, this.pause.el, this.modal.el, this.lockHint, this.connBanner, this.pauseBtn, this.boot);
+    this.feat = new FeatureLayer(this.featureHost(), root);
+    root.append(this.dust, this.elevator.el, this.pause.el, this.modal.el, this.lockHint, this.connBanner, this.pauseBtn, this.boot);
+    root.append(...this.shell.elements);
     this.boot.classList.add("hidden");
 
     this.wireUi();
     this.wireNet();
     this.applySettings(meta.data.settings);
     this.enterHubView();
+    const resuming = !!loadSession();
+    this.shell.boot(resuming || !!new URLSearchParams(location.search).get("room"));
 
     window.addEventListener("resize", () => this.resize());
     window.addEventListener("orientationchange", () => setTimeout(() => this.resize(), 250));
@@ -173,32 +204,97 @@ export class Game {
       this.joining = true;
       this.net.join({ roomCode: s.roomCode, name: this.lobby.name, character: meta.data.character, upgrades: { ...meta.data.upgrades } }, s.token);
     }
+    // drop the static boot splash from index.html once the first frame is up
+    requestAnimationFrame(() => { const sp = document.getElementById("splash"); sp?.classList.add("out"); setTimeout(() => sp?.remove(), 500); });
     (window as unknown as { __game: Game }).__game = this;
   }
 
   // ───────────────────────── wiring ─────────────────────────
   private wireUi() {
     this.elevator.onChoice = (c) => this.net.send({ t: "elevator", choice: c });
-    this.runEnd.onLobby = () => { this.net.send({ t: "return_hub" }); this.runEnd.hide(); this.clearRun(); this.enterHubView(); this.lobby.setRoom(this.roomView()); };
+    this.runEnd.onLobby = () => { this.net.send({ t: "return_hub" }); this.runEnd.hide(); this.clearRun(); this.enterHubView(); this.lobby.setRoom(this.roomView()); this.shell.resetRun(); };
     this.runEnd.onLeave = () => { this.leaveRoom(); };
+    this.runEnd.onSpectate = () => { this.runEnd.hide(); this.updateBlocking(); };
     this.pause.onResume = () => this.resume();
     this.pause.onSettings = () => this.openSettings();
     this.pause.onHelp = () => this.openHelp();
-    this.pause.onLeave = () => { this.pause.show(false); this.leaveRoom(); };
-    this.modal.onClose = () => { this.updateBlocking(); };
+    this.pause.onLeave = () => {
+      void this.shell.confirm.ask("Abandon descent?", "You will leave the mine. Unbanked loot is lost and your squad carries on without you.", "Abandon", "Stay").then((ok) => { if (ok) { this.pause.show(false); this.leaveRoom(); } else this.updateBlocking(); });
+    };
+    this.modal.onClose = () => { this.updateBlocking(); const r = this.modalReturn; this.modalReturn = null; if (r && document.contains(r)) r.focus({ preventScroll: true }); };
     this.pauseBtn.addEventListener("click", () => this.showPause());
     this.pauseBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
   }
 
-  private openSettings() { this.modal.open("Settings", settingsPanel((s) => this.applySettings(s))); this.updateBlocking(); }
-  private openHelp() { this.modal.open("Controls & Rules", helpPanel()); this.updateBlocking(); }
+  private openSettings() { this.shell.openSettings(); }
+  private openHelp() { this.shell.openHelp(); }
 
-  applySettings(s: Settings) {
+  /** Apply every persisted preference (meta.settings + prefs) live. Safe to call at any time. */
+  applySettings(s: Settings = meta.data.settings) {
+    const p = prefs.data;
     this.input.sensitivity = 0.0022 * s.sensitivity;
     this.input.touchSensitivity = s.touchSensitivity;
     this.audio.setMasterVolume(s.volume);
     ps1Uniforms.uJitter.value = s.jitter ? 1 : 0;
     if (Math.abs(this.renderer.resScale - s.resScale) > 0.001) this.renderer.setResolutionScale(s.resScale);
+    this.renderer.ditherStrength = p.dither;
+    const calm = p.reducedFlicker ? 0.2 : 1;
+    this.renderer.flashScale = calm; this.hud.flashScale = calm; this.renderer.lamp.flickerScale = p.reducedFlicker ? 0 : 1;
+    this.view3d.bobScale = p.viewBob;
+    if (this.mode === "run") { this.camera.fov = p.fov; this.camera.updateProjectionMatrix(); }
+    this.input.setTuning({ bindings: p.bindings, invertY: p.invertY, sprintToggle: p.sprintToggle, crouchHold: p.crouchHold, realityToggle: p.realityToggle, leftHanded: p.leftHanded, buttonSize: p.buttonSize });
+    applyPrefsToDom(p);
+  }
+
+  /** Floor-feature layer (ore, doors, hazards, scripted events) talks to the game only through this adapter. */
+  private featureHost() {
+    return {
+      scene: this.scene,
+      notice: (t: string, k: "info" | "warn" | "good" = "info") => this.hud.notice(t, k),
+      flash: (c: string, ms = 200) => this.hud.flash(c, ms),
+      flashScreen: (a: number, c: string) => this.renderer.flashScreen(a, c),
+      lampFlicker: (sec: number) => this.renderer.lamp.flicker(sec),
+      shake: (n: number) => { this.shake = Math.max(this.shake, n); },
+      playFx: (k: FxKind, pos?: Vec3) => this.audio.playFx(k, pos),
+      playHallu: (id: string, off: Vec3, pitch: number, ms: number) => this.audio.playHallucination(id, off, pitch, ms),
+      dissolve: (pos: Vec3, kind: "graphite" | "chalk" | "spark", n: number) => this.entities.dissolve(pos, kind, n),
+      dist: (p: Vec3 | undefined) => this.dist2Self(p),
+      calm: () => prefs.data.reducedFlicker,
+    };
+  }
+
+  private vanillaItems(src: readonly ItemView[] | undefined): ItemView[] {
+    if (src !== this.baseItemsSrc) { this.baseItemsSrc = src; this.baseItems = (src ?? []).filter((i) => !FeatureLayer.owns(i.kind)); }
+    return this.baseItems;
+  }
+
+  private shellHost() {
+    return {
+      openModal: (t: string, c: HTMLElement) => {
+        this.modalReturn = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+        this.modal.open(t, c); this.updateBlocking(); if (!isMobileDevice) setTimeout(() => this.shell.nav.focusFirst(), 30);
+      },
+      closeModal: () => this.modal.close(),
+      modalOpen: () => this.modal.isOpen,
+      applyAll: () => this.applySettings(),
+      showLobby: (focus?: "code") => {
+        void this.shell.screens.wipe(() => { this.shell.title.hide(); this.lobby.show(); this.lobby.setTab("play"); });
+        if (focus === "code") setTimeout(() => (document.getElementById("code-in") as HTMLInputElement | null)?.focus(), 500);
+      },
+      startTraining: () => { this.forceTutorial = true; this.shell.title.hide(); this.lobby.show(); this.audio.attachUnlock(); this.startRoom(randCode(6, "S"), true); },
+      mode: () => this.mode,
+      paused: () => this.pause.visible,
+      resume: () => this.resume(),
+      pause: () => this.showPause(),
+      send: (m: ClientMsg) => this.net.send(m),
+      sendPing: () => this.net.send({ t: "action", kind: "ping", slot: this.snap?.self.sel ?? 0, dir: this.forward() }),
+      names: () => new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string])),
+      selfName: () => this.lobby.name,
+      yaw: () => this.yaw,
+      leaveRoom: () => this.leaveRoom(),
+      retryJoin: () => { if (this.lastRoomCode) this.startRoom(this.lastRoomCode, false); },
+      cycleSpectate: (d: number) => { this.spectateIdx += d; },
+    };
   }
 
   private wireNet() {
@@ -207,13 +303,18 @@ export class Game {
   }
 
   private onNetStatus(s: NetStatus, info?: string) {
-    if (s === "reconnecting") { this.connBanner.textContent = "CONNECTION LOST - RECONNECTING..."; this.connBanner.classList.remove("hidden"); this.hud.setConnection("CONNECTION LOST - RECONNECTING..."); }
-    else if (s === "open") { this.connBanner.classList.add("hidden"); this.hud.setConnection(null); }
+    this.lastNet = s;
+    if (s === "reconnecting") { this.reconnectAt = performance.now(); this.hud.setConnection("CONNECTION LOST - RECONNECTING..."); }
+    else if (s === "open") { this.connBanner.classList.add("hidden"); this.hud.setConnection(null); this.reconnectAt = 0; this.shell.reconnect.hide(); this.updateBlocking(); }
     else if (s === "lost") {
-      this.connBanner.classList.add("hidden"); this.hud.setConnection(null); this.boot.classList.add("hidden");
+      this.connBanner.classList.add("hidden"); this.hud.setConnection(null); this.boot.classList.add("hidden"); this.reconnectAt = 0; this.shell.reconnect.hide();
+      const wasPlaying = this.mode === "run" || this.mode === "ended";
+      const ban = /\b(ban|banned|kick|kicked|removed|blocked|abuse)\b/i.test(info ?? "");
       this.joining = false; this.autoStart = false;
       this.lobby.setBusy(null);
-      this.toHubOffline(info || "Connection lost");
+      if (this.shell.screens.isActive) void this.shell.screens.reveal(300);
+      this.toHubOffline(ban || wasPlaying ? "" : info || "Connection lost");
+      if (ban || wasPlaying) { this.shell.endScreen.show(ban ? "ban" : "lost", info || "", !!this.lastRoomCode); this.updateBlocking(); }
     }
   }
 
@@ -225,8 +326,10 @@ export class Game {
   // ───────────────────────── session control ─────────────────────────
   private startRoom(code: string, solo: boolean) {
     if (this.joining) return;
-    this.joining = true; this.autoStart = solo;
+    this.joining = true; this.autoStart = solo; this.lastRoomCode = code;
     this.lobby.setBusy(solo ? "Entering the mine..." : "Joining room...");
+    void this.shell.screens.cover({ title: solo ? "DESCENDING" : "JOINING", sub: solo ? (this.forceTutorial ? "Training descent" : "Solo descent") : `Room ${code}`, progress: true }, 380);
+    this.shell.screens.setProgress(0.25);
     this.myCfg = sanitizeCharacter(meta.data.character, meta.data.upgrades);
     this.net.join({ roomCode: code, name: this.lobby.name, character: this.myCfg, upgrades: { ...meta.data.upgrades } });
   }
@@ -239,6 +342,8 @@ export class Game {
   private toHubOffline(err: string) {
     this.selfId = ""; this.roomCode = ""; this.hostId = ""; this.lobbyPlayers = []; this.lobbyPhase = "hub"; this.autoStart = false; this.joining = false;
     this.runEnd.hide(); this.pause.show(false); this.elevator.update(null); this.hud.show(false); this.input.exitPointerLock();
+    this.shell.tutorial.stop(); this.shell.resetRun(); this.shell.endScreen.hide(); this.shell.confirm.dismiss(); this.deathCard = false;
+    if (this.shell.screens.isActive) void this.shell.screens.reveal(300);
     this.clearRun();
     this.enterHubView();
     this.lobby.setBusy(null); this.lobby.setRoom(null);
@@ -270,7 +375,7 @@ export class Game {
   private enterRunView() {
     this.mode = "run";
     this.scene.add(this.camera); this.scene.add(this.renderer.ambient);
-    this.camera.clearViewOffset(); this.camera.fov = 74; this.camera.aspect = this.renderer.width / this.renderer.height; this.camera.updateProjectionMatrix();
+    this.camera.clearViewOffset(); this.camera.fov = prefs.data.fov; this.camera.aspect = this.renderer.width / this.renderer.height; this.camera.updateProjectionMatrix();
     this.view3d.group.visible = true;
     this.lobby.hide(); this.hud.show(true);
     this.runEnd.hide();
@@ -286,7 +391,7 @@ export class Game {
 
   private clearRun() {
     this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null;
-    this.entities.sync([], [], 0);
+    this.entities.sync([], [], 0); this.feat.clear();
     this.interpP.clear(); this.interpE.clear();
     this.snap = null; this.floorSeed = -1; this.elevData = null; this.pings = [];
     for (const a of this.avatars.values()) a.dispose();
@@ -310,10 +415,13 @@ export class Game {
 
   // ───────────────────────── messages ─────────────────────────
   private onMsg(m: ServerMsg) {
+    this.shell.onServerMsg(m);
     switch (m.t) {
       case "joined":
-        this.selfId = m.id; this.roomCode = m.roomCode; this.hostId = m.hostId; this.joining = false;
-        this.boot.classList.add("hidden"); this.lobby.setBusy(null);
+        this.selfId = m.id; this.roomCode = m.roomCode; this.hostId = m.hostId; this.joining = false; this.lastRoomCode = m.roomCode;
+        this.boot.classList.add("hidden"); this.lobby.setBusy(null); this.tracker.setSelf(m.id);
+        this.shell.screens.setProgress(0.55);
+        if (!this.autoStart && this.shell.screens.isActive) setTimeout(() => void this.shell.screens.reveal(420), Math.max(250, 700 - this.shell.screens.coveredFor));
         break;
       case "lobby": this.onLobby(m); break;
       case "floor_init": this.onFloorInit(m); break;
@@ -322,19 +430,23 @@ export class Game {
       case "hallucination_audio": this.onHallu(m); break;
       case "reality_result": this.onReality(m); break;
       case "elevator_state":
+        if (m.open && !this.elevData?.open) this.shell.hintElevator();
         this.elevData = { open: m.open, floor: m.floor, banked: m.banked, carried: m.carried, multiplier: m.multiplier }; this.elevAt = performance.now();
         break;
       case "run_end": this.onRunEnd(m); break;
       case "notice":
         if (this.mode === "run" || this.mode === "ended") this.hud.notice(m.text, /down|died|collapse/i.test(m.text) ? "warn" : "info");
-        else this.lobby.setError(m.text);
+        else { this.lobby.setError(m.text); if (this.shell.screens.isActive && !this.autoStart) void this.shell.screens.reveal(300); }
         break;
+      case "floor_state": case "event": case "achievement": case "bestiary": this.feat.onMsg(m); break;
       case "pong_keepalive": break;
     }
   }
 
   private onLobby(m: Extract<ServerMsg, { t: "lobby" }>) {
     this.hostId = m.hostId; this.lobbyPlayers = m.players; this.lobbyPhase = m.phase;
+    this.tracker.setNames(new Map(m.players.map((p) => [p.id, p.name] as [string, string])));
+    this.shell.screens.setProgress(0.8);
     const me = m.players.find((p) => p.id === this.selfId);
     if (me) this.myCfg = me.character;
     const cfgs = new Map<string, CharacterConfig>(m.players.map((p) => [p.id, p.character]));
@@ -361,10 +473,15 @@ export class Game {
       this.enterRunView();
       this.rebuildView();
       this.exhausted = false;
+      this.tracker.reset(this.selfId); this.tracker.setNames(new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string])));
+      this.shell.resetRun(); this.deathCard = false; this.shell.endScreen.hide();
+      journal.award("c_first_descent");
     }
     this.mode = "run";
     this.autoStart = false;
     if (this.fm && this.floorSeed === m.seed && this.floor === m.floor) { this.updateBlocking(); return; } // reconnect re-send
+    this.tracker.onFloor(m.floor);
+    if (!first) { this.shell.tutorial.stop(); void this.shell.screens.blip({ title: `FLOOR ${m.floor}`, sub: biomeName(m.biome) }, 900); }
     this.fm?.dispose(); this.fm = null;
     this.entities.sync([], [], 0);
     this.interpP.clear(); this.interpE.clear();
@@ -377,16 +494,32 @@ export class Game {
     this.audio.setBiome(biome);
     this.fm = buildFloorMesh(level, biome);
     this.scene.add(this.fm.group);
+    this.feat.onFloor(level, biome, meta.data.upgrades.ore_scanner ?? 0);
     this.mirrors.setPlanes(this.fm.mirrors);
     if (!this.pred) this.pred = new Prediction(level, m.spawn[0], m.spawn[2]); else this.pred.setLevel(level, m.spawn[0], m.spawn[2]);
     this.pred.setBlocker((cx, cy) => this.barricades.has(cy * level.w + cx));
     this.prevSim = [m.spawn[0], m.spawn[2]]; this.lastRender = [m.spawn[0], m.spawn[2]];
     this.yaw = this.openingYaw(level, m.spawn[0], m.spawn[2]); this.pitch = 0; this.acc = 0; this.auto = null;
     this.camera.position.set(m.spawn[0], EYE_HEIGHT, m.spawn[2]);
-    this.hud.floorCard(m.floor, biome, m.hasElevator ? "Find the Freight Elevator" : "Find the Descent Lift");
+    this.hud.floorCard(m.floor, biome, (m.mode === "daily" ? `DAILY ${m.dailyId} - ` : m.mode === "endless" ? "ENDLESS - " : m.final ? "THE BOTTOM - " : "") + (m.breaker ? "Restore the elevator breaker" : m.hasElevator ? "Find the Freight Elevator" : "Find the Descent Lift"));
     if (!first) this.hud.notice(`Floor ${m.floor}`, "info");
     if (!isMobileDevice) { try { this.input.requestPointerLock(); } catch { /* needs a gesture */ } }
     this.updateBlocking();
+    if (first) this.finishLoading(m.floor);
+  }
+
+  /** First floor of a run is built: hold the loading card a moment, then dither it away; start the training overlay if due. */
+  private finishLoading(floor: number) {
+    const sc = this.shell.screens;
+    const begin = () => {
+      const training = (!prefs.data.tutorialDone || this.forceTutorial) && floor === 1;
+      this.forceTutorial = false;
+      if (training) { this.shell.tutorial.onFinish = (done) => { this.hud.notice(done ? "Training complete" : "Training skipped. Replay it from the menu.", "good"); this.updateBlocking(); }; this.shell.tutorial.start(); }
+    };
+    if (sc.isActive) {
+      sc.setProgress(1);
+      setTimeout(() => { void sc.reveal(520); begin(); }, Math.max(0, 1100 - sc.coveredFor));
+    } else { void sc.blip({ title: "DESCENDING", sub: `Floor ${floor}`, progress: false }, 900); begin(); }
   }
 
   /** Face the longest open run of tunnel from the spawn so the first view is a corridor, not a wall. */
@@ -415,12 +548,14 @@ export class Game {
     this.pred.reconcile(s.ackSeq, s.self.pos);
     this.prevSim[0] += this.pred.x - ox; this.prevSim[1] += this.pred.z - oz; // keep the visual interpolation continuous across corrections
     this.pred.setSpeedMult(/^(Applying|Stabilising)/.test(s.self.prompt ?? "") ? 0.35 : 1);
+    this.tracker.onSnapshot(s, this.lastInput?.headlamp ?? true);
+    this.shell.onSnapshot(s, { headlamp: this.lastInput?.headlamp ?? true, dt: STEP, roster: Math.max(0, this.lobbyPlayers.length - 1), exhausted: this.exhausted });
     this.interpP.push(s.players as PlayerSnap[]);
     this.interpE.push(s.entities as Array<EntityView & { id: string }>);
     // barricade cells for prediction
     const lw = this.level!.w;
     this.barricades.clear();
-    for (const it of s.items) if (it.kind === "barricade") { const [cx, cy] = worldToCell(it.pos[0], it.pos[2]); this.barricades.add(cy * lw + cx); }
+    for (const it of s.items) if (isBlockerKind(it.kind)) { const [cx, cy] = worldToCell(it.pos[0], it.pos[2]); this.barricades.add(cy * lw + cx); }
     if (s.self.stamina <= 0) this.exhausted = true; else if (s.self.stamina >= 25) this.exhausted = false;
     if (prev && s.self.hp < prev.hp - 0.5 && prev.state === "alive") { /* hurt handled by fx; this covers silent bleed */ }
     if (performance.now() > this.selUntil || s.self.sel === this.selLocal) { this.selLocal = s.self.sel; }
@@ -429,15 +564,11 @@ export class Game {
 
   private onHallu(m: Extract<ServerMsg, { t: "hallucination_audio" }>) {
     this.audio.playHallucination(m.soundId, m.offset, m.pitch, m.durationMs);
-    if (!meta.data.settings.subtitles) return;
-    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
-    const f = m.offset[0] * fx + m.offset[2] * fz, r = m.offset[0] * rx + m.offset[2] * rz;
-    const dir = Math.hypot(f, r) < 0.5 ? "close" : Math.abs(f) > Math.abs(r) ? (f > 0 ? "ahead" : "behind you") : r > 0 ? "right" : "left";
-    this.hud.subtitle(`${subtitleFor(m.soundId)} - ${dir}`);
+    this.shell.captionHallu(m.soundId, m.offset, subtitleFor(m.soundId));
   }
 
   private onReality(m: Extract<ServerMsg, { t: "reality_result" }>) {
-    this.hud.realityResult(m.outcome);
+    this.hud.realityResult(m.outcome); this.tracker.onReality(m.outcome);
     this.pings.push({ id: `rc${performance.now()}`, label: m.outcome === "real" ? "real" : m.outcome === "dissolved" ? "nothing" : "spreading", pos: m.targetPos, until: performance.now() + 1500, kind: "reality" });
     if (m.outcome === "dissolved") {
       if (performance.now() - this.lastDissolveFx > 400) { this.entities.dissolveNear(m.targetPos, 3); this.audio.playFx("dust_pop", m.targetPos); }
@@ -454,7 +585,13 @@ export class Game {
 
   private onFx(m: Extract<ServerMsg, { t: "fx" }>) {
     if (this.mode !== "run") return;
+    if (this.feat.onFx(m)) return;
     const pos = m.pos; const d = this.dist2Self(pos);
+    this.tracker.onFx(m, this.pred ? [this.pred.x, this.pred.z] : null);
+    this.shell.captionFx(m, this.pred ? [this.pred.x, this.pred.z] : null);
+    if (m.kind === "static_shriek") this.shell.hintFakeCrate();
+    if (m.kind === "pickup" && d < 3) this.shell.tutorial.noteLoot();
+    if (m.kind === "hurt" && m.text !== "bleed") this.shell.pad.rumble(clamp((m.value ?? 10) / 40, 0.25, 1), 180);
     const k: FxKind = m.kind;
     switch (k) {
       case "hurt": {
@@ -520,7 +657,12 @@ export class Game {
     // squad stands on the hub landing behind the summary
     this.lobby.setRoom(this.roomView());
     this.enterHubView(false); this.mode = "ended";
-    this.runEnd.show({ reason: m.reason, floor: m.floor, earned: m.earned, banked: m.banked, carried: m.carried, stash: meta.data.cash }, true);
+    const sm = this.tracker.summary(this.snap?.self.state ?? "alive", m.reason);
+    if (extracted) { if (this.lobbyPlayers.length >= 3) journal.award("c_squad"); if (sm.collapsed) journal.award("c_late_exit"); }
+    for (const id of m.achievements ?? []) journal.onServerMsg({ t: "achievement", id });
+    for (const id of m.bestiary ?? []) journal.noteSeen(id, m.floor);
+    this.shell.tutorial.stop(); this.shell.hints.clear(); this.shell.wheel.close(); this.shell.scoreboard.show(false); this.shell.spectBarHide();
+    this.runEnd.show({ kind: m.reason, floor: m.floor, earned: m.earned, banked: m.banked, carried: m.carried, stash: meta.data.cash, summary: sm, stats: m.stats, marks: (m.achievements ?? []).map((id) => SERVER_ACHS.find((a) => a.id === id)?.name ?? id) }, true);
     this.updateBlocking();
   }
 
@@ -528,7 +670,7 @@ export class Game {
   private get elevatorOpen() { return !!this.elevData?.open && performance.now() - this.elevAt < 3000 && this.mode === "run"; }
 
   private updateBlocking() {
-    const blocked = this.mode !== "run" || this.pause.visible || this.modal.isOpen || this.runEnd.visible;
+    const blocked = this.mode !== "run" || this.pause.visible || this.modal.isOpen || this.runEnd.visible || !!this.shell?.blocking;
     this.uiBlock = blocked;
     this.input.setEnabled(!blocked);
     if (this.mode === "run" && !blocked) this.input.setOverlayVisible(true);
@@ -579,6 +721,8 @@ export class Game {
   }
 
   private hubFrame(dt: number) {
+    this.shell.frame(dt, { self: null, state: "alive", rtt: this.net.rtt, status: this.net.status, stale: 0, tracker: this.tracker, floor: this.floor, mode: this.mode });
+    if (this.shell.title.visible) { this.audio.update(dt); return; } // the title paints its own backdrop: let the 3D hub sleep
     const W = this.renderer.width, H = this.renderer.height;
     this.hubScene.update(dt, this.camera, W, H);
     this.audio.setListener([0, 1.4, 4], 0); this.audio.update(dt);
@@ -601,10 +745,11 @@ export class Game {
     const alive = state === "alive";
     const s = this.input.poll();
     this.lastInput = s;
-    const allow = !this.uiBlock;
-    if (allow) {
+    const allow = !this.uiBlock && !this.shell.screens.isCovered;
+    if (allow && !this.shell.wheel.open) {
       this.yaw += s.yawDelta;
       this.pitch = clamp(this.pitch + s.pitchDelta, -1.5, 1.5);
+      if (this.shell.tutorial.active) this.shell.tutorial.noteTurn(s.yawDelta);
     }
     const connected = this.net.status === "open";
 
@@ -638,6 +783,14 @@ export class Game {
 
     // ── actions ──
     if (allow) this.handleActions(s, alive, self);
+    if (this.shell.tutorial.active) {
+      this.shell.tutorial.noteMove(this.speed * dt);
+      if (s.headlampToggled) this.shell.tutorial.noteLamp();
+      if (s.hotbar !== undefined) this.shell.tutorial.noteSel();
+      if (s.primary) this.shell.tutorial.notePrimary();
+      if (s.realityCheckPressed) this.shell.tutorial.noteReality();
+    }
+    if (s.primary && alive && self) { const it = self.hotbar[self.sel]?.itemId; if (it && ITEMS[it]?.category === "ranged") this.tracker.noteFire(); }
 
     // ── camera ──
     this.updateCamera(dt, px, pz, state, crouch, s);
@@ -678,7 +831,8 @@ export class Game {
     // ── world: remote players, entities, items ──
     this.updateRemote(dt, px, pz);
     const ents = this.sampleEntities();
-    this.entities.sync(ents, snap?.items ?? [], dt);
+    this.entities.sync(ents, this.vanillaItems(snap?.items), dt);
+    this.feat.sync(snap?.items ?? [], dt, this.camera.position); this.feat.update(self);
     if (this.selfAvatar) this.selfAvatar.update(dt, { pos: [px, 0, pz], yaw: this.yaw, pitch: this.pitch, headlamp: s.headlamp, crouch, state });
     this.mirrors.update();
     fm.update(dt, this.tAbs, this.camera.position);
@@ -694,8 +848,15 @@ export class Game {
     this.updateHud(dt, s, self, snap, selIdx, state, level);
     this.updateElevatorPanel();
     this.pings = this.pings.filter((p) => p.until > performance.now());
-    const showHint = !isMobileDevice && !this.uiBlock && document.pointerLockElement !== this.canvas && !this.elevatorOpen && this.mode === "run";
+    const showHint = !isMobileDevice && !this.uiBlock && document.pointerLockElement !== this.canvas && !this.elevatorOpen && this.mode === "run" && !this.shell.wheel.open;
     this.lockHint.classList.toggle("hidden", !showHint);
+    if (this.net.status === "reconnecting" && this.reconnectAt && performance.now() - this.reconnectAt > 1200 && !this.shell.reconnect.visible) { this.shell.reconnect.show(); this.input.exitPointerLock(); this.updateBlocking(); }
+    if (state === "dead" && !this.deathCard && !this.runEnd.visible && self) {
+      this.deathCard = true; this.input.exitPointerLock();
+      this.runEnd.show({ kind: "died", floor: this.floor, earned: 0, banked: self.banked, carried: self.carried, stash: meta.data.cash, summary: this.tracker.summary("dead") }, false);
+      this.updateBlocking();
+    }
+    this.shell.frame(dt, { self, state, rtt: this.net.rtt, status: this.net.status, stale: this.tracker.snapAge(), tracker: this.tracker, floor: this.floor, spectatorName: this.spectateName, mode: this.mode });
   }
 
   private handleActions(s: InputState, alive: boolean, self: Snap["self"] | null) {
@@ -710,7 +871,11 @@ export class Game {
     const dir = this.forward();
     const ready = nowMs >= this.cooldownUntil;
     if (!alive) {
-      if (s.interact) this.spectateIdx++;
+      const down = self?.state === "down";
+      if (s.interact) { if (down) this.shell.watchingWhileDown = !this.shell.watchingWhileDown; else this.spectateIdx++; }
+      const lr = Math.sign(Math.round(s.move[0]));
+      if (lr !== 0 && lr !== this.specLatch) this.spectateIdx += lr;
+      this.specLatch = lr;
       return;
     }
     if (s.primary && item && ready) {
@@ -747,8 +912,8 @@ export class Game {
     const cam = this.camera;
     let tx = px, tz = pz, yaw = this.yaw, pitch = this.pitch, targetEye = crouch ? EYE_HEIGHT_CROUCH : EYE_HEIGHT, roll = 0;
     this.spectateName = undefined;
-    if (state === "down") { targetEye = 0.45; roll = 0.45; pitch = clamp(pitch, -0.6, 0.5); }
-    else if (state === "dead") {
+    if (state === "down" && !this.shell.watchingWhileDown) { targetEye = 0.45; roll = 0.45; pitch = clamp(pitch, -0.6, 0.5); }
+    else if (state === "dead" || state === "down") {
       const others = this.interpP.sample().filter((p) => this.snapIds.has(p.id));
       const alive = others.filter((p) => p.state === "alive");
       const pool = alive.length ? alive : others;
@@ -762,9 +927,12 @@ export class Game {
     this.shake = Math.max(0, this.shake - dt * 1.6);
     const collapse = this.snap?.collapse ?? 1;
     const tremor = collapse < 0.3 ? clamp((0.3 - collapse) / 0.3, 0, 1) : 0;
-    const amp = this.shake * 0.05 + tremor * 0.012 + (this.roarT > 0 ? 0.03 : 0);
+    const amp = (this.shake * 0.05 + tremor * 0.012 + (this.roarT > 0 ? 0.03 : 0)) * (prefs.data.reducedShake ? 0.15 : 1);
     const sx = (Math.random() - 0.5) * amp * 2, sy = (Math.random() - 0.5) * amp * 2;
-    cam.position.set(tx + sx, this.eyeY + sy, tz + (Math.random() - 0.5) * amp * 2);
+    // gentle walking bob (Settings > Graphics > View bob); the held item has its own sway
+    this.bobPhase += dt * this.speed * 1.9;
+    const bob = state === "alive" ? Math.sin(this.bobPhase) * 0.022 * prefs.data.viewBob * Math.min(1, this.speed / 3.2) : 0;
+    cam.position.set(tx + sx, this.eyeY + sy + bob, tz + (Math.random() - 0.5) * amp * 2);
     cam.rotation.set(pitch + sy * 0.6, yaw + sx * 0.6, roll + (Math.random() - 0.5) * amp * 1.5);
     cam.updateMatrixWorld();
     void s;

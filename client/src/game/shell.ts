@@ -1,0 +1,271 @@
+import type { ClientMsg, EnemyId, ServerMsg } from "@stratum/shared";
+import { Pad } from "./gamepad";
+import { Hints } from "./hints";
+import { Tutorial } from "./tutorial";
+import { journal, type UnlockNotice } from "./journal";
+import { chat, PHRASES, type Phrase } from "./chat";
+import { BEAST_BY_ID, SUBTITLE_FX } from "./lore";
+import { keyLabel, prefs } from "./prefs";
+import { meta } from "./meta";
+import type { RunTracker } from "./runTracker";
+import { isMobileDevice } from "../engine/device";
+import { Captions, relativeAngle } from "../ui/captions";
+import { ChatFeed, ChatWheel } from "../ui/chatWheel";
+import { achievementsPanel, bestiaryPanel, logsPanel } from "../ui/journalUi";
+import { helpPanel } from "../ui/helpUi";
+import { MenuNav } from "../ui/menuNav";
+import { Confirm, EndScreen, NetIndicator, ReconnectScreen, UnlockToasts } from "../ui/netUi";
+import { RecapPanel, Scoreboard } from "../ui/recap";
+import { Screens } from "../ui/screens";
+import { settingsPanel } from "../ui/settingsUi";
+import { TitleScreen, WarnScreen, creditsPanel } from "../ui/title";
+import { h } from "../ui/dom";
+import "../ui/screens.css";
+
+type Snap = Extract<ServerMsg, { t: "snapshot" }>;
+type Fx = Extract<ServerMsg, { t: "fx" }>;
+
+/** What the shell needs from the game. Kept as a narrow interface so game.ts stays small and the shell stays testable. */
+export interface ShellHost {
+  openModal(title: string, content: HTMLElement): void;
+  closeModal(): void;
+  modalOpen(): boolean;
+  applyAll(): void;
+  /** leave the title and show the squad / descend panel; `code` focuses the join-code field */
+  showLobby(focus?: "code"): void;
+  startTraining(): void;
+  mode(): "hub" | "run" | "ended";
+  paused(): boolean;
+  resume(): void;
+  send(m: ClientMsg): void;
+  sendPing(): void;
+  names(): Map<string, string>;
+  selfName(): string;
+  yaw(): number;
+  leaveRoom(): void;
+  retryJoin(): void;
+  cycleSpectate(d: number): void;
+  pause(): void;
+}
+
+/** Everything that wraps the 3D game in menus, onboarding and accessibility. Owns no game state beyond UI. */
+export class Shell {
+  readonly warn = new WarnScreen();
+  readonly title: TitleScreen;
+  readonly screens = new Screens();
+  readonly tutorial = new Tutorial();
+  readonly hints = new Hints();
+  readonly wheel = new ChatWheel();
+  readonly feed = new ChatFeed();
+  readonly captions = new Captions();
+  readonly recap = new RecapPanel();
+  readonly scoreboard = new Scoreboard();
+  readonly reconnect = new ReconnectScreen();
+  readonly endScreen = new EndScreen();
+  readonly confirm = new Confirm();
+  readonly toasts = new UnlockToasts();
+  readonly netq = new NetIndicator();
+  readonly pad = new Pad();
+  readonly nav: MenuNav;
+  private spect = h("div", { class: "spectbar hidden" });
+  private spectName = h("b", null, "");
+  private chatBtn = h("button", { class: "chatbtn hidden", type: "button", id: "chat-btn", "aria-label": "Quick chat" }, "CHAT");
+  private sbBtn = h("button", { class: "chatbtn sbbtn hidden", type: "button", id: "sb-btn", "aria-label": "Squad scoreboard", style: { right: "calc(var(--u) * 39)" } }, "SQD");
+  private chatHeldKey = false; private sbHeldKey = false; private sbToggle = false;
+  private lastDarkAt = 0; private darkFor = 0;
+  private seenTeammateDown = new Set<string>();
+  private wasState: "alive" | "down" | "dead" = "alive";
+  private lastPad = { start: false };
+  private padWheelOn = false;
+  /** a spectate-while-down toggle (interact) */
+  watchingWhileDown = false;
+
+  constructor(private host: ShellHost) {
+    this.title = new TitleScreen({
+      play: () => this.host.showLobby(), coop: () => this.host.showLobby("code"), training: () => this.host.startTraining(),
+      settings: () => this.openSettings(), bestiary: () => this.openBestiary(), journal: () => this.openLogs(), achievements: () => this.openAchievements(), credits: () => this.openCredits(),
+    });
+    this.nav = new MenuNav(() => this.menuActive(), () => this.back());
+    this.warn.onDone = () => { this.title.show(); this.focusSoon(); };
+    this.recap.onSpectate = () => this.recap.hide();
+    this.reconnect.onLeave = () => { this.reconnect.hide(); host.leaveRoom(); };
+    this.endScreen.onBack = () => { host.leaveRoom(); this.showTitle(); };
+    this.endScreen.onRetry = () => host.retryJoin();
+    this.spect.append(h("button", { class: "btn small", id: "spec-prev", type: "button", on: { click: () => host.cycleSpectate(-1) } }, "<"), this.spectName,
+      h("button", { class: "btn small", id: "spec-next", type: "button", on: { click: () => host.cycleSpectate(1) } }, ">"));
+    this.chatBtn.addEventListener("click", () => { if (this.wheel.open) this.wheel.close(); else if (this.canChat()) this.wheel.show(); });
+    this.chatBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
+    this.sbBtn.addEventListener("click", () => { this.sbToggle = !this.sbToggle; });
+    this.sbBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
+    this.wheel.onPick = (p) => this.sendPhrase(p);
+    chat.onLine((l) => this.feed.add(l.who, l.text, l.self));
+    chat.onPing = () => host.sendPing();
+    journal.onNotice = (n) => this.onNotice(n);
+    window.addEventListener("keydown", (e) => this.keydown(e), true);
+    window.addEventListener("keyup", (e) => this.keyup(e), true);
+    window.addEventListener("mousemove", (e) => { if (this.wheel.open && document.pointerLockElement) this.wheel.nudge(e.movementX, e.movementY); });
+    window.addEventListener("blur", () => { this.chatHeldKey = false; this.sbHeldKey = false; if (this.wheel.open) this.wheel.close(); });
+  }
+
+  /** DOM nodes the game must mount under #ui, in z-order. */
+  get elements(): HTMLElement[] {
+    return [this.title.el, this.recap.el, this.scoreboard.el, this.wheel.el, this.feed.el, this.captions.el, this.tutorial.el, this.hints.el, this.spect, this.chatBtn, this.sbBtn, this.netq.el,
+      this.reconnect.el, this.endScreen.el, this.confirm.el, this.toasts.el, this.screens.el, this.warn.el];
+  }
+
+  // ───────── start-up ─────────
+  /** Show the photosensitivity notice (first launch) then the title; skipped when a share link or saved session goes straight to the lobby. */
+  boot(directToLobby: boolean) {
+    if (!prefs.data.photoAck) { this.warn.show(); this.focusSoon(); return; }
+    if (directToLobby) return;
+    this.title.show(); this.focusSoon();
+  }
+  focusSoon() { if (!isMobileDevice) setTimeout(() => this.nav.focusFirst(), 60); }
+  showTitle() { void this.screens.wipe(() => { this.title.show(); this.focusSoon(); }); }
+
+  // ───────── modals ─────────
+  openSettings() { this.host.openModal("Settings", settingsPanel(() => this.host.applyAll())); }
+  openHelp() { this.host.openModal("Controls & Rules", helpPanel()); }
+  openBestiary() { this.host.openModal("Bestiary", bestiaryPanel()); }
+  openLogs() { this.host.openModal("Mine Logs", logsPanel()); }
+  openAchievements() { this.host.openModal("Achievements", achievementsPanel()); }
+  openCredits() { this.host.openModal("Credits", creditsPanel()); }
+
+  // ───────── gating helpers ─────────
+  /** true while a menu (not the miner) owns the keyboard */
+  menuActive(): boolean {
+    return this.host.mode() !== "run" || this.host.paused() || this.host.modalOpen() || this.recap.visible || this.confirm.visible || this.endScreen.visible || this.reconnect.visible || this.warn.visible || this.title.visible;
+  }
+  /** overlays that should stop gameplay input in a run */
+  get blocking() { return this.confirm.visible || this.endScreen.visible || this.reconnect.visible || this.recap.visible; } // (a covering transition is handled per frame by the game loop)
+  private back(): boolean {
+    if (this.confirm.visible) { this.confirm.dismiss(); return true; }
+    if (this.host.modalOpen()) { this.host.closeModal(); return true; }
+    if (this.host.paused()) { this.host.resume(); return true; }
+    return false;
+  }
+  private canChat() { return this.host.mode() === "run" && !this.host.paused() && !this.host.modalOpen() && !this.confirm.visible && !this.recap.visible; }
+
+  // ───────── input ─────────
+  private keydown(e: KeyboardEvent) {
+    if (e.repeat) return;
+    const t = e.target as HTMLElement | null;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA") && (t as HTMLInputElement).type !== "range") return;
+    if (e.code === "Escape" && this.confirm.visible) { this.confirm.dismiss(); e.stopPropagation(); e.preventDefault(); return; }
+    if (e.code === "Escape" && this.wheel.open) { this.wheel.close(); e.stopPropagation(); return; }
+    if (this.host.mode() !== "run" || this.host.paused() || this.host.modalOpen() || this.confirm.visible) return;
+    if (this.tutorial.active && !this.recap.visible) {
+      // the mouse is captured during play, so the training card is also driven from the keyboard
+      if (e.code === "Enter") { this.tutorial.next(); e.preventDefault(); return; }
+      if (e.code === "Backspace") { this.tutorial.skip(); e.preventDefault(); return; }
+    }
+    const b = prefs.data.bindings;
+    if (e.code === b.chat && !this.wheel.open && !this.recap.visible) { this.chatHeldKey = true; this.wheel.show(); e.preventDefault(); }
+    else if (e.code === b.scoreboard) { this.sbHeldKey = true; e.preventDefault(); }
+  }
+  private keyup(e: KeyboardEvent) {
+    const b = prefs.data.bindings;
+    if (e.code === b.chat && this.chatHeldKey) { this.chatHeldKey = false; this.wheel.commit(); }
+    else if (e.code === b.scoreboard) this.sbHeldKey = false;
+  }
+
+  sendPhrase(p: Phrase) { chat.send(p, this.host.selfName()); }
+
+  // ───────── per frame ─────────
+  /** Called every run frame (after the HUD). */
+  frame(dt: number, c: { self: Snap["self"] | null; state: "alive" | "down" | "dead"; rtt: number; status: Parameters<NetIndicator["update"]>[1]; stale: number; tracker: RunTracker; floor: number; spectatorName?: string; mode: "hub" | "run" | "ended" }) {
+    const run = c.mode === "run";
+    // gamepad: pause, scoreboard hold, chat wheel
+    const e = this.pad.edges();
+    if (run) {
+      if (e.start && !this.lastPad.start) { if (this.host.paused()) this.host.resume(); else if (!this.menuActive()) this.host.pause(); }
+      if (e.chatHeld && !this.wheel.open && this.canChat() && !this.host.paused()) { this.wheel.show(); this.padWheelOn = true; }
+      if (this.wheel.open && this.padWheelOn) { this.wheel.nudge(e.chatStick[0], e.chatStick[1], true); if (!e.chatHeld) { this.padWheelOn = false; this.wheel.commit(); } }
+    }
+    this.lastPad.start = e.start;
+    this.pad.sel = c.self ? c.self.sel : 0;
+
+    this.tutorial.tick();
+    this.hints.suppressed = this.tutorial.active || this.screens.isCovered;
+    this.hints.tick(dt);
+
+    // scoreboard (hold / toggle)
+    const showSb = run && (this.sbHeldKey || this.sbToggle || e.backHeld) && !this.recap.visible;
+    this.scoreboard.show(showSb);
+    if (showSb) {
+      const rtts = new Map<string, number>();
+      this.scoreboard.update(c.tracker.summary(c.state).players, c.floor, c.tracker.elapsed, rtts);
+    }
+    // chat buttons (touch)
+    const showTouch = run && isMobileDevice && !this.host.paused();
+    this.chatBtn.classList.toggle("hidden", !showTouch); this.sbBtn.classList.toggle("hidden", !showTouch);
+    // connection quality
+    this.netq.update(c.rtt, c.status, c.stale, (run || this.host.mode() === "hub") && c.status !== "idle");
+    // spectator bar
+    const spec = run && (c.state === "dead" || (c.state === "down" && this.watchingWhileDown)) && !!c.spectatorName;
+    this.spect.classList.toggle("hidden", !spec || this.recap.visible);
+    if (spec) { this.spectName.textContent = c.spectatorName ?? ""; if (e.spectatePrev) this.host.cycleSpectate(-1); if (e.spectateNext) this.host.cycleSpectate(1); }
+    if (c.state !== this.wasState) { this.wasState = c.state; if (c.state === "alive") this.watchingWhileDown = false; }
+    // menu pad navigation (any screen where a menu owns focus)
+    const mp = this.pad.menu();
+    if (mp && this.menuActive()) this.nav.pad(mp);
+  }
+
+  /** Contextual one-time hints driven by the snapshot. */
+  onSnapshot(s: Snap, ctx: { headlamp: boolean; dt: number; roster: number; exhausted: boolean }) {
+    const self = s.self, hp = this.hints;
+    if (!ctx.headlamp && self.state === "alive") { this.darkFor += ctx.dt; if (this.darkFor > 6) hp.trigger("dark", `Darkness drains your Lucidity. Press ${keyLabel(prefs.data.bindings.lamp)} to relight your headlamp.`); } else this.darkFor = 0;
+    if (self.lucidity < 55) hp.trigger("low_luc", "Your Lucidity is falling. Stay near your squad, stand in flare light, or take Rx Pills.");
+    if (self.lucidity < 30) hp.trigger("psychosis", "Psychosis: some of what you see is not there. Ask a teammate to Reality Check it before you trust it.");
+    if (self.hp / self.maxHp < 0.35 && self.state === "alive") hp.trigger("low_hp", "You are badly hurt. A Med Kit heals you: select it and use it.");
+    if (self.pack.length >= self.packCap) hp.trigger("pack_full", "Your pack is full. Bank at a Freight Elevator on an even floor to make room.");
+    if (s.collapse < 0.3 && s.collapse > 0) hp.trigger("collapse", "The structure is failing. Head for the lift before the Foreman comes.");
+    if (self.state === "down") hp.trigger("down", `You are down. A teammate with a Med Kit can stabilise you before you bleed out. Press ${keyLabel(prefs.data.bindings.interact)} to watch your squad meanwhile.`);
+    if (ctx.exhausted) hp.trigger("stamina", "Out of stamina. Walk or crouch to recover before you sprint again.");
+    for (const e of s.entities) {
+      const b = BEAST_BY_ID.get(e.archetype as EnemyId);
+      if (b) hp.trigger(`beast_${b.id}`, `${b.name}: ${b.hint}`);
+    }
+    for (const p of s.players) {
+      if (p.state === "down" && !this.seenTeammateDown.has(p.id)) { this.seenTeammateDown.add(p.id); hp.trigger("mate_down", `A teammate is down. Stand over them and hold ${keyLabel(prefs.data.bindings.interact)} with a Med Kit to bring them back.`); }
+    }
+    if (ctx.roster > 0) hp.trigger("squad_chat", `Teammates around? Hold ${keyLabel(prefs.data.bindings.chat)} for the quick-chat wheel, or press ${keyLabel(prefs.data.bindings.ping)} to ping.`);
+  }
+  hintElevator() { this.hints.trigger("elevator", "Freight Elevator: B banks your loot, N pushes deeper, X extracts. Unbanked loot dies with you."); this.tutorial.noteElevator(); }
+  hintFakeCrate() { this.hints.trigger("fake_crate", "That crate was a hallucination. A Pocket Watch makes fake loot jitter before you open it."); }
+  spectBarHide() { this.spect.classList.add("hidden"); }
+  resetRun() { this.seenTeammateDown.clear(); this.darkFor = 0; this.watchingWhileDown = false; this.sbToggle = false; this.feed.clear(); this.captions.clear(); this.wheel.close(); this.hints.clear(); }
+
+  // ───────── captions ─────────
+  private captionMode() { return meta.data.settings.subtitles ? prefs.data.captions : "off"; }
+  /** hallucination sound: always captioned when captions are on, with a direction arrow */
+  captionHallu(soundId: string, offset: [number, number, number], text: string) {
+    if (this.captionMode() === "off") return;
+    const r = relativeAngle(offset, this.host.yaw());
+    this.captions.add(text, r.close ? undefined : r.angle, "phantom");
+  }
+  /** real sounds (fx events); only in "all" mode */
+  captionFx(m: Fx, self: [number, number] | null) {
+    if (this.captionMode() !== "all") return;
+    const text = SUBTITLE_FX[m.kind]; if (!text) return;
+    if (m.kind === "pickup" || m.kind === "flash" || m.kind === "hurt") return; // your own feedback, nothing to locate
+    let angle: number | undefined;
+    if (m.pos && self) {
+      const dx = m.pos[0] - self[0], dz = m.pos[2] - self[1];
+      if (Math.hypot(dx, dz) > 45) return;
+      const r = relativeAngle([dx, 0, dz], this.host.yaw()); angle = r.close ? undefined : r.angle;
+    }
+    this.captions.add(text, angle, "real");
+  }
+
+  // ───────── notices ─────────
+  private onNotice(n: UnlockNotice) {
+    this.toasts.show(n);
+  }
+  /** server pushes (achievement / bestiary / chat) are accepted structurally */
+  onServerMsg(m: ServerMsg) {
+    journal.onServerMsg(m);
+    chat.onServerMsg(m, (id) => this.host.names().get(id) ?? id);
+  }
+}
+export { PHRASES };

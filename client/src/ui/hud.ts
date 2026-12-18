@@ -83,6 +83,8 @@ export class Hud {
   private tagPool = new Map<string, HTMLElement>();
   private markPool = new Map<string, HTMLElement>();
   private cache = new Map<string, unknown>();
+  /** accessibility: scales the full-screen colour flashes (0 = off) */
+  flashScale = 1;
   private hurtT = 0; private t = 0; private eyeT = 0; private lastLuc = 100;
   private nameT = 0; private lastSel = -1; private dtLast = 0.016;
 
@@ -123,7 +125,7 @@ export class Hud {
 
   // ───────── transient events ─────────
   hurt(amount: number) { this.hurtT = Math.min(1, 0.35 + amount / 40); this.vignette.style.opacity = String(this.hurtT); }
-  flash(color: string, ms = 160) { this.flashEl.style.transition = "none"; this.flashEl.style.background = color; this.flashEl.style.opacity = "0.55"; requestAnimationFrame(() => { this.flashEl.style.transition = `opacity ${ms}ms linear`; this.flashEl.style.opacity = "0"; }); }
+  flash(color: string, ms = 160) { this.flashEl.style.transition = "none"; this.flashEl.style.background = color; this.flashEl.style.opacity = String(0.55 * this.flashScale); requestAnimationFrame(() => { this.flashEl.style.transition = `opacity ${ms}ms linear`; this.flashEl.style.opacity = "0"; }); }
   subtitle(text: string) {
     const d = h("div", { class: "sub" }, `[${text}]`);
     this.subs.append(d);
@@ -205,8 +207,8 @@ export class Hud {
 
     // roster
     this.updateRoster(s);
-    this.net.classList.toggle("hidden", !(s.showStats || s.rtt > 150));
-    if (s.showStats || s.rtt > 150) this.setText("net", this.net, `${s.rtt}ms  ${Math.round(s.fps)}fps`);
+    this.net.classList.toggle("hidden", !s.showStats); // connection quality lives in the signal bars (ui/netUi.ts)
+    if (s.showStats) this.setText("net", this.net, `${s.rtt}ms  ${Math.round(s.fps)}fps`);
     this.setClass("net", this.net, "bad", s.rtt > 150);
 
     // down / dead overlay

@@ -1,3 +1,4 @@
+import { modeSelectEl } from "./modeSelect";
 import { UPGRADES, ITEMS, type CharacterConfig, type LobbyPlayer } from "@stratum/shared";
 import { meta } from "../game/meta";
 import type { HubScene, StageEntry } from "../game/hubScene";
@@ -9,7 +10,7 @@ import { isMobileDevice } from "../engine/device";
 export interface RoomView { code: string; hostId: string; selfId: string; players: LobbyPlayer[] }
 export interface LobbyCallbacks {
   solo(): void; create(): void; join(code: string): void; start(): void; leave(): void;
-  openSettings(): void; openHelp(): void; gesture(): void;
+  openSettings(): void; openHelp(): void; openMenu?(): void; training?(): void; gesture(): void;
 }
 
 type Tab = "play" | "character" | "shop";
@@ -97,6 +98,7 @@ export class Lobby {
       h("div", { class: "logo" }, h("span", { class: "l1" }, "STRATUM"), h("span", { class: "l2" }, "ZERO")),
       this.cashEl,
       h("div", { class: "top-btns" },
+        this.cb.openMenu ? h("button", { class: "btn small", id: "hub-menu", type: "button", on: { click: () => this.cb.openMenu?.() } }, "Menu") : null,
         h("button", { class: "btn small", type: "button", on: { click: () => this.cb.openHelp() } }, "Controls"),
         h("button", { class: "btn small", type: "button", on: { click: () => this.cb.openSettings() } }, "Settings")));
     this.panel.append(this.tabsEl, this.body);
@@ -201,7 +203,8 @@ export class Lobby {
       busy ? h("div", { class: "busy" }, h("span", { class: "spin" }), busy) : null,
       h("button", { class: "btn primary big", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.solo(); } } }, "Solo Descent"),
       h("div", { class: "split" },
-        h("button", { class: "btn", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.create(); } } }, "Create Room")),
+        h("button", { class: "btn", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.create(); } } }, "Create Room"),
+        this.cb.training ? h("button", { class: "btn small", id: "hub-training", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.training?.(); } } }, "Training (guided first floor)") : null),
       h("div", { class: "joinrow" }, this.codeIn, h("button", { class: "btn", type: "button", disabled: !!busy, on: { click: () => this.doJoin() } }, "Join Room")),
       h("div", { class: "stats" },
         h("div", null, h("b", null, String(s.runs)), "runs"), h("div", null, h("b", null, String(s.extracts)), "extracted"),
@@ -239,6 +242,7 @@ export class Lobby {
         portrait(p.character, 44),
         h("div", { class: "pn" }, h("b", null, p.name || "Miner"), h("span", null, `${p.id === r.selfId ? "you" : p.connected ? "ready" : "reconnecting..."}`)),
         p.id === r.hostId ? h("span", { class: "host" }, "HOST") : null))),
+      isHost ? modeSelectEl() : null,
       isHost
         ? h("button", { class: "btn primary big", id: "start-btn", type: "button", on: { click: () => { this.cb.gesture(); this.cb.start(); } } }, r.players.length > 1 ? "Start Descent" : "Start Solo Descent")
         : h("div", { class: "waiting" }, h("span", { class: "spin" }), "Waiting for the host to start..."),

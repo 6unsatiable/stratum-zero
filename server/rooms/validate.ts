@@ -1,4 +1,4 @@
-import { HOTBAR_SLOTS, type CharacterConfig, type ClientMsg, type ActionKind } from "@stratum/shared";
+import { HOTBAR_SLOTS, RUN_MODES, type CharacterConfig, type ClientMsg, type ActionKind, type RunMode } from "@stratum/shared";
 import { sanitizeUpgrades } from "./state";
 
 const isObj = (o: unknown): o is Record<string, unknown> => typeof o === "object" && o !== null && !Array.isArray(o);
@@ -54,7 +54,7 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
         upgrades: sanitizeUpgrades(o.upgrades),
       };
     }
-    case "start": return { t: "start" };
+    case "start": return { t: "start", mode: RUN_MODES.includes(o.mode as RunMode) ? (o.mode as RunMode) : undefined };
     case "return_hub": return { t: "return_hub" };
     case "input": {
       const mv = Array.isArray(o.move) ? o.move : [0, 0];

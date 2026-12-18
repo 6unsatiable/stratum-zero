@@ -1,0 +1,58 @@
+# Floor content, pacing and meta data layer
+
+Reference for the systems added on top of the core game: network deltas, deterministic floor features, hazards, scripted events,
+difficulty curve, new items/upgrades and the meta data layer the accounts branch persists.
+
+## Item delta sync (`shared/itemSync.ts`)
+
+`snapshot.items` used to be the full item list every tick. The server now keeps one `ItemDeltaEncoder` per viewer
+(`Player.itemEnc`) and sends:
+
+* `itemsFull: true` + the whole list: first snapshot after `floor_init`/reconnect, every `ITEM_FULL_EVERY` (100) ticks, and after any dropped snapshot.
+* otherwise `items: []` + `itemsD: { add?, upd?, del? }`.
+
+`WsClient` rebuilds the full list with `ItemMirror`, so game code still reads `snapshot.items`. Deltas are computed from the viewer's
+*own* filtered list, so a delta can only name ids that viewer was already sent: split reality is unchanged (`server/test/leak.ts` audits this).
+`STRATUM_FULL_ITEMS=1` restores the old behaviour; `npm run bench -w server` compares them (about 70 KB/s -> 9 KB/s per client on floor 5).
+
+## Deterministic floor features (`shared/features.ts`)
+
+`generateLevel` attaches `level.features` using its own PRNG stream (base layouts are untouched; secret rooms are the only added cells).
+Client and server derive identical content from `(runSeed, floor)`:
+
+| Feature | Rule |
+| :-- | :-- |
+| Room variants | collapsed hall, machine shop, pump room, chalk shrine (slow lucidity drain, idols), flooded sump |
+| Ore veins | wall faces; pickaxe/sledge hits (`ORE_HP`); drops bonus loot by tier; Ore Scanner upgrade flags veins through rock |
+| Locked doors + keys | floor 2+; door seals a loot room's entrances; key is always reachable without passing a door; squad shares keys |
+| Breaker puzzle | even floors 4+: 2 fuses (3 on 8+) + panel; last fuse sits in the locked room when there is one; restoring power triggers the surge set piece |
+| Secret rooms | floor 2+; crack cell is a floor cell blocked until broken; sealed room behind it holds treasure |
+| Cave-in tiles | arm when a player comes near, 2.6s dust/tremor telegraph, 34 damage in 2.4m, then rubble blocks the tile (pickaxe/sledge/blast clears) |
+| Toxic gas | 3.1m pockets: 3 hp/s + 3 lucidity/s; Gas Mask (passive in hotbar, count = filter seconds) blocks it |
+| Flooded cells | 0.62x speed (applied inside `stepPlayer`, so client prediction matches), footstep noise x0.35 |
+| Loose timber | snaps once (20m noise) unless crouch-walking |
+| Long hall ambush | straight corridor 6+ cells, floor 3+: both ends spawn hunters when the middle is crossed |
+
+Runtime state lives in `server/systems/floorState.ts`; scripted events in `server/systems/director.ts`
+(blackout, whisper storm, power-flicker surge, ambush, mini-boss announcement).
+
+## Difficulty (`shared/constants.ts`)
+
+`tuningFor(floor)` is a hand-authored table for floors 1-12 (enemy counts, hp/dmg/loot multipliers, collapse minutes, hazard counts, ore, event chances,
+mini-boss cadence: Husk on 3/9, Grinner on 6/12) and a capped extrapolation beyond (Endless). Campaign (`normal`, `daily`) bottoms out at floor 12
+(`isFinalFloor`: extract only); `endless` has no bottom. `shared/meta.test.ts` guards monotonicity and caps.
+
+## Items and upgrades
+
+New items: sledgehammer, blast charge (cone), noise-maker, chalk ward, smoke flare, spare battery, gas mask, keys, fuse; loot: ore chunk, gem geode, chalk idol.
+New upgrades: lucidity resilience, lung capacity, carry harness, field medicine, starting kit, ore scanner, ping range (all applied in `server/rooms/state.ts` helpers).
+Loot values bake the floor multiplier into `InventorySlot.value`.
+
+## Meta data layer (`shared/achievements.ts`) for the accounts branch
+
+* `RunStats` is collected per player and sent in `run_end.stats` (`run_end.achievements` lists run-scope unlocks, `run_end.bestiary` the creatures involved).
+* `applyRunResult(profile, stats) -> { profile, newAchievements, newBestiary }` is pure. Persist `result.profile` (`ProfileData`) however the accounts store does.
+  Cash is not touched; the wallet owner adds `stats.lootValue` / `run_end.earned`.
+* Mid-run: `achievement` and `bestiary` ServerMsgs fire for run-scope achievements and first sightings/kills (deduplicated per run; the profile dedups across runs).
+* `unlockedTraits(profile)` / `traitUnlocked` implement trait unlock progression; enforcement is left to whoever owns the profile.
+* Daily runs: host sends `start { mode: "daily" }`; seed is `dailySeed(dailyId())` (UTC date). `endless` and `normal` use random seeds.

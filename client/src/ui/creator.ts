@@ -1,5 +1,6 @@
 import type { CharacterConfig } from "@stratum/shared";
 import { COAT_COLORS, LAMP_TINTS, SKIN_TONES, cosmeticLocked, sanitizeCharacter } from "../game/meta";
+import { traitHint, traitLocked } from "../game/traitProgress";
 import { h, clear } from "./dom";
 
 export const TRAITS: Array<{ id: CharacterConfig["trait"]; name: string; pro: string; con: string }> = [
@@ -40,6 +41,7 @@ export class Creator {
 
   private set<K extends keyof CharacterConfig>(k: K, v: CharacterConfig[K]) {
     if (this.locked) return;
+    if (k === "trait" && traitLocked(v as CharacterConfig["trait"])) return; // trait unlock progression
     this.cfg = { ...this.cfg, [k]: v };
     this.onChange(this.cfg);
     this.render();
@@ -57,7 +59,7 @@ export class Creator {
       bodyBuild: r(3) as CharacterConfig["bodyBuild"], headStyle: r(4) as CharacterConfig["headStyle"], hairStyle: r(5) as CharacterConfig["hairStyle"],
       skinTone: pick(SKIN_TONES), helmet: r(4, "helmet") as CharacterConfig["helmet"], lampTint: pick(LAMP_TINTS),
       outerwear: r(4, "outerwear") as CharacterConfig["outerwear"], coatColor: pick(COAT_COLORS), gloveStyle: r(3) as CharacterConfig["gloveStyle"],
-      charm: r(4, "charm") as CharacterConfig["charm"], trait: pick(TRAITS).id,
+      charm: r(4, "charm") as CharacterConfig["charm"], trait: pick(TRAITS.filter((t) => !traitLocked(t.id))).id,
     };
     this.onChange(this.cfg);
     this.render();
@@ -112,9 +114,13 @@ export class Creator {
       this.chips("Gloves", "gloveStyle", GLOVE),
       this.chips("Charm", "charm", CHARM),
       h("div", { class: "clabel traitlabel" }, "Starting Quirk"),
-      h("div", { class: "traits" }, ...TRAITS.map((t) => h("button", {
-        class: `trait${c.trait === t.id ? " on" : ""}`, type: "button", on: { click: () => this.set("trait", t.id) },
-      }, h("b", null, t.name), h("span", { class: "pro" }, "+ " + t.pro), h("span", { class: "con" }, "- " + t.con)))),
+      h("div", { class: "traits" }, ...TRAITS.map((t) => {
+        const lk = traitLocked(t.id);
+        return h("button", {
+          class: `trait${c.trait === t.id ? " on" : ""}${lk ? " lockedtrait" : ""}`, type: "button", style: lk ? { opacity: "0.5" } : undefined, "aria-disabled": lk ? "true" : undefined,
+          on: { click: () => this.set("trait", t.id) },
+        }, h("b", null, t.name), h("span", { class: "pro" }, "+ " + t.pro), h("span", { class: "con" }, "- " + t.con), lk ? h("span", { class: "con" }, "LOCKED: " + traitHint(t.id)) : null);
+      })),
       this.toast,
     );
   }

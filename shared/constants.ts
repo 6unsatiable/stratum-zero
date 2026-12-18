@@ -9,7 +9,7 @@ export const REALITY_CHECK_RANGE = 12;
 export const REALITY_VERIFY_WINDOW_MS = 4000;
 export const REALITY_VERIFY_LUCIDITY = 50;
 export const MAX_LUCIDITY = 100;
-export const collapseMsForFloor = (f: number) => Math.max(7, 9 - (f - 1) * 0.25) * 60_000;
+export const collapseMsForFloor = (f: number) => tuningFor(f).collapseMin * 60_000;
 export const pushMultiplier = (floor: number) => 1 + 0.2 * Math.floor(floor / 2);
 
 export const BIOMES = ["timber_shafts", "seepage", "sub_basalt", "scribble_core"] as const;
@@ -37,3 +37,114 @@ export const ENEMY_STATS = {
   spiral_hound: { hp: 45, dmg: 14, speed: 5.4 },
   foreman: { hp: Infinity, dmg: 45, speed: 3.1 },
 } as const;
+
+// ───────────── Run modes ─────────────
+/** normal = 12-floor descent; endless = no bottom, difficulty keeps ramping; daily = normal rules on the UTC-date seed. */
+export type RunMode = "normal" | "endless" | "daily";
+export const RUN_MODES: readonly RunMode[] = ["normal", "endless", "daily"];
+/** Campaign runs bottom out here: the elevator on this floor only offers extraction (the deepest payout). */
+export const CAMPAIGN_FLOORS = 12;
+export const isFinalFloor = (floor: number, mode: RunMode): boolean => mode !== "endless" && floor >= CAMPAIGN_FLOORS;
+/** Floors from which the freight elevator needs its breaker restored (fuses + panel) before it will move. */
+export const BREAKER_FROM_FLOOR = 4;
+export const needsBreaker = (floor: number): boolean => hasFreightElevator(floor) && floor >= BREAKER_FROM_FLOOR;
+export const fusesNeeded = (floor: number): number => (floor >= 8 ? 3 : 2);
+
+// ───────────── Difficulty curve ─────────────
+export type SpawnArch = "static_husk" | "spiral_hound" | "mimic" | "grinning_man" | "shadow_tall";
+export interface FloorTuning {
+  /** shared enemies at 1 player (mimics need 2+ players). Scaled up slightly per extra squad member. */
+  counts: Record<SpawnArch, number>;
+  hpMult: number;
+  dmgMult: number;
+  /** multiplies the cash value of everything looted on this floor */
+  lootMult: number;
+  /** structural collapse meter, minutes */
+  collapseMin: number;
+  /** ambient hazard counts */
+  cave_in: number; gas: number; timber: number; flood: number;
+  /** ore veins to mine */
+  ore: number;
+  /** mini-boss variant (a bigger Husk / Grinner) or null */
+  miniBoss: "static_husk" | "grinning_man" | null;
+  /** chance (0..1) per floor of each scripted event */
+  blackout: number; whisperStorm: number;
+}
+
+type Row = [
+  husk: number, hound: number, mimic: number, grin: number, shadow: number,
+  hp: number, dmg: number, loot: number, collapse: number,
+  cave: number, gas: number, timber: number, flood: number, ore: number,
+  blackout: number, storm: number,
+];
+// prettier-ignore
+const TABLE: Row[] = [
+  // husk hound mimic grin shadow |  hp    dmg   loot  collapse | cave gas timber flood ore | blackout storm
+  [1, 0, 0, 0, 0,   1.00, 1.00, 1.00, 9.00,   0, 0, 1, 0, 3,   0.00, 0.00], // 1
+  [1, 1, 0, 0, 0,   1.04, 1.00, 1.05, 9.00,   1, 0, 1, 1, 3,   0.00, 0.00], // 2
+  [2, 1, 1, 0, 1,   1.08, 1.03, 1.10, 8.75,   1, 1, 2, 1, 4,   0.30, 0.00], // 3  (mini-boss: husk)
+  [2, 2, 1, 1, 1,   1.12, 1.06, 1.15, 8.50,   2, 1, 2, 1, 4,   0.40, 0.00], // 4
+  [3, 2, 1, 1, 1,   1.16, 1.10, 1.20, 8.25,   2, 1, 2, 2, 5,   0.50, 0.30], // 5
+  [3, 2, 1, 1, 2,   1.20, 1.13, 1.28, 8.00,   3, 2, 3, 2, 5,   0.55, 0.40], // 6  (mini-boss: grinner)
+  [3, 3, 2, 2, 2,   1.26, 1.17, 1.36, 7.75,   3, 2, 3, 2, 6,   0.60, 0.50], // 7
+  [4, 3, 2, 2, 2,   1.32, 1.22, 1.45, 7.50,   4, 2, 3, 3, 6,   0.65, 0.55], // 8
+  [4, 3, 2, 2, 3,   1.40, 1.27, 1.55, 7.25,   4, 3, 4, 3, 6,   0.70, 0.60], // 9  (mini-boss: husk)
+  [4, 4, 2, 2, 3,   1.48, 1.33, 1.66, 7.00,   5, 3, 4, 3, 7,   0.75, 0.65], // 10
+  [5, 4, 2, 3, 3,   1.56, 1.40, 1.78, 6.75,   5, 3, 4, 4, 7,   0.80, 0.70], // 11
+  [5, 4, 3, 3, 3,   1.65, 1.50, 1.90, 6.50,   6, 4, 5, 4, 8,   0.85, 0.75], // 12 (mini-boss: grinner)
+];
+
+/** Mini-boss cadence: every third floor, alternating Husk / Grinner. */
+export function miniBossFor(floor: number): "static_husk" | "grinning_man" | null {
+  if (floor < 3 || floor % 3 !== 0) return null;
+  return (floor / 3) % 2 === 1 ? "static_husk" : "grinning_man";
+}
+
+const rowToTuning = (r: Row, floor: number): FloorTuning => ({
+  counts: { static_husk: r[0], spiral_hound: r[1], mimic: r[2], grinning_man: r[3], shadow_tall: r[4] },
+  hpMult: r[5], dmgMult: r[6], lootMult: r[7], collapseMin: r[8],
+  cave_in: r[9], gas: r[10], timber: r[11], flood: r[12], ore: r[13],
+  miniBoss: miniBossFor(floor), blackout: r[14], whisperStorm: r[15],
+});
+
+/** Per-floor tuning. Floors 1-12 are hand-authored (above); deeper (endless) floors extrapolate with hard caps. */
+export function tuningFor(floor: number): FloorTuning {
+  const f = Math.max(1, Math.floor(floor));
+  if (f <= TABLE.length) return rowToTuning(TABLE[f - 1]!, f);
+  const extra = f - TABLE.length;
+  const last = rowToTuning(TABLE[TABLE.length - 1]!, f);
+  const grow = (n: number, per: number, cap: number) => Math.min(cap, n + Math.floor(extra / per));
+  return {
+    counts: {
+      static_husk: grow(last.counts.static_husk, 2, 8), spiral_hound: grow(last.counts.spiral_hound, 2, 7),
+      mimic: grow(last.counts.mimic, 3, 5), grinning_man: grow(last.counts.grinning_man, 3, 5), shadow_tall: grow(last.counts.shadow_tall, 3, 6),
+    },
+    hpMult: last.hpMult * 1.05 ** extra, dmgMult: Math.min(2.6, last.dmgMult * 1.03 ** extra), lootMult: last.lootMult * 1.07 ** extra,
+    collapseMin: Math.max(5, last.collapseMin - 0.12 * extra),
+    cave_in: grow(last.cave_in, 2, 9), gas: grow(last.gas, 2, 7), timber: grow(last.timber, 3, 7), flood: grow(last.flood, 3, 6), ore: Math.min(10, last.ore + Math.floor(extra / 3)),
+    miniBoss: miniBossFor(f), blackout: Math.min(0.95, last.blackout + 0.02 * extra), whisperStorm: Math.min(0.9, last.whisperStorm + 0.02 * extra),
+  };
+}
+
+/** Squad size scaling: each extra miner adds ~20% more roaming shared threats (never mimics: those already need 2+). */
+export function scaledCount(arch: SpawnArch, base: number, players: number): number {
+  if (arch === "mimic") return players >= 2 ? base : 0;
+  return Math.round(base * (1 + 0.2 * (Math.max(1, players) - 1)));
+}
+export const MAX_SHARED_ENEMIES = 20;
+
+// ───────────── Terrain / hazard rules (used by server authority and client prediction) ─────────────
+export const FLOOD_SPEED_MULT = 0.62;
+/** Flooded footsteps are muffled to this fraction of their normal noise radius. */
+export const FLOOD_NOISE_MULT = 0.35;
+export const CAVE_IN_WARN_MS = 2600;
+export const CAVE_IN_DAMAGE = 34;
+export const CAVE_IN_RADIUS = 2.4; // metres from the cell centre
+export const GAS_RADIUS = 3.1;
+export const GAS_DPS = 3;          // hp / s
+export const GAS_LUCIDITY_DPS = 3; // lucidity / s
+export const TIMBER_NOISE = 20;    // metres
+export const ORE_HP = 84;
+export const CRACK_HP = 40;
+export const RUBBLE_HP = 52;
+/** UTC-date daily seed lives in shared/daily.ts */

@@ -1,4 +1,5 @@
 import { mulberry32, floorSeed, rngInt, rngShuffle, type Rng } from "./rng";
+import { decorateLevel, type FloorFeatures } from "./features";
 
 /** Cell kinds in the grid. */
 export enum Cell {
@@ -11,7 +12,7 @@ export enum Cell {
 }
 
 export interface Room {
-  kind: "spawn" | "exit" | "loot" | "alcove";
+  kind: "spawn" | "exit" | "loot" | "alcove" | "secret";
   x: number;
   y: number;
   w: number;
@@ -29,6 +30,8 @@ export interface Level {
   exit: { x: number; y: number };
   /** BFS distance of the exit from spawn (in cells). */
   exitDistance: number;
+  /** deterministic floor content (ore, doors, hazards, secrets...); attached by generateLevel */
+  features?: FloorFeatures;
 }
 
 export function gridSizeForFloor(floor: number): number {
@@ -163,7 +166,7 @@ export function generateLevel(runSeed: number, floor: number): Level {
   for (let a = 0; a < 50; a++) {
     const s = (base + a * 104729) >>> 0;
     const lvl = attempt(floor, s, mulberry32(s));
-    if (lvl) return lvl;
+    if (lvl) { decorateLevel(lvl); return lvl; }
   }
   throw new Error(`levelGen failed for runSeed=${runSeed} floor=${floor}`);
 }

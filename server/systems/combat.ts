@@ -1,6 +1,7 @@
 import { CELL_SIZE, ITEMS, TICK_MS, MAX_LUCIDITY, type ActionKind, type Vec3 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
-import { EMPTY_SLOT, type Player } from "../rooms/state";
+import { EMPTY_SLOT, medChannelMs, medHeal, type Player } from "../rooms/state";
+import { handleToolAction } from "./tools";
 import type { Enemy } from "./enemyAI";
 
 export interface ActionMsg { kind: ActionKind; slot: number; dir: [number, number, number]; targetId?: string }
@@ -35,8 +36,10 @@ export function handleAction(room: GameRoom, p: Player, msg: ActionMsg): void {
   const def = ITEMS[stack.itemId];
   if (!def) return;
   const aim = aimXZ(p, msg.dir);
+  if (handleToolAction(room, p, stack, slot, msg.kind, aim)) return;
 
   if (msg.kind === "secondary") {
+    if (stack.itemId === "sledgehammer") return melee(room, p, "sledgehammer", aim, def.chargedDamage ?? 72, 4.2, 95, 1800, true);
     if (stack.itemId === "pickaxe") return melee(room, p, "pickaxe", aim, def.chargedDamage ?? 45, 1.6, 80, 1100, true);
     if (stack.itemId === "pocket_watch") {
       p.watchUntilTick = room.tick + msToTicks(700);
@@ -49,6 +52,7 @@ export function handleAction(room: GameRoom, p: Player, msg: ActionMsg): void {
   const isUse = msg.kind === "use";
   switch (stack.itemId) {
     case "pickaxe": if (!isUse) melee(room, p, "pickaxe", aim, def.damage ?? 28, 0.9, 65, 600, false); return;
+    case "sledgehammer": if (!isUse) melee(room, p, "sledgehammer", aim, def.damage ?? 42, 3.0, 85, 1200, false); return;
     case "shovel": if (!isUse) melee(room, p, "shovel", aim, def.damage ?? 20, 2.4, 65, 450, false); return;
     case "flare_gun": if (!isUse) shoot(room, p, stack, slot, aim, "flare_gun"); return;
     case "rivet_gun": if (!isUse) shoot(room, p, stack, slot, aim, "rivet_gun"); return;
@@ -75,13 +79,15 @@ function melee(room: GameRoom, p: Player, stackId: string, aim: [number, number]
     if (d - e.radius > range) continue;
     if (d > 0.01 && (dx * aim[0] + dz * aim[1]) / d < cosLimit) continue;
     if (!room.lineClear(p.x, p.z, e.x, e.z, false)) continue;
+    e.lastHitBy = p.id;
     const killed = e.takeDamage(damage, p.x, p.z, knock, room);
     room.fxAll("hit", [e.x, 1.2, e.z], damage);
     if (killed) room.fxAll("shatter", [e.x, 1.2, e.z]);
   }
 
-  // Pickaxe opens barricaded rooms.
-  if (stackId === "pickaxe") {
+  // Pickaxe / sledgehammer open barricaded rooms, mine ore veins, crack walls and clear rubble.
+  if (stackId === "pickaxe" || stackId === "sledgehammer") {
+    room.world.melee(p, stackId, aim, range, cosLimit, damage);
     for (const b of [...room.barricades.values()]) {
       const minX = b.cx * CELL_SIZE, minZ = b.cy * CELL_SIZE;
       const nx = Math.max(minX, Math.min(p.x, minX + CELL_SIZE)), nz = Math.max(minZ, Math.min(p.z, minZ + CELL_SIZE));
@@ -127,6 +133,7 @@ function shoot(room: GameRoom, p: Player, stack: { itemId: string; count: number
   if (best) {
     const dmg = id === "rusty_revolver" && crit ? (def.crit ?? def.damage ?? 0) : (def.damage ?? 0);
     const knock = id === "rivet_gun" ? 1.4 : id === "rusty_revolver" ? 0.8 : 0.2;
+    best.lastHitBy = p.id;
     const killed = best.takeDamage(dmg, p.x, p.z, knock, room);
     if (id === "rivet_gun") best.stagger(1200);
     if (id === "flare_gun") best.stagger(3000);
@@ -155,6 +162,7 @@ function takePills(room: GameRoom, p: Player, slot: number): void {
   p.nextActionTick = room.tick + msToTicks(1000);
   consume(p, slot);
   p.pillsMs += 10_000;
+  room.lucidity.restore(p, 4 * (p.upgrades.med_eff ?? 0));
   p.blurMs = 2500;
   room.fx(p, "flash", [p.x, 1.5, p.z], 0, "pills");
 }
@@ -170,7 +178,7 @@ function startMedKit(room: GameRoom, p: Player, slot: number): void {
   if (!target && p.hp >= p.maxHp) { room.notice(p, "Already in good health"); return; }
   p.nextActionTick = room.tick + msToTicks(300);
   p.channel = {
-    kind: "medkit", targetId: target ? target.id : p.id, totalMs: MEDKIT_MS, remainingMs: MEDKIT_MS, itemSlot: slot,
+    kind: "medkit", targetId: target ? target.id : p.id, totalMs: medChannelMs(p, MEDKIT_MS), remainingMs: medChannelMs(p, MEDKIT_MS), itemSlot: slot,
   };
   room.emitNoise(p.x, p.z, ITEMS.med_kit!.noise, p.id, "medkit");
 }
@@ -215,11 +223,11 @@ export function updateStatus(room: GameRoom, p: Player, dt: number): void {
   if (c.kind === "medkit") {
     consume(p, c.itemSlot);
     if (target === p) {
-      p.hp = Math.min(p.maxHp, p.hp + 55);
+      p.hp = Math.min(p.maxHp, p.hp + medHeal(p));
       p.bleedDotMs = 0;
-      room.fx(p, "revive", [p.x, 1, p.z], 55, "healed");
+      room.fx(p, "revive", [p.x, 1, p.z], medHeal(p), "healed");
     } else {
-      room.reviveDowned(target, Math.min(target.maxHp, 55), p);
+      room.reviveDowned(target, Math.min(target.maxHp, medHeal(p)), p);
     }
   } else {
     room.reviveDowned(target, Math.min(target.maxHp, 30), p);

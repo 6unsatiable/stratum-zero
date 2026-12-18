@@ -5,3 +5,7 @@ export * from "./levelGen";
 export * from "./protocol";
 export * from "./movement";
 export * from "./items";
+export * from "./features";
+export * from "./itemSync";
+export * from "./achievements";
+export * from "./daily";

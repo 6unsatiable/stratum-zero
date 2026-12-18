@@ -244,6 +244,7 @@ export class SplitReality {
     const verifier = other ? (isOwner ? other : p) : p;
     if (verifier.lucidity >= REALITY_VERIFY_LUCIDITY) {
       hit.removed = true;
+      room.meta.onDissolved(p, verifier, owner);
       const who = new Set<Player>([p, verifier]);
       if (owner) who.add(owner);
       if (other) who.add(other);

@@ -8,7 +8,9 @@
     "start": "tsx index.ts",
     "typecheck": "tsc -p tsconfig.json",
     "build": "tsc -p tsconfig.json",
-    "test": "tsx test/bot.ts",
+    "test": "tsx test/bot.ts && tsx test/world.ts",
+    "test:world": "tsx test/world.ts",
+    "bench": "tsx test/netbench.ts",
     "test:leak": "tsx test/leak.ts"
   },
   "dependencies": {

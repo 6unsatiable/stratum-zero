@@ -1,4 +1,4 @@
-import { KEEPALIVE_MS, RECONNECT_GRACE_MS, type CharacterConfig, type ClientMsg, type ServerMsg } from "@stratum/shared";
+import { ItemMirror, KEEPALIVE_MS, RECONNECT_GRACE_MS, type CharacterConfig, type ClientMsg, type ServerMsg } from "@stratum/shared";
 
 /**
  * Typed, reconnecting WebSocket client.
@@ -46,6 +46,8 @@ export class WsClient {
   private hiddenAt = 0;
   private cleanups: Array<() => void> = [];
   private suppressRetry = false;
+  /** rebuilds the full item list from the server's delta snapshots, so game code always sees `snapshot.items` in full */
+  private items = new ItemMirror();
 
   constructor() {
     const on = (t: EventTarget, ev: string, f: () => void) => { t.addEventListener(ev, f); this.cleanups.push(() => t.removeEventListener(ev, f)); };
@@ -95,6 +97,7 @@ export class WsClient {
     this.ws = ws;
     ws.onopen = () => {
       if (this.ws !== ws || !this.params) return;
+      this.items.reset();
       const p = this.params;
       ws.send(JSON.stringify({ t: "join", roomCode: p.roomCode, name: p.name, character: p.character, token: this.token || undefined, upgrades: p.upgrades } satisfies ClientMsg));
       this.lastMsgAt = this.lastPongAt = Date.now();
@@ -105,6 +108,8 @@ export class WsClient {
       this.lastMsgAt = Date.now();
       let m: ServerMsg;
       try { m = JSON.parse(e.data as string) as ServerMsg; } catch { return; }
+      if (m.t === "floor_init") this.items.reset();
+      else if (m.t === "snapshot") m.items = this.items.apply(m);
       if (m.t === "pong_keepalive") { this.lastPongAt = Date.now(); this.rtt = Math.max(0, Math.round(Date.now() - m.ts)); return; }
       if (m.t === "joined") {
         this.token = m.token; this.attempt = 0; this.lostSince = 0;

@@ -1,6 +1,6 @@
 import { MAX_LUCIDITY, TICK_RATE, hasFreightElevator, ITEMS, type ServerMsg } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
-import { round2, type Player } from "../rooms/state";
+import { lucidityDrainMult, round2, type Player } from "../rooms/state";
 import { EyeCluster, Hallucination, ShadowTall } from "./enemyAI";
 import { isLookingAt } from "./perception";
 import type { PrivateArchetype } from "./splitReality";
@@ -58,7 +58,7 @@ export class LucidityManager {
   /** Lose lucidity. Hypervigilant miners feel everything 15% harder. Returns the amount actually lost. */
   drain(p: Player, amount: number): number {
     if (amount <= 0) return 0;
-    const amt = amount * (p.character.trait === "hypervigilant" ? 1.15 : 1);
+    const amt = amount * (p.character.trait === "hypervigilant" ? 1.15 : 1) * lucidityDrainMult(p);
     const before = p.lucidity;
     p.lucidity = Math.max(0, p.lucidity - amt);
     return before - p.lucidity;
@@ -98,8 +98,14 @@ export class LucidityManager {
     for (const z of room.zones) if (Math.hypot(z.x - p.x, z.z - p.z) <= z.radius) calm = Math.max(calm, z.calmPerSec);
     if (hasFreightElevator(room.floor) && room.inExit(p)) calm = Math.max(calm, 2.5);
 
-    // Darkness: -0.6/s alone, -0.25/s with a teammate within 6m.
-    if (!p.headlamp && calm === 0) {
+    // Chalk ward steadies the mind; an overcharged lamp keeps the dark at bay.
+    if (p.inWard) calm = Math.max(calm, 1.2);
+    const lampBoost = p.lampMs > 0;
+    if (lampBoost && p.headlamp) calm = Math.max(calm, 0.6);
+
+    // Darkness: -0.6/s alone, -0.25/s with a teammate within 6m. A blackout counts as darkness for everyone.
+    const dark = (!p.headlamp || room.director.blackoutActive) && !lampBoost;
+    if (dark && calm === 0) {
       let near = false;
       for (const o of room.enemies.alive) if (o !== p && Math.hypot(o.x - p.x, o.z - p.z) <= TEAM_RADIUS) { near = true; break; }
       drain += near ? DARK_TEAM : DARK_SOLO;
@@ -134,6 +140,14 @@ export class LucidityManager {
     const band = bandOf(p.lucidity);
     const max = maxPrivateFor(band);
     const mine = room.enemies.privateOf(p.id);
+
+    // Inside a chalk ward nothing private can form, and what was already there frays away.
+    if (p.inWard) {
+      s.forming.length = 0;
+      if (mine.length && t >= s.nextCull) { s.nextCull = t + sec(0.5); const o = mine[0]; if (o instanceof Hallucination) o.fade(room); }
+      s.nextEntity = Math.max(s.nextEntity, t + sec(4)); s.nextCrate = Math.max(s.nextCrate, t + sec(10));
+      return;
+    }
 
     // Over the cap (lucidity recovered): fade the oldest, one per second.
     if (mine.length > max && t >= s.nextCull) {
@@ -210,7 +224,7 @@ export class LucidityManager {
 
   // ───────────── Per-viewer lies ─────────────
   hudOverrideFor(p: Player): HudOverride | undefined {
-    if (p.state !== "alive" || bandOf(p.lucidity) !== "psychosis") return undefined;
+    if (p.state !== "alive" || p.inWard || bandOf(p.lucidity) !== "psychosis") return undefined;
     const s = this.state(p), t = this.room.tick;
     const out: HudOverride = { breathingWallIntensity: round2(Math.min(1, (30 - p.lucidity) / 30)) };
     if (t < s.lieUntil) {

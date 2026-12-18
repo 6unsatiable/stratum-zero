@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { GameRoom } from "./GameRoom";
 import type { PrivateArchetype } from "../systems/splitReality";
-import { ITEMS } from "@stratum/shared";
+import { CELL_SIZE, ITEMS, veinWorld } from "@stratum/shared";
 import { addToHotbar } from "../systems/loot";
 
 /**
@@ -20,6 +20,10 @@ import { addToHotbar } from "../systems/loot";
  *   GET /__test/enemies?room[&clear=1]               -> list (and optionally remove) shared enemies with positions
  *   GET /__test/spawnshared?room&arch&x&z            -> add a shared enemy (static_husk, spiral_hound, ...)
  *   GET /__test/info?room                            -> floor, exit pos, spawn pos, collapse, tick timing
+ *   GET /__test/world?room                           -> floor features runtime: ore, doors, cracks, rubble, hazards, keys/fuses, panel
+ *   GET /__test/jump?room&floor=N                    -> jump the running room to floor N
+ *   GET /__test/event?room&kind=blackout|whisper_storm|breaker -> fire a scripted event now
+ *   GET /__test/stats?room&player                    -> that player's RunStats
  */
 export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMessage, res: ServerResponse): boolean {
   if (!req.url || !req.url.startsWith("/__test/")) return false;
@@ -43,7 +47,7 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
       for (const p of room.players.values()) fakes[p.id] = room.split.fakeItemsFor(p).map((f) => f.id);
       return out(200, {
         tick: room.tick, phase: room.phase, priv, fakes,
-        players: [...room.players.values()].map((p) => ({ id: p.id, name: p.name, lucidity: p.lucidity, x: p.x, z: p.z, yaw: p.yaw, state: p.state })),
+        players: [...room.players.values()].map((p) => ({ id: p.id, name: p.name, lucidity: p.lucidity, x: p.x, z: p.z, yaw: p.yaw, state: p.state, crouch: p.crouch, hp: p.hp })),
         shared: room.enemies.enemies.filter((e) => e.scope === "shared").map((e) => ({ id: e.id, archetype: e.archetype })),
       });
     }
@@ -130,6 +134,39 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
         exit: [(ex.x + 0.5) * 4, (ex.y + 0.5) * 4], spawn: [(sp.x + 0.5) * 4, (sp.y + 0.5) * 4], enemies: room.enemies.enemies.length,
         players: [...room.players.values()].map((p) => ({ id: p.id, name: p.name, x: p.x, z: p.z, hp: p.hp, state: p.state, banked: p.banked, pack: p.pack.length, connected: p.connected })),
       });
+    }
+    case "world": {
+      const w = room.world, W = room.level.w;
+      const cell = (k: number) => ({ cx: k % W, cy: (k / W) | 0, x: ((k % W) + 0.5) * CELL_SIZE, z: (((k / W) | 0) + 0.5) * CELL_SIZE });
+      const cc = (cx: number, cy: number) => ({ cx, cy, x: (cx + 0.5) * CELL_SIZE, z: (cy + 0.5) * CELL_SIZE });
+      return out(200, {
+        floor: room.floor, mode: room.mode, seed: room.runSeed,
+        ore: [...w.ore.values()].map((o) => ({ id: o.v.id, hp: o.hp, tier: o.v.tier, cx: o.v.cx, cy: o.v.cy, ...(({ x, z }) => ({ x, z }))(veinWorld(o.v)), px: (o.v.cx + 0.5) * CELL_SIZE, pz: (o.v.cy + 0.5) * CELL_SIZE })),
+        doors: [...w.doors.values()].map((d) => ({ id: d.id, lock: d.lock, ...cc(d.cx, d.cy) })),
+        cracks: [...w.cracks].map(([k, c]) => ({ id: c.id, hp: c.hp, ...cell(k) })),
+        rubble: [...w.rubble].map(([k, r]) => ({ id: r.id, hp: r.hp, ...cell(k) })),
+        caveIns: w.caveIns.map((c) => ({ id: c.h.id, state: c.state, ...cc(c.h.cx, c.h.cy) })),
+        gas: w.gas.map((g) => ({ id: g.id, ...cc(g.cx, g.cy) })),
+        timber: w.timber.map((t) => ({ id: t.h.id, sprung: t.sprung, ...cc(t.h.cx, t.h.cy) })),
+        keys: [...w.keys], fusesHeld: w.fusesHeld, fusesInserted: w.fusesInserted, fusesNeeded: w.fusesNeeded, powered: w.powered, breaker: w.breaker,
+        panel: w.features.panel ? cc(w.features.panel.cx, w.features.panel.cy) : null,
+        ambush: w.features.ambush, secretRooms: w.features.secrets.map((s) => room.level.rooms[s.room]),
+        quest: [...room.items.values()].filter((i) => i.kind === "key" || i.kind === "fuse").map((i) => ({ id: i.id, itemId: i.itemId, kind: i.kind, x: i.x, z: i.z })),
+        loot: [...room.items.values()].filter((i) => i.kind === "loot").map((i) => ({ id: i.id, itemId: i.itemId, x: i.x, z: i.z, value: i.value })),
+      });
+    }
+    case "jump": { room.testJumpToFloor(num("floor", 1)); return out(200, { floor: room.floor }); }
+    case "event": {
+      const k = q("kind");
+      if (k === "blackout") room.director.startBlackout();
+      else if (k === "whisper_storm") room.director.startStorm();
+      else if (k === "breaker") room.director.onBreakerRestored();
+      else return out(400, { error: "unknown event" });
+      return out(200, {});
+    }
+    case "stats": {
+      const p = player("player");
+      return p ? out(200, p.stats) : out(404, { error: "no player" });
     }
     default: return out(404, { error: "unknown command" });
   }

@@ -114,14 +114,34 @@ export async function waitFor(page, expr, timeout = 20000, what = expr) {
   catch { console.log(`    (timeout waiting for ${what})`); return false; }
 }
 
-export async function openGame(page, base, qs = "") {
+/**
+ * Open the game. By default onboarding is pre-dismissed (photosensitivity notice acknowledged, training done, hints off) and the
+ * title menu is clicked through to the lobby, so scenarios that test gameplay start where they always did. Pass `{ fresh: true }`
+ * to see a brand-new player's first launch instead.
+ */
+export async function openGame(page, base, qs = "", { fresh = false } = {}) {
+  if (!fresh) {
+    await page.addInitScript(() => {
+      try { if (!localStorage.getItem("stratum-zero/prefs/v1")) localStorage.setItem("stratum-zero/prefs/v1", JSON.stringify({ photoAck: true, tutorialDone: true, hints: false })); } catch { /* ignore */ }
+    });
+  }
   await page.goto(base + qs);
   await waitFor(page, "g && g.mode==='hub'", 20000, "game boot");
+  if (!fresh) {
+    await waitFor(page, "g.shell", 5000, "shell");
+    if (await page.locator("#menu-play").isVisible().catch(() => false)) { await page.click("#menu-play"); await sleep(120); }
+  }
+}
+
+/** Click through the title menu if it is showing (after a reload the game boots to the title again). */
+export async function skipTitle(page) {
+  if (await page.locator("#menu-play").isVisible().catch(() => false)) { await page.click("#menu-play"); await sleep(150); }
 }
 
 export async function soloRun(page) {
   await page.click("text=Solo Descent");
   await waitFor(page, "g.mode==='run' && g.snap && g.fm", 30000, "solo run start");
+  await waitFor(page, "!g.shell.screens.isActive", 8000, "loading screen to clear");
   await sleep(300);
   return G(page, "g.roomCode");
 }

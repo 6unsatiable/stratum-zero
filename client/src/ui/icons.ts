@@ -38,6 +38,8 @@ const SPRITES: Record<string, Sprite> = {
     "............", "............", ".gggggggggg.", ".gyyyyyyyyg.", ".gyyyggyyyg.", ".gyyggggyyg.", ".gyyyggyyyg.", ".gyyyyyyyyg.", ".gggggggggg.", "............", "............", "............"] },
 };
 
+import { EXTRA_SPRITES } from "./featureIcons";
+Object.assign(SPRITES, EXTRA_SPRITES);
 const urlCache = new Map<string, string>();
 
 function draw(name: string, scale: number): HTMLCanvasElement {
