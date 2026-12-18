@@ -9,6 +9,7 @@ import { Input, setItemIconResolver, type InputState } from "../engine/input";
 import { Prediction } from "../engine/prediction";
 import { Interpolator } from "../engine/interpolation";
 import { AudioEngine } from "../engine/audio";
+import { EnemyAudio } from "../audio/enemies";
 import { isMobileDevice } from "../engine/device";
 import { buildFloorMesh, type FloorMesh } from "../world/meshBuilder";
 import { Avatar, MirrorRig, ViewModel } from "../world/characterMesh";
@@ -53,6 +54,7 @@ export class Game {
   readonly camera: THREE.PerspectiveCamera;
   readonly input: Input;
   readonly audio = new AudioEngine();
+  private enemyAudio = new EnemyAudio();
   readonly net = new WsClient();
   // hub
   private hubScene = new HubScene();
@@ -234,7 +236,7 @@ export class Game {
     const p = prefs.data;
     this.input.sensitivity = 0.0022 * s.sensitivity;
     this.input.touchSensitivity = s.touchSensitivity;
-    this.audio.setMasterVolume(s.volume);
+    this.audio.setMix({ master: s.volume, music: s.musicVolume, sfx: s.sfxVolume, muted: s.muted });
     ps1Uniforms.uJitter.value = s.jitter ? 1 : 0;
     if (Math.abs(this.renderer.resScale - s.resScale) > 0.001) this.renderer.setResolutionScale(s.resScale);
     this.renderer.ditherStrength = p.dither;
@@ -357,6 +359,7 @@ export class Game {
     sc.add(this.camera); sc.add(this.renderer.ambient);
     this.renderer.applyBiome(sc, "timber_shafts");
     this.audio.setBiome("timber_shafts");
+    this.audio.setMusicState({ biome: "hub", lucidity: 100, collapse: 0, threat: 0, inElevator: false, down: false, chase: false }); this.enemyAudio.reset();
     this.camera.fov = 36; this.camera.updateProjectionMatrix();
     this.view3d.group.visible = false;
     this.renderer.lamp.setOn(false); this.renderer.lamp.setUpgradeLevel(0); this.renderer.lamp.setConeScale(1); this.renderer.lamp.setCold(0);
@@ -491,7 +494,7 @@ export class Game {
     const biome = (["timber_shafts", "seepage", "sub_basalt", "scribble_core"].includes(m.biome) ? m.biome : biomeForFloor(m.floor)) as Biome;
     this.biome = biome;
     this.renderer.applyBiome(this.scene, biome);
-    this.audio.setBiome(biome);
+    this.audio.setBiome(biome); this.audio.setMusicState({ biome }); this.enemyAudio.reset();
     this.fm = buildFloorMesh(level, biome);
     this.scene.add(this.fm.group);
     this.feat.onFloor(level, biome, meta.data.upgrades.ore_scanner ?? 0);
@@ -556,7 +559,7 @@ export class Game {
     const lw = this.level!.w;
     this.barricades.clear();
     for (const it of s.items) if (isBlockerKind(it.kind)) { const [cx, cy] = worldToCell(it.pos[0], it.pos[2]); this.barricades.add(cy * lw + cx); }
-    if (s.self.stamina <= 0) this.exhausted = true; else if (s.self.stamina >= 25) this.exhausted = false;
+    if (s.self.stamina <= 0) { if (!this.exhausted) this.audio.breath(0.8); this.exhausted = true; } else if (s.self.stamina >= 25) this.exhausted = false;
     if (prev && s.self.hp < prev.hp - 0.5 && prev.state === "alive") { /* hurt handled by fx; this covers silent bleed */ }
     if (performance.now() > this.selUntil || s.self.sel === this.selLocal) { this.selLocal = s.self.sel; }
     this.fakeAmmo = s.hudOverride?.fakeAmmo;
@@ -693,6 +696,10 @@ export class Game {
   }
 
   private onKey(e: KeyboardEvent) {
+    if (e.code === "KeyM" && !e.repeat && !e.ctrlKey && !e.metaKey && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement | null)?.tagName ?? "")) {
+      const st = meta.data.settings; st.muted = !st.muted; meta.save(); this.applySettings(st);
+      if (this.mode === "run") this.hud.notice(st.muted ? "Audio muted (M)" : "Audio on", "good");
+    }
     if (this.mode === "run") {
       if (e.code === "Escape" && this.pause.visible && !this.modal.isOpen) { this.resume(); return; }
       if (this.elevatorOpen && !e.repeat && !this.uiBlock) {
@@ -811,6 +818,10 @@ export class Game {
     const roar = this.roarT > 0 ? 1 : 0;
     this.roarT = Math.max(0, this.roarT - dt);
     this.audio.setTremor(clamp(tremor + roar * 0.4, 0, 1));
+    { // adaptive score: shared-enemy pressure, foreman chase, collapse, elevator, downed
+      const pr = this.enemyAudio.update(dt, snap?.entities ? this.sampleEntities() : [], px, pz, this.audio);
+      this.audio.setMusicState({ lucidity: luc, collapse: clamp((0.5 - collapse) / 0.5, 0, 1), threat: pr.threat, chase: pr.chase || roar > 0, inElevator: this.elevatorOpen, down: state === "down" });
+    }
     this.dust.style.opacity = String(clamp(tremor * 0.55 + roar * 0.25, 0, 0.7));
     this.dustT -= dt;
     if (tremor > 0.15 && this.dustT <= 0) {

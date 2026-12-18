@@ -1,4 +1,7 @@
 import type { Biome, FxKind, Vec3 } from "@stratum/shared";
+import { MusicEngine, type MusicState } from "../audio/music";
+import { softClipCurve } from "../audio/dsp";
+import * as sfx from "../audio/sfx";
 
 /**
  * Fully procedural Web Audio engine (no files). HRTF positional sound, biome drones, footsteps, drips,
@@ -11,15 +14,17 @@ import type { Biome, FxKind, Vec3 } from "@stratum/shared";
  *   audio.playHallucination(msg.soundId, msg.offset, msg.pitch, msg.durationMs);
  *   audio.playFx(msg.kind, msg.pos);  audio.weapon("rusty_revolver", "fire");
  */
-type XYZ = readonly [number, number, number] | { x: number; y: number; z: number };
+export type XYZ = readonly [number, number, number] | { x: number; y: number; z: number };
 const xyz = (p: XYZ): Vec3 => (Array.isArray(p) ? [p[0]!, p[1]!, p[2]!] : [(p as { x: number }).x, (p as { y: number }).y, (p as { z: number }).z]);
+/** sfx bus makeup so one-shots sit clearly above the (quiet) score */
+const SFX_TRIM = 1.5;
 const rr = (a: number, b: number) => a + Math.random() * (b - a); // audio-only randomness (never used for generation)
 
 export type WeaponSound = "swing" | "charge" | "fire" | "hit" | "use" | "equip" | "empty";
 
 export class AudioEngine {
   ctx: AudioContext | null = null;
-  private bus!: GainNode; private master!: GainNode; private muffle!: BiquadFilterNode; private comp!: DynamicsCompressorNode;
+  bus!: GainNode; /** sfx bus */ private ambBus!: GainNode; private sfxG!: GainNode; private ambG!: GainNode; private musicG!: GainNode; private duckG!: GainNode; private mixIn!: GainNode; private master!: GainNode; private muffle!: BiquadFilterNode; private comp!: DynamicsCompressorNode;
   private reverbIn!: GainNode; private reverbGain!: GainNode;
   private white!: AudioBuffer; private brown!: AudioBuffer;
   private drone: { nodes: AudioNode[]; oscs: OscillatorNode[]; gains: Record<string, GainNode>; lfo?: OscillatorNode; filters: Record<string, BiquadFilterNode> } | null = null;
@@ -34,7 +39,11 @@ export class AudioEngine {
   private voices = 0;
   private tremor = 0;
   private muffleAmt = 0;
-  private volume = 0.8;
+  private volume = 0.8; private musicVol = 0.7; private sfxVol = 1; private muted = false; private forceReady = false;
+  /** adaptive score (created on unlock). */
+  music: MusicEngine | null = null;
+  private musicState: Partial<MusicState> = { biome: "hub" };
+  private surface: sfx.Surface | null = null;
   private pendingBiome: Biome | null = null;
   private unlocked = false;
   private cleanup: Array<() => void> = [];
@@ -43,7 +52,9 @@ export class AudioEngine {
   attachUnlock(target: EventTarget = window) {
     const h = () => { void this.unlock(); };
     for (const ev of ["pointerdown", "keydown", "touchend", "click"]) { target.addEventListener(ev, h, { capture: true }); this.cleanup.push(() => target.removeEventListener(ev, h, { capture: true } as never)); }
-    const vis = () => { if (!document.hidden) void this.ctx?.resume(); };
+    const vis = () => { if (!this.ctx || this.ctx.state === "closed") return; if (document.hidden) void this.ctx.suspend(); else if (this.unlocked) void this.ctx.resume(); };
+    const ui = (e: Event) => { const el = (e.target as HTMLElement | null)?.closest?.("button, .btn, .toggle, [role=button]"); if (el && !el.closest("[data-nosound], .sz-touch, canvas")) this.ui("click"); };
+    target.addEventListener("pointerdown", ui, { capture: true }); this.cleanup.push(() => target.removeEventListener("pointerdown", ui, { capture: true } as never));
     document.addEventListener("visibilitychange", vis);
     this.cleanup.push(() => document.removeEventListener("visibilitychange", vis));
   }
@@ -75,10 +86,16 @@ export class AudioEngine {
     let last = 0;
     for (let i = 0; i < w.length; i++) w[i] = Math.random() * 2 - 1;
     for (let i = 0; i < b.length; i++) { const n = Math.random() * 2 - 1; last = (last + 0.02 * n) / 1.02; b[i] = last * 3.5; }
-    this.bus = c.createGain(); this.master = c.createGain(); this.master.gain.value = this.volume;
+    this.bus = c.createGain(); this.ambBus = c.createGain(); this.mixIn = c.createGain(); this.master = c.createGain();
+    this.sfxG = c.createGain(); this.ambG = c.createGain(); this.musicG = c.createGain(); this.duckG = c.createGain();
+    this.sfxG.gain.value = this.sfxVol * SFX_TRIM; this.ambG.gain.value = this.sfxVol; this.musicG.gain.value = this.musicVol;
+    this.bus.connect(this.sfxG); this.sfxG.connect(this.mixIn); this.ambBus.connect(this.ambG); this.ambG.connect(this.mixIn); this.duckG.connect(this.musicG); this.musicG.connect(this.mixIn);
     this.muffle = c.createBiquadFilter(); this.muffle.type = "lowpass"; this.muffle.frequency.value = 22000; this.muffle.Q.value = 0.4;
     this.comp = c.createDynamicsCompressor(); this.comp.threshold.value = -16; this.comp.ratio.value = 5; this.comp.attack.value = 0.005; this.comp.release.value = 0.2;
-    this.bus.connect(this.muffle); this.muffle.connect(this.comp); this.comp.connect(this.master); this.master.connect(c.destination);
+    // master: mix → muffle → compressor → brickwall limiter → soft clip → master gain
+    const lim = c.createDynamicsCompressor(); lim.threshold.value = -4; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.09;
+    const clip = c.createWaveShaper(); clip.curve = softClipCurve(0.85);
+    this.mixIn.connect(this.muffle); this.muffle.connect(this.comp); this.comp.connect(lim); lim.connect(clip); clip.connect(this.master); this.master.connect(c.destination); this.applyMaster();
     // reverb send
     const conv = c.createConvolver();
     const len = Math.floor(c.sampleRate * 1.9);
@@ -90,19 +107,24 @@ export class AudioEngine {
     this.reverbIn.connect(rl); rl.connect(conv); conv.connect(this.reverbGain); this.reverbGain.connect(this.bus);
     // high ringing tone (very low lucidity)
     const ring = c.createOscillator(); ring.type = "sine"; ring.frequency.value = 6100;
-    this.ringGain = c.createGain(); this.ringGain.gain.value = 0; ring.connect(this.ringGain); this.ringGain.connect(this.bus); ring.start();
+    this.ringGain = c.createGain(); this.ringGain.gain.value = 0; ring.connect(this.ringGain); this.ringGain.connect(this.ambBus); ring.start();
     this.startDrone();
     this.applyBiome();
+    this.music = new MusicEngine(c, this.duckG, { seed: 1337, maxVoices: this.isMobile() ? 18 : 26 });
+    this.music.setState(this.musicState); this.music.snap();
   }
+  private isMobile() { return typeof navigator !== "undefined" && /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent); }
+  /** Headless/offline rendering (tests): use an OfflineAudioContext instead of a user-gesture AudioContext. */
+  initOffline(ctx: BaseAudioContext) { this.ctx = ctx as AudioContext; this.forceReady = true; this.unlocked = true; this.build(); }
 
   // ───────── primitives ─────────
-  private noiseSrc(buf: AudioBuffer, loop = false): AudioBufferSourceNode {
+  noiseSrc(buf: AudioBuffer, loop = false): AudioBufferSourceNode {
     const s = this.ctx!.createBufferSource(); s.buffer = buf; s.loop = loop;
     if (loop) s.loopStart = Math.random() * (buf.duration - 0.1);
     return s;
   }
   /** returns an output gain connected to bus (+reverb send) or to a panner at `pos`. */
-  private out(opts: { pos?: XYZ; rev?: number; gain?: number } = {}): GainNode {
+  out(opts: { pos?: XYZ; rev?: number; gain?: number } = {}): GainNode {
     const c = this.ctx!;
     const g = c.createGain(); g.gain.value = opts.gain ?? 1;
     let tail: AudioNode = g;
@@ -114,7 +136,7 @@ export class AudioEngine {
     if (opts.rev) { const s = c.createGain(); s.gain.value = opts.rev; g.connect(s); s.connect(this.reverbIn); }
     return g;
   }
-  private makePanner(p: Vec3): PannerNode {
+  makePanner(p: Vec3): PannerNode {
     const c = this.ctx!;
     const n = c.createPanner();
     n.panningModel = "HRTF"; n.distanceModel = "inverse"; n.refDistance = 1.5; n.maxDistance = 60; n.rolloffFactor = 1.3;
@@ -127,7 +149,7 @@ export class AudioEngine {
     src.addEventListener("ended", done, { once: true });
     void dur;
   }
-  private tone(freq: number, type: OscillatorType, t: number, dur: number, gain: number, dest: AudioNode, freqEnd?: number, attack = 0.005) {
+  tone(freq: number, type: OscillatorType, t: number, dur: number, gain: number, dest: AudioNode, freqEnd?: number, attack = 0.005) {
     const c = this.ctx!;
     const o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(freq, t);
     if (freqEnd) o.frequency.exponentialRampToValueAtTime(Math.max(1, freqEnd), t + dur);
@@ -135,7 +157,7 @@ export class AudioEngine {
     o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.05); this.track(o, dur);
     return o;
   }
-  private burst(t: number, dur: number, dest: AudioNode, o: { type?: BiquadFilterType; f0: number; f1?: number; q?: number; gain: number; attack?: number; brown?: boolean }) {
+  burst(t: number, dur: number, dest: AudioNode, o: { type?: BiquadFilterType; f0: number; f1?: number; q?: number; gain: number; attack?: number; brown?: boolean }) {
     const c = this.ctx!;
     const s = this.noiseSrc(o.brown ? this.brown : this.white, false);
     const f = c.createBiquadFilter(); f.type = o.type ?? "bandpass"; f.frequency.setValueAtTime(o.f0, t); f.Q.value = o.q ?? 1;
@@ -143,7 +165,7 @@ export class AudioEngine {
     const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(o.gain, t + (o.attack ?? 0.004)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     s.connect(f); f.connect(g); g.connect(dest); s.start(t, Math.random() * 1.5, dur + 0.05); this.track(s, dur);
   }
-  private ready(): boolean { return !!this.ctx && this.ctx.state === "running" && this.voices < 40; }
+  ready(): boolean { return !!this.ctx && (this.forceReady || this.ctx.state === "running") && this.voices < (this.isMobile() ? 28 : 40); }
 
   // ───────── listener / state ─────────
   setListener(pos: XYZ, yaw: number) {
@@ -160,7 +182,26 @@ export class AudioEngine {
       ll.setPosition(this.lpos[0], this.lpos[1], this.lpos[2]); ll.setOrientation(fx, 0, fz, 0, 1, 0);
     }
   }
-  setMasterVolume(v: number) { this.volume = v; if (this.master) this.master.gain.value = v; }
+  setMasterVolume(v: number) { this.volume = v; this.applyMaster(); }
+  /** Mixer: master/music/sfx 0..1 and mute (persisted by the settings store). */
+  setMix(o: { master?: number; music?: number; sfx?: number; muted?: boolean }) {
+    if (o.master !== undefined) this.volume = o.master; if (o.music !== undefined) this.musicVol = o.music; if (o.sfx !== undefined) this.sfxVol = o.sfx; if (o.muted !== undefined) this.muted = o.muted;
+    if (!this.ctx) return; const t = this.ctx.currentTime;
+    this.musicG.gain.setTargetAtTime(this.musicVol, t, 0.05); this.sfxG.gain.setTargetAtTime(this.sfxVol * SFX_TRIM, t, 0.05); this.ambG.gain.setTargetAtTime(this.sfxVol, t, 0.05); this.applyMaster();
+  }
+  get isMuted() { return this.muted; }
+  private applyMaster() { if (!this.master || !this.ctx) return; this.master.gain.setTargetAtTime(this.muted ? 0 : this.volume * (1 - this.muffleAmt * 0.25), this.ctx.currentTime, 0.06); }
+  /** Duck the music under a loud sfx: depth 0..1 (how much to cut), release seconds. */
+  duck(depth = 0.5, release = 0.6) {
+    if (!this.ctx) return; const g = this.duckG.gain, t = this.ctx.currentTime;
+    g.cancelScheduledValues(t); g.setTargetAtTime(1 - depth, t, 0.015); g.setTargetAtTime(1, t + 0.12, release / 3);
+  }
+  /** Adaptive music state (biome/lucidity/collapse/threat/inElevator/down/chase). Safe before unlock. */
+  setMusicState(p: Partial<MusicState>) { Object.assign(this.musicState, p); this.music?.setState(p); }
+  ui(kind: "click" | "hover" | "back" | "error" = "click") { sfx.ui(this, kind); }
+  breath(intensity = 0.5) { if (this.ready()) sfx.breath(this, intensity); }
+  /** Per-archetype positional vocalisation (HRTF). */
+  enemy(archetype: string, kind: sfx.EnemyVoiceKind, pos?: XYZ) { sfx.enemyVoice(this, archetype, kind, pos); }
   /** 0..100 */
   setLucidity(l: number) { this.lucidity = l; }
   /** 0..1 muffle (rx_pills). */
@@ -168,8 +209,7 @@ export class AudioEngine {
     this.muffleAmt = a;
     if (!this.ctx) return;
     const f = 22000 * Math.pow(500 / 22000, a);
-    this.muffle.frequency.setTargetAtTime(f, this.ctx.currentTime, 0.25);
-    this.master.gain.setTargetAtTime(this.volume * (1 - a * 0.25), this.ctx.currentTime, 0.25);
+    this.muffle.frequency.setTargetAtTime(f, this.ctx.currentTime, 0.25); this.applyMaster();
   }
   /** 0..1 floor-collapse tremor rumble. */
   setTremor(a: number) { this.tremor = a; if (this.drone) this.drone.gains.rumble!.gain.setTargetAtTime(0.05 + a * 0.5, this.ctx!.currentTime, 0.4); }
@@ -188,18 +228,18 @@ export class AudioEngine {
       const o = c.createOscillator(); o.type = type; o.frequency.value = f;
       const fl = c.createBiquadFilter(); fl.type = "lowpass"; fl.frequency.value = lp; fl.Q.value = 2;
       const g = c.createGain(); g.gain.value = 0;
-      o.connect(fl); fl.connect(g); g.connect(this.bus); o.start();
+      o.connect(fl); fl.connect(g); g.connect(this.ambBus); o.start();
       oscs.push(o); gains[name] = g; filters[name] = fl; nodes.push(o, fl, g);
       return o;
     };
     mk("a", "sawtooth", 41, 150); mk("b", "sawtooth", 41.4, 130); mk("c", "sine", 55, 200); mk("hum", "square", 100, 600);
     // rumble noise
     const n = this.noiseSrc(this.brown, true); const nf = c.createBiquadFilter(); nf.type = "lowpass"; nf.frequency.value = 180;
-    const ng = c.createGain(); ng.gain.value = 0.05; n.connect(nf); nf.connect(ng); ng.connect(this.bus); n.start();
+    const ng = c.createGain(); ng.gain.value = 0.05; n.connect(nf); nf.connect(ng); ng.connect(this.ambBus); n.start();
     gains.rumble = ng; filters.rumble = nf; nodes.push(n, nf, ng);
     // air / wind noise
     const w = this.noiseSrc(this.white, true); const wf = c.createBiquadFilter(); wf.type = "bandpass"; wf.frequency.value = 600; wf.Q.value = 0.6;
-    const wg = c.createGain(); wg.gain.value = 0; w.connect(wf); wf.connect(wg); wg.connect(this.bus); w.start();
+    const wg = c.createGain(); wg.gain.value = 0; w.connect(wf); wf.connect(wg); wg.connect(this.ambBus); w.start();
     gains.air = wg; filters.air = wf; nodes.push(w, wf, wg);
     // slow LFO modulating filters
     const lfo = c.createOscillator(); lfo.frequency.value = 0.07; const lg = c.createGain(); lg.gain.value = 60;
@@ -223,6 +263,7 @@ export class AudioEngine {
 
   // ───────── per-frame ─────────
   update(dt: number) {
+    if (this.ctx && this.ctx.state === "running") this.music?.update(dt);
     if (!this.ready()) return;
     const c = this.ctx!;
     // ambient random events
@@ -256,22 +297,9 @@ export class AudioEngine {
   }
 
   // ───────── sfx ─────────
-  footstep(crouch = false, sprint = false, quiet = 1) {
+  footstep(crouch = false, sprint = false, quiet = 1, surface?: sfx.Surface) {
     if (!this.ready()) return;
-    const c = this.ctx!, t = c.currentTime;
-    const vol = (crouch ? 0.3 : sprint ? 1.0 : 0.62) * quiet;
-    const o = this.out({ rev: this.biome === "sub_basalt" ? 0.5 : 0.25, gain: vol });
-    const v = rr(0.85, 1.15);
-    switch (this.biome) {
-      case "timber_shafts":
-        this.burst(t, 0.1, o, { f0: 900 * v, f1: 300, q: 0.8, gain: 0.5 }); this.tone(72 * v, "sine", t, 0.11, 0.35, o, 45); this.burst(t + 0.03, 0.05, o, { type: "highpass", f0: 3000, gain: 0.08 }); break;
-      case "seepage":
-        this.burst(t, 0.16, o, { f0: 1500 * v, f1: 500, q: 0.5, gain: 0.5 }); this.tone(380 * v, "sine", t + 0.02, 0.09, 0.14, o, 900 * v); this.tone(60, "sine", t, 0.1, 0.25, o, 40); break;
-      case "sub_basalt":
-        this.burst(t, 0.045, o, { type: "highpass", f0: 1800 * v, gain: 0.5 }); this.tone(95 * v, "sine", t, 0.09, 0.4, o, 60); this.burst(t + 0.01, 0.09, o, { f0: 600, q: 2, gain: 0.12 }); break;
-      case "scribble_core":
-        this.burst(t, 0.14, o, { f0: 3400 * v, f1: 1800, q: 1.4, gain: 0.35 }); this.burst(t + 0.05, 0.1, o, { f0: 5200, q: 3, gain: 0.12 }); this.tone(65, "sine", t, 0.1, 0.2, o, 40); break;
-    }
+    sfx.footstep(this, surface ?? sfx.surfaceFor(this.biome), crouch, sprint, quiet);
   }
   headlampClick(on: boolean) {
     if (!this.ready()) return;
@@ -288,6 +316,7 @@ export class AudioEngine {
     const loud = itemId === "rusty_revolver";
     if (kind === "equip") { this.burst(t, 0.05, o, { f0: 1400, q: 3, gain: 0.15 }); this.tone(900, "sine", t + 0.02, 0.04, 0.05, o); return; }
     if (kind === "empty") { this.tone(1500, "square", t, 0.02, 0.1, o, 900); this.burst(t, 0.01, o, { type: "highpass", f0: 3000, gain: 0.3 }); return; }
+    if (sfx.weapon(this, itemId, kind, pos)) return;
     switch (itemId) {
       case "pickaxe": case "shovel":
         if (kind === "swing" || kind === "charge") { this.burst(t, kind === "charge" ? 0.32 : 0.2, o, { f0: 300, f1: 1700, q: 0.9, gain: kind === "charge" ? 0.35 : 0.25, attack: 0.05 }); }
@@ -323,14 +352,7 @@ export class AudioEngine {
     }
     void loud;
   }
-  hurt(amount = 20) {
-    if (!this.ready()) return;
-    const t = this.ctx!.currentTime; const o = this.out({ gain: Math.min(1, 0.45 + amount / 50) });
-    this.tone(90, "sine", t, 0.25, 0.8, o, 35);
-    this.burst(t, 0.12, o, { f0: 700, f1: 200, q: 0.7, gain: 0.5 });
-    const g = this.ctx!.createBiquadFilter(); g.type = "bandpass"; g.frequency.value = 700; g.Q.value = 3; g.connect(o);
-    this.tone(150, "sawtooth", t + 0.02, 0.3, 0.35, g, 70);
-  }
+  hurt(amount = 20) { if (!this.ready()) return; this.duck(0.4, 0.5); sfx.hurt(this, amount); }
   heartbeat(vol = 0.3) {
     if (!this.ready()) return;
     const c = this.ctx!, t = c.currentTime;
@@ -374,14 +396,9 @@ export class AudioEngine {
         this.burst(t, 0.12, o, { f0: 2800, f1: 900, q: 0.6, gain: 0.6, attack: 0.001 });
         for (let i = 0; i < 10; i++) this.burst(t + 0.03 + i * rr(0.01, 0.04), 0.03, o, { f0: rr(2500, 7000), q: 4, gain: 0.15 });
         this.tone(1250, "triangle", t, 0.45, 0.07, o, 400); break;
-      case "static_shriek": {
-        const ws = c.createWaveShaper(); const curve = new Float32Array(256); for (let i = 0; i < 256; i++) { const x = i / 128 - 1; curve[i] = Math.tanh(x * 6); } ws.curve = curve; ws.connect(o);
-        this.burst(t, 0.7, ws, { type: "highpass", f0: 1500, q: 0.5, gain: 0.5 });
-        this.tone(2800, "sawtooth", t, 0.65, 0.12, ws, 4400);
-        this.tone(1900, "square", t, 0.65, 0.07, ws, 900);
-        break; }
+      case "static_shriek": this.duck(0.6, 0.8); sfx.shriek(this, o); break;
       case "flash": this.burst(t, 0.2, o, { type: "highpass", f0: 3000, gain: 0.3 }); break;
-      case "pickup": this.tone(660, "sine", t, 0.07, 0.2, o); this.tone(990, "sine", t + 0.06, 0.12, 0.2, o); this.burst(t, 0.03, o, { f0: 3500, q: 5, gain: 0.1 }); break;
+      case "pickup": sfx.pickup(this, o); break;
       case "banked": [523, 659, 784, 1047].forEach((f, i) => this.tone(f, "triangle", t + i * 0.08, 0.5, 0.2, o)); this.burst(t, 0.3, o, { f0: 5000, q: 6, gain: 0.08 }); break;
       case "down": this.tone(55, "sine", t, 1.2, 0.8, o, 25); this.burst(t, 0.6, o, { type: "lowpass", f0: 800, f1: 80, gain: 0.5 }); break;
       case "revive": [262, 330, 392].forEach((f, i) => this.tone(f, "sine", t + i * 0.12, 0.8, 0.18, o)); break;
@@ -391,12 +408,7 @@ export class AudioEngine {
       case "break_barricade":
         for (let i = 0; i < 4; i++) { this.burst(t + i * 0.06, 0.08, o, { f0: rr(300, 900), q: 3, gain: 0.5 }); this.tone(rr(110, 200), "square", t + i * 0.06, 0.1, 0.25, o, 60); }
         this.burst(t + 0.25, 0.6, o, { type: "lowpass", f0: 2000, f1: 200, gain: 0.3 }); break;
-      case "foreman_roar": {
-        const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 500; lp.connect(o);
-        const lf = c.createOscillator(); lf.frequency.value = 9; const lg = c.createGain(); lg.gain.value = 300; lf.connect(lg); lg.connect(lp.frequency); lf.start(t); lf.stop(t + 2.6);
-        this.tone(58, "sawtooth", t, 2.4, 0.8, lp, 38, 0.3); this.tone(87, "sawtooth", t, 2.4, 0.5, lp, 52, 0.3);
-        for (let i = 0; i < 14; i++) this.tone(rr(1500, 4000), "triangle", t + rr(0.3, 2), 0.08, 0.06, o);
-        break; }
+      case "foreman_roar": sfx.roar(this, o); break;
     }
   }
   /** Positional world sfx: (x,y,z) in world space. */

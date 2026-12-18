@@ -1,0 +1,54 @@
+import type { AudioEngine } from "../engine/audio";
+import { clamp } from "./dsp";
+
+/** Minimal entity shape (EntityView / snapshot entity). */
+export interface AEnt { id: string; archetype: string; scope?: string; pos: readonly [number, number, number]; anim?: string; alert?: number }
+export interface Pressure { threat: number; chase: boolean }
+
+const IDLE: Record<string, [number, number]> = {
+  shadow_tall: [7, 14], eye_cluster: [5, 11], static_husk: [4, 9], mimic: [9, 18], whisperer: [5, 10], grinning_man: [8, 15], spiral_hound: [3, 6], foreman: [2.4, 2.8],
+};
+interface S { idle: number; alert: number; anim: string; x: number; z: number; step: number; seen: number }
+
+/**
+ * Drives per-entity vocalisations (positional, HRTF) and derives music pressure from SHARED enemies only
+ * (private hallucination entities never raise music tension; they have their own audio cues from the server).
+ * Allocation-free per frame once entries exist; a global cooldown caps vocal bursts.
+ */
+export class EnemyAudio {
+  private st = new Map<string, S>(); private frame = 0; private cd = 0;
+  private out: Pressure = { threat: 0, chase: false };
+  private pos: [number, number, number] = [0, 0, 0];
+
+  update(dt: number, ents: readonly AEnt[], px: number, pz: number, audio: AudioEngine): Pressure {
+    this.frame++; this.cd -= dt;
+    let calm = 1, chase = false;
+    for (const e of ents) {
+      if (e.scope === "private") continue;
+      const dx = e.pos[0] - px, dz = e.pos[2] - pz, d = Math.hypot(dx, dz), al = e.alert ?? 0, fore = e.archetype === "foreman";
+      const w = Math.pow(clamp(1 - d / 24), 1.5) * (0.55 + 0.45 * al) * (fore ? 1.35 : 1);
+      calm *= 1 - clamp(w);
+      if (fore && (d < 22 || (al > 0.3 && d < 42))) chase = true;
+      let s = this.st.get(e.id);
+      if (!s) { s = { idle: 1 + Math.random() * 4, alert: al, anim: e.anim ?? "", x: e.pos[0], z: e.pos[2], step: 0, seen: this.frame }; this.st.set(e.id, s); }
+      s.seen = this.frame;
+      const spd = Math.hypot(e.pos[0] - s.x, e.pos[2] - s.z) / Math.max(dt, 1e-3); s.x = e.pos[0]; s.z = e.pos[2];
+      if (d < 30 && this.cd <= 0) {
+        this.pos[0] = e.pos[0]; this.pos[1] = 1.2; this.pos[2] = e.pos[2];
+        const atk = (e.anim ?? "").includes("attack") && !s.anim.includes("attack");
+        if (atk) { audio.enemy(e.archetype, "attack", this.pos); this.cd = 0.3; }
+        else if (al >= 0.5 && s.alert < 0.5) { audio.enemy(e.archetype, "alert", this.pos); this.cd = 0.3; s.idle = 2; }
+        else {
+          s.idle -= dt * (1 + al);
+          if (s.idle <= 0) { const r = IDLE[e.archetype] ?? [6, 12]; s.idle = r[0] + Math.random() * (r[1] - r[0]); audio.enemy(e.archetype, "idle", this.pos); this.cd = 0.25; }
+        }
+        if (fore && spd > 1 && d < 40) { s.step -= dt; if (s.step <= 0) { s.step = 0.62; this.pos[1] = 0.1; audio.playAt(this.pos, "thud"); } }
+      }
+      s.alert = al; s.anim = e.anim ?? "";
+    }
+    if (this.frame % 120 === 0) for (const [id, s] of this.st) if (this.frame - s.seen > 120) this.st.delete(id);
+    this.out.threat = 1 - calm; this.out.chase = chase;
+    return this.out;
+  }
+  reset() { this.st.clear(); }
+}

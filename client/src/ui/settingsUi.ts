@@ -50,6 +50,9 @@ export function settingsPanel(onChange: () => void, opts: { startTab?: TabId } =
   const audio = () => [
     head("Volume"),
     slider("s-vol", "Master volume", "", 0, 1, 0.01, () => s.volume, (v) => (s.volume = v), (v) => Math.round(v * 100) + "%", commitMeta),
+    slider("s-music", "Music volume", "Adaptive score", 0, 1, 0.01, () => s.musicVolume, (v) => (s.musicVolume = v), (v) => Math.round(v * 100) + "%", commitMeta),
+    slider("s-sfx", "SFX volume", "Effects and ambience", 0, 1, 0.01, () => s.sfxVolume, (v) => (s.sfxVolume = v), (v) => Math.round(v * 100) + "%", commitMeta),
+    toggle("s-mute", "Mute all audio", "Also toggled with the M key", () => s.muted, (v) => (s.muted = v), commitMeta),
     h("div", { class: "hint", id: "settings-audio-extra" }, "Sounds are generated live. Spatial audio works best on headphones."),
   ];
   const controls = () => {

@@ -8,6 +8,8 @@ export interface Settings {
   touchSensitivity: number;
   /** master volume 0..1 */
   volume: number;
+  /** music / sfx bus volumes 0..1 and global mute (M key) */
+  musicVolume: number; sfxVolume: number; muted: boolean;
   /** PS1 vertex snapping */
   jitter: boolean;
   /** internal render-target scale (fraction of viewport width) */
@@ -32,7 +34,7 @@ export const DEFAULT_CHARACTER: CharacterConfig = {
   bodyBuild: 1, headStyle: 0, hairStyle: 1, skinTone: "#c68642", helmet: 0, lampTint: "#fff2cc",
   outerwear: 0, coatColor: "#6b4f2a", gloveStyle: 0, charm: 0, trait: "skeptic",
 };
-export const DEFAULT_SETTINGS: Settings = { sensitivity: 1, touchSensitivity: 1, volume: 0.8, jitter: true, resScale: 0.42, subtitles: true, showStats: false };
+export const DEFAULT_SETTINGS: Settings = { sensitivity: 1, touchSensitivity: 1, volume: 0.8, musicVolume: 0.7, sfxVolume: 1, muted: false, jitter: true, resScale: 0.42, subtitles: true, showStats: false };
 
 export const SKIN_TONES = ["#f1c9a5", "#e0b090", "#c68642", "#b07a52", "#8d5a3b", "#6b4a32", "#4a3222", "#d9b99b"];
 export const COAT_COLORS = ["#6b4f2a", "#5a6b4a", "#4a5f6a", "#8a3a2a", "#6a5a3c", "#3b3a4a", "#9a8a5a", "#2e3036"];
@@ -89,7 +91,7 @@ function load(): Meta {
     name: typeof raw.name === "string" ? raw.name.slice(0, 16) : "",
     character: sanitizeCharacter(raw.character, upgrades),
     settings: {
-      sensitivity: num(s.sensitivity, 0.2, 3, 1), touchSensitivity: num(s.touchSensitivity, 0.3, 3, 1), volume: num(s.volume, 0, 1, 0.8),
+      sensitivity: num(s.sensitivity, 0.2, 3, 1), touchSensitivity: num(s.touchSensitivity, 0.3, 3, 1), volume: num(s.volume, 0, 1, 0.8), musicVolume: num(s.musicVolume, 0, 1, 0.7), sfxVolume: num(s.sfxVolume, 0, 1, 1), muted: s.muted === true,
       jitter: s.jitter !== false, resScale: num(s.resScale, 0.25, 0.7, 0.42), subtitles: s.subtitles !== false, showStats: s.showStats === true,
     },
     stats: { runs: clampInt(st.runs, 0, 1e9, 0), extracts: clampInt(st.extracts, 0, 1e9, 0), deepest: clampInt(st.deepest, 0, 1e9, 0), totalEarned: clampInt(st.totalEarned, 0, 1e12, 0) },
