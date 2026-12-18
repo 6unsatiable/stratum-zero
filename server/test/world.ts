@@ -81,6 +81,7 @@ async function main() {
   await waitFor(() => !!a.snap && !!a.floorInit, 4000, "run start");
   let curYaw = 0;
   const keep = setInterval(() => a.idle(curYaw), 50);
+  console.log("  info run seed " + a.floorInit!.seed + " (reproduce with STRATUM_SEED=" + a.floorInit!.seed + ")");
   check(a.floorInit!.mode === "normal" && a.floorInit!.final === false, "floor_init carries the run mode");
 
   const pin = async () => { await api("lucidity", { player: a.id, value: 100, pin: 1 }); await api("hp", { player: a.id, value: 100 }); };
@@ -144,12 +145,16 @@ async function main() {
     check(hurt < 100 && luc < 100, `toxic gas hurts (hp ${hp0} -> ${hurt}) and drains lucidity (${luc.toFixed(1)})`);
     check(a.snap!.self.status?.includes("gas"), "status tag 'gas' reported to the HUD");
     await tp(g.x + 12, g.z); // step out; heal; mask on
+    await api("enemies", { clear: 1 }); // director reinforcements (hounds) may have converged on us: only gas may hurt here
     await pin();
     await api("give", { player: a.id, item: "gas_mask", count: 30 });
     await sleep(150);
     await tp(g.x, g.z);
+    await sleep(100); // the long-hall ambush can fire the moment we enter its zone: clear the hounds it spawns and heal, so only gas is under test
+    await api("enemies", { clear: 1 });
+    await pin();
     await sleep(2200);
-    check(a.snap!.self.hp === 100 && a.snap!.self.status?.includes("masked"), "gas mask blocks the damage");
+    check(a.snap!.self.hp === 100 && a.snap!.self.status?.includes("masked"), `gas mask blocks the damage (hp ${a.snap!.self.hp})`);
     const mask = a.snap!.self.hotbar.find((s) => s.itemId === "gas_mask");
     check(mask && mask.count < 30, `mask filter drains while in gas (${mask?.count.toFixed(1)}s left)`);
     await tp(g.x + 12, g.z);
@@ -218,8 +223,10 @@ async function main() {
     await waitFor(() => a.floorState?.keys.includes(d.lock) === true, 2000, `key picked up (floor_state) player=${JSON.stringify(await me())} key=${JSON.stringify(key)} prompt=${a.snap!.self.prompt}`);
     await tp(d.x, d.z);
     await sleep(150);
-    a.send({ t: "action", kind: "interact", slot: 0, dir: [0, 0, -1] });
-    await waitFor(async () => (await api("world")).doors.length === 0 || (await api("world")).doors.every((x: Json) => x.lock !== d.lock), 2500, "door to unlock");
+    // loose loot within pickup range outranks the door for "interact", so keep interacting until the door answers
+    const unlocked = async () => (await api("world")).doors.every((x: Json) => x.lock !== d.lock);
+    for (let i = 0; i < 8 && !(await unlocked()); i++) { a.send({ t: "action", kind: "interact", slot: 0, dir: [0, 0, -1] }); await sleep(250); }
+    await waitFor(unlocked, 2500, "door to unlock");
     check(true, "key unlocks every door of its colour");
     check((await api("stats", { player: a.id })).doorsUnlocked === 1, "doorsUnlocked stat");
   }
@@ -245,9 +252,10 @@ async function main() {
     for (let i = 0; i < 6; i++) {
       a.send({ t: "action", kind: "primary", slot: 0, dir: [ax, 0, az] });
       await sleep(700);
-      if (!(await api("world")).cracks.length) break;
+      if (!(await api("world")).cracks.some((c: Json) => c.id === s.id)) break;
     }
-    check((await api("world")).cracks.length === 0, "pickaxe cracks the wall open");
+    // floors can hold several secret rooms: only the crack we targeted must be gone
+    check(!(await api("world")).cracks.some((c: Json) => c.id === s.id), "pickaxe cracks the wall open");
     await waitFor(() => (a.floorState?.secretsFound ?? 0) >= 1, 2000, "secretsFound in floor_state");
     await waitFor(() => a.of("achievement").some((m) => m.id === "secret_keeper"), 2000, "secret_keeper achievement");
     check(true, "secret room discovered + achievement");

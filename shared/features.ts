@@ -279,7 +279,7 @@ export function decorateLevel(l: Level): void {
   const oreSpots: Array<[number, number]> = [];
   const veinCandidates: Array<{ cx: number; cy: number; dx: number; dy: number }> = [];
   for (let y = 1; y < l.h - 1; y++) for (let x = 1; x < l.w - 1; x++) {
-    if (kindAt(x, y) === W || protectedCell(x, y) || sealedRoomAt(x, y)) continue;
+    if (kindAt(x, y) === W || protectedCell(x, y) || sealedRoomAt(x, y) || taken.has(idx(x, y))) continue; // not in a doorway (locked door / loot-room entrance that may be barricaded): the vein would be unreachable
     for (const [dx, dy] of DIRS) {
       const wx = x + dx, wy = y + dy;
       if (wx < 1 || wy < 1 || wx > l.w - 2 || wy > l.h - 2 || kindAt(wx, wy) !== W) continue;

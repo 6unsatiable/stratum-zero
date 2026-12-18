@@ -11,7 +11,8 @@ import { join } from "node:path";
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { WebSocket } from "ws";
-import { ItemMirror, type CharacterConfig, type ClientMsg, type ServerMsg } from "@stratum/shared";
+import { populateFloor } from "../systems/loot.js";
+import { CELL_SIZE, generateLevel, isWalkable, ItemMirror, type CharacterConfig, type ClientMsg, type ServerMsg } from "@stratum/shared";
 
 type Snap = Extract<ServerMsg, { t: "snapshot" }>;
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -39,6 +40,7 @@ class Bot {
   results: Array<{ outcome: string; targetPos: number[] }> = [];
   audio = 0;
   seq = 0;
+  seed = -1; floor = 1;
   constructor(readonly name: string) {}
   connect(): Promise<void> {
     return new Promise((resolve, reject) => {
@@ -48,7 +50,7 @@ class Bot {
         this.raw.push(txt);
         const m = JSON.parse(txt) as ServerMsg;
         if (m.t === "joined") this.id = m.id;
-        else if (m.t === "floor_init") this.mirror.reset();
+        else if (m.t === "floor_init") { this.mirror.reset(); this.seed = m.seed; this.floor = m.floor; }
         else if (m.t === "snapshot") { m.items = this.mirror.apply(m); this.snap = m; }
         else if (m.t === "fx") this.fx.push({ kind: m.kind, text: m.text, pos: m.pos, at: this.snap ? [this.snap.self.pos[0], this.snap.self.pos[2]] : undefined });
         else if (m.t === "reality_result") this.results.push({ outcome: m.outcome, targetPos: m.targetPos });
@@ -94,9 +96,28 @@ async function main() {
   await waitFor(() => !!a.snap && !!b.snap, 4000, "snapshots");
   const keep = setInterval(() => { a.idle(); b.idle(); }, 50);
 
+  console.log(`  info run seed ${a.seed} (reproduce with STRATUM_SEED=${a.seed})`);
+  // Rays and hallucination spots must be unobstructed on every seed: find 3 stacked open cells (no door/crack/barricade) and stand both players in the first,
+  // so the target (3.2m ahead) and the 2m of floor behind it all lie in open corridor/room space.
+  {
+    const lv = generateLevel(a.seed, a.floor);
+    const blocked = new Set<number>([...populateFloor(lv, a.seed, a.floor).barricades.map((x) => x.cy * lv.w + x.cx), ...(lv.features?.doors ?? []).map((d) => d.cy * lv.w + d.cx), ...(lv.features?.secrets ?? []).map((d) => d.cy * lv.w + d.cx)]);
+    const open = (x: number, y: number) => isWalkable(lv, x, y) && !blocked.has(y * lv.w + x);
+    let spot: [number, number] | null = null, bestD = Infinity;
+    for (let y = 0; y + 2 < lv.h; y++) for (let x = 0; x < lv.w; x++) {
+      if (!open(x, y) || !open(x, y + 1) || !open(x, y + 2)) continue;
+      const d = Math.hypot(x - lv.spawn.x, y - lv.spawn.y);
+      if (d < bestD) { bestD = d; spot = [x, y]; }
+    }
+    if (!spot) fail("no open 3-cell column on the floor");
+    const [sx, sy] = spot!;
+    await api("teleport", { player: a.id, x: sx * CELL_SIZE + 1.5, z: sy * CELL_SIZE + 0.9, yaw: 0 });
+    await api("teleport", { player: b.id, x: sx * CELL_SIZE + 2.5, z: sy * CELL_SIZE + 0.9, yaw: 0 });
+    await sleep(150);
+  }
   let st = await api("state", {});
   const pa = st.players.find((p: Json) => p.id === a.id), pb = st.players.find((p: Json) => p.id === b.id);
-  const cx = (pa.x + pb.x) / 2, cz = (pa.z + pb.z) / 2 + 3.2; // 2m past the room centre, with 2m of floor behind it (so the ray end differs from the entity)
+  const cx = (pa.x + pb.x) / 2, cz = (pa.z + pb.z) / 2 + 3.2; // 3.2m ahead of both, with >2m of open floor behind it (so the ray end differs from the entity)
   const dirTo = (p: Json, x: number, z: number): [number, number, number] => { const l = Math.hypot(x - p.x, z - p.z); return [(x - p.x) / l, 0, (z - p.z) / l]; };
 
   // ───────── Phase 1: forced private world for A, B pinned clear ─────────
@@ -144,6 +165,8 @@ async function main() {
   let sawHud = false;
   const endTick = tStart + 440;
   while ((a.snap?.tick ?? 0) < endTick) {
+    // natural shared enemies are irrelevant to this phase and (on some seeds) would down/kill a player, ending the run: keep both safe
+    await api("enemies", { clear: 1 }); await api("hp", { player: a.id, value: 100 }); await api("hp", { player: b.id, value: 100 });
     st = await api("state", {});
     for (const e of st.priv[a.id] ?? []) aIds.add(e.id);
     for (const f of st.fakes[a.id] ?? []) aIds.add(f);
@@ -196,7 +219,7 @@ async function main() {
   await sleep(700);
 
   // 3c. B shaky (<50) verifies -> spread copy in B's own stream.
-  await api("lucidity", { player: b.id, value: 30, pin: 1 });
+  await api("lucidity", { player: b.id, value: 47, pin: 1 }); // < 50 verifies shakily, but >= 45 so passive contagion (random) cannot pre-infect B
   const s2 = await api("spawn", { owner: a.id, arch: "eye_cluster", x: cx, z: cz, inert: 1 });
   aIds.add(s2.id);
   const nA2 = a.results.length, nB2 = b.results.length;

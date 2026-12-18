@@ -875,15 +875,16 @@ async function scenarioSoak(S, browser) {
   const mem = [];
   const t0 = Date.now();
   let floor = 1, transitions = 0, stuck = 0;
-  const sample = async () => G(page, "(()=>{const m=g.renderer.gl.info.memory; return {geometries:m.geometries,textures:m.textures,programs:g.renderer.gl.info.programs.length,objects:g.sceneStats().objects,floor:g.floor}})()");
+  const sample = async () => G(page, "(()=>{const m=g.renderer.gl.info.memory; return {geometries:m.geometries,textures:m.textures,texRefs:g.sceneStats().texRefs,programs:g.renderer.gl.info.programs.length,objects:g.sceneStats().objects,floor:g.floor}})()");
   mem.push({ ...(await sample()), t: 0 });
-  while ((transitions < 11 || Date.now() - t0 < SOAK_MS) && stuck < 3 && transitions < 400) {
+  while ((transitions < 11 || Date.now() - t0 < SOAK_MS) && stuck < 3 && floor < 12) { // floor 12 is the bottom in a solo run
     await S.T("enemies", { room, clear: 1 });
     await S.T("hp", { room, player: id, value: 100 });
     const ex = await exitPos(S, room);
     await tp(S, page, room, ex[0], ex[1]);
     await sleep(350);
     if (floor % 2 === 0) {
+      await S.T("power", { room }); // breaker floors (>=4) need fuses: restore power through the test hook
       await pressE(page); // power the freight elevator
       await waitFor(page, "g.elevatorOpen", 5000, "panel");
       await page.keyboard.press("KeyN");
@@ -896,27 +897,32 @@ async function scenarioSoak(S, browser) {
     if (transitions % 5 === 0) console.log(`    floor ${floor}: geometries=${mem[mem.length - 1].geometries} textures=${mem[mem.length - 1].textures} programs=${mem[mem.length - 1].programs} (${Math.round((Date.now() - t0) / 1000)}s)`);
   }
   check(`${transitions} consecutive floor transitions completed (odd lift + even freight elevator)`, transitions >= 5 && stuck === 0, `transitions=${transitions} stuck=${stuck}`);
-  // textures are created lazily and cached (biome sets, prop sheets) so the count climbs to a plateau, then must stay flat
-  const plateau = mem.filter((m) => m.floor >= 10);
+  // Textures are created lazily (biome sets, enemy frame sheets, avatars) so the count climbs to a plateau. gl.info.memory.textures only
+  // counts uploaded textures, so it also moves with whatever is in view when sampled; texRefs (unique textures referenced from the scene) does not.
+  const plateau = mem.filter((m) => m.floor >= 7);
   const texP = plateau.map((m) => m.textures);
   const prog = mem.map((m) => m.programs);
   check("shader programs stay bounded (no recompile churn)", Math.max(...prog) <= Math.min(...prog) + 14 && Math.max(...prog) < 60, `${Math.min(...prog)}..${Math.max(...prog)}`);
-  const big = mem.filter((m) => m.floor >= 6);
-  if (big.length >= 4) {
-    const half = Math.floor(big.length / 2);
-    const avg = (a) => a.reduce((x, m) => x + m.geometries, 0) / a.length;
-    const g1 = avg(big.slice(0, half)), g2 = avg(big.slice(half));
-    check("geometries on same-size floors do not trend upward", g2 <= g1 * 1.2, `first half ${g1.toFixed(0)} second half ${g2.toFixed(0)}`);
-  }
   const objs = mem.map((m) => m.objects);
   check("scene object count stays bounded", Math.max(...objs.slice(-6)) <= Math.max(...objs.slice(0, 6)) * 2.5 + 50, `${objs.slice(0, 3)}..${objs.slice(-3)}`);
   // exact rebuild leak test: same floors rebuilt repeatedly must come back to identical counts
+  // same run seed => the same floors again: rebuild each visited floor from scratch and compare per-floor texture refs with what the soak held
+  const clean = await G(page, `g.leakTest(${2 * (floor)}, [${Array.from({ length: floor }, (_, i) => i + 1)}])`);
+  const cleanRefs = new Map(clean.slice(floor).map((x) => [x.floor, x.texRefs]));
+  const cleanGeo = new Map(clean.slice(floor).map((x) => [x.floor, x.geometries]));
+  // geometry counts depend on floor layout, so compare each floor with a clean rebuild of that same floor: constant offset (entities/avatars), no trend
+  const gd = mem.filter((m) => cleanGeo.has(m.floor)).map((m) => m.geometries - cleanGeo.get(m.floor));
+  const gavg = (a) => a.reduce((x, v) => x + v, 0) / a.length;
+  check("geometries after N swaps == clean rebuild of the same floor (constant offset, no trend)", gd.length >= 8 && gavg(gd.slice(-4)) <= gavg(gd.slice(1, 5)) + 15 && Math.max(...gd) <= 120, `soak-clean by floor ${gd.join(",")}`);
   const lt = await G(page, "g.leakTest(24, [7, 8])");
   const texCap = lt[lt.length - 1].textures;
-  check("textures plateau (flat from floor 10, and no more than a clean rebuild holds)", plateau.length >= 2 && Math.max(...texP) - Math.min(...texP) <= 1 && Math.max(...texP) <= texCap + 1, `floors>=10: ${texP.join(",")} clean-rebuild plateau ${texCap}; all: ${mem.map((m) => m.floor + ":" + m.textures).join(" ")}`);
+  // per-floor textures held after N swaps must match a from-scratch rebuild of that same floor (a leak would add ~1+ per swap)
+  const avgD = (a) => a.reduce((x, o) => x + o.d, 0) / a.length; // constant offset = avatars/UI-side textures; a leak shows as a trend
+  const over = mem.filter((m) => cleanRefs.has(m.floor)).map((m) => ({ floor: m.floor, d: m.texRefs - cleanRefs.get(m.floor) }));
+  check("textures plateau: per-floor textures after N swaps == clean rebuild of the same floor (+ constant offset, no trend); uploads bounded", over.length >= 8 && over.every((o) => o.d >= -1 && o.d <= 8) && avgD(over.slice(-4)) <= avgD(over.slice(1, 5)) + 1.5 && Math.max(...texP) <= texCap + 15, `texRefs soak-clean by floor ${over.map((o) => o.floor + ":" + o.d)}; gl textures floors>=7: ${texP.join(",")} clean-rebuild ${texCap}`);
   const f7 = lt.filter((x) => x.floor === 7), f8 = lt.filter((x) => x.floor === 8);
   const stable = (a, k) => a.slice(2).every((x) => x[k] === a[2][k]);
-  check("repeated floor rebuild: geometries/textures identical every cycle", stable(f7, "geometries") && stable(f8, "geometries") && stable(f7, "textures") && stable(f8, "textures"), JSON.stringify([f7.map((x) => x.geometries), f7.map((x) => x.textures)]));
+  check("repeated floor rebuild: geometries/textures identical every cycle", stable(f7, "geometries") && stable(f8, "geometries") && stable(f7, "textures") && stable(f8, "textures") && stable(f7, "texRefs") && stable(f8, "texRefs"), JSON.stringify([f7.map((x) => x.geometries), f7.map((x) => x.textures)]));
   check("no console errors / page exceptions during the soak", page.errs.length === 0, page.errs.slice(0, 5).join(" | "));
   await ctx.close();
 }

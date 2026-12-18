@@ -55,7 +55,7 @@ export function beginRun(room: GameRoom, host: Player, mode: RunMode, resume: bo
   } else {
     room.runId = newRunId(); room.floor = 1; room.mode = mode;
     room.dailyId = mode === "daily" ? dailyId() : undefined;
-    room.runSeed = mode === "daily" ? dailySeed(room.dailyId!) : (Math.random() * 0xffffffff) >>> 0;
+    room.runSeed = mode === "daily" ? dailySeed(room.dailyId!) : process.env.STRATUM_TEST === "1" && process.env.STRATUM_SEED ? Number(process.env.STRATUM_SEED) >>> 0 : (Math.random() * 0xffffffff) >>> 0; // STRATUM_SEED: test-only deterministic runs
   }
   for (const q of room.players.values()) {
     resetPlayerForRun(q);

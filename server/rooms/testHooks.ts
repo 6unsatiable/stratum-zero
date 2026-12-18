@@ -21,6 +21,7 @@ import { addToHotbar } from "../systems/loot";
  *   GET /__test/spawnshared?room&arch&x&z            -> add a shared enemy (static_husk, spiral_hound, ...)
  *   GET /__test/info?room                            -> floor, exit pos, spawn pos, collapse, tick timing
  *   GET /__test/world?room                           -> floor features runtime: ore, doors, cracks, rubble, hazards, keys/fuses, panel
+ *   GET /__test/power?room                           -> restore breaker power on the current floor
  *   GET /__test/jump?room&floor=N                    -> jump the running room to floor N
  *   GET /__test/event?room&kind=blackout|whisper_storm|breaker -> fire a scripted event now
  *   GET /__test/upgrade?room&player&id&level         -> set an upgrade level on the (server-owned) player profile
@@ -104,7 +105,7 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
       const p = player("player");
       if (!p) return out(404, { error: "no player" });
       const v = num("value", 100);
-      if (v <= 0) room.damagePlayer(p, p.hp + 1, p.x, p.z); else p.hp = Math.min(p.maxHp, v);
+      if (v <= 0) room.damagePlayer(p, p.hp + 1, p.x, p.z); else { p.hp = Math.min(p.maxHp, v); p.bleedDotMs = 0; } // a heal also stops hound-bite bleed
       return out(200, { hp: p.hp, state: p.state });
     }
     case "give": {
@@ -141,6 +142,10 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
         exit: [(ex.x + 0.5) * 4, (ex.y + 0.5) * 4], spawn: [(sp.x + 0.5) * 4, (sp.y + 0.5) * 4], enemies: room.enemies.enemies.length,
         players: [...room.players.values()].map((p) => ({ id: p.id, name: p.name, x: p.x, z: p.z, hp: p.hp, state: p.state, banked: p.banked, pack: p.pack.length, connected: p.connected })),
       });
+    }
+    case "power": {
+      room.world.powered = true; room.world.powerReadyTick = 0;
+      return out(200, { powered: true });
     }
     case "world": {
       const w = room.world, W = room.level.w;
