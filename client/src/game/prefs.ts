@@ -22,7 +22,7 @@ export const DEFAULT_BINDINGS: Record<ActionId, string> = {
 
 export interface Prefs {
   // graphics
-  fov: number; dither: number; viewBob: number;
+  fov: number; dither: number; viewBob: number; fxIntensity: number;
   // controls
   invertY: boolean; leftHanded: boolean; buttonSize: number; gamepadSens: number; gamepadDeadzone: number;
   bindings: Record<ActionId, string>;
@@ -36,7 +36,7 @@ export interface Prefs {
 const KEY = "stratum-zero/prefs/v1";
 
 export const DEFAULT_PREFS: Prefs = {
-  fov: 74, dither: 1, viewBob: 1,
+  fov: 74, dither: 1, viewBob: 1, fxIntensity: 1,
   invertY: false, leftHanded: false, buttonSize: 1, gamepadSens: 1, gamepadDeadzone: 0.18, bindings: { ...DEFAULT_BINDINGS },
   reducedFlicker: false, reducedShake: false, captions: "hallucinations", colorMode: "off", textScale: 1,
   sprintToggle: false, crouchHold: false, realityToggle: false, hints: true, highContrast: false,
@@ -55,7 +55,7 @@ function load(): Prefs {
   for (const a of ACTIONS) { const v = b[a.id]; if (typeof v === "string" && /^[A-Za-z0-9]{1,24}$/.test(v)) bindings[a.id] = v; }
   const cm = raw.colorMode, cap = raw.captions;
   return {
-    fov: num(raw.fov, 60, 100, d.fov), dither: num(raw.dither, 0, 1, d.dither), viewBob: num(raw.viewBob, 0, 1.5, d.viewBob),
+    fov: num(raw.fov, 60, 100, d.fov), dither: num(raw.dither, 0, 1, d.dither), viewBob: num(raw.viewBob, 0, 1.5, d.viewBob), fxIntensity: num(raw.fxIntensity, 0, 1.5, d.fxIntensity),
     invertY: bool(raw.invertY, false), leftHanded: bool(raw.leftHanded, false), buttonSize: num(raw.buttonSize, 0.8, 1.4, 1),
     gamepadSens: num(raw.gamepadSens, 0.4, 2.5, 1), gamepadDeadzone: num(raw.gamepadDeadzone, 0.05, 0.4, d.gamepadDeadzone), bindings,
     reducedFlicker: bool(raw.reducedFlicker, false), reducedShake: bool(raw.reducedShake, false),

@@ -32,6 +32,8 @@ import { journal } from "./journal";
 import { account, type Profile } from "../net/account";
 import { AuthScreen, type AuthOutcome } from "../ui/auth";
 import { prefs, applyPrefsToDom } from "./prefs";
+import { dispatchFx, runFrameHooks, type FxEnv } from "../fx/registry";
+import { installFeedback, juice } from "../fx/feedback";
 
 import { DEFAULT_CHARACTER, meta, sanitizeCharacter, type Settings } from "./meta";
 
@@ -139,6 +141,7 @@ export class Game {
   private prevSim: [number, number] = [0, 0];
   private speed = 0; private lastRender: [number, number] = [0, 0];
   private shake = 0;
+  private shakeT = 0; private rollSm = 0; private heartT = 0; private fovSprint = 0;
   private roarT = 0;
   private flickerT = 6;
   private dustT = 0;
@@ -199,6 +202,7 @@ export class Game {
     prefs.subscribe(() => this.applySettings());
     this.lobby.mount(root);
     this.hud.mount(root);
+    installFeedback();
     this.feat = new FeatureLayer(this.featureHost(), root);
     root.append(this.dust, this.elevator.el, this.pause.el, this.modal.el, this.lockHint, this.connBanner, this.pauseBtn, this.boot);
     root.append(...this.shell.elements);
@@ -663,6 +667,30 @@ export class Game {
     return Math.hypot(p[0] - this.pred.x, p[2] - this.pred.z);
   }
 
+  private fxEnvCache?: FxEnv;
+  private lastActionAt = 0;
+  private fxEnv(): FxEnv {
+    return this.fxEnvCache ??= {
+      hud: this.hud, audio: this.audio, renderer: this.renderer, entities: this.entities,
+      trauma: (n: number) => { this.shake = Math.max(this.shake, clamp(n, 0, 1)); },
+      roar: (sec: number) => { this.roarT = sec; },
+      project: (p: Vec3) => {
+        const v = new THREE.Vector3(p[0], p[1], p[2]).project(this.camera);
+        if (v.z > 1 || v.z < -1) return null;
+        const w = this.canvas.clientWidth, hh = this.canvas.clientHeight;
+        return [(v.x * 0.5 + 0.5) * w, (-v.y * 0.5 + 0.5) * hh];
+      },
+      recentOwnAction: () => performance.now() - this.lastActionAt < 500,
+      addPing: (who: string, pos: Vec3) => {
+        const name = this.lobbyPlayers.find((p) => p.id === who)?.name ?? "Ping";
+        this.pings = this.pings.filter((p) => p.id !== `ping${who}`);
+        this.pings.push({ id: `ping${who}`, label: name, pos, until: performance.now() + 5000, kind: "ping" });
+        this.audio.playFx("pickup", pos);
+      },
+      noteDissolve: () => { this.lastDissolveFx = performance.now(); },
+    };
+  }
+
   private onFx(m: Extract<ServerMsg, { t: "fx" }>) {
     if (this.mode !== "run") return;
     if (this.feat.onFx(m)) return;
@@ -672,57 +700,7 @@ export class Game {
     if (m.kind === "static_shriek") this.shell.hintFakeCrate();
     if (m.kind === "pickup" && d < 3) this.shell.tutorial.noteLoot();
     if (m.kind === "hurt" && m.text !== "bleed") this.shell.pad.rumble(clamp((m.value ?? 10) / 40, 0.25, 1), 180);
-    const k: FxKind = m.kind;
-    switch (k) {
-      case "hurt": {
-        const dmg = m.value ?? 10; const phantom = m.text === "phantom";
-        this.hud.hurt(phantom ? 12 : Math.max(8, dmg)); this.shake = Math.max(this.shake, clamp(dmg / 30, 0.25, 1));
-        this.renderer.flashScreen(phantom ? 0.35 : clamp(0.3 + dmg / 60, 0.3, 0.9), phantom ? "#7cffc0" : "#ff2a1a");
-        if (m.text === "bleed") break;
-        this.audio.hurt(phantom ? 8 : dmg);
-        break; }
-      case "hit":
-        if (pos) { this.audio.playFx("hit", pos); this.entities.dissolve(pos, m.text === "barricade" ? "graphite" : "spark", m.text === "barricade" ? 10 : 7); }
-        if (d < 14) this.hud.hitMarker();
-        break;
-      case "swing": if (d > 1.4 && pos) this.audio.weapon("pickaxe", "swing", pos); break;
-      case "gunshot":
-        if (d > 1.6) { if (pos) this.audio.weapon(m.text ?? "rusty_revolver", "fire", pos); }
-        break;
-      case "shatter": case "dust_pop":
-        if (pos) { this.entities.dissolve(pos, m.text === "graphite" ? "graphite" : "chalk", 36); this.audio.playFx(k, pos); this.lastDissolveFx = performance.now(); }
-        if (m.text === "spread") this.renderer.flashScreen(0.3, "#7cffc0");
-        break;
-      case "static_shriek":
-        this.audio.playFx("static_shriek", pos); this.hud.flash("#e8f0ff", 380); this.renderer.flashScreen(0.9, "#ffffff"); this.renderer.lamp.flicker(1.2); this.shake = Math.max(this.shake, 0.7);
-        break;
-      case "flash":
-        if (m.text?.startsWith("ping:") && pos) {
-          const who = m.text.slice(5); const name = this.lobbyPlayers.find((p) => p.id === who)?.name ?? "Ping";
-          this.pings = this.pings.filter((p) => p.id !== `ping${who}`);
-          this.pings.push({ id: `ping${who}`, label: name, pos, until: performance.now() + 5000, kind: "ping" });
-          this.audio.playFx("pickup", pos);
-        } else if (m.text === "elevator_power") { this.audio.playFx("banked", pos); this.renderer.lamp.flicker(0.5); this.hud.flash("#ffd68a", 300); }
-        else if (m.text === "pills") { this.audio.playFx("revive", pos); this.hud.flash("#cfe8ff", 260); }
-        else if (m.text === "mimic_unmask") { if (pos) this.entities.dissolve(pos, "graphite", 30); this.audio.playFx("static_shriek", pos); this.renderer.flashScreen(0.4, "#ffffff"); }
-        else this.audio.playFx("flash", pos);
-        break;
-      case "pickup":
-        this.audio.playFx("pickup", pos);
-        if (m.text) this.hud.notice(`+ ${m.text}${m.value ? ` (${money(m.value)})` : ""}`, "good");
-        break;
-      case "down": this.audio.playFx("down", pos); if (d < 1.5) { this.renderer.flashScreen(0.6, "#500808"); this.shake = 1; } break;
-      case "revive": this.audio.playFx("revive", pos); if (d < 1.5) { this.hud.flash("#bfe8ff", 400); this.hud.notice(m.text === "healed" ? "Healed" : "Back on your feet", "good"); } break;
-      case "flare_burst":
-        if (pos) { this.entities.dissolve(pos, "spark", 44); this.audio.playFx("flare_burst", pos); if (d < 9) { this.hud.flash("#ff9a40", 260); this.renderer.flashScreen(0.35, "#ffb060"); } }
-        break;
-      case "break_barricade": this.audio.playFx("break_barricade", pos); if (pos) this.entities.dissolve(pos, "graphite", 40); this.shake = Math.max(this.shake, d < 8 ? 0.4 : 0.15); break;
-      case "banked": this.audio.playFx("banked", pos); this.hud.flash("#ffe08a", 300); if (m.text) this.hud.notice(m.text, "good"); break;
-      case "foreman_roar":
-        this.audio.playFx("foreman_roar", pos); this.roarT = 2.4; this.shake = 1; this.renderer.lamp.flicker(2.2); this.hud.flash("#7a1008", 600); this.renderer.flashScreen(0.5, "#601008");
-        this.hud.notice("THE FOREMAN HAS ARRIVED", "warn");
-        break;
-    }
+    dispatchFx(m, this.fxEnv(), d);
   }
 
   private onRunEnd(m: Extract<ServerMsg, { t: "run_end" }>) {
@@ -821,7 +799,8 @@ export class Game {
 
   private send(m: ClientMsg) { this.net.send(m); }
 
-  private runFrame(dt: number) {
+  private runFrame(rawDt: number) {
+    const dt = rawDt * juice.timeScale(); // hitstop: visuals only; network accumulator uses rawDt
     const pred = this.pred!, level = this.level!, fm = this.fm!;
     const snap = this.snap;
     const self = snap?.self ?? null;
@@ -849,7 +828,7 @@ export class Game {
     }
     const crouch = allow ? s.crouch : false;
     if (connected) {
-      this.acc += dt;
+      this.acc += rawDt;
       let n = 0;
       while (this.acc >= STEP && n++ < 5) {
         this.acc -= STEP;
@@ -859,7 +838,7 @@ export class Game {
       }
       if (this.acc > STEP) this.acc = 0;
     }
-    const [ex, ez] = pred.renderPos(dt);
+    const [ex, ez] = pred.renderPos(rawDt);
     const k = clamp(this.acc / STEP, 0, 1);
     const px = this.prevSim[0] + (pred.x - this.prevSim[0]) * k + (ex - pred.x), pz = this.prevSim[1] + (pred.z - this.prevSim[1]) * k + (ez - pred.z);
     this.speed = Math.hypot(px - this.lastRender[0], pz - this.lastRender[1]) / Math.max(dt, 1e-3); this.lastRender = [px, pz];
@@ -877,6 +856,7 @@ export class Game {
     if (s.primary && alive && self) { const it = self.hotbar[self.sel]?.itemId; if (it && ITEMS[it]?.category === "ranged") this.tracker.noteFire(); }
 
     // ── camera ──
+    runFrameHooks(this.fxEnv(), rawDt);
     this.updateCamera(dt, px, pz, state, crouch, s);
 
     // ── lucidity / status driven rendering ──
@@ -972,17 +952,17 @@ export class Game {
       if (ranged && (stack?.count ?? 0) <= 0) { this.audio.weapon(item, "empty"); this.cooldownUntil = nowMs + 300; }
       else {
         this.cooldownUntil = nowMs + (COOLDOWN[item] ?? 300);
-        this.send({ t: "action", kind: "primary", slot: sel, dir });
-        if (item === "pickaxe" || item === "shovel") { this.view3d.trigger("swing"); this.audio.weapon(item, "swing"); setTimeout(() => this.audio.weapon(item, "hit"), 170); }
+        this.send({ t: "action", kind: "primary", slot: sel, dir }); this.lastActionAt = nowMs;
+        if (item === "pickaxe" || item === "shovel") { this.view3d.trigger("swing"); this.audio.weapon(item, "swing"); }
         else if (ranged) { this.view3d.trigger("fire"); this.audio.weapon(item, "fire"); this.renderer.flashScreen(item === "rusty_revolver" ? 0.3 : 0.15, "#ffd890"); this.shake = Math.max(this.shake, item === "rusty_revolver" ? 0.35 : 0.15); }
         else { this.view3d.trigger("use"); this.audio.weapon(item, "use"); }
       }
     } else if (s.secondary && item && ready) {
       this.cooldownUntil = nowMs + (item === "pickaxe" ? 1100 : COOLDOWN[item] ?? 300);
       if (item === "pickaxe") {
-        this.send({ t: "action", kind: "secondary", slot: sel, dir });
+        this.send({ t: "action", kind: "secondary", slot: sel, dir }); this.lastActionAt = nowMs + 400;
         this.view3d.trigger("charge"); this.audio.weapon(item, "charge");
-        setTimeout(() => { this.view3d.release(); this.audio.weapon(item, "swing"); }, 380); setTimeout(() => this.audio.weapon(item, "hit"), 560);
+        setTimeout(() => { this.view3d.release(); this.audio.weapon(item, "swing"); }, 380);
       } else if (item === "pocket_watch") {
         this.send({ t: "action", kind: "secondary", slot: sel, dir }); this.view3d.trigger("check"); this.watchUntil = nowMs + 2200; this.audio.weapon(item, "use");
       } else { this.send({ t: "action", kind: "use", slot: sel, dir }); this.view3d.trigger("use"); this.audio.weapon(item, "use"); }
@@ -1012,16 +992,33 @@ export class Game {
       }
     }
     this.eyeY += (targetEye - this.eyeY) * Math.min(1, dt * 10);
-    this.shake = Math.max(0, this.shake - dt * 1.6);
+    this.shake = Math.max(0, this.shake - dt * 1.3); // trauma 0..1
     const collapse = this.snap?.collapse ?? 1;
     const tremor = collapse < 0.3 ? clamp((0.3 - collapse) / 0.3, 0, 1) : 0;
-    const amp = (this.shake * 0.05 + tremor * 0.012 + (this.roarT > 0 ? 0.03 : 0)) * (prefs.data.reducedShake ? 0.15 : 1);
-    const sx = (Math.random() - 0.5) * amp * 2, sy = (Math.random() - 0.5) * amp * 2;
+    const fi = prefs.data.fxIntensity * (prefs.data.reducedShake ? 0.15 : 1);
+    const tr = clamp(this.shake + tremor * 0.2 + (this.roarT > 0 ? 0.25 : 0), 0, 1);
+    const amp = tr * tr * 0.09 * fi; // trauma squared: small hits are subtle, big ones violent
+    this.shakeT += dt * 26;
+    const n1 = Math.sin(this.shakeT * 1.7) + Math.sin(this.shakeT * 2.9 + 1.3) * 0.6, n2 = Math.sin(this.shakeT * 2.3 + 4) + Math.sin(this.shakeT * 3.7) * 0.6, n3 = Math.sin(this.shakeT * 1.9 + 2) + Math.sin(this.shakeT * 3.1 + 5) * 0.6;
+    const sx = n1 * amp * 0.5, sy = n2 * amp * 0.5;
     // gentle walking bob (Settings > Graphics > View bob); the held item has its own sway
     this.bobPhase += dt * this.speed * 1.9;
-    const bob = state === "alive" ? Math.sin(this.bobPhase) * 0.022 * prefs.data.viewBob * Math.min(1, this.speed / 3.2) : 0;
-    cam.position.set(tx + sx, this.eyeY + sy + bob, tz + (Math.random() - 0.5) * amp * 2);
-    cam.rotation.set(pitch + sy * 0.6, yaw + sx * 0.6, roll + (Math.random() - 0.5) * amp * 1.5);
+    const spd = Math.min(1, this.speed / 3.2);
+    const bob = state === "alive" ? Math.sin(this.bobPhase) * 0.022 * prefs.data.viewBob * spd : 0;
+    const dip = state === "alive" ? -Math.abs(Math.sin(this.bobPhase * 0.5)) * 0.02 * prefs.data.viewBob * spd * (this.speed > 3.6 ? 1.4 : 1) : 0; // step dip
+    // strafe roll + heartbeat at low HP
+    const strafe = state === "alive" && !this.shell.watchingWhileDown ? (this.input.isMobile ? 0 : -(s.move[0] ?? 0)) * 0.012 * prefs.data.viewBob * fi : 0;
+    this.rollSm += (strafe - this.rollSm) * Math.min(1, dt * 8);
+    const hpF = this.snap?.self && this.snap.self.maxHp > 0 ? this.snap.self.hp / this.snap.self.maxHp : 1;
+    this.heartT += dt * (1.2 + (0.3 - Math.min(0.3, hpF)) * 6);
+    const beat = state === "alive" && hpF < 0.3 && fi > 0 ? Math.pow(Math.max(0, Math.sin(this.heartT * Math.PI * 2)), 8) * (0.3 - hpF) / 0.3 : 0;
+    // FOV: sprint widens, hit-confirm punches
+    const sprinting = state === "alive" && s.sprint && this.speed > 3.6;
+    this.fovSprint += ((sprinting ? 5 * Math.min(1, prefs.data.fxIntensity) * (prefs.data.reducedShake ? 0.3 : 1) : 0) - this.fovSprint) * Math.min(1, dt * 6);
+    const fov = prefs.data.fov + this.fovSprint + juice.fov() + beat * 1.2 * fi;
+    if (Math.abs(cam.fov - fov) > 0.02) { cam.fov = fov; cam.updateProjectionMatrix(); }
+    cam.position.set(tx + sx, this.eyeY + sy + bob + dip - beat * 0.012 * fi, tz + n3 * amp * 0.5);
+    cam.rotation.set(pitch + sy * 0.6 - beat * 0.004 * fi, yaw + sx * 0.6, roll + n3 * amp * 0.9 + this.rollSm);
     cam.updateMatrixWorld();
     void s;
   }

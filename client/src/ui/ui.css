@@ -347,3 +347,12 @@ body.mobile .hud .prompt { top: 40%; } body.mobile .hud .down { top: 15%; }
   .hub-top { flex-wrap: wrap; gap: .4em .8em; }
   .hub-top .acctchip { order: 5; flex-basis: 100%; }
 }
+
+/* ── juice: floating damage numbers, crosshair pulse ── */
+.dmgnums { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.dmgn { position: absolute; left: 0; top: 0; font-weight: 700; font-size: 1.25em; color: #fff; text-shadow: 2px 2px 0 #000, -1px -1px 0 #000; will-change: transform, opacity; }
+.dmgn.crit { color: #ffd23a; font-size: 1.7em; }
+.dmgn.kill { color: #ff3a2a; font-size: 2.4em; }
+.dmgn.gain { color: #8fe08f; }
+body.reduce-shake .dmgn.crit, body.reduce-shake .dmgn.kill { font-size: 1.3em; }
+.cross.hit { filter: drop-shadow(0 0 2px #fff); }
