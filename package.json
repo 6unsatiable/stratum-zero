@@ -2,13 +2,19 @@
   "name": "stratum-zero",
   "private": true,
   "version": "0.1.0",
-  "workspaces": ["shared", "server", "client"],
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
   "scripts": {
     "typecheck": "npm run typecheck --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "dev": "concurrently -n server,client \"npm run dev -w server\" \"npm run dev -w client\"",
-    "test:leak": "npm run test:leak -w server"
+    "test:leak": "npm run test:leak -w server",
+    "test:e2e": "node e2e/playthrough.mjs",
+    "start": "npm start -w server"
   },
   "devDependencies": {
     "concurrently": "^9.0.0",

@@ -18,6 +18,7 @@ import type { MirrorPlane } from "./meshBuilder";
  */
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
+const DISTORT_TINT = new THREE.Color("#6dffb4");
 const col = (hex: string | undefined, fallback: string) => new THREE.Color(hex && HEX.test(hex) ? hex : fallback);
 
 // ───────────────────────── Kit: owned resources ─────────────────────────
@@ -264,8 +265,8 @@ export class Avatar {
     const on = s.headlamp && !down;
     let k = on ? 1 : 0.08;
     if (dist > 0.2 && Math.sin(this.t * 31) * Math.sin(this.t * 7.3) > 0.55) k *= 0.2;
-    this.lampMat.color.copy(this.lampBase).lerp(new THREE.Color("#6dffb4"), Math.min(1, dist * 1.3)).multiplyScalar(0.3 + 0.7 * k);
-    if (this.beam) { this.beam.visible = on; this.beamMat.opacity = 0.014 * (k > 0.5 ? 1 : 0.2); this.beamMat.color.copy(this.lampBase).lerp(new THREE.Color("#6dffb4"), Math.min(1, dist * 1.3)); }
+    this.lampMat.color.copy(this.lampBase).lerp(DISTORT_TINT, Math.min(1, dist * 1.3)).multiplyScalar(0.3 + 0.7 * k);
+    if (this.beam) { this.beam.visible = on; this.beamMat.opacity = 0.014 * (k > 0.5 ? 1 : 0.2); this.beamMat.color.copy(this.lampBase).lerp(DISTORT_TINT, Math.min(1, dist * 1.3)); }
     // headlamp points where the head looks; beam is a child of head so it follows pitch
   }
 

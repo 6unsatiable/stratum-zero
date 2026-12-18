@@ -1,0 +1,130 @@
+// Shared plumbing for e2e/playthrough.mjs: stack launcher (game server + built client), Playwright, assertions.
+import { createRequire } from "node:module";
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+export const OUT = join(ROOT, "e2e", "out");
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function resolvePlaywright() {
+  const tries = [ROOT + "/", "/opt/node-tools/node_modules/", process.cwd() + "/"];
+  for (const base of tries) {
+    try { return createRequire(base)("playwright"); } catch { /* try next */ }
+  }
+  throw new Error("playwright not found (npm i -D playwright, or set NODE_PATH)");
+}
+export const { chromium } = resolvePlaywright();
+// swiftshader flags make WebGL work on GPU-less CI machines.
+export const BROWSER_ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"];
+
+function freePort() {
+  return new Promise((res, rej) => {
+    const s = createServer();
+    s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => res(p)); });
+    s.on("error", rej);
+  });
+}
+
+/** Start the authoritative server (STRATUM_TEST=1) and serve a fresh production build of the client with a /ws proxy. */
+export async function startStack({ dist = process.env.E2E_DIST } = {}) {
+  mkdirSync(OUT, { recursive: true });
+  const serverPort = await freePort();
+  const webPort = await freePort();
+  // `node --import tsx` (no wrapper process) so killing the child really frees the port
+  const srv = spawn(process.execPath, ["--import", "tsx", "server/index.ts"], {
+    cwd: ROOT, env: { ...process.env, PORT: String(serverPort), STRATUM_TEST: "1", ALLOWED_ORIGIN: "" }, stdio: ["ignore", "pipe", "pipe"],
+  });
+  let serverLog = "";
+  srv.stdout.on("data", (d) => (serverLog += d));
+  srv.stderr.on("data", (d) => (serverLog += d));
+  for (let i = 0; i < 100; i++) {
+    try { const r = await fetch(`http://127.0.0.1:${serverPort}/health`); if (r.ok) break; } catch { /* not up yet */ }
+    await sleep(150);
+    if (i === 99) throw new Error("server did not start:\n" + serverLog);
+  }
+  const vite = createRequire(join(ROOT, "client") + "/")("vite");
+  let outDir = dist;
+  let tmp = null;
+  if (!outDir) {
+    tmp = mkdtempSync(join(tmpdir(), "stratum-e2e-"));
+    outDir = tmp;
+    await vite.build({ root: join(ROOT, "client"), logLevel: "warn", build: { outDir, emptyOutDir: true } });
+  }
+  const web = await vite.preview({
+    root: join(ROOT, "client"), configFile: false, logLevel: "warn", build: { outDir },
+    preview: { port: webPort, host: "127.0.0.1", strictPort: true, proxy: { "/ws": { target: `ws://127.0.0.1:${serverPort}`, ws: true } } },
+  });
+  const base = `http://127.0.0.1:${webPort}/`;
+  const T = async (cmd, params = {}) => {
+    const q = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]));
+    const r = await fetch(`http://127.0.0.1:${serverPort}/__test/${cmd}?${q}`);
+    return r.json();
+  };
+  return {
+    serverPort, webPort, base, T, serverLog: () => serverLog,
+    wsUrl: `ws://127.0.0.1:${serverPort}/ws`,
+    async stop() {
+      try { await web.close(); } catch { /* ignore */ }
+      srv.kill("SIGKILL");
+      if (tmp) { try { rmSync(tmp, { recursive: true, force: true }); } catch { /* ignore */ } }
+    },
+  };
+}
+
+// ───────────── assertions / reporting ─────────────
+export const results = [];
+export function check(name, ok, detail = "") {
+  results.push({ name, ok: !!ok, detail });
+  console.log(`${ok ? "  PASS" : "  FAIL"}  ${name}${detail !== "" ? "  [" + detail + "]" : ""}`);
+  return !!ok;
+}
+export function section(name) { console.log(`\n== ${name}`); }
+
+// ───────────── browser helpers ─────────────
+export async function newPage(browser, opts = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, ...opts });
+  const page = await ctx.newPage();
+  page.errs = [];
+  page.on("console", (m) => {
+    const t = m.text();
+    if (m.type() === "error" || m.type() === "warning") {
+      if (/GPU stall|GL Driver|ReadPixels/.test(t)) return;
+      page.errs.push(`${m.type()}: ${t}`);
+    }
+  });
+  page.on("pageerror", (e) => page.errs.push("PAGEERROR " + e.message));
+  return { ctx, page };
+}
+
+/** Evaluate an expression with `g` bound to window.__game. */
+export const G = (page, expr) => page.evaluate(`(()=>{const g=window.__game;return ${expr}})()`);
+
+export async function shot(page, name) {
+  mkdirSync(OUT, { recursive: true });
+  await page.screenshot({ path: join(OUT, name + ".png") });
+}
+
+export async function waitFor(page, expr, timeout = 20000, what = expr) {
+  try { await page.waitForFunction(`(()=>{const g=window.__game;return !!(${expr})})()`, null, { timeout, polling: 100 }); return true; }
+  catch { console.log(`    (timeout waiting for ${what})`); return false; }
+}
+
+export async function openGame(page, base, qs = "") {
+  await page.goto(base + qs);
+  await waitFor(page, "g && g.mode==='hub'", 20000, "game boot");
+}
+
+export async function soloRun(page) {
+  await page.click("text=Solo Descent");
+  await waitFor(page, "g.mode==='run' && g.snap && g.fm", 30000, "solo run start");
+  await sleep(300);
+  return G(page, "g.roomCode");
+}
+
+export const self = (page) => G(page, "g.snap ? g.snap.self : null");
+export const dbg = (page) => G(page, "g.debugInfo()");

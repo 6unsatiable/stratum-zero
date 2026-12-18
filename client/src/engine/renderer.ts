@@ -102,12 +102,13 @@ function makeCookie(size = 256): THREE.CanvasTexture {
   return t;
 }
 
+const COLD_TINT = new THREE.Color("#7cffc0");
 export class Headlamp {
   readonly light: THREE.SpotLight;
   private cookie: THREE.CanvasTexture;
   private on = true;
   private level = 0;
-  private baseIntensity = 520;
+  private baseIntensity = 330;
   private flickerBurst = 0;
   private cold = 0;
   private tint = new THREE.Color("#fff2cc");
@@ -118,9 +119,9 @@ export class Headlamp {
 
   constructor(shadows: boolean) {
     this.cookie = makeCookie();
-    this.light = new THREE.SpotLight(0xfff2cc, this.baseIntensity, 15, 0.62, 0.75, 1.6);
+    this.light = new THREE.SpotLight(0xfff2cc, this.baseIntensity, 15, 0.62, 0.75, 1.3);
     this.light.map = this.cookie;
-    this.light.position.set(0, 0.08, 0.05);
+    this.light.position.set(0, 0.1, 0.45); // set back from the eye so a wall at arm's length is not a clipped white disc
     this.light.target.position.set(0, 0, -5);
     if (shadows) {
       this.light.castShadow = true;
@@ -139,7 +140,7 @@ export class Headlamp {
   setUpgradeLevel(level: number) {
     this.level = THREE.MathUtils.clamp(level, 0, 4);
     this.light.distance = 14 + this.level * 3.2;
-    this.baseIntensity = 520 + this.level * 90;
+    this.baseIntensity = 330 + this.level * 58;
   }
   /** Trait hypervigilant: +25% cone. */
   setConeScale(m: number) { this.widthMul = m; this.light.angle = 0.62 * m; }
@@ -162,7 +163,7 @@ export class Headlamp {
     }
     k *= 1 - this.dim * 0.6;
     this.light.intensity = this.baseIntensity * k;
-    this.light.color.copy(this.tint).lerp(new THREE.Color("#7cffc0"), this.cold);
+    this.light.color.copy(this.tint).lerp(COLD_TINT, this.cold);
   }
 }
 
@@ -219,6 +220,8 @@ void main(){
   // sickly desaturation / tint with insanity
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
   col = mix(col, vec3(lum) * vec3(0.92, 1.0, 0.9), 0.18 + 0.45 * uIns);
+  // soft shoulder: a lamp-lit wall at arm's length rolls off to white instead of clipping flat; shadows get a small lift
+  col = vec3(1.0) - exp(-col * 1.35);
   // linear -> display gamma
   col = pow(max(col, vec3(0.0)), vec3(1.0 / 2.2));
   // film grain
@@ -337,10 +340,10 @@ export class Renderer {
   /** Configure scene fog/ambient for a biome. Call after creating the scene. */
   applyBiome(scene: THREE.Scene, biome: Biome | string) {
     const cfg: Record<string, { fog: number; color: number; amb: number; ambI: number }> = {
-      timber_shafts: { fog: 0.085, color: 0x0c0a08, amb: 0x2a2220, ambI: 4.0 },
-      seepage: { fog: 0.1, color: 0x070b0c, amb: 0x2a4048, ambI: 5.0 },
-      sub_basalt: { fog: 0.078, color: 0x08090b, amb: 0x2c3340, ambI: 4.5 },
-      scribble_core: { fog: 0.108, color: 0x0a0a0a, amb: 0x363636, ambI: 3.8 },
+      timber_shafts: { fog: 0.085, color: 0x0c0a08, amb: 0x2a2220, ambI: 5.4 },
+      seepage: { fog: 0.1, color: 0x070b0c, amb: 0x2a4048, ambI: 6.4 },
+      sub_basalt: { fog: 0.078, color: 0x08090b, amb: 0x2c3340, ambI: 5.8 },
+      scribble_core: { fog: 0.108, color: 0x0a0a0a, amb: 0x363636, ambI: 5.0 },
     };
     const c = cfg[biome] ?? cfg.timber_shafts!;
     this.fogBase = c.fog;

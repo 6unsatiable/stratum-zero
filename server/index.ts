@@ -6,7 +6,13 @@ import type { Player } from "./rooms/state";
 import { handleTestRequest } from "./rooms/testHooks";
 
 const PORT = Number(process.env.PORT ?? 8080);
-const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN;
+/** Comma-separated list of allowed browser origins (the PUBLIC origin, as the browser sends it, also behind a proxy). */
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGIN ?? "").split(",").map((s) => s.trim().replace(/\/$/, "")).filter(Boolean);
+/** Set TRUST_PROXY=1 behind nginx/Zoraxy/Cloudflare so per-IP limits use X-Forwarded-For. */
+const TRUST_PROXY = process.env.TRUST_PROXY === "1";
+/** Per-IP socket cap; 0 = off. Defaults on only with TRUST_PROXY=1 (otherwise every client of a proxy looks like one IP). */
+const MAX_CONN_PER_IP = Number(process.env.MAX_CONN_PER_IP ?? (TRUST_PROXY ? 16 : 0));
+const ipCounts = new Map<string, number>();
 const MAX_ROOMS = 200;
 const MAX_CONNECTIONS = 800;
 const MSGS_PER_SEC = 200;
@@ -23,7 +29,7 @@ const wss = new WebSocketServer({
   server: http,
   path: "/ws",
   maxPayload: 16 * 1024,
-  verifyClient: ({ origin }: { origin?: string }) => !ALLOWED_ORIGIN || !origin || origin === ALLOWED_ORIGIN,
+  verifyClient: ({ origin }: { origin?: string }) => !ALLOWED_ORIGINS.length || !origin || ALLOWED_ORIGINS.includes(origin),
 });
 
 /** Room registry keyed by uppercase room code. */
@@ -39,8 +45,16 @@ function getOrCreateRoom(code: string): GameRoom | null {
   return room;
 }
 
-wss.on("connection", (ws: WebSocket) => {
+wss.on("connection", (ws: WebSocket, req) => {
   if (wss.clients.size > MAX_CONNECTIONS) { ws.close(1013, "Server busy"); return; }
+  const fwd = TRUST_PROXY ? String(req.headers["x-forwarded-for"] ?? "").split(",")[0]?.trim() : "";
+  const ip = fwd || req.socket.remoteAddress || "?";
+  if (MAX_CONN_PER_IP > 0) {
+    const n = (ipCounts.get(ip) ?? 0) + 1;
+    if (n > MAX_CONN_PER_IP) { ws.close(1013, "Too many connections"); return; }
+    ipCounts.set(ip, n);
+    ws.once("close", () => { const c = (ipCounts.get(ip) ?? 1) - 1; if (c <= 0) ipCounts.delete(ip); else ipCounts.set(ip, c); });
+  }
   let room: GameRoom | null = null;
   let player: Player | null = null;
   let windowStart = Date.now(), windowCount = 0, strikes = 0;
@@ -77,9 +91,11 @@ wss.on("connection", (ws: WebSocket) => {
     try { room?.handleMessage(player, msg); } catch (err) { console.error("handler error", err); }
   });
 
-  ws.on("close", () => {
+  ws.on("close", (code) => {
     clearTimeout(joinTimer);
-    if (room && player) room.handleDisconnect(player, ws);
+    if (!room || !player) return;
+    // 4001 = the player deliberately left (Leave Room / Abandon): free the slot now instead of holding it for the 30s grace
+    if (code === 4001) room.handleLeave(player, ws); else room.handleDisconnect(player, ws);
   });
   ws.on("error", () => { /* socket errors are followed by close */ });
 });

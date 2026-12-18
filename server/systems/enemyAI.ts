@@ -667,6 +667,7 @@ export class Foreman extends Enemy {
   private repathMs = 0;
   private path: Array<[number, number]> = [];
   private hitCooldownMs = 0;
+  private windMs = 0;
   private roarMs = 2200;
   constructor(id: string) { super(id, "foreman"); this.radius = 0.7; this.anim = "roar"; }
 
@@ -719,14 +720,16 @@ export class Foreman extends Enemy {
       }
     } else this.anim = "idle";
 
-    if (nearest && this.hitCooldownMs <= 0) {
-      const d = Math.hypot(nearest.x - this.x, nearest.z - this.z);
-      if (d < this.radius + 0.9) {
-        this.hitCooldownMs = 1400;
-        this.anim = "attack";
+    // Fair telegraph: the swing winds up for 400ms (arm rises, chain rattles) and only lands if you are still in reach.
+    if (this.windMs > 0) {
+      this.windMs -= dtMs; this.anim = "attack";
+      if (this.windMs <= 0 && nearest && Math.hypot(nearest.x - this.x, nearest.z - this.z) < this.radius + 1.3) {
+        this.hitCooldownMs = 1500;
         room.damagePlayer(nearest, ENEMY_STATS.foreman.dmg, this.x, this.z, 2.2);
         room.lucidity.drain(nearest, 8);
-      }
+      } else if (this.windMs <= 0) this.hitCooldownMs = 500;
+    } else if (nearest && this.hitCooldownMs <= 0 && Math.hypot(nearest.x - this.x, nearest.z - this.z) < this.radius + 0.9) {
+      this.windMs = 400; this.anim = "attack";
     }
   }
 }
@@ -784,7 +787,7 @@ export class EnemyManager {
     }
   }
 
-  private make(arch: SpawnPlan["arch"], hpScale: number, dmgScale: number): Enemy {
+  make(arch: SpawnPlan["arch"], hpScale: number, dmgScale: number): Enemy {
     const id = newId();
     switch (arch) {
       case "static_husk": return new StaticHusk(id, hpScale, dmgScale);

@@ -155,6 +155,9 @@ async function main() {
   await api("lucidity", { player: a.id, value: 20, pin: 1 });
   await api("lucidity", { player: b.id, value: 80, pin: 1 });
   await api("clear", {});
+  await api("enemies", { clear: 1 }); // natural shared enemies must not interfere with (or down) the players during the ray checks
+  await api("hp", { player: a.id, value: 100 });
+  await api("hp", { player: b.id, value: 100 });
   await sleep(100);
   st = await api("state", {});
   const pa2 = st.players.find((p: Json) => p.id === a.id), pb2 = st.players.find((p: Json) => p.id === b.id);
@@ -218,10 +221,10 @@ async function main() {
     for (const e of (JSON.parse(r) as Snap).entities) if (e.scope === "private") aIds.add(e.id);
   }
   let leaked = 0;
-  for (const id of aIds) if (braw.includes(id)) { leaked++; console.error("   B frames contain A id " + id); }
+  for (const id of aIds) if (braw.includes(`"${id}"`)) { leaked++; console.error("   B frames contain A id " + id); }
   check(leaked === 0, `B's ${b.raw.length} raw frames contain none of A's ${aIds.size} private/fake ids`);
   let leakedBack = 0;
-  for (const id of bIds) if (araw.includes(id)) leakedBack++;
+  for (const id of bIds) if (araw.includes(`"${id}"`)) leakedBack++;
   check(leakedBack === 0, "A's raw frames contain none of B's copy ids");
   check(!braw.includes('"hallucination_audio"'), "B's raw frames contain no hallucination_audio");
   check(!braw.includes('"fake":true') && !braw.includes('"fake_crate"'), "B's raw frames contain no fake-crate markers");

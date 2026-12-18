@@ -25,6 +25,8 @@ export type PrivateArchetype = "shadow_tall" | "eye_cluster" | "whisperer";
 const VERIFY_TICKS = Math.ceil(REALITY_VERIFY_WINDOW_MS / TICK_MS);
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
+const ENTITY_VIEW_RANGE = 48;
+
 export class SplitReality {
   private fakes = new Map<string, FakeCrate>();
   private contagionTick = 0;
@@ -46,6 +48,8 @@ export class SplitReality {
     for (const e of this.room.enemies.enemies) {
       if (e.removed) continue;
       if (e.scope === "private" && e.ownerId !== viewer.id) continue;
+      // Interest management: far-off entities are invisible anyway (fog/walls); the Foreman is always sent (collapse chase cues).
+      if (e.archetype !== "foreman" && (Math.abs(e.x - viewer.x) > ENTITY_VIEW_RANGE || Math.abs(e.z - viewer.z) > ENTITY_VIEW_RANGE)) continue;
       out.push(e.toEntity(tick));
     }
     return out;

@@ -301,6 +301,7 @@ body { margin: 0; -webkit-tap-highlight-color: transparent; }
   .runbox, .pausebox { padding: .8em; gap: .5em; } .rtitle { font-size: 1.5em; } .rgrid div { padding: .3em; }
   .modal-box { max-height: 96vh; }
 }
+body.mobile .btn.big { min-height: 44px; }
 body.mobile .hud .vitals { left: calc(var(--u) * 2); top: calc(var(--u) * 2 + env(safe-area-inset-top, 0px)); bottom: auto; transform-origin: top left; }
 body.mobile .hud .eyewrap { width: 2.8em; height: 2.8em; } body.mobile .hud .bars { padding: .3em .4em; gap: .25em; } body.mobile .hud .segs i { width: .4em; } body.mobile .hud .stbar { width: 6em; }
 body.mobile .hud .floorinfo { left: 50%; top: calc(var(--u) * 2); transform: translateX(-50%); font-size: .7em; }

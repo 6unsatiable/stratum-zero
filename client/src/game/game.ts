@@ -30,7 +30,7 @@ const STEP = TICK_MS / 1000; // client sim/input step == server tick
 const ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // unambiguous room code alphabet
 const randCode = (n: number, prefix = "") => prefix + Array.from({ length: n }, () => ALPHA[Math.floor(Math.random() * ALPHA.length)]).join("");
 /** compact interact label for the touch button: drop "(60)" value suffixes and filler words */
-const shortPrompt = (p: string) => p.replace(/\s*\(.*?\)/g, "").replace(/^Use the /, "").replace(/ Freight Elevator panel/, " Lift Panel").trim() || null;
+const shortPrompt = (p: string) => p.replace(/\s*\(.*?\)/g, "").replace(/^Use the /, "").replace(/^Freight Elevator panel/i, "Lift Panel").replace(/^Power the Freight Elevator/, "Power Lift").trim() || null;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 /** Client-side action cooldowns (ms) mirroring the server so we don't spam animations the server will drop. */
@@ -525,7 +525,7 @@ export class Game {
   }
 
   // ───────────────────────── input / pause ─────────────────────────
-  private get elevatorOpen() { return !!this.elevData?.open && performance.now() - this.elevAt < 1500 && this.mode === "run"; }
+  private get elevatorOpen() { return !!this.elevData?.open && performance.now() - this.elevAt < 3000 && this.mode === "run"; }
 
   private updateBlocking() {
     const blocked = this.mode !== "run" || this.pause.visible || this.modal.isOpen || this.runEnd.visible;

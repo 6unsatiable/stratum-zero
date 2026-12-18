@@ -79,7 +79,7 @@ export class WsClient {
   /** Intentionally leave the room (no reconnect). */
   leave() {
     this.wantOpen = false; this.params = null; this.token = ""; clearSession();
-    this.teardown(1000);
+    this.teardown(4001); // 4001: deliberate leave, the server frees the slot immediately
     this.setStatus("idle");
   }
 

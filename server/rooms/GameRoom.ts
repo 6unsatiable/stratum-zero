@@ -49,6 +49,9 @@ export class GameRoom {
   collapseMsLeft = 0;
   elevatorOpen = false;
   onEmpty: (() => void) | null = null;
+  /** Tick cost telemetry (EMA + max since last read) for the load tests. */
+  stepAvgMs = 0;
+  stepMaxMs = 0;
 
   private idCounter = 0;
   private timer: NodeJS.Timeout | null = null;
@@ -70,7 +73,10 @@ export class GameRoom {
     while (this.acc >= TICK_MS && steps < 4) {
       this.acc -= TICK_MS;
       steps++;
+      const t0 = performance.now();
       try { this.step(); } catch (err) { console.error(`[room ${this.code}] tick error`, err); }
+      const ms = performance.now() - t0;
+      this.stepAvgMs += (ms - this.stepAvgMs) * 0.05; if (ms > this.stepMaxMs) this.stepMaxMs = ms;
     }
     if (steps === 4) this.acc = 0;
   }
@@ -120,7 +126,16 @@ export class GameRoom {
     if (p.ws !== ws) return; // stale socket (already replaced by a reconnect)
     p.ws = null; p.connected = false; p.disconnectedAt = Date.now();
     p.inputQueue = []; p.sprint = false;
+    // a host who dropped must not stall the lobby: hand the room to someone who is still here
+    if (this.hostId === p.id && this.phase !== "run") this.reassignHost();
     this.broadcastLobby();
+  }
+
+  /** Deliberate leave (close code 4001): no reconnect grace. */
+  handleLeave(p: Player, ws: WebSocket) {
+    if (p.ws !== ws) return;
+    p.ws = null; p.connected = false;
+    this.removePlayer(p);
   }
 
   /** Free a slot permanently (grace expired). */
@@ -280,7 +295,11 @@ export class GameRoom {
     const mult = pushMultiplier(this.floor);
     this.phase = "ended";
     for (const p of this.players.values()) {
-      const carried = reason === "extract" && p.state !== "dead" ? carriedValue(p) : 0;
+      // extract: the pack that comes home; wipe: the unbanked haul that stays in the mine (incl. a dropped death crate)
+      let carried = carriedValue(p);
+      if (reason === "wipe") {
+        for (const it of this.items.values()) if (it.kind === "crate" && it.ownerHint === p.name) carried += it.value ?? 0;
+      }
       const earned = reason === "extract" ? extractPayout(p, mult) : p.banked;
       this.send(p, { t: "run_end", reason, floor: this.floor, earned, banked: p.banked, carried });
     }

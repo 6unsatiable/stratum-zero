@@ -131,6 +131,7 @@ export class Hud {
     setTimeout(() => d.classList.add("out"), 1800); setTimeout(() => d.remove(), 2400);
   }
   notice(text: string, kind: "info" | "warn" | "good" = "info") {
+    for (const t of Array.from(this.toasts.children)) if (t.textContent === text && !t.classList.contains("out")) return; // no stacked duplicates ("You are bleeding" x3)
     const d = h("div", { class: `toast ${kind}` }, text);
     this.toasts.append(d);
     while (this.toasts.children.length > 4) this.toasts.firstChild?.remove();

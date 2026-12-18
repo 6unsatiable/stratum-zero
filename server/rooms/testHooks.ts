@@ -1,6 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { GameRoom } from "./GameRoom";
 import type { PrivateArchetype } from "../systems/splitReality";
+import { ITEMS } from "@stratum/shared";
+import { addToHotbar } from "../systems/loot";
 
 /**
  * Test-only control plane, mounted by server/index.ts ONLY when STRATUM_TEST=1.
@@ -12,6 +14,12 @@ import type { PrivateArchetype } from "../systems/splitReality";
  *   GET /__test/clear?room                           -> remove every private entity
  *   GET /__test/watch?room&player[&ticks=40]         -> pocket watch active for N ticks
  *   GET /__test/teleport?room&player&x&z&yaw         -> place a player
+ *   GET /__test/hp?room&player&value                 -> set hp (0 downs the player through the normal damage path)
+ *   GET /__test/give?room&player&item[&count]        -> loot into the pack / tool into the hotbar
+ *   GET /__test/collapse?room&ms                     -> set the remaining collapse timer (ms)
+ *   GET /__test/enemies?room[&clear=1]               -> list (and optionally remove) shared enemies with positions
+ *   GET /__test/spawnshared?room&arch&x&z            -> add a shared enemy (static_husk, spiral_hound, ...)
+ *   GET /__test/info?room                            -> floor, exit pos, spawn pos, collapse, tick timing
  */
 export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMessage, res: ServerResponse): boolean {
   if (!req.url || !req.url.startsWith("/__test/")) return false;
@@ -80,6 +88,48 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
       if (!p) return out(404, { error: "no player" });
       p.x = num("x", p.x); p.z = num("z", p.z); p.yaw = num("yaw", p.yaw);
       return out(200, {});
+    }
+    case "hp": {
+      const p = player("player");
+      if (!p) return out(404, { error: "no player" });
+      const v = num("value", 100);
+      if (v <= 0) room.damagePlayer(p, p.hp + 1, p.x, p.z); else p.hp = Math.min(p.maxHp, v);
+      return out(200, { hp: p.hp, state: p.state });
+    }
+    case "give": {
+      const p = player("player");
+      if (!p) return out(404, { error: "no player" });
+      const id = q("item"), def = ITEMS[id];
+      if (!def) return out(400, { error: "unknown item" });
+      const n = Math.max(1, num("count", 1));
+      if (def.category === "loot") for (let i = 0; i < n; i++) p.pack.push({ itemId: id, count: 1 });
+      else addToHotbar(p, id, n);
+      return out(200, { pack: p.pack.length });
+    }
+    case "collapse": {
+      room.collapseMsLeft = Math.max(0, num("ms", 0));
+      return out(200, { collapseMsLeft: room.collapseMsLeft });
+    }
+    case "enemies": {
+      if (q("clear") === "1") for (const e of room.enemies.enemies) if (e.scope === "shared") e.removed = true;
+      return out(200, room.enemies.enemies.filter((e) => !e.removed).map((e) => ({ id: e.id, archetype: e.archetype, scope: e.scope, x: e.x, z: e.z, hp: e.hp })));
+    }
+    case "spawnshared": {
+      const o = [...room.players.values()][0];
+      const arch = q("arch");
+      const e = room.enemies.make(arch as never, 1, 1);
+      e.x = num("x", o?.x ?? 0); e.z = num("z", o?.z ?? 0);
+      room.enemies.add(e);
+      return out(200, { id: e.id });
+    }
+    case "info": {
+      const ex = room.level.exit, sp = room.level.spawn;
+      return out(200, {
+        stepAvgMs: room.stepAvgMs, stepMaxMs: (() => { const m = room.stepMaxMs; if (q("reset") === "1") room.stepMaxMs = 0; return m; })(),
+        floor: room.floor, phase: room.phase, tick: room.tick, collapseMsLeft: room.collapseMsLeft, elevatorOpen: room.elevatorOpen,
+        exit: [(ex.x + 0.5) * 4, (ex.y + 0.5) * 4], spawn: [(sp.x + 0.5) * 4, (sp.y + 0.5) * 4], enemies: room.enemies.enemies.length,
+        players: [...room.players.values()].map((p) => ({ id: p.id, name: p.name, x: p.x, z: p.z, hp: p.hp, state: p.state, banked: p.banked, pack: p.pack.length, connected: p.connected })),
+      });
     }
     default: return out(404, { error: "unknown command" });
   }

@@ -1,0 +1,26 @@
+# Local + prod behind a reverse proxy (Zoraxy / Cloudflare). Build context is the repo root.
+services:
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    restart: unless-stopped
+    environment:
+      PORT: "8080"
+      NODE_ENV: production
+      ALLOWED_ORIGIN: "${ALLOWED_ORIGIN:-https://stratum.noahs.world}"
+      TRUST_PROXY: "1"
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  client:
+    build:
+      context: .
+      dockerfile: client/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - server
+    environment:
+      SERVER_UPSTREAM: "server:8080"
+    ports:
+      - "127.0.0.1:8081:80"

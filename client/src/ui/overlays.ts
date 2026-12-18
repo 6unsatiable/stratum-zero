@@ -99,7 +99,7 @@ export class ElevatorPanel {
           h("div", null, h("span", { class: "k" }, "BANKED"), h("b", { class: "banked" }, money(d.banked)))),
         btn("bank", "B", "BANK", d.carried > 0 ? `Send your loot up: +${money(bankNow)} (${money(d.carried)} x${m.toFixed(1)}).` : "Nothing to bank yet.", "Safe even if the squad wipes. Everyone in the lift banks.", "bank", d.carried <= 0),
         btn("push", "N", "PUSH DEEPER", `Descend to floor ${d.floor + 1} keeping everything. Next lift pays x${nm.toFixed(1)}.`, "Unbanked loot is lost if you die. Enemies grow worse.", "push"),
-        btn("extract", "X", "EXTRACT", `End the run and go home with ${money(extractNow)}.`, "Safe. Your squad is left behind unless they extract too.", "extract")));
+        btn("extract", "X", "EXTRACT", `End the run and go home with ${money(extractNow)}.`, "Safe. Ends the run for the whole squad: everyone alive is paid out.", "extract")));
   }
 }
 
