@@ -236,6 +236,11 @@ function enrich(src: HTMLCanvasElement, j: Rng): HTMLCanvasElement {
   const g = c.getContext("2d")!;
   const rim = document.createElement("canvas"); rim.width = W; rim.height = H; const rg = rim.getContext("2d")!;
   const o = Math.max(2, Math.round(W / 56));
+  const pale = document.createElement("canvas"); pale.width = W; pale.height = H; const pg = pale.getContext("2d")!;
+  const o2 = o + Math.max(1, Math.round(o * 0.7));
+  for (const [dx, dy] of [[-o2, 0], [o2, 0], [0, -o2], [0, o2], [-o2, -o2], [o2, o2], [-o2, o2], [o2, -o2]] as Pt[]) pg.drawImage(src, dx, dy);
+  pg.globalCompositeOperation = "source-in"; pg.fillStyle = "rgba(190,190,200,0.75)"; pg.fillRect(0, 0, W, H); // pale chalk edge reads against dark walls
+  g.drawImage(pale, 0, 0);
   for (const [dx, dy] of [[-o, 0], [o, 0], [0, -o], [0, o], [-o, -o], [o, o], [-o, o], [o, -o]] as Pt[]) rg.drawImage(src, dx, dy);
   rg.globalCompositeOperation = "source-in"; rg.fillStyle = "#050506"; rg.fillRect(0, 0, W, H);
   g.drawImage(rim, 0, 0); g.drawImage(src, 0, 0);
@@ -301,20 +306,20 @@ function glintTexture(): THREE.CanvasTexture {
 
 /** Lambert billboard material with emissive highlights (white chalk, eyes, searchlight stay visible in the dark). */
 function spriteMaterial(): THREE.MeshLambertMaterial {
-  const m = new THREE.MeshLambertMaterial({ transparent: false, alphaTest: 0.3, side: THREE.DoubleSide, emissive: 0x0a0a0a });
+  const m = new THREE.MeshLambertMaterial({ transparent: false, alphaTest: 0.3, fog: false, side: THREE.DoubleSide, emissive: 0x16161b });
   const glow = { value: 0.55 };
   m.userData.glow = glow;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uGlow = glow;
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uGlow;")
-      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * smoothstep(0.55, 0.9, dot(diffuseColor.rgb, vec3(0.333))) * uGlow;");
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * smoothstep(0.55, 0.9, dot(diffuseColor.rgb, vec3(0.333))) * uGlow + diffuseColor.rgb * 0.3 + vec3(0.02, 0.02, 0.026);");
   };
   m.customProgramCacheKey = () => "sprite";
   return m;
 }
 
 // ───────────────────────── EntityRenderer ─────────────────────────
-interface SpriteVis { kind: "sprite"; arch: EnemyId; mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial; seed: number; jx: number; jy: number; jr: number; js: number; lastStep: number; born: number; lastPos: Vec3; scope: string; glints?: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; nx: number; ny: number }>; blink?: number }
+interface SpriteVis { kind: "sprite"; arch: EnemyId; mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial; seed: number; jx: number; jy: number; jr: number; js: number; lastStep: number; born: number; lastPos: Vec3; scope: string; glints?: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; nx: number; ny: number }>; blink?: number; haze?: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial } }
 interface AvatarVis { kind: "avatar"; avatar: Avatar; cfgKey: string; spider?: SpriteVis; born: number; lastPos: Vec3; jit: number; scope: string }
 interface MarkVis { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; life: number; max: number; vx?: number; vz?: number; smear?: boolean }
 interface WhispVis { kind: "whisper"; ghost?: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }; group: THREE.Group; marks: MarkVis[]; spawn: number; lastPos: Vec3; scope: string; born: number }
@@ -358,6 +363,7 @@ export class EntityRenderer {
   private smearTex: THREE.CanvasTexture | null = null;
   private ghostTex: THREE.CanvasTexture[] = [];
   private lock = 0;
+  private hazeTex = radialTexture([[0, "rgba(170,176,190,0.5)"], [0.5, "rgba(120,126,140,0.18)"], [1, "rgba(90,95,110,0)"]]);
 
   constructor() {
     this.group.name = "entities";
@@ -427,7 +433,7 @@ export class EntityRenderer {
     else if (v.kind === "sprite" && v.scope !== "private" && this.camera && Math.hypot(v.lastPos[0] - this.camera.position.x, v.lastPos[2] - this.camera.position.z) < 9) {
       this.dissolve(v.lastPos, "graphite", 34); this.dissolve(v.lastPos, "chalk", 12); // death: ink bursts apart
     }
-    if (v.kind === "sprite") v.glints?.forEach((gl) => { gl.mesh.removeFromParent(); gl.mat.dispose(); });
+    if (v.kind === "sprite") { v.glints?.forEach((gl) => { gl.mesh.removeFromParent(); gl.mat.dispose(); }); v.glints = undefined; if (v.haze) { v.haze.mesh.removeFromParent(); v.haze.mat.dispose(); v.haze = undefined; } }
     if (v.kind === "sprite") this.releaseSprite(v.arch, { mesh: v.mesh, mat: v.mat });
     else if (v.kind === "avatar") { v.avatar.dispose(); if (v.spider) this.releaseSprite("mimic", { mesh: v.spider.mesh, mat: v.spider.mat }); }
     else { v.marks.forEach((m) => { m.mesh.removeFromParent(); m.mat.dispose(); }); v.ghost?.mat.dispose(); v.group.removeFromParent(); }
@@ -475,6 +481,9 @@ export class EntityRenderer {
         v.jx = (Math.random() - 0.5) * jm * 2; v.jy = (Math.random() - 0.5) * jm; v.jr = (Math.random() - 0.5) * jm * 1.6; v.js = 1 + (Math.random() - 0.5) * jm * 1.4;
       }
       const m = v.mesh;
+      const camD = cam ? Math.hypot(cam.x - e.pos[0], cam.z - e.pos[2]) : 5;
+      const farK = 1 + Math.min(1, Math.max(0, (camD - 6) / 18)) * 0.28; // a touch larger at distance
+      v.mat.color.setScalar(1 - Math.min(1, Math.max(0, (camD - 4) / 26)) * 0.62); // replaces fog (off for sprites): fades, never vanishes
       const attacking = !!e.anim && /attack|lunge|strike/.test(e.anim);
       const alert = Math.max(e.alert ?? 0, attacking ? 1 : 0);
       const sizeK = e.archetype === "shadow_tall" ? 1 + alert * 0.1 : 1;
@@ -483,7 +492,8 @@ export class EntityRenderer {
       const pk = Math.min(1, age * 3.2), pop = pk < 1 ? 1 + 2.2 * Math.pow(pk - 1, 3) + 1.2 * Math.pow(pk - 1, 2) : 1; // ease-out-back overshoot on spawn
       const lunge = attacking ? 1 : 0;
       const bossK = e.boss ? 1.5 : 1;
-      m.scale.set(spec.w * v.js * pop * bossK * (1 - lunge * 0.1), spec.h * v.js * sizeK * pop * bossK * (1 + lunge * 0.12), 1);
+      m.scale.set(spec.w * v.js * pop * bossK * farK * (1 - lunge * 0.1), spec.h * v.js * sizeK * pop * bossK * farK * (1 + lunge * 0.12), 1);
+      this.updateHaze(v, spec, pop * bossK * farK, yawToCam, camD, alert);
       if (attacking && cam) { const k = 0.3 * (0.5 + 0.5 * Math.sin(this.t * 22)); m.position.x += (cam.x - e.pos[0]) * k * 0.08; m.position.z += (cam.z - e.pos[2]) * k * 0.08; }
       if (v.arch === "eye_cluster") { m.position.y = e.pos[1] + 0.2; }
       if (v.arch === "spiral_hound") m.position.y += 0.02;
@@ -521,6 +531,17 @@ export class EntityRenderer {
     return v;
   }
 
+  private updateHaze(v: SpriteVis, spec: Spec, k: number, yaw: number, camD: number, alert: number) {
+    if (v.arch === "whisperer") return;
+    if (!v.haze) {
+      const mat = new THREE.MeshBasicMaterial({ map: this.hazeTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, fog: false });
+      const mesh = new THREE.Mesh(this.centerGeo, mat); mesh.frustumCulled = false; mesh.renderOrder = -1; this.group.add(mesh); v.haze = { mesh, mat };
+    }
+    const h = v.haze, m = v.mesh;
+    h.mesh.position.set(m.position.x, m.position.y + spec.h * k * 0.5, m.position.z);
+    h.mesh.rotation.y = yaw; h.mesh.scale.set(spec.w * k * 1.9, spec.h * k * 1.25, 1);
+    h.mat.opacity = (0.07 + alert * 0.08 + 0.025 * Math.sin(this.t * 3 + v.seed)) * (0.6 + Math.min(0.8, camD / 14)) * Math.min(1, k);
+  }
   private updateGlints(v: SpriteVis, e: EntityView, alert: number, yawToCam: number, pop: number) {
     const eyes = EYES[v.arch]; if (!eyes) return;
     const spec = SPECS[v.arch];
@@ -536,11 +557,11 @@ export class EntityRenderer {
     if (Math.sin(this.t * 2.3 + v.seed * 5) * Math.sin(this.t * 0.7 + v.seed) > 0.96) v.blink = 0.12;
     const rx = Math.cos(yawToCam), rz = -Math.sin(yawToCam);
     for (const gl of v.glints) {
-      const sc = (0.1 + alert * 0.1) * spec.h * 0.45 * pop;
+      const sc = (0.16 + alert * 0.12) * spec.h * 0.45 * pop;
       gl.mesh.scale.setScalar(sc);
       gl.mesh.position.set(v.mesh.position.x + rx * gl.nx * spec.w * pop, v.mesh.position.y + gl.ny * spec.h * pop, v.mesh.position.z + rz * gl.nx * spec.w * pop);
       gl.mesh.rotation.y = yawToCam;
-      gl.mat.opacity = (v.blink! > 0 ? 0 : 0.55 + alert * 0.45) * Math.min(1, pop);
+      gl.mat.opacity = (v.blink! > 0 ? 0 : 0.9 + alert * 0.1) * Math.min(1, pop);
     }
   }
 
@@ -730,7 +751,7 @@ export class EntityRenderer {
     this.pool.clear();
     for (const f of this.frames.values()) f.forEach((t) => t.dispose());
     this.frames.clear();
-    this.smearTex?.dispose(); this.ghostTex.forEach((t) => t.dispose()); inkState.edge = 0;
+    this.hazeTex.dispose(); this.smearTex?.dispose(); this.ghostTex.forEach((t) => t.dispose()); inkState.edge = 0;
     this.planeGeo.dispose(); this.centerGeo.dispose(); this.boxGeo.dispose();
     this.glintTex.dispose(); this.glowTex.dispose(); this.amberTex.dispose(); this.crateTex.dispose(); this.woodTex.dispose();
     this.mats.forEach((m) => m.dispose());
