@@ -13,6 +13,9 @@ import { beamState } from "../fx/beamDust";
  * Lighting rule: keep the number of lights in the scene constant (lamp spot + ambient + 2 level + 2 flare) to avoid recompiles.
  */
 
+/** Whisperer lock-on telegraph (set by EntityRenderer): 0..1 ink creeping in from the screen edges + extra wobble. */
+export const inkState = { edge: 0 };
+
 /** Uniforms shared by every material patched with applyPS1(). Updated by Renderer.render(). */
 export const ps1Uniforms = {
   uTime: { value: 0 },
@@ -210,6 +213,7 @@ uniform float uLevels;
 uniform float uDither;  // 0 = flat posterise, 1 = full Bayer
 uniform float uFlash;   // 0..1 white/hurt flash
 uniform vec3 uFlashColor;
+uniform float uInk;     // whisperer lock-on: ink creeping from the edges
 
 float bayer4(vec2 p){
   int x = int(mod(p.x, 4.0)); int y = int(mod(p.y, 4.0));
@@ -257,6 +261,13 @@ void main(){
   // vignette
   float v = smoothstep(0.95, 0.25, length(d * vec2(1.05, 1.0)));
   col *= mix(0.55, 1.0, v) * (1.0 - uIns * 0.25 * (1.0 - v));
+  // whisperer ink creep: tendrils crawl in from the screen edge as the lock-on tightens
+  if (uInk > 0.01) {
+    float ang = atan(d.y, d.x), rr = length(d * vec2(1.1, 1.0)) * 1.55;
+    float tend = 0.5 + 0.5 * sin(ang * 7.0 + uTime * 0.9) * sin(ang * 3.0 - uTime * 0.6 + 1.7);
+    float edge = smoothstep(1.05 - uInk * 0.7 - tend * 0.18 * uInk, 1.15, rr + (hash(floor(uv * uRes * 0.5)) - 0.5) * 0.07);
+    col = mix(col, vec3(0.012, 0.012, 0.016), clamp(edge * (0.55 + 0.45 * uInk), 0.0, 0.95));
+  }
   // hurt / flash overlay
   col = mix(col, uFlashColor, uFlash * 0.55);
   // ballpoint/charcoal cross-hatching in the shadows: diagonal pen strokes darken the dim areas, a 2nd direction in the deepest
@@ -344,7 +355,7 @@ export class Renderer {
         tDiffuse: { value: this.rt.texture },
         uRes: { value: new THREE.Vector2(2, 2) },
         uTime: { value: 0 }, uIns: { value: 0 }, uBlur: { value: 0 }, uBreath: { value: 0 },
-        uLevels: { value: this.gradeLevels }, uDither: { value: 1 }, uFlash: { value: 0 }, uFlashColor: { value: this.flashColor },
+        uLevels: { value: this.gradeLevels }, uDither: { value: 1 }, uFlash: { value: 0 }, uInk: { value: 0 }, uFlashColor: { value: this.flashColor },
       },
     });
     this.blitScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.blitMat));
@@ -430,12 +441,12 @@ export class Renderer {
     this.flash = Math.max(0, this.flash - dt * 2.2);
     const auto = Math.max(0, (30 - this.lucidity) / 30) * 0.75;
     const fract = this.lucidity < 60 ? 0.15 * Math.min(1, (60 - this.lucidity) / 20) : 0; // fractured band: walls breathe at 0.15
-    const breath = Math.max(auto, this.breathOverride, fract);
+    const breath = Math.max(auto, this.breathOverride, fract, inkState.edge * 0.4);
     ps1Uniforms.uTime.value = this.time;
     ps1Uniforms.uBreath.value = breath;
     const u = this.blitMat.uniforms;
     u.uTime!.value = this.time; u.uIns!.value = ins; u.uBlur!.value = this.blur; u.uBreath!.value = breath;
-    u.uFlash!.value = this.flash;
+    u.uFlash!.value = this.flash; u.uInk!.value = inkState.edge;
     u.uLevels!.value = 30 - ins * 10; u.uDither!.value = this.ditherStrength;
     if (this.fog) this.fog.density = this.fogBase * (1 + ins * 0.22);
     if (!camera.parent) scene.add(camera);
