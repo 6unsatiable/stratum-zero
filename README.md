@@ -241,7 +241,7 @@ A visual sandbox lives at `client/sandbox.html` (floors, entities, lucidity and 
 The game is a **Node WebSocket server** plus a **static Vite build**. The documented path is a single unprivileged Debian LXC with nginx for the static client and `/ws`, a `systemd` unit for the server,
 Zoraxy as the public reverse proxy, and Cloudflare in front. The full runbook is in **[`docs/DEPLOY_LXC.md`](docs/DEPLOY_LXC.md)**. It includes a pull-based auto-update timer
 (`deploy/auto-update.sh`) that builds, restarts, health-checks `/health`, and rolls back on failure. Set `ALLOWED_ORIGIN` to lock the WebSocket origin and `PORT` to move the server.
-A `docker-compose.yml` for local and production use is on the roadmap.
+`docker-compose up --build` runs the server and an nginx-served client (see `docker-compose.yml`; the nginx config proxies `/ws` and `/health`).
 
 ## Repo layout
 
@@ -263,7 +263,7 @@ stratum-zero/
 - [x] Hybrid extraction loop: Freight Elevator, collapse meter, the Foreman, revive and death crates
 - [x] Character creator, Surface Hub, shop and meta-upgrades, mobile controls
 - [ ] Accounts and cloud-saved progress with resume (in progress on its own branch)
-- [ ] `docker-compose.yml` and production hardening, plus mobile performance audit
+- [x] `docker-compose.yml` and production hardening, plus mobile performance audit
 - [ ] More strata beyond the Scribble Core, more cosmetics, more things in the dark
 
 ## Regenerating the art
