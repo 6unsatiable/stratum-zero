@@ -80,7 +80,8 @@ for (let seed = 1; seed <= 150; seed++) {
 
 // spawn rooms, exits, floor-1 content sanity
 const l1 = generateLevel(7, 1);
-if (l1.features!.doors.length || l1.features!.secrets.length || l1.features!.fuses.length) fail("floor 1 should have no doors/secrets/fuses");
+if (l1.features!.doors.length || l1.features!.secrets.length) fail("floor 1 should have no doors/secrets");
+if (l1.features!.fuses.length !== 1 || !l1.features!.panel) fail("floor 1 has exactly one fuse and a breaker panel (the exit objective)");
 if (tuningFor(1).cave_in !== 0 || !l1.features!.ore.length) fail("floor 1 tuning / ore");
 
 // flooded cells slow the player (shared movement sim, identical on client prediction)

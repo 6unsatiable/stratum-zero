@@ -588,6 +588,7 @@ export class GameRoom {
       if (this.tick < this.world.powerReadyTick) return "Elevator power surging...";
       return "Power the Freight Elevator";
     }
+    if (!this.world.powered) return `Exit LOCKED: restore the breaker (${this.world.fusesInserted}/${this.world.fusesNeeded} fuses)`;
     return `Descend to floor ${this.floor + 1}`;
   }
 
@@ -617,6 +618,7 @@ export class GameRoom {
       }
       this.elevatorDirty = true;
     } else {
+      if (!this.world.powered) { this.notice(p, `Exit LOCKED: restore the breaker (${this.world.fusesInserted}/${this.world.fusesNeeded} fuses).`); return; }
       this.advance();
     }
   }

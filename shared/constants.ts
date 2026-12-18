@@ -47,9 +47,10 @@ export const RUN_MODES: readonly RunMode[] = ["normal", "endless", "daily"];
 export const CAMPAIGN_FLOORS = 12;
 export const isFinalFloor = (floor: number, mode: RunMode): boolean => mode !== "endless" && floor >= CAMPAIGN_FLOORS;
 /** Floors from which the freight elevator needs its breaker restored (fuses + panel) before it will move. */
-export const BREAKER_FROM_FLOOR = 4;
-export const needsBreaker = (floor: number): boolean => hasFreightElevator(floor) && floor >= BREAKER_FROM_FLOOR;
-export const fusesNeeded = (floor: number): number => (floor >= 8 ? 3 : 2);
+export const BREAKER_FROM_FLOOR = 1;
+/** Every floor gates its exit/elevator behind the breaker objective: 1 fuse on floors 1-2, 2 on 3-7, 3 from 8. */
+export const needsBreaker = (floor: number): boolean => floor >= BREAKER_FROM_FLOOR;
+export const fusesNeeded = (floor: number): number => (floor >= 8 ? 3 : floor >= 3 ? 2 : 1);
 
 // ───────────── Difficulty curve ─────────────
 export type SpawnArch = "static_husk" | "spiral_hound" | "mimic" | "grinning_man" | "shadow_tall";
