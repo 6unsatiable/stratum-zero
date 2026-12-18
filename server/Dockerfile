@@ -1,6 +1,6 @@
 # Build context is the repo root (npm workspaces): docker build -f server/Dockerfile .
 FROM node:22-slim
-ENV NODE_ENV=production PORT=8080
+ENV NODE_ENV=production PORT=8080 DATA_DIR=/data
 WORKDIR /app
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY shared/package.json shared/
@@ -11,6 +11,9 @@ RUN npm ci --include=dev --no-audit --no-fund --workspace=shared --workspace=ser
  && npm cache clean --force
 COPY shared shared
 COPY server server
+# accounts + saves live here: mount a volume on /data to keep them across container rebuilds
+RUN mkdir -p /data && chown node:node /data
+VOLUME /data
 USER node
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --retries=3 \

@@ -51,6 +51,7 @@ banked + carried loot). Greed is the game: *unbanked loot dies with you.*
 - **The collapse meter and the Foreman.** Every floor has a *Structural Integrity* meter (about 9 minutes on floor 1, shrinking toward a 7 minute floor with depth). When it
   hits zero the vents hiss, the tremors start, and **The Foreman**, a giant miner dragging a screaming chain with an amber searchlight for a face, begins to walk toward you. He cannot be killed. **Run for the lift.**
 - **Split-reality co-op.** *Shared* threats (Static Husk, Mimic, Grinner, Crawler, Foreman) are real and hurt everyone. *Private* hallucinations (Shadow Person, Wall Watcher, Tunnel Whisperer, fake loot crates, phantom footsteps, lying HUD numbers) exist only in **one player's** stream. Talk. Compare. Trust, carefully.
+- **Run modes.** The host picks one before descending: **Campaign** (12 floors, the bottom is an extract-only lift), **Endless** (no bottom, the mine keeps getting worse) or **Daily** (today's mine, the same seed for everyone, with a per-day best on your career).
 - **Lucidity.** A second health bar for your mind (`0-100`). Darkness, staring at things that should not be there, and firing loud guns drain it; flare light and the elevator restore it; Rx Pills are the emergency button.
 
   | Band | State | What the mine does to you |
@@ -129,7 +130,29 @@ Floors come from a **seeded, modular grid generator with a BFS connectivity chec
 
 ### A PS1-style renderer that respects your phone
 The scene renders to a **low-resolution target** and upscales with nearest-neighbour filtering through **one** full-screen blit pass: **Bayer dithering**, grit, chromatic aberration, vignette and grain that all scale with your Lucidity.
-No SSAO, no bloom, no multi-pass post stack. A hard performance rule, so it holds up on mobile GPUs. Audio is procedural Web Audio: mine drones, HRTF-panned whispers behind *one* player's ear.
+No SSAO, no bloom, no multi-pass post stack. A hard performance rule, so it holds up on mobile GPUs. An adaptive resolution governor and quality tiers (low / medium / high, or `?q=low`) keep the frame time in budget, headlamp-lit dust motes drift in the beam, and shadows get ballpoint cross-hatching.
+
+### Floor content: more to do than walk and loot
+Every floor has deterministic, seeded **features** that client and server derive identically: ore veins to mine with the pickaxe (an Ore Scanner upgrade shows them through rock), locked doors and keys, a breaker puzzle with fuses on deeper even floors, secret rooms behind cracked walls,
+cave-in tiles, toxic gas pockets (Gas Mask), flooded cells, loose timber and long-hall ambushes, plus scripted events (blackouts, whisper storms, mini-bosses). Items are sent as per-viewer **deltas**, cutting item bandwidth by roughly 8x without changing what each player is allowed to see. Details: [`docs/FLOOR_CONTENT.md`](docs/FLOOR_CONTENT.md).
+
+### Menus, training, journal and accessibility
+A title menu with a guided **training descent**, a pause menu, a squad scoreboard, a **quick-chat wheel** and ping, and a **journal**: the bestiary, recovered mine logs and dozens of achievements. Accessibility options cover reduced flicker and shake, sound captions with direction arrows, colour-blind palettes, text size, invert-Y, hold/toggle controls, a left-handed touch layout and full keyboard / gamepad menu navigation ([`docs/UI.md`](docs/UI.md)).
+
+### Procedural audio and an adaptive score
+Everything you hear is generated live with Web Audio (no audio files): HRTF-positioned one-shots, per-creature voices, surface-aware footsteps and an **adaptive music engine** whose layers follow the biome, your Lucidity, the collapse, nearby threats, the elevator and a Foreman chase, ducking under loud effects.
+The Audio tab of the settings has **Master / Music / SFX** volume and a **mute** toggle; **`M`** mutes from anywhere. Details and the offline render test: [`docs/AUDIO.md`](docs/AUDIO.md).
+
+### Co-op social tools
+Share a room code or an **invite link** (`?join=CODE`), browse **public lobbies** or hit **Quick Match**, **ready up**, and let the host **kick** or list the room publicly. **Squad chat** (typed text, filtered and rate-limited server-side, per-player mute) is in the lobby, and the in-run quick-chat wheel sends the same server-relayed presets.
+Chat carries only what a player typed or a fixed preset index, never game state, so it cannot leak a private hallucination.
+
+### Accounts and saved progress
+Sign in with a **username and password**, or just an **account key** (always generated at signup and shown once), or play as a **guest**. The account gate appears when you press Play, after the title menu. Your stash, upgrades, character, **career** (runs, extractions, best floors, daily bests), **achievements, bestiary and journal** are stored server-side and follow you across devices; the achievements, bestiary and journal screens read the server profile while you are signed in.
+Close the tab mid-descent and **Resume** the run (floor, vitals, inventory and run mode are checkpointed). Upgrades are never trusted from the client: purchases and run payouts are validated and applied by the server. Guests can play everything, but cash, upgrades and runs vanish when the tab closes. Details: [`docs/ACCOUNTS.md`](docs/ACCOUNTS.md).
+
+### Built to be run: operations
+`/health`, Prometheus-format `/metrics`, structured JSON logs, a tick watchdog that quarantines a crashing room, graceful shutdown that flushes saves, token-protected admin endpoints, nightly backups with a one-command restore, a rollback-on-failure auto-updater and a load-test tool. See [`docs/OPS.md`](docs/OPS.md) and [`docs/DEPLOY_LXC.md`](docs/DEPLOY_LXC.md).
 
 ### Mobile-first controls
 Desktop gets pointer-lock mouse and keyboard. Phones get a **floating thumbstick** (push to the rim to sprint), a look-drag zone, and a compact set of big buttons: swing, reality check, crouch, interact when needed. UI is tested at `390x844` portrait and `844x390` landscape.
@@ -141,10 +164,6 @@ Desktop gets pointer-lock mouse and keyboard. Phones get a **floating thumbstick
   &nbsp;
   <img src="docs/art/mobile-landscape-hud.jpg" alt="Mobile landscape HUD" height="420">
 </p>
-
-### Accounts and saved progress
-Sign in with a **username and password**, or just an **account key**, and your stash, upgrades, character and resume point follow you across devices. Close the tab mid-descent and pick the run back up.
-*(Landing on `main` soon; currently developed on its own branch.)* Until then, progress is stored locally in the browser.
 
 ## Controls
 
@@ -160,13 +179,15 @@ Sign in with a **username and password**, or just an **account key**, and your s
 | Hotbar | `1`-`4` / scroll | Tap slot (tap again to use) |
 | Use item (flare, pills, kit) | `Q` | Tap the selected slot |
 | Ping a location | `V` | n/a |
+| Quick-chat wheel (hold) / squad scoreboard (hold) | `G` / `Tab` | CHAT / SQD buttons |
+| Mute / unmute all audio | `M` | Settings > Audio |
 | Elevator: Bank / Push / Extract | `B` / `N` / `X` | Tap buttons |
 
 ## Tech stack
 
 - **Language:** TypeScript across the whole monorepo (`npm` workspaces: `shared`, `server`, `client`)
-- **Client:** [Vite](https://vitejs.dev) + [Three.js](https://threejs.org), custom low-res dither pipeline, Web Audio API, DOM/CSS pixel-font HUD
-- **Server:** Node.js 22+, [`ws`](https://github.com/websockets/ws), a 20 Hz authoritative tick, A* grid pathfinding per enemy archetype
+- **Client:** [Vite](https://vitejs.dev) + [Three.js](https://threejs.org), custom low-res dither pipeline, procedural Web Audio (adaptive score), DOM/CSS pixel-font HUD
+- **Server:** Node.js 22+, [`ws`](https://github.com/websockets/ws), a 20 Hz authoritative tick, A* grid pathfinding per enemy archetype, a zero-dependency JSON account store (scrypt hashing), Prometheus-style metrics
 - **Shared:** deterministic level generator, seeded `mulberry32` RNG, movement model, item/enemy tables and the typed WebSocket protocol, with no DOM or Node dependencies
 
 ## Architecture
@@ -186,6 +207,9 @@ flowchart LR
     luc["lucidity<br/>drain, contagion, UI lies"]
     split["splitReality<br/>per-client visibility filter"]
     loot["loot + combat<br/>banking, extraction"]
+    acct["accounts/<br/>sessions, profile, career, run saves"]
+    social["social/<br/>chat, ready, public rooms"]
+    ops["ops/<br/>health, metrics, watchdog"]
   end
 
   subgraph client["client/ (browser)"]
@@ -205,9 +229,13 @@ flowchart LR
   room --> ai --> room
   room --> luc --> split
   room --> loot --> split
+  room <--> acct
+  room <--> social
+  ops -. "observes" .-> room
   split == "tailored snapshot per socket<br/>(private entities only to ownerId)" ==> net
   net --> world --> render
   net --> ui
+  ui -. "HTTP /api: register, login, buy" .-> acct
   net -. "input, actions, elevator choice" .-> room
 ```
 
@@ -220,18 +248,23 @@ copies them into a second player's private stream only when the verifier's Lucid
 git clone https://github.com/6unsatiable/stratum-zero.git
 cd stratum-zero
 npm ci
-npm run dev          # server on :8080 + Vite client on :5173 (proxies /ws)
+npm run dev          # server on :8080 + Vite client on :5173 (proxies /ws and /api)
 ```
 
-Open <http://localhost:5173>. Press **Solo Descent**, or **Create Room**, share the code or link, and have a friend join from another tab or from their phone.
+Open <http://localhost:5173>. Press **Play**, create an account or continue as a guest, then **Solo Descent** or **Create Room**, share the code or link, and have a friend join from another tab or from their phone.
 
 Other scripts:
 
 ```bash
 npm run typecheck    # all workspaces
 npm run build        # tsc + vite build
-npm test             # server bot test
+npm test             # shared + server tests: bot, world features, social/ops, accounts
 npm run test:leak    # proves private hallucinations never reach other sockets
+npm run test:accounts  # accounts, career persistence, run resume
+npm run test:social    # chat, ready-up, public rooms, kick
+npm run test:audio     # offline audio render checks (needs playwright)
+npm run test:e2e       # real Chromium against the real server (needs playwright)
+node tools/loadtest.mjs --spawn --bots 40   # load test
 ```
 
 A visual sandbox lives at `client/sandbox.html` (floors, entities, lucidity and avatars via URL params such as `?floor=3&demo=1&luc=30`).
@@ -240,20 +273,22 @@ A visual sandbox lives at `client/sandbox.html` (floors, entities, lucidity and 
 
 The game is a **Node WebSocket server** plus a **static Vite build**. The documented path is a single unprivileged Debian LXC with nginx for the static client and `/ws`, a `systemd` unit for the server,
 Zoraxy as the public reverse proxy, and Cloudflare in front. The full runbook is in **[`docs/DEPLOY_LXC.md`](docs/DEPLOY_LXC.md)**. It includes a pull-based auto-update timer
-(`deploy/auto-update.sh`) that builds, restarts, health-checks `/health`, and rolls back on failure. Set `ALLOWED_ORIGIN` to lock the WebSocket origin and `PORT` to move the server.
-`docker-compose up --build` runs the server and an nginx-served client (see `docker-compose.yml`; the nginx config proxies `/ws` and `/health`).
+(`deploy/auto-update.sh`) that builds, restarts, health-checks `/health`, and rolls back on failure. Accounts and saves live in `DATA_DIR` (default `/var/lib/stratum`), which the nightly backup timer archives. Set `ALLOWED_ORIGIN` to lock the WebSocket origin and `PORT` to move the server.
+`docker-compose up --build` runs the server and an nginx-served client (see `docker-compose.yml`; the nginx config proxies `/ws`, `/api` and `/health`).
 
 ## Repo layout
 
 ```text
 stratum-zero/
 ├── shared/    deterministic level gen, RNG, movement, item/enemy tables, protocol types
-├── server/    authoritative simulation: rooms/, systems/ (splitReality, lucidity, enemyAI, loot, combat), tests
-├── client/    Vite + Three.js client: engine/ (renderer, input, audio), world/ (meshes, sketch sprites),
-│              game/ (hub scene, meta), ui/ (HUD, creator, lobby), net/, sandbox.html
-├── deploy/    pull-based auto-update scripts
-├── tools/art/ README art pipeline (Playwright renders enemy sprites + real screenshots)
-└── docs/      HANDOFF.md (design bible), AGENTS.md (engineering rules), DEPLOY_LXC.md, art/
+├── server/    authoritative simulation: rooms/, systems/ (splitReality, lucidity, enemyAI, loot, combat, floor features),
+│              accounts/ (store, sessions, career), social/ (chat, rooms), ops/ (metrics, watchdog, admin), tests
+├── client/    Vite + Three.js client: engine/ (renderer, input, audio mixer), audio/ (music, sfx), fx/ (quality, beam dust),
+│              world/ (meshes, sketch sprites), game/ (hub scene, meta, journal, shell), ui/ (HUD, creator, lobby, auth, settings, social), net/
+├── deploy/    auto-update, backup / restore scripts and systemd units
+├── tools/     art/ (README art pipeline: Playwright renders enemy sprites + real screenshots) and loadtest.mjs
+├── e2e/       real-browser end-to-end suites
+└── docs/      HANDOFF.md (design bible), AGENTS.md (engineering rules), ACCOUNTS.md, AUDIO.md, FLOOR_CONTENT.md, OPS.md, UI.md, DEPLOY_LXC.md, art/
 ```
 
 ## Roadmap
@@ -262,7 +297,9 @@ stratum-zero/
 - [x] Split reality: visibility filter, Lucidity, reality check, contagion, all eight creatures
 - [x] Hybrid extraction loop: Freight Elevator, collapse meter, the Foreman, revive and death crates
 - [x] Character creator, Surface Hub, shop and meta-upgrades, mobile controls
-- [ ] Accounts and cloud-saved progress with resume (in progress on its own branch)
+- [x] Accounts, server-side career/achievement saves and run resume
+- [x] Adaptive procedural audio, social lobby + chat, ops tooling (metrics, backups, watchdog)
+- [x] Floor features, Endless and Daily modes, journal and accessibility
 - [x] `docker-compose.yml` and production hardening, plus mobile performance audit
 - [ ] More strata beyond the Scribble Core, more cosmetics, more things in the dark
 

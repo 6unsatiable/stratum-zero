@@ -1,3 +1,6 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 /**
  * Headless integration test. Launches the server (unless BOT_URL is set), connects 2 clients, joins a room,
  * starts a run, walks to loot, picks it up, reconnects a client by token, and prints PASS.
@@ -41,7 +44,7 @@ class Bot {
       this.ws.on("message", (raw) => this.onMsg(JSON.parse(raw.toString()) as ServerMsg));
       this.ws.on("error", reject);
       this.ws.on("open", () => {
-        this.send({ t: "join", roomCode: "bottest", name: this.name, character: CHAR, token, upgrades: { grounding_kit: 2 } });
+        this.send({ t: "join", roomCode: "bottest", name: this.name, character: CHAR, token });
         const t = setInterval(() => { if (this.id) { clearInterval(t); resolve(); } }, 20);
         setTimeout(() => { clearInterval(t); reject(new Error("join timeout")); }, 4000);
       });
@@ -74,7 +77,7 @@ async function waitFor(cond: () => boolean, ms: number, what: string) {
 async function startServer() {
   if (process.env.BOT_URL) return;
   server = spawn(process.execPath, ["--import", "tsx", "index.ts"], {
-    cwd: new URL("..", import.meta.url).pathname, env: { ...process.env, PORT: String(PORT) }, stdio: ["ignore", "pipe", "inherit"],
+    cwd: new URL("..", import.meta.url).pathname, env: { ...process.env, PORT: String(PORT), DATA_DIR: mkdtempSync(join(tmpdir(), "sz-bot-")) }, stdio: ["ignore", "pipe", "inherit"],
   });
   let up = false;
   server.stdout!.on("data", (d) => { if (String(d).includes("server on")) up = true; });
@@ -113,7 +116,7 @@ async function main() {
   if (level.w !== fi.gridW) fail("client/server level mismatch");
   const s0 = a.snap!.self;
   if (s0.hotbar[0]?.itemId !== "pickaxe") fail("starting hotbar should have pickaxe");
-  if (s0.hotbar[1]?.itemId !== "rx_pills" || s0.hotbar[2]?.itemId !== "road_flare") fail("grounding_kit upgrade extras missing");
+  if (s0.hotbar[1]?.itemId) fail("guest should have no upgrade extras (server owns upgrades)");
   if (a.snap!.players.length !== 1) fail("expected 1 other player in snapshot");
 
   // Walk to nearest reachable loot using A* over the shared level.
@@ -170,7 +173,8 @@ async function main() {
 
   console.log(`PASS (floor ${fi.floor}, carried=${a.snap!.self.carried}, pack=${a.snap!.self.pack.map((s) => s.itemId).join(",")})`);
   a.ws.close(); b2.ws.close();
-  server?.kill();
+  // wait for the server to finish its graceful shutdown so its last log lines do not hit a closed pipe
+  await new Promise<void>((res) => { server!.once("exit", () => res()); server!.kill(); setTimeout(res, 3000); });
   process.exit(0);
 }
 

@@ -13,21 +13,24 @@ server, accounts and audio work.
 | Recap, squad scoreboard, spectate bar | `ui/recap.ts`, `game/runTracker.ts` |
 | Quick-chat wheel, chat feed | `ui/chatWheel.ts`, `game/chat.ts` |
 | Captions with direction arrows | `ui/captions.ts` |
-| Bestiary, mine logs, achievements | `ui/journalUi.ts`, `game/journal.ts` (localStorage `stratum-zero/journal/v1`), `game/lore.ts` |
+| Bestiary, mine logs, achievements | `ui/journalUi.ts`, `game/journal.ts` (guests: localStorage `stratum-zero/journal/v1`; signed in: built from the server profile and synced back as `journal_sync`), `game/lore.ts` |
+| Account gate (login / create / key / guest) | `ui/auth.ts`, `net/account.ts`; shown when Play is pressed (see `docs/ACCOUNTS.md`) |
+| Lobby social (ready-up, kick, public browser, invite links, lobby chat) | `ui/social.ts`, `ui/lobby.ts` |
 | Reconnect / ban / confirm / unlock toasts / signal bars | `ui/netUi.ts` |
 | Keyboard + gamepad menu navigation, gamepad gameplay | `ui/menuNav.ts`, `game/gamepad.ts` |
 | Wiring | `game/shell.ts` (owns all of the above), a few hook calls in `game/game.ts` |
 
 ## Seams for other work
 
-* **Chat**: `game/chat.ts`. Phrases are echoed locally and, where they point at something, sent as the existing `ping` action. To
-  add server chat, set `chat.transport = { send: (p) => net.send({ t: "chat", phrase: p.id } as ClientMsg) }`; incoming
-  `{ t: "chat", from, phrase | text }` messages are already rendered.
-* **Journal**: `journal.onServerMsg` accepts `{ t: "achievement", id, name?, desc? }` and `{ t: "bestiary", archetype | id, floor? }`
-  structurally, so nothing breaks before or after those types land in `shared/protocol.ts`.
+* **Chat**: `game/chat.ts` is wired to the real server chat. A wheel pick sends `{ t: "chat", preset }` (the preset index into the shared
+  `QUICK_CHAT` list in `shared/chatPresets.ts`) and, for phrases that point at something, also the `ping` action. The server relays
+  `{ t: "chat", from, name, text }` to the whole room (sender included); `chat.onServerMsg` turns that into the feed line. Lobby chat
+  (`ui/social.ts`) uses the same messages plus free text. Mute is per listener and enforced server-side.
+* **Journal**: `journal.onServerMsg` accepts `achievement` / `bestiary` pushes; for signed-in players `journal.bindServer(career, blob)`
+  swaps the journal over to the account's persisted career (`ProfileData`) plus its journal blob, and `journal.persist` syncs edits back.
 * **Settings**: add a new persisted value to `Prefs` in `game/prefs.ts`, a control in `ui/settingsUi.ts`, and read it in
   `Game.applySettings` (called on every change and at boot).
-* **Audio**: no audio code is touched; captions are driven by the same `hallucination_audio` / `fx` messages the audio engine receives.
+* **Audio**: the Audio tab of the settings holds Master / Music / SFX volume and the mute toggle (also the `M` key); captions are driven by the same `hallucination_audio` / `fx` messages the audio engine receives.
 
 ## Accessibility options
 

@@ -26,6 +26,8 @@ useradd -r -m -d /opt/stratum-zero -s /usr/sbin/nologin stratum
 git clone --branch claude/optimistic-mayer-e4vozq https://github.com/6unsatiable/stratum-zero /opt/stratum-zero/app
 cd /opt/stratum-zero/app && npm ci && npm run typecheck && npm run build
 chown -R stratum:stratum /opt/stratum-zero
+# Persistent account/save store. MUST live outside the git checkout; never delete it on update.
+install -d -o stratum -g stratum -m 700 /var/lib/stratum
 ```
 Client output: `client/dist`. Server runs from source via `tsx` (`npm start -w server`).
 
@@ -53,6 +55,8 @@ WantedBy=multi-user.target
 ```
 `systemctl daemon-reload && systemctl enable --now stratum`
 
+**Accounts & saves:** player accounts, cash, upgrades and run saves are stored in `$DATA_DIR/accounts.json` (`/var/lib/stratum`, owned by `stratum`, mode 700). It is written atomically and flushed on `systemctl stop/restart` (SIGTERM). The auto-update script and `git reset --hard` never touch it; `deploy/install-autoupdate.sh` (and each update run) creates the directory if it is missing and adds a drop-in setting `DATA_DIR`. **Back it up** (e.g. Proxmox snapshot or `cp /var/lib/stratum/accounts.json`). `TRUST_PROXY=1` makes the per-IP rate limiter use `X-Real-IP` from nginx; only set it behind nginx.
+
 ## 5. nginx for the static client (port 80)
 `/etc/nginx/sites-available/stratum` (symlink into `sites-enabled`, remove `default`):
 ```nginx
@@ -68,6 +72,14 @@ server {
     proxy_set_header Connection "upgrade";
     proxy_set_header Host $host;
     proxy_read_timeout 300s; proxy_send_timeout 300s;
+  }
+  # Real client IP for account rate limiting (Zoraxy/Cloudflare sit in front; adjust the LAN range to yours).
+  set_real_ip_from 192.168.0.0/16; real_ip_header CF-Connecting-IP;
+  location /api/ {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    client_max_body_size 8k;
   }
   location = /health { proxy_pass http://127.0.0.1:8080/health; }
   location = /api/rooms { proxy_pass http://127.0.0.1:8080/api/rooms; }   # public lobby browser

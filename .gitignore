@@ -3,3 +3,4 @@ dist
 *.tsbuildinfo
 e2e/out
 .audio-test/
+data/

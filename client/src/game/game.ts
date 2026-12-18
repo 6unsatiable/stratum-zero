@@ -29,6 +29,8 @@ import { isBlockerKind, type ItemView } from "@stratum/shared";
 import { Shell } from "./shell";
 import { RunTracker } from "./runTracker";
 import { journal } from "./journal";
+import { account, type Profile } from "../net/account";
+import { AuthScreen, type AuthOutcome } from "../ui/auth";
 import { prefs, applyPrefsToDom } from "./prefs";
 
 import { DEFAULT_CHARACTER, meta, sanitizeCharacter, type Settings } from "./meta";
@@ -113,6 +115,10 @@ export class Game {
   private lobbyPlayers: LobbyPlayer[] = [];
   private lobbyPhase: RunPhase = "hub";
   private autoStart = false;
+  private autoResume = false;
+  /** exposed for tests / devtools: the journal mirrors the server profile while signed in */
+  readonly journal = journal;
+  private auth = new AuthScreen();
   private myCfg: CharacterConfig = meta.data.character;
   private cashApplied = false;
   private joining = false;
@@ -175,6 +181,8 @@ export class Game {
       social: this.social,
       ready: (r) => this.net.setReady(r), kick: (id) => this.net.kick(id), setPublic: (p) => this.net.setRoomPublic(p),
       solo: () => this.startRoom(randCode(6, "S"), true),
+      resume: () => { if (this.roomCode) this.net.send({ t: "start", resume: true }); else this.startRoom(randCode(6, "S"), true, false, true); },
+      logout: () => void this.logout(),
       create: () => this.startRoom(randCode(5), false, this.social.createPublic),
       join: (code) => this.startRoom(code, false),
       start: () => this.net.send({ t: "start", mode: selectedMode() }),
@@ -210,19 +218,68 @@ export class Game {
     window.addEventListener("keydown", (e) => this.onKey(e));
     requestAnimationFrame((t) => this.frame(t));
 
-    // resume a dropped session (page reload within the 30s slot grace)
-    const s = loadSession();
-    if (s) {
-      this.boot.classList.remove("hidden");
-      this.joining = true;
-      this.net.join({ roomCode: s.roomCode, name: this.lobby.name, character: meta.data.character, upgrades: { ...meta.data.upgrades } }, s.token);
-    }
+    journal.persist = (j) => (this.net.connected ? (this.net.send({ t: "journal_sync", journal: j }), true) : false);
+    meta.buyHandler = (id) => this.buyUpgrade(id);
+    meta.characterHandler = (c) => { if (this.net.connected && this.roomCode) this.net.send({ t: "set_character", character: c }); else void account.setCharacter(c); };
+    root.append(this.auth.el);
     // drop the static boot splash from index.html once the first frame is up
     requestAnimationFrame(() => { const sp = document.getElementById("splash"); sp?.classList.add("out"); setTimeout(() => sp?.remove(), 500); });
-    // invite link: ?join=CODE auto-joins that room
-    const invite = this.social.consumeDeepLink();
-    if (invite && !s) this.startRoom(invite, false);
     (window as unknown as { __game: Game }).__game = this;
+    void this.initAccount();
+  }
+
+  /** Validate the stored session (no gate here: the title comes first), then resume a dropped room / invite link. */
+  private async initAccount() {
+    const s = loadSession();
+    const me = await account.me();
+    if (me && me !== "offline") { this.authDecided = true; this.applyProfile(me); }
+    this.lobby.refreshAccount(); this.shell.title.refresh();
+    // resume a dropped session (page reload within the 30s slot grace)
+    if (s) {
+      this.authDecided = true;
+      this.boot.classList.remove("hidden");
+      this.joining = true;
+      this.net.join({ roomCode: s.roomCode, name: this.lobby.name, character: meta.data.character, sessionToken: account.token || undefined }, s.token);
+      return;
+    }
+    // invite link: ?join=CODE joins that room (after the sign-in / guest choice)
+    const invite = this.social.consumeDeepLink();
+    if (invite) { await this.ensureAuth(); this.startRoom(invite, false); }
+  }
+
+  /** Account gate for the Play flow: shown once (login / create / key / guest). Resolves immediately when already decided. */
+  private authDecided = false;
+  private ensureAuth(): Promise<void> {
+    if (this.authDecided || account.loggedIn) { this.authDecided = true; return Promise.resolve(); }
+    return this.auth.show().then((o) => { this.authDecided = true; this.applyAuth(o); });
+  }
+  private applyAuth(o: AuthOutcome) {
+    if (o.guest) this.applyProfile(null); else this.applyProfile(o.profile);
+    this.lobby.refreshAccount(); this.shell.title.refresh();
+  }
+  /** Apply a server profile (HTTP or WS) to the client stores. null = guest/blank. */
+  private applyProfile(p: Profile | null) {
+    if (!p) { meta.clearProfile(); journal.unbind(); return; }
+    meta.applyProfile(p);
+    if (p.career) journal.bindServer(p.career, p.journal); else journal.unbind();
+  }
+
+  private async logout() {
+    if (this.roomCode) this.leaveRoom();
+    await account.logout();
+    this.applyProfile(null);
+    this.authDecided = false;
+    const o = await this.auth.show();
+    this.authDecided = true;
+    this.applyAuth(o);
+  }
+
+  private async buyUpgrade(id: string): Promise<boolean> {
+    if (this.net.connected && this.roomCode) { this.net.send({ t: "buy_upgrade", id }); return true; } // server answers with a profile message
+    const p = await account.buy(id);
+    if (!p) return false;
+    this.applyProfile(p);
+    return true;
   }
 
   // ───────────────────────── wiring ─────────────────────────
@@ -294,8 +351,11 @@ export class Game {
       modalOpen: () => this.modal.isOpen,
       applyAll: () => this.applySettings(),
       showLobby: (focus?: "code") => {
-        void this.shell.screens.wipe(() => { this.shell.title.hide(); this.lobby.show(); this.lobby.setTab("play"); });
-        if (focus === "code") setTimeout(() => (document.getElementById("code-in") as HTMLInputElement | null)?.focus(), 500);
+        // Play: sign in / create an account / continue as guest first (once), then on to the lobby
+        void this.ensureAuth().then(() => {
+          void this.shell.screens.wipe(() => { this.shell.title.hide(); this.lobby.show(); this.lobby.setTab("play"); });
+          if (focus === "code") setTimeout(() => (document.getElementById("code-in") as HTMLInputElement | null)?.focus(), 500);
+        });
       },
       startTraining: () => { this.forceTutorial = true; this.shell.title.hide(); this.lobby.show(); this.audio.attachUnlock(); this.startRoom(randCode(6, "S"), true); },
       mode: () => this.mode,
@@ -341,14 +401,14 @@ export class Game {
   }
 
   // ───────────────────────── session control ─────────────────────────
-  private startRoom(code: string, solo: boolean, isPublic = false) {
+  private startRoom(code: string, solo: boolean, isPublic = false, resume = false) {
     if (this.joining) return;
-    this.joining = true; this.autoStart = solo; this.lastRoomCode = code;
+    this.joining = true; this.autoStart = solo; this.autoResume = resume; this.lastRoomCode = code;
     this.lobby.setBusy(solo ? "Entering the mine..." : "Joining room...");
     void this.shell.screens.cover({ title: solo ? "DESCENDING" : "JOINING", sub: solo ? (this.forceTutorial ? "Training descent" : "Solo descent") : `Room ${code}`, progress: true }, 380);
     this.shell.screens.setProgress(0.25);
     this.myCfg = sanitizeCharacter(meta.data.character, meta.data.upgrades);
-    this.net.join({ roomCode: code, name: this.lobby.name, character: this.myCfg, upgrades: { ...meta.data.upgrades }, public: isPublic });
+    this.net.join({ roomCode: code, name: this.lobby.name, character: this.myCfg, sessionToken: account.token || undefined, public: isPublic });
   }
 
   private leaveRoom() {
@@ -357,7 +417,7 @@ export class Game {
   }
 
   private toHubOffline(err: string) {
-    this.selfId = ""; this.roomCode = ""; this.hostId = ""; this.lobbyPlayers = []; this.lobbyPhase = "hub"; this.autoStart = false; this.joining = false;
+    this.selfId = ""; this.roomCode = ""; this.hostId = ""; this.lobbyPlayers = []; this.lobbyPhase = "hub"; this.autoStart = false; this.autoResume = false; this.joining = false;
     this.social.reset(); this.runEnd.hide(); this.pause.show(false); this.elevator.update(null); this.hud.show(false); this.input.exitPointerLock();
     this.shell.tutorial.stop(); this.shell.resetRun(); this.shell.endScreen.hide(); this.shell.confirm.dismiss(); this.deathCard = false;
     if (this.shell.screens.isActive) void this.shell.screens.reveal(300);
@@ -441,6 +501,7 @@ export class Game {
         this.shell.screens.setProgress(0.55);
         if (!this.autoStart && this.shell.screens.isActive) setTimeout(() => void this.shell.screens.reveal(420), Math.max(250, 700 - this.shell.screens.coveredFor));
         break;
+      case "profile": this.applyProfile(m); break;
       case "lobby": this.onLobby(m); break;
       case "chat": this.social.onMsg(m); break;
       case "floor_init": this.onFloorInit(m); break;
@@ -473,7 +534,7 @@ export class Game {
     if (m.phase === "hub") {
       if (this.mode === "run") { this.runEnd.hide(); this.clearRun(); this.elevator.update(null); this.enterHubView(); }
       this.lobby.setRoom(this.roomView()); // (while reading the run summary we stay on it until the player chooses)
-      if (this.autoStart && m.hostId === this.selfId) { this.autoStart = false; this.net.send({ t: "start" }); }
+      if (this.autoStart && m.hostId === this.selfId) { this.autoStart = false; this.net.send({ t: "start", mode: "normal", resume: this.autoResume }); this.autoResume = false; }
     } else if (m.phase === "ended" && this.mode === "hub") {
       this.net.send({ t: "return_hub" }); // we missed the run_end (reconnect); just go back to the lobby
     }
@@ -668,7 +729,7 @@ export class Game {
     if (this.mode === "ended") return;
     this.mode = "ended";
     const extracted = m.reason === "extract";
-    if (!this.cashApplied) { this.cashApplied = true; meta.addCash(m.earned); meta.recordRun({ extracted, floor: m.floor, earned: m.earned }); }
+    if (!this.cashApplied) { this.cashApplied = true; if (!account.loggedIn) meta.recordRun({ extracted, floor: m.floor, earned: m.earned }); } // accounts: the server folds the run into the persisted career
     this.hud.show(false); this.elevator.update(null); this.pause.show(false);
     this.input.exitPointerLock(); this.lockHint.classList.add("hidden");
     this.dust.style.opacity = "0";

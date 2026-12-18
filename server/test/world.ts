@@ -1,3 +1,6 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 /**
  * Floor-feature integration test (ore, doors+keys, breaker, secrets, hazards, events, stats, achievements, bestiary).
  * Boots the server with STRATUM_TEST=1 and drives it through the /__test control plane.
@@ -42,7 +45,7 @@ class Bot {
       });
       this.ws.on("error", reject);
       this.ws.on("open", () => {
-        this.send({ t: "join", roomCode: ROOM, name: "Tester", character: CHAR, upgrades: { ore_scanner: 3 } });
+        this.send({ t: "join", roomCode: ROOM, name: "Tester", character: CHAR });
         const t = setInterval(() => { if (this.id) { clearInterval(t); resolve(); } }, 20);
         setTimeout(() => { clearInterval(t); reject(new Error("join timeout")); }, 4000);
       });
@@ -65,7 +68,7 @@ async function waitFor(cond: () => boolean | Promise<boolean>, ms: number, what:
 
 async function main() {
   server = spawn(process.execPath, ["--import", "tsx", "index.ts"], {
-    cwd: new URL("..", import.meta.url).pathname, env: { ...process.env, PORT: String(PORT), STRATUM_TEST: "1" }, stdio: ["ignore", "pipe", "inherit"],
+    cwd: new URL("..", import.meta.url).pathname, env: { ...process.env, PORT: String(PORT), STRATUM_TEST: "1", DATA_DIR: mkdtempSync(join(tmpdir(), "sz-world-")) }, stdio: ["ignore", "pipe", "inherit"],
   });
   let up = false;
   server.stdout!.on("data", (d) => { if (String(d).includes("server on")) up = true; });
@@ -73,6 +76,7 @@ async function main() {
 
   const a = new Bot();
   await a.connect();
+  await api("upgrade", { player: a.id, id: "ore_scanner", level: 3 }); // upgrades are server-owned: the test hook grants the guest profile one
   a.send({ t: "start", mode: "normal" });
   await waitFor(() => !!a.snap && !!a.floorInit, 4000, "run start");
   let curYaw = 0;
@@ -341,7 +345,8 @@ async function main() {
   clearInterval(keep);
   console.log("PASS (world features test)");
   a.ws.close();
-  server.kill();
+  // wait for the server to finish its graceful shutdown so its last log lines do not hit a closed pipe
+  await new Promise<void>((res) => { server!.once("exit", () => res()); server!.kill(); setTimeout(res, 3000); });
   process.exit(0);
 }
 

@@ -4,7 +4,7 @@
 //   node e2e/playthrough.mjs solo mp    only the named scenarios
 //   E2E_SOAK_MS=240000 node e2e/playthrough.mjs soak     long leak/console soak (default 25s)
 // Screenshots land in e2e/out/. Exit code is non-zero when any check fails.
-import { chromium, BROWSER_ARGS, startStack, check, results, section, newPage, G, shot, waitFor, openGame, skipTitle, soloRun, self, dbg, sleep, OUT } from "./lib.mjs";
+import { chromium, BROWSER_ARGS, startStack, check, results, section, newPage, G, shot, waitFor, openGame, skipTitle, registerAccount, passAuthGate, soloRun, self, dbg, sleep, OUT } from "./lib.mjs";
 import { WebSocket } from "ws";
 
 const want = new Set(process.argv.slice(2).filter((a) => !a.startsWith("-")));
@@ -156,7 +156,8 @@ const stepOnto = async (S, page, room, x, z) => {
 async function scenarioLoop(S, browser) {
   section("2/3. loot, hotbar, weapons, enemies, descend, freight elevator bank/push, wipe, hub shop, persistence");
   const { page, ctx } = await newPage(browser);
-  await openGame(page, S.base);
+  const acct = await registerAccount(S, "Economist"); // cash + upgrades are server-owned: only accounts keep them
+  await openGame(page, S.base, "", { account: acct });
   const room = await soloRun(page);
   await lockMouse(page);
   await S.T("enemies", { room, clear: 1 });
@@ -297,8 +298,10 @@ async function scenarioLoop(S, browser) {
   await waitFor(page, "g && g.mode==='hub'", 20000, "reload");
   await skipTitle(page);
   const stash3 = Number((await page.locator(".stash .cash").innerText()).replace(/[^0-9]/g, ""));
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("stratum-zero/meta/v1")));
-  check("cash + upgrades persist after reload", stash3 === stash2 && saved.upgrades.headlamp === 1 && saved.upgrades.grounding_kit === 1, JSON.stringify(saved.upgrades));
+  const saved = await (await fetch(`${S.apiUrl}/api/me`, { headers: { authorization: `Bearer ${acct.sessionToken}` } })).json();
+  check("cash + upgrades persist server-side across reload (account)", stash3 === stash2 && saved.upgrades.headlamp === 1 && saved.upgrades.grounding_kit === 1 && saved.cash === stash2, JSON.stringify(saved.upgrades));
+  check("client localStorage holds no cash/upgrades", await page.evaluate(() => { const m = JSON.parse(localStorage.getItem("stratum-zero/meta/v1") || "{}"); return m.cash === undefined && m.upgrades === undefined; }));
+  check("the run was folded into the persisted career", saved.career && saved.career.runs === 1 && saved.career.wipes === 1 && saved.career.totalEarned >= 0, JSON.stringify(saved.career && { runs: saved.career.runs, wipes: saved.career.wipes }));
   // -- applies on next run
   const room2 = await soloRun(page);
   await sleep(500);
@@ -953,7 +956,7 @@ async function scenarioPerf(S, browser) {
       if (m.t === "snapshot") { b.snap = m; snapsReceived++; }
     });
     await new Promise((res, rej) => { ws.on("open", res); ws.on("error", rej); });
-    ws.send(JSON.stringify({ t: "join", roomCode: code, name: "Bot" + i, character: CH, upgrades: { grounding_kit: 2 } }));
+    ws.send(JSON.stringify({ t: "join", roomCode: code, name: "Bot" + i, character: CH }));
     bots.push(b);
   }
   await sleep(500);
@@ -1107,6 +1110,70 @@ async function scenarioItems(S, browser) {
   await ctx.close();
 }
 
+
+/** Account gate in the Play flow: create an account in the UI, persist a run's career server-side, log out and back in. */
+async function scenarioAccounts(S, browser) {
+  section("12. accounts: gate on Play, create / key / login, server-side career + journal, guest path");
+  const { page, ctx } = await newPage(browser);
+  await page.addInitScript(() => { try { if (!localStorage.getItem("stratum-zero/prefs/v1")) localStorage.setItem("stratum-zero/prefs/v1", JSON.stringify({ photoAck: true, tutorialDone: true, hints: false })); } catch { /* ignore */ } });
+  await page.goto(S.base);
+  await waitFor(page, "g && g.mode==='hub' && g.shell", 20000, "boot");
+  check("title shows the guest status before signing in", /Guest/.test(await page.locator(".title").innerText()));
+  await page.click("#menu-play");
+  const gate = await page.waitForSelector(".auth:not(.hidden)", { timeout: 4000 }).then(() => true).catch(() => false);
+  check("Play opens the account gate (login / create / key / guest)", gate && (await page.locator(".authbox .tab").count()) === 3 && (await page.locator(".authguest").count()) === 1);
+  await shot(page, "70-auth-gate");
+  await page.click(".authbox .tab >> text=Create account");
+  await page.fill("#auth-user", "Minerva"); await page.fill("#auth-pass", "hunter2-hunter2");
+  await page.click(".authbody button.primary");
+  await page.waitForSelector("#auth-keybox", { timeout: 6000 });
+  const key = (await page.locator("#auth-keybox").innerText()).trim();
+  check("account creation reveals a one-time recovery key", /^sz-/.test(key));
+  check("continue is locked until the key is acknowledged", await page.locator(".authbody button.primary").isDisabled());
+  await page.check("#auth-saved"); await page.click(".authbody button.primary");
+  await waitFor(page, "!document.querySelector('.title:not(.hidden)')", 6000, "lobby after gate");
+  await sleep(500);
+  check("lobby shows the signed-in account chip", /Minerva/.test(await page.locator(".acctchip").innerText()));
+  await shot(page, "71-hub-account");
+  // a run: the server folds it into the persisted career
+  const room = await soloRun(page);
+  await S.T("hp", { room, player: await G(page, "g.selfId"), value: 0 });
+  await waitFor(page, "g.mode==='ended'", 10000, "run_end");
+  await sleep(1200);
+  const tok = JSON.parse(await page.evaluate(() => localStorage.getItem("stratum-zero/account/v1"))).token;
+  const me = await (await fetch(`${S.apiUrl}/api/me`, { headers: { authorization: `Bearer ${tok}` } })).json();
+  check("run is persisted to the account career (runs / wipes)", me.career && me.career.runs === 1 && me.career.wipes === 1, JSON.stringify(me.career && { runs: me.career.runs, wipes: me.career.wipes }));
+  check("journal is bound to the server profile (not localStorage) while signed in", await G(page, "g.journal.bound === true"));
+  const lsBefore = await page.evaluate(() => localStorage.getItem("stratum-zero/journal/v1"));
+  await page.evaluate(() => window.__game.journal.award("c_first_descent"));
+  await sleep(1500);
+  check("journal edits sync to the account and skip localStorage", (await page.evaluate(() => localStorage.getItem("stratum-zero/journal/v1"))) === lsBefore);
+  const me2 = await (await fetch(`${S.apiUrl}/api/me`, { headers: { authorization: `Bearer ${tok}` } })).json();
+  check("the c_* achievement is stored server-side", me2.journal && typeof me2.journal.ach.c_first_descent === "number", JSON.stringify(me2.journal && me2.journal.ach));
+  await page.click("#leave-hub"); await sleep(500);
+  // logout -> gate -> password login restores the profile
+  await page.click(".acctchip button");
+  await page.waitForSelector(".auth:not(.hidden)", { timeout: 4000 });
+  await page.fill("#auth-user", "Minerva"); await page.fill("#auth-pass", "hunter2-hunter2");
+  await page.click(".authbody button.primary");
+  await page.waitForSelector(".auth.hidden", { state: "attached", timeout: 6000 });
+  await sleep(400);
+  check("password login restores the account", /Minerva/.test(await page.locator(".acctchip").innerText()));
+  check("...and its journal", await G(page, "g.journal.bound && g.journal.hasAch('c_first_descent')"));
+  // key login from a second, clean browser context
+  const ctx2 = await browser.newContext({ viewport: { width: 1000, height: 600 } });
+  const p2 = await ctx2.newPage();
+  await p2.addInitScript(() => { try { localStorage.setItem("stratum-zero/prefs/v1", JSON.stringify({ photoAck: true, tutorialDone: true, hints: false })); } catch { /* ignore */ } });
+  await p2.goto(S.base); await waitFor(p2, "g && g.mode==='hub' && g.shell", 20000);
+  await p2.click("#menu-play"); await p2.waitForSelector(".auth:not(.hidden)");
+  await p2.click(".authbox .tab >> text=Use key"); await p2.fill("#auth-key", key); await p2.click(".authbody button.primary");
+  await p2.waitForSelector(".auth.hidden", { state: "attached", timeout: 6000 }); await sleep(400);
+  check("account key logs in on a fresh device", /Minerva/.test(await p2.locator(".acctchip").innerText()));
+  await ctx2.close();
+  check("no console errors through the account flow", page.errs.length === 0, page.errs.join(" | "));
+  await ctx.close();
+}
+
 async function main() {
   const S = await startStack();
   const browser = await chromium.launch({ headless: true, args: BROWSER_ARGS });
@@ -1126,6 +1193,7 @@ async function main() {
       ["mobile", scenarioMobile],
       ["soak", scenarioSoak],
       ["perf", scenarioPerf],
+      ["accounts", scenarioAccounts],
     ];
     for (const [name, fn] of all) {
       if (!run(name)) continue;

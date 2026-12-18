@@ -61,7 +61,9 @@ export class RunMeta {
   }
 
   checkAchievements(p: Player): void {
-    const hits = evaluateAchievements(p.stats, emptyProfile(), p.achieved, ["run"]);
+    // already-owned account achievements never re-fire; p.achieved only holds what THIS run unlocked
+    const owned = new Set([...p.achieved, ...p.meta.profile.achievements]);
+    const hits = evaluateAchievements(p.stats, emptyProfile(), owned, ["run"]);
     for (const a of hits) {
       p.achieved.add(a.id);
       this.room.send(p, { t: "achievement", id: a.id, name: a.name, description: a.description });

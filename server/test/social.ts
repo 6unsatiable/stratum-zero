@@ -38,7 +38,7 @@ class Bot {
       this.ws.on("close", (c) => { this.closed = c; });
       this.ws.on("error", rej);
       this.ws.on("open", () => {
-        this.send({ t: "join", roomCode: this.room, name: this.name, character: CHAR, upgrades: {}, public: this.isPublic || undefined });
+        this.send({ t: "join", roomCode: this.room, name: this.name, character: CHAR, public: this.isPublic || undefined });
         const t = setInterval(() => { if (this.id) { clearInterval(t); res(); } }, 15);
         setTimeout(() => { clearInterval(t); rej(new Error("join timeout " + this.name)); }, 4000);
       });

@@ -1,3 +1,6 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 /**
  * Snapshot bandwidth benchmark: item delta sync vs the legacy full-list-every-tick mode (STRATUM_FULL_ITEMS=1).
  * Squad of 2 on floor 5 (lots of floor content), idle + a few moves, measures bytes/s per client.
@@ -18,7 +21,7 @@ async function run(full: boolean): Promise<{ bytesPerSec: number; itemBytesPerSe
   const port = 21000 + Math.floor(Math.random() * 900);
   const server: ChildProcess = spawn(process.execPath, ["--import", "tsx", "index.ts"], {
     cwd: new URL("..", import.meta.url).pathname,
-    env: { ...process.env, PORT: String(port), STRATUM_TEST: "1", STRATUM_FULL_ITEMS: full ? "1" : "0" }, stdio: ["ignore", "pipe", "inherit"],
+    env: { ...process.env, PORT: String(port), STRATUM_TEST: "1", DATA_DIR: mkdtempSync(join(tmpdir(), "sz-bench-")), STRATUM_FULL_ITEMS: full ? "1" : "0" }, stdio: ["ignore", "pipe", "inherit"],
   });
   await new Promise<void>((res) => server.stdout!.on("data", (d) => { if (String(d).includes("server on")) res(); }));
   const room = "BENCH";
@@ -37,7 +40,7 @@ async function run(full: boolean): Promise<{ bytesPerSec: number; itemBytesPerSe
         }
       }
     });
-    b.ws.on("open", () => { b.ws.send(JSON.stringify({ t: "join", roomCode: room, name: "B" + i, character: CHAR, upgrades: {} } satisfies ClientMsg)); const t = setInterval(() => { if (b.id) { clearInterval(t); res(); } }, 20); });
+    b.ws.on("open", () => { b.ws.send(JSON.stringify({ t: "join", roomCode: room, name: "B" + i, character: CHAR } satisfies ClientMsg)); const t = setInterval(() => { if (b.id) { clearInterval(t); res(); } }, 20); });
   })));
   for (const b of bots) b.ws.send(JSON.stringify({ t: "start" } satisfies ClientMsg)); // only the host one counts
   await sleep(400);

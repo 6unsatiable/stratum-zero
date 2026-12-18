@@ -37,7 +37,7 @@ export async function startStack({ dist = process.env.E2E_DIST } = {}) {
   const webPort = await freePort();
   // `node --import tsx` (no wrapper process) so killing the child really frees the port
   const srv = spawn(process.execPath, ["--import", "tsx", "server/index.ts"], {
-    cwd: ROOT, env: { ...process.env, PORT: String(serverPort), STRATUM_TEST: "1", ALLOWED_ORIGIN: "" }, stdio: ["ignore", "pipe", "pipe"],
+    cwd: ROOT, env: { ...process.env, PORT: String(serverPort), STRATUM_TEST: "1", ALLOWED_ORIGIN: "", DATA_DIR: mkdtempSync(join(tmpdir(), "stratum-e2e-data-")) }, stdio: ["ignore", "pipe", "pipe"],
   });
   let serverLog = "";
   srv.stdout.on("data", (d) => (serverLog += d));
@@ -57,7 +57,7 @@ export async function startStack({ dist = process.env.E2E_DIST } = {}) {
   }
   const web = await vite.preview({
     root: join(ROOT, "client"), configFile: false, logLevel: "warn", build: { outDir },
-    preview: { port: webPort, host: "127.0.0.1", strictPort: true, proxy: { "/ws": { target: `ws://127.0.0.1:${serverPort}`, ws: true } } },
+    preview: { port: webPort, host: "127.0.0.1", strictPort: true, proxy: { "/ws": { target: `ws://127.0.0.1:${serverPort}`, ws: true }, "/api": { target: `http://127.0.0.1:${serverPort}` } } },
   });
   const base = `http://127.0.0.1:${webPort}/`;
   const T = async (cmd, params = {}) => {
@@ -68,6 +68,7 @@ export async function startStack({ dist = process.env.E2E_DIST } = {}) {
   return {
     serverPort, webPort, base, T, serverLog: () => serverLog,
     wsUrl: `ws://127.0.0.1:${serverPort}/ws`,
+    apiUrl: `http://127.0.0.1:${serverPort}`,
     async stop() {
       try { await web.close(); } catch { /* ignore */ }
       srv.kill("SIGKILL");
@@ -119,7 +120,9 @@ export async function waitFor(page, expr, timeout = 20000, what = expr) {
  * title menu is clicked through to the lobby, so scenarios that test gameplay start where they always did. Pass `{ fresh: true }`
  * to see a brand-new player's first launch instead.
  */
-export async function openGame(page, base, qs = "", { fresh = false } = {}) {
+export async function openGame(page, base, qs = "", { fresh = false, account = null } = {}) {
+  // `account` = result of registerAccount(): the page boots already signed in (otherwise Play goes through the guest choice)
+  if (account) await page.addInitScript((a) => { try { localStorage.setItem("stratum-zero/account/v1", JSON.stringify({ token: a.sessionToken, username: a.username })); } catch { /* ignore */ } }, account);
   if (!fresh) {
     await page.addInitScript(() => {
       try { if (!localStorage.getItem("stratum-zero/prefs/v1")) localStorage.setItem("stratum-zero/prefs/v1", JSON.stringify({ photoAck: true, tutorialDone: true, hints: false })); } catch { /* ignore */ }
@@ -129,13 +132,30 @@ export async function openGame(page, base, qs = "", { fresh = false } = {}) {
   await waitFor(page, "g && g.mode==='hub'", 20000, "game boot");
   if (!fresh) {
     await waitFor(page, "g.shell", 5000, "shell");
-    if (await page.locator("#menu-play").isVisible().catch(() => false)) { await page.click("#menu-play"); await sleep(120); }
+    if (await page.locator("#menu-play").isVisible().catch(() => false)) { await page.click("#menu-play"); await sleep(120); await passAuthGate(page); }
   }
+}
+
+/** Create a real account through the HTTP API (the server allows 5 registrations / hour / IP: keep it to a handful per run). */
+export async function registerAccount(S, username, password = "e2e-password-1") {
+  const r = await fetch(`${S.apiUrl}/api/register`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username, password }) });
+  const j = await r.json();
+  if (r.status !== 200) throw new Error(`register ${username}: ${r.status} ${JSON.stringify(j)}`);
+  return { username: j.username, sessionToken: j.sessionToken, accountKey: j.accountKey, password };
+}
+
+/** If the account gate shows (Play pressed while signed out), continue as a guest. No-op when already signed in. */
+export async function passAuthGate(page, { timeout = 1500 } = {}) {
+  try { await page.waitForSelector(".auth:not(.hidden)", { timeout }); } catch { return false; }
+  await page.click(".authguest button:has-text('Continue as guest')");
+  await page.click(".authguest button:has-text('Play as guest anyway')");
+  await sleep(150);
+  return true;
 }
 
 /** Click through the title menu if it is showing (after a reload the game boots to the title again). */
 export async function skipTitle(page) {
-  if (await page.locator("#menu-play").isVisible().catch(() => false)) { await page.click("#menu-play"); await sleep(150); }
+  if (await page.locator("#menu-play").isVisible().catch(() => false)) { await page.click("#menu-play"); await sleep(150); await passAuthGate(page); }
 }
 
 export async function soloRun(page) {

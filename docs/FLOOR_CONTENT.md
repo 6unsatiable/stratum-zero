@@ -1,7 +1,7 @@
 # Floor content, pacing and meta data layer
 
 Reference for the systems added on top of the core game: network deltas, deterministic floor features, hazards, scripted events,
-difficulty curve, new items/upgrades and the meta data layer the accounts branch persists.
+difficulty curve, new items/upgrades and the meta data layer the accounts store persists.
 
 ## Item delta sync (`shared/itemSync.ts`)
 
@@ -48,11 +48,16 @@ New items: sledgehammer, blast charge (cone), noise-maker, chalk ward, smoke fla
 New upgrades: lucidity resilience, lung capacity, carry harness, field medicine, starting kit, ore scanner, ping range (all applied in `server/rooms/state.ts` helpers).
 Loot values bake the floor multiplier into `InventorySlot.value`.
 
-## Meta data layer (`shared/achievements.ts`) for the accounts branch
+## Meta data layer (`shared/achievements.ts`), persisted by the accounts store
 
-* `RunStats` is collected per player and sent in `run_end.stats` (`run_end.achievements` lists run-scope unlocks, `run_end.bestiary` the creatures involved).
-* `applyRunResult(profile, stats) -> { profile, newAchievements, newBestiary }` is pure. Persist `result.profile` (`ProfileData`) however the accounts store does.
-  Cash is not touched; the wallet owner adds `stats.lootValue` / `run_end.earned`.
+* `RunStats` is collected per player and sent in `run_end.stats` (`run_end.achievements` lists every unlock of the run, including cumulative ones, `run_end.bestiary` the creatures involved).
+* `applyRunResult(profile, stats) -> { profile, newAchievements, newBestiary }` is pure. **The server calls it for every signed-in player at the end of each run** (`AccountService.settle`, via `settleRun` in `server/accounts/roomHooks.ts`),
+  stores the new `ProfileData` in the account (`AccountMeta.profile`, `data/accounts.json`) and sends it to the client in the `profile` message (`career`). Guests get a throwaway profile and no career.
+  Cash is credited by the same call from `run_end.earned`. Accounts saved before careers existed are upgraded to an empty career on load.
+* The client's cosmetic collection state (mine logs, `c_*` achievements and their counters, per-creature encounter counts) is a separate `JournalData` blob the client sends with `journal_sync`;
+  the server only shape-validates and stores it (`sanitizeJournal`). The achievements / bestiary / journal screens read the server career when signed in and localStorage for guests.
 * Mid-run: `achievement` and `bestiary` ServerMsgs fire for run-scope achievements and first sightings/kills (deduplicated per run; the profile dedups across runs).
-* `unlockedTraits(profile)` / `traitUnlocked` implement trait unlock progression; enforcement is left to whoever owns the profile.
+* `unlockedTraits(profile)` / `traitUnlocked` implement trait unlock progression; the client evaluates them against the server career when signed in (`game/traitProgress.ts`).
+* Mid-run achievement toasts skip anything the account already owns (`RunMeta.checkAchievements`).
+* A saved run (`RunSave`) remembers its mode and daily id, so Resume continues a Daily/Endless run in the same mode.
 * Daily runs: host sends `start { mode: "daily" }`; seed is `dailySeed(dailyId())` (UTC date). `endless` and `normal` use random seeds.

@@ -1,4 +1,4 @@
-import { UPGRADES, type CharacterConfig } from "@stratum/shared";
+import { UPGRADES, type CharacterConfig, type ProfileData } from "@stratum/shared";
 
 /** Persistent meta-progression + preferences, stored in localStorage. */
 export interface Settings {
@@ -81,12 +81,12 @@ function sanitizeUpgrades(raw: unknown): Record<string, number> {
 function load(): Meta {
   let raw: Record<string, unknown> = {};
   try { raw = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Record<string, unknown>; } catch { /* corrupt -> defaults */ }
-  const upgrades = sanitizeUpgrades(raw.upgrades);
+  const upgrades = sanitizeUpgrades({}); // server-owned: never trust localStorage for upgrades
   const s = (raw.settings && typeof raw.settings === "object" ? raw.settings : {}) as Partial<Settings>;
   const st = (raw.stats && typeof raw.stats === "object" ? raw.stats : {}) as Partial<Meta["stats"]>;
   const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d);
   return {
-    cash: clampInt(raw.cash, 0, 1e9, 0),
+    cash: 0, // server-owned (see applyProfile)
     upgrades,
     name: typeof raw.name === "string" ? raw.name.slice(0, 16) : "",
     character: sanitizeCharacter(raw.character, upgrades),
@@ -101,7 +101,14 @@ function load(): Meta {
 class MetaStore {
   data: Meta = load();
   private subs = new Set<() => void>();
-  save() { try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* private mode */ } this.subs.forEach((f) => f()); }
+  /** Resumable run advertised by the server profile (null = none). Not persisted. */
+  resume: { floor: number; mode?: string } | null = null;
+  /** Persisted career (stats, achievements, bestiary) from the server profile; null for guests. */
+  career: ProfileData | null = null;
+  /** Wired by Game: purchases and character edits go to the server. */
+  buyHandler: (id: string) => Promise<boolean> = async () => false;
+  characterHandler: (c: CharacterConfig) => void = () => {};
+  save() { try { const { cash: _c, upgrades: _u, ...persist } = this.data; localStorage.setItem(KEY, JSON.stringify(persist)); } catch { /* private mode */ } this.subs.forEach((f) => f()); }
   subscribe(f: () => void) { this.subs.add(f); return () => this.subs.delete(f); }
 
   upgradeLevel(id: string) { return this.data.upgrades[id] ?? 0; }
@@ -110,19 +117,35 @@ class MetaStore {
     const u = UPGRADES.find((x) => x.id === id); if (!u) return null;
     return u.costs[this.upgradeLevel(id)] ?? null;
   }
-  buy(id: string): boolean {
+  /** Ask the server to buy; local state only changes when the server's profile comes back. */
+  buy(id: string): Promise<boolean> {
     const cost = this.nextCost(id);
-    if (cost === null || this.data.cash < cost) return false;
-    this.data.cash -= cost; this.data.upgrades[id] = this.upgradeLevel(id) + 1;
-    this.save(); return true;
+    if (cost === null || this.data.cash < cost) return Promise.resolve(false);
+    return this.buyHandler(id);
   }
-  addCash(n: number) { this.data.cash += Math.max(0, Math.round(n)); this.save(); }
+  /** Apply the server-owned profile (cash, upgrades, character). Never written to localStorage. */
+  applyProfile(p: { cash: number; upgrades: Record<string, number>; character: CharacterConfig | null; hasRunSave: boolean; resumeFloor?: number; resumeMode?: string; career?: ProfileData }) {
+    this.career = p.career ?? null;
+    this.data.cash = clampInt(p.cash, 0, 1e9, 0);
+    this.data.upgrades = sanitizeUpgrades(p.upgrades);
+    if (p.character) this.data.character = sanitizeCharacter(p.character, this.data.upgrades);
+    this.resume = p.hasRunSave ? { floor: p.resumeFloor ?? 1, mode: p.resumeMode } : null;
+    this.subs.forEach((f) => f());
+  }
+  /** Career numbers for the menus: the server's persisted career when signed in, otherwise this device's local guest tally. */
+  runStats(): { runs: number; extracts: number; deepest: number; totalEarned: number } {
+    const c = this.career;
+    if (c) return { runs: c.runs, extracts: c.extractions, deepest: Math.max(c.bestFloor, c.bestEndlessFloor), totalEarned: c.totalEarned };
+    return this.data.stats;
+  }
+  /** Back to a blank throwaway state (logout / guest). */
+  clearProfile() { this.applyProfile({ cash: 0, upgrades: {}, character: null, hasRunSave: false }); }
   recordRun(r: { extracted: boolean; floor: number; earned: number }) {
     const s = this.data.stats;
     s.runs++; if (r.extracted) s.extracts++; s.deepest = Math.max(s.deepest, r.floor); s.totalEarned += r.earned;
     this.save();
   }
-  setCharacter(c: CharacterConfig) { this.data.character = c; this.save(); }
+  setCharacter(c: CharacterConfig) { this.data.character = c; this.save(); this.characterHandler(c); }
   setName(n: string) { this.data.name = n.slice(0, 16); this.save(); }
 }
 export const meta = new MetaStore();

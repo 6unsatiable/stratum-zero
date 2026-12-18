@@ -23,6 +23,7 @@ import { addToHotbar } from "../systems/loot";
  *   GET /__test/world?room                           -> floor features runtime: ore, doors, cracks, rubble, hazards, keys/fuses, panel
  *   GET /__test/jump?room&floor=N                    -> jump the running room to floor N
  *   GET /__test/event?room&kind=blackout|whisper_storm|breaker -> fire a scripted event now
+ *   GET /__test/upgrade?room&player&id&level         -> set an upgrade level on the (server-owned) player profile
  *   GET /__test/stats?room&player                    -> that player's RunStats
  */
 export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMessage, res: ServerResponse): boolean {
@@ -37,6 +38,12 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
   const player = (k: string) => room.players.get(q(k));
 
   switch (cmd) {
+    case "upgrade": {
+      const p = player("player");
+      if (!p) return out(404, { error: "no player" });
+      p.upgrades[q("id")] = num("level", 1);
+      return out(200, { upgrades: p.upgrades });
+    }
     case "state": {
       const priv: Record<string, Array<{ id: string; archetype: string; x: number; z: number }>> = {};
       for (const e of room.enemies.enemies) {

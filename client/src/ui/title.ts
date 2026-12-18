@@ -1,6 +1,7 @@
 import { h, clear } from "./dom";
 import { InkTunnel } from "./inkTunnel";
 import { prefs } from "../game/prefs";
+import { account } from "../net/account";
 import { journal } from "../game/journal";
 import { meta } from "../game/meta";
 
@@ -72,9 +73,13 @@ export class TitleScreen {
       b("credits", "Credits", "", this.cb.credits));
   }
 
+  /** Re-read account / career numbers (after sign-in, logout or a profile update). */
+  refresh() { this.refreshFoot(); }
+
   private refreshFoot() {
-    const s = meta.data.stats;
-    this.foot.textContent = `${s.runs} descents - deepest floor ${s.deepest || "none"} - ${journal.unlockedCount()}/${journal.total()} marks - Arrow keys / D-pad to navigate`;
+    const s = meta.runStats();
+    const who = account.loggedIn ? `Signed in: ${account.username}` : "Guest (progress not saved)";
+    this.foot.textContent = `${who} - ${s.runs} descents - deepest floor ${s.deepest || "none"} - ${journal.unlockedCount()}/${journal.total()} marks - Arrow keys / D-pad to navigate`;
   }
 
   get visible() { return !this.el.classList.contains("hidden"); }

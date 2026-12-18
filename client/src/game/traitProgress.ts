@@ -3,6 +3,7 @@ import { meta } from "./meta";
 
 /** Trait unlock progression (shared/achievements.ts) evaluated against the local career stats the hub already tracks. */
 export function localProfile(): ProfileData {
+  if (meta.career) return meta.career; // signed in: the server-persisted career
   const s = meta.data.stats;
   return { ...emptyProfile(), runs: s.runs, extractions: s.extracts, bestFloor: s.deepest, totalEarned: s.totalEarned };
 }

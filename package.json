@@ -13,6 +13,7 @@
     "test": "npm run test --workspaces --if-present",
     "dev": "concurrently -n server,client \"npm run dev -w server\" \"npm run dev -w client\"",
     "test:leak": "npm run test:leak -w server",
+    "test:accounts": "npm run test:accounts -w server",
     "test:social": "npm run test:social -w server",
     "test:e2e": "node e2e/playthrough.mjs",
     "test:e2e:features": "node e2e/features.mjs",

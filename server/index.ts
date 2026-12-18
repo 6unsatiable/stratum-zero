@@ -8,12 +8,14 @@ import { logger, patchConsole } from "./ops/log";
 import { attachSource, counters, startSampler } from "./ops/metrics";
 import { handleOpsRequest } from "./ops/http";
 import { startWatchdog } from "./ops/watchdog";
-import { installGracefulShutdown, installProcessGuards } from "./ops/lifecycle";
+import { installGracefulShutdown, installProcessGuards, registerShutdownFlush } from "./ops/lifecycle";
+import { flushDefaultStore } from "./accounts/store";
 import { getVersion } from "./ops/version";
 import { isKicked, setPlayerIp, setPublic } from "./social/rooms";
 
 patchConsole();
 installProcessGuards();
+import { handleAccountsRequest } from "./accounts/http";
 
 const PORT = Number(process.env.PORT ?? 8080);
 /** Comma-separated list of allowed browser origins (the PUBLIC origin, as the browser sends it, also behind a proxy). */
@@ -32,6 +34,7 @@ const TEST_MODE = process.env.STRATUM_TEST === "1";
 const http = createServer((req, res) => {
   if (TEST_MODE && handleTestRequest(rooms, req, res)) return;
   if (handleOpsRequest(req, res, rooms)) return;
+  if (handleAccountsRequest(req, res)) return;
   res.writeHead(404); res.end();
 });
 
@@ -96,7 +99,7 @@ wss.on("connection", (ws: WebSocket, req) => {
       if (isKicked(r, ip) && !msg.token) { ws.send(JSON.stringify({ t: "notice", text: "You were removed from this room" })); ws.close(1008, "removed"); return; }
       const fresh = r.players.size === 0;
       let p: Player | null = null;
-      try { p = r.join(ws, { roomCode: msg.roomCode, name: msg.name, character: msg.character, token: msg.token, upgrades: msg.upgrades }); }
+      try { p = r.join(ws, { roomCode: msg.roomCode, name: msg.name, character: msg.character, token: msg.token, sessionToken: msg.sessionToken }); }
       catch (err) { counters.handlerErrors++; logger.error("join failed", { room: msg.roomCode, err }); ws.close(1011, "join failed"); return; }
       if (!p) return;
       setPlayerIp(p, ip);
@@ -119,6 +122,7 @@ wss.on("connection", (ws: WebSocket, req) => {
 
 attachSource({ rooms: () => rooms.values(), clients: () => wss.clients.size });
 const stopTimers = [startSampler(), startWatchdog((r) => { if (rooms.get(r.code) === r) rooms.delete(r.code); })];
+registerShutdownFlush("accounts", flushDefaultStore);
 installGracefulShutdown({ http, wss, rooms: () => rooms.values(), stopTimers });
 
 http.listen(PORT, () => logger.info(`stratum-zero server on :${PORT}`, { port: PORT, ...getVersion() }));

@@ -1,5 +1,4 @@
-import { HOTBAR_SLOTS, RUN_MODES, type CharacterConfig, type ClientMsg, type ActionKind, type RunMode } from "@stratum/shared";
-import { sanitizeUpgrades } from "./state";
+import { HOTBAR_SLOTS, RUN_MODES, sanitizeJournal, type CharacterConfig, type ClientMsg, type ActionKind, type RunMode } from "@stratum/shared";
 
 const isObj = (o: unknown): o is Record<string, unknown> => typeof o === "object" && o !== null && !Array.isArray(o);
 const num = (v: unknown, d = 0): number => (typeof v === "number" && Number.isFinite(v) ? v : d);
@@ -51,7 +50,7 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
       return {
         t: "join", roomCode, name: sanitizeName(o.name), character: sanitizeCharacter(o.character),
         token: typeof o.token === "string" && o.token.length <= 64 ? o.token : undefined,
-        upgrades: sanitizeUpgrades(o.upgrades),
+        sessionToken: typeof o.sessionToken === "string" && o.sessionToken.length <= 128 ? o.sessionToken : undefined,
         public: o.public === true ? true : undefined,
       };
     }
@@ -65,7 +64,10 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
     case "kick": return typeof o.id === "string" ? { t: "kick", id: o.id.slice(0, 40) } : null;
     case "mute": return typeof o.id === "string" ? { t: "mute", id: o.id.slice(0, 40), muted: o.muted === true } : null;
     case "room_opts": return { t: "room_opts", public: o.public === true };
-    case "start": return { t: "start", mode: RUN_MODES.includes(o.mode as RunMode) ? (o.mode as RunMode) : undefined };
+    case "start": return { t: "start", mode: RUN_MODES.includes(o.mode as RunMode) ? (o.mode as RunMode) : undefined, resume: o.resume === true };
+    case "buy_upgrade": return typeof o.id === "string" && o.id.length <= 32 ? { t: "buy_upgrade", id: o.id } : null;
+    case "set_character": return { t: "set_character", character: sanitizeCharacter(o.character) };
+    case "journal_sync": return { t: "journal_sync", journal: sanitizeJournal(o.journal) };
     case "return_hub": return { t: "return_hub" };
     case "input": {
       const mv = Array.isArray(o.move) ? o.move : [0, 0];

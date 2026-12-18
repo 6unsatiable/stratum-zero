@@ -9,6 +9,7 @@ DATA_DIR=${DATA_DIR:-/var/lib/stratum}
 mkdir -p "$DATA_DIR"; chown "$USER_:$USER_" "$DATA_DIR" 2>/dev/null || true
 run() { runuser -u "$USER_" -- "$@"; }
 cd "$APP"
+install -d -o "$USER_" -g "$USER_" -m 700 "$DATA_DIR"
 exec 9>/run/stratum-update.lock; flock -n 9 || exit 0
 
 run git fetch -q origin "$BRANCH"

@@ -1,3 +1,6 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 /**
  * Split-reality leak test. Boots the server with STRATUM_TEST=1, connects two clients and proves:
  *  - Player B's raw WebSocket frames never contain A's private entity ids, fake crate ids or hallucination audio.
@@ -53,7 +56,7 @@ class Bot {
       });
       this.ws.on("error", reject);
       this.ws.on("open", () => {
-        this.send({ t: "join", roomCode: ROOM, name: this.name, character: CHAR, upgrades: {} });
+        this.send({ t: "join", roomCode: ROOM, name: this.name, character: CHAR });
         const t = setInterval(() => { if (this.id) { clearInterval(t); resolve(); } }, 20);
         setTimeout(() => { clearInterval(t); reject(new Error("join timeout")); }, 4000);
       });
@@ -79,7 +82,7 @@ async function waitFor(cond: () => boolean, ms: number, what: string) {
 
 async function main() {
   server = spawn(process.execPath, ["--import", "tsx", "index.ts"], {
-    cwd: new URL("..", import.meta.url).pathname, env: { ...process.env, PORT: String(PORT), STRATUM_TEST: "1" }, stdio: ["ignore", "pipe", "inherit"],
+    cwd: new URL("..", import.meta.url).pathname, env: { ...process.env, PORT: String(PORT), STRATUM_TEST: "1", DATA_DIR: mkdtempSync(join(tmpdir(), "sz-leak-")) }, stdio: ["ignore", "pipe", "inherit"],
   });
   let up = false;
   server.stdout!.on("data", (d) => { if (String(d).includes("server on")) up = true; });
@@ -252,7 +255,8 @@ async function main() {
 
   console.log("PASS (split-reality leak test)");
   a.ws.close(); b.ws.close();
-  server.kill();
+  // wait for the server to finish its graceful shutdown so its last log lines do not hit a closed pipe
+  await new Promise<void>((res) => { server!.once("exit", () => res()); server!.kill(); setTimeout(res, 3000); });
   process.exit(0);
 }
 

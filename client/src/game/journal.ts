@@ -1,8 +1,10 @@
-import { ACHIEVEMENTS as SERVER_ACHIEVEMENTS, type EnemyId } from "@stratum/shared";
+import { ACHIEVEMENTS as SERVER_ACHIEVEMENTS, type EnemyId, type JournalData as ServerJournal, type ProfileData } from "@stratum/shared";
 import { ACH_BY_ID, ACHIEVEMENTS, BEASTS, MINE_LOGS } from "./lore";
 
 /**
- * Local journal: bestiary discoveries, recovered mine logs, achievements. Persisted in localStorage.
+ * Journal: bestiary discoveries, recovered mine logs, achievements. Guests: persisted in localStorage. Signed in: the data
+ * is built from the server profile (career achievements/bestiary + the account's journal blob) and edits are synced back
+ * to the account instead of localStorage (`bindServer` / `unbind`).
  * The server may also push `{ t: "achievement" }` / `{ t: "bestiary" }` messages once the content agent adds them to the
  * protocol; `onServerMsg` accepts them structurally (no type dependency) and merges them in.
  */
@@ -35,7 +37,61 @@ class Journal {
   private subs = new Set<() => void>();
   onNotice: ((n: UnlockNotice) => void) | null = null;
 
-  private save() { try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* private mode */ } this.subs.forEach((f) => f()); }
+  /** true while the journal mirrors a signed-in account (localStorage is then left alone). */
+  bound = false;
+  /** Called (debounced) with the account journal blob after local edits while bound. Wired by the game to a `journal_sync` message. */
+  persist: ((j: ServerJournal) => boolean) | null = null;
+  private dirty = false; private syncTimer = 0;
+
+  private save() {
+    if (this.bound) this.queueSync();
+    else { try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* private mode */ } }
+    this.subs.forEach((f) => f());
+  }
+  private queueSync() {
+    this.dirty = true;
+    clearTimeout(this.syncTimer);
+    this.syncTimer = window.setTimeout(() => this.flush(), 800);
+  }
+  /** Send pending edits (retried on the next profile bind if the socket was not open). */
+  flush() {
+    if (!this.bound || !this.dirty || !this.persist) return;
+    const d = this.data;
+    const blob: ServerJournal = { logs: [...d.logs], ach: {}, progress: { ...d.progress }, seen: {} };
+    for (const [id, v] of Object.entries(d.ach)) if (id.startsWith("c_")) blob.ach[id] = v.at;
+    for (const [id, r] of Object.entries(d.seen)) if (r) blob.seen[id] = { count: r.count, first: r.first, floor: r.floor };
+    if (this.persist(blob)) this.dirty = false;
+  }
+
+  /** Switch to the signed-in account's journal. First bind replaces the local data; later binds merge so unsynced edits survive. */
+  bindServer(career: ProfileData, blob?: ServerJournal) {
+    const fresh: JournalData = { seen: {}, logs: [...(blob?.logs ?? [])].filter((x) => MINE_LOGS.some((l) => l.id === x)), ach: {}, progress: { ...(blob?.progress ?? {}) } };
+    for (const [id, e] of Object.entries(career.bestiary)) {
+      if (!e || !BEAST_IDS.has(id) || !(e.seen || e.kills > 0)) continue;
+      const j = blob?.seen[id];
+      fresh.seen[id as EnemyId] = { count: Math.max(1, j?.count ?? 1), first: j?.first ?? 0, floor: j?.floor ?? 1, kills: e.kills > 0 ? e.kills : undefined };
+    }
+    for (const [id, j] of Object.entries(blob?.seen ?? {})) if (BEAST_IDS.has(id) && !fresh.seen[id as EnemyId]) fresh.seen[id as EnemyId] = { count: Math.max(1, j.count), first: j.first, floor: j.floor };
+    for (const id of career.achievements) fresh.ach[id] = { at: 0 };
+    for (const [id, at] of Object.entries(blob?.ach ?? {})) fresh.ach[id] = { at };
+    if (this.bound) {
+      const cur = this.data;
+      for (const l of cur.logs) if (!fresh.logs.includes(l)) fresh.logs.push(l);
+      for (const [k, v] of Object.entries(cur.ach)) fresh.ach[k] ??= v;
+      for (const [k, v] of Object.entries(cur.progress)) fresh.progress[k] = Math.max(fresh.progress[k] ?? 0, v);
+      for (const [k, r] of Object.entries(cur.seen)) { const f = fresh.seen[k as EnemyId]; if (!f && r) fresh.seen[k as EnemyId] = r; else if (f && r) { f.count = Math.max(f.count, r.count); f.kills = Math.max(f.kills ?? 0, r.kills ?? 0) || undefined; } }
+    }
+    this.data = fresh; this.bound = true;
+    this.subs.forEach((f) => f());
+    this.flush();
+  }
+  /** Back to this device's own (guest) journal. */
+  unbind() {
+    if (!this.bound) return;
+    clearTimeout(this.syncTimer); this.dirty = false; this.bound = false;
+    this.data = load();
+    this.subs.forEach((f) => f());
+  }
   subscribe(f: () => void) { this.subs.add(f); return () => { this.subs.delete(f); }; }
 
   hasSeen(id: EnemyId) { return !!this.data.seen[id]; }

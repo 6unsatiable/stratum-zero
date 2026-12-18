@@ -7,10 +7,11 @@ import { h, clear, money } from "./dom";
 import { itemIcon } from "./icons";
 import { isMobileDevice } from "../engine/device";
 import { Social } from "./social";
+import { account } from "../net/account";
 
 export interface RoomView { code: string; hostId: string; selfId: string; players: LobbyPlayer[]; public?: boolean }
 export interface LobbyCallbacks {
-  solo(): void; create(): void; join(code: string): void; start(): void; leave(): void;
+  solo(): void; resume(): void; logout(): void; create(): void; join(code: string): void; start(): void; leave(): void;
   openSettings(): void; openHelp(): void; openMenu?(): void; training?(): void; gesture(): void;
   social: Social; ready(ready: boolean): void; kick(id: string): void; setPublic(isPublic: boolean): void;
 }
@@ -77,6 +78,7 @@ export class Lobby {
   private tabsEl = h("nav", { class: "tabs" });
   private cashEl = h("div", { class: "stash" });
   private errEl = h("div", { class: "hub-err" });
+  private acctEl = h("div", { class: "acctchip" });
   private tab: Tab = "play";
   private room: RoomView | null = null;
   private busy: string | null = null;
@@ -99,6 +101,7 @@ export class Lobby {
     const top = h("header", { class: "hub-top" },
       h("div", { class: "logo" }, h("span", { class: "l1" }, "STRATUM"), h("span", { class: "l2" }, "ZERO")),
       this.cashEl,
+      this.acctEl,
       h("div", { class: "top-btns" },
         this.cb.openMenu ? h("button", { class: "btn small", id: "hub-menu", type: "button", on: { click: () => this.cb.openMenu?.() } }, "Menu") : null,
         h("button", { class: "btn small", type: "button", on: { click: () => this.cb.openHelp() } }, "Controls"),
@@ -181,9 +184,15 @@ export class Lobby {
     this.tabsEl.append(mk("play", this.room ? "Squad" : "Descend"), mk("character", "Character"), mk("shop", "Shop"));
   }
 
+  refreshAccount() { if (!this.room) this.creator.setConfig(meta.data.character); this.renderStash(); this.renderBody(); this.refreshStage(); }
+
   private renderStash() {
     clear(this.cashEl);
     this.cashEl.append(h("span", { class: "k" }, "STASH"), h("span", { class: "cash" }, money(meta.data.cash)));
+    clear(this.acctEl);
+    this.acctEl.append(account.loggedIn
+      ? h("span", null, h("b", null, account.username), " ", h("button", { class: "btn small ghost", type: "button", on: { click: () => this.cb.logout() } }, "Logout"))
+      : h("span", { class: "k" }, "GUEST - NOT SAVED ", h("button", { class: "btn small ghost", type: "button", on: { click: () => this.cb.logout() } }, "Sign in")));
     if (this.tab === "shop") this.renderBody();
   }
 
@@ -197,13 +206,14 @@ export class Lobby {
   }
 
   private renderOffline() {
-    const s = meta.data.stats;
+    const s = meta.runStats();
     const busy = this.busy;
     return h("div", { class: "play" },
       h("label", { class: "field" }, h("span", null, "Miner name"), this.nameIn),
       h("div", { class: "blurb" }, "Seven minutes of rock above your head. Something wrong in the dark beside you. Bank what you can carry and trust your squad - not your eyes."),
       busy ? h("div", { class: "busy" }, h("span", { class: "spin" }), busy) : null,
-      h("button", { class: "btn primary big", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.solo(); } } }, "Solo Descent"),
+      meta.resume ? h("button", { class: "btn primary big", id: "resume-btn", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.resume(); } } }, `Resume Run (Floor ${meta.resume.floor})`) : null,
+      h("button", { class: `btn big${meta.resume ? "" : " primary"}`, type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.solo(); } } }, meta.resume ? "New Solo Descent" : "Solo Descent"),
       h("div", { class: "split" },
         h("button", { class: "btn", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.create(); } } }, "Create Room"),
         this.cb.training ? h("button", { class: "btn small", id: "hub-training", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.training?.(); } } }, "Training (guided first floor)") : null),
@@ -251,8 +261,11 @@ export class Lobby {
       isHost ? modeSelectEl() : null,
       isHost ? h("label", { class: "soc-pub" }, h("input", { type: "checkbox", checked: !!r.public, on: { change: (e) => this.cb.setPublic((e.target as HTMLInputElement).checked) } }), "List room in the public browser") : null,
       !isHost && me ? h("button", { class: `btn ${me.ready ? "" : "primary"}`, id: "ready-btn", type: "button", on: { click: () => this.cb.ready(!me.ready) } }, me.ready ? "Not Ready" : "Ready Up") : null,
+      isHost && meta.resume
+        ? h("button", { class: "btn primary big", id: "resume-btn", type: "button", on: { click: () => { this.cb.gesture(); this.cb.resume(); } } }, `Resume Run (Floor ${meta.resume.floor}${meta.resume.mode && meta.resume.mode !== "normal" ? `, ${meta.resume.mode}` : ""})`)
+        : null,
       isHost
-        ? h("button", { class: "btn primary big", id: "start-btn", type: "button", on: { click: () => { this.cb.gesture(); this.cb.start(); } } }, r.players.length > 1 ? (waiting ? `Start Descent (${waiting} not ready)` : "Start Descent") : "Start Solo Descent")
+        ? h("button", { class: `btn big${meta.resume ? "" : " primary"}`, id: "start-btn", type: "button", on: { click: () => { this.cb.gesture(); this.cb.start(); } } }, r.players.length > 1 ? (waiting ? `Start Descent (${waiting} not ready)` : "Start Descent") : "Start Solo Descent")
         : h("div", { class: "waiting" }, h("span", { class: "spin" }), "Waiting for the host to start..."),
       this.cb.social.chatPanel(),
       h("button", { class: "btn small ghost", type: "button", on: { click: () => this.cb.leave() } }, "Leave Room"),
@@ -260,14 +273,13 @@ export class Lobby {
   }
 
   private renderShop() {
-    const inRoom = !!this.room;
     return h("div", { class: "shop" },
       h("div", { class: "shop-h" }, h("span", { class: "k" }, "SURFACE SUPPLY"), h("span", { class: "cash" }, money(meta.data.cash))),
-      inRoom ? h("div", { class: "cnote" }, "Upgrades load when you join a room. ", h("button", { class: "btn small", type: "button", on: { click: () => this.cb.leave() } }, "Leave room to shop")) : null,
+      !account.loggedIn ? h("div", { class: "cnote" }, "Guest: purchases last only until you close the tab. Sign in to keep progress.") : null,
       ...UPGRADES.map((u) => {
         const lv = meta.upgradeLevel(u.id), max = u.costs.length;
         const cost = meta.nextCost(u.id);
-        const can = cost !== null && meta.data.cash >= cost && !inRoom;
+        const can = cost !== null && meta.data.cash >= cost;
         const fx = UPGRADE_FX[u.id]?.[lv] ?? "";
         return h("div", { class: `up${cost === null ? " maxed" : ""}` },
           h("div", { class: "up-t" }, h("b", null, u.name), h("span", { class: "pips" }, ...Array.from({ length: max }, (_, i) => h("i", { class: i < lv ? "on" : "" })))),
@@ -275,7 +287,7 @@ export class Lobby {
           fx && cost !== null ? h("div", { class: "up-fx" }, "Next: " + fx) : null,
           h("button", {
             class: `btn small buy${can ? " primary" : ""}`, type: "button", disabled: !can,
-            on: { click: () => { if (meta.buy(u.id)) { this.cb.gesture(); this.creator.refresh(); } } },
+            on: { click: () => { void meta.buy(u.id).then((ok) => { if (ok) { this.cb.gesture(); this.creator.refresh(); } }); } },
           }, cost === null ? "Maxed" : money(cost)));
       }),
       h("div", { class: "hint" }, "Cash is only earned by extracting at a Freight Elevator. Banked loot survives a wipe."),
