@@ -451,12 +451,6 @@ export class EntityRenderer {
   }
 
   // ───── sprites ─────
-  /** Every texture this layer owns (lazy frame sheets + shared sprites). Lets leak checks separate them from per-floor textures. */
-  ownedTextures(): Set<THREE.Texture> {
-    const out = new Set<THREE.Texture>([this.glintTex, this.glowTex, this.amberTex, this.crateTex, this.woodTex, ...this.markTex]);
-    for (const f of this.frames.values()) f.forEach((t) => out.add(t));
-    return out;
-  }
   private framesFor(arch: EnemyId): THREE.CanvasTexture[] {
     let f = this.frames.get(arch);
     if (!f) { f = makeFrames(arch); this.frames.set(arch, f); }
