@@ -1,0 +1,88 @@
+# AGENT HANDOFF — everything known about STRATUM ZERO
+
+For any coding agent (Claude, Gemini, Codex, Kilo, OpenHands, humans) picking this repo up. Read in this order: this file → `docs/AGENTS.md` (non-negotiable rules) → `docs/HANDOFF.md` (original design) → `README.md` → topic docs (`ACCOUNTS.md`, `AUDIO.md`, `FLOOR_CONTENT.md`, `OPS.md`, `UI.md`, `DEPLOY_LXC.md`).
+
+## 1. What this is
+First-person co-op (1–4) split-reality extraction horror roguelike for browsers (desktop + mobile). TypeScript monorepo (npm workspaces `shared`, `server`, `client`). Server is authoritative (Node 22 + `ws`, 20 Hz). Client is Vite + Three.js with a low-res dithered PS1 look. Deployed on a Proxmox LXC at https://stratum.noahs.world behind Zoraxy + Cloudflare.
+
+## 2. Hard rules (from `docs/AGENTS.md`, restated)
+1. **Never leak private hallucinations.** `private` entities, fake crates, hallucination audio, `hudOverride`, reality results go ONLY to the owning socket. All per-viewer output flows through `server/systems/splitReality.ts` (`entitiesFor`, `itemsFor`, `audio`) and `room.fx`/`room.notice` to the owner. Entity ids are opaque random ids. `server/test/leak.ts` audits raw frames; keep it passing.
+2. **Determinism:** floor generation lives only in `shared/levelGen.ts` (+ `shared/features.ts`) using `shared/rng.ts` (mulberry32). No `Math.random()` in map generation or prop placement. Server gameplay randomness and client cosmetics may use it.
+3. **Mobile perf:** one low-res render target + ONE fullscreen Bayer-dither blit pass. No SSAO/bloom/SSR. Dispose geometries/materials/textures on floor swap. Canvas `touch-action: none`. Test UI at 390×844 and 844×390.
+4. **Before finishing any ticket:** `npm run typecheck` and `npm run build` (root runs all workspaces). Any `shared/protocol.ts` change must update `server/rooms/validate.ts`, the `GameRoom` handlers, and `client/src/net/wsClient.ts` together.
+5. Server authority: Lucidity, damage, loot, banking, cash, upgrades, achievements are server-side. Client prediction only for movement (shared `stepPlayer`).
+
+## 3. Repo map
+```
+shared/        protocol.ts (WS contract) · constants.ts (tuningFor difficulty table, tick, biomes) · items.ts (ITEMS, UPGRADES)
+               levelGen.ts + features.ts (deterministic floors, hazards, doors, ore) · movement.ts (stepPlayer, collision, LOS, shared by client+server)
+               achievements.ts (RunStats, ProfileData, applyRunResult, bestiary) · itemSync.ts (delta item mirror) · chatPresets.ts · daily.ts · rng.ts · types.ts
+server/        index.ts (HTTP /health /metrics /api/*, WS upgrade, origin check, rate limits)
+  rooms/       GameRoom.ts (tick loop, lobby/run phases, snapshots) · validate.ts (parseClientMsg) · state.ts · testHooks.ts (STRATUM_TEST=1 only)
+  systems/     enemyAI.ts (8 archetypes + Foreman) · lucidity.ts · splitReality.ts · perception.ts · combat.ts · loot.ts · pathing.ts
+               director.ts (scripted events) · floorState.ts (hazards/doors/ore runtime) · tools.ts · runMeta.ts
+  accounts/    JSON-file store (scrypt passwords, account keys, sessions), HTTP API, run-save/resume, server-owned profile
+  social/ ops/ public rooms, ready/kick, chat (presets+text), metrics, logging, graceful shutdown, admin
+  test/        bot.ts world.ts social.ts accounts.ts leak.ts netbench.ts
+client/src/
+  engine/      renderer.ts (low-res RT + blit + lamp) · input.ts (desktop+touch) · audio.ts · prediction.ts · interpolation.ts · fullscreen.ts
+  world/       meshBuilder.ts (floors) · characterMesh.ts (avatars + FPS ViewModel) · entityVisuals.ts (ink billboards) · textures.ts · featureVisuals.ts
+  game/        game.ts (central game loop & wiring) · shell.ts · tutorial.ts · journal.ts · meta.ts · prefs.ts · featureLayer.ts · gamepad.ts · lore.ts …
+  ui/          title, auth, lobby, creator, hud, settingsUi, recap, journalUi, chatWheel, captions, social, screens.css, ui.css …
+  audio/       procedural music (adaptive), sfx, enemy voices, dsp
+  fx/          beamDust.ts, quality.ts (adaptive render scale / presets)
+e2e/           playthrough.mjs (+lib.mjs) full Playwright loop · features.mjs
+deploy/        auto-update.sh (pull-based deploy) · backup.sh/restore.sh/install-*.sh · systemd units
+tools/art/     scripts that regenerated docs/art (README art)
+docs/art/      banner, enemy sprites/cards, screenshots
+```
+
+## 4. Commands
+| Command | What |
+|---|---|
+| `npm install` / `npm ci` | install all workspaces |
+| `npm run dev` | server (tsx watch, :8080) + Vite client (proxies `/ws`, `/api`) |
+| `npm run typecheck` / `npm run build` | all workspaces (client build → `client/dist`) |
+| `npm test` | shared (levelGen/features/meta) + server (bot, world, social, accounts) |
+| `npm run test:leak` | split-reality leak audit (~40 s) |
+| `npm run test:accounts` / `test:social` / `test:audio` | focused suites |
+| `npm run test:e2e` | full Playwright playthrough (~8 min, heavy; run alone, not in parallel) · `test:e2e:features` |
+| `npm run bench -w server` | snapshot bandwidth bench |
+| `STRATUM_TEST=1` | enables `/__test/*` HTTP hooks (state, lucidity, spawn, teleport, collapse, give, …) used by tests; never set in prod |
+Env: `PORT`, `ALLOWED_ORIGIN` (comma list), `TRUST_PROXY`, `MAX_CONN_PER_IP`, `DATA_DIR` (accounts/saves; prod `/var/lib/stratum`), `ADMIN_TOKEN`, `STRATUM_FULL_ITEMS=1` (disable delta sync).
+Playwright + Chromium are preinstalled in the Claude cloud sandbox; use swiftshader GL. E2E timing checks flake under CPU load — rerun a scenario alone before assuming a bug (`node e2e/playthrough.mjs soak`).
+
+## 5. Architecture essentials
+- **Coordinates:** world x = cellX·4, z = cellY·4, y up; yaw 0 faces −Z; forward = (−sin, −cos). Grid collision (not Rapier) in `shared/movement.ts` — deliberate deviation from the original handoff for determinism and size.
+- **Protocol:** JSON over `/ws`. Client sends `input` (seq, dt≤0.1), `action`, `hotbar`, `elevator`, `start`, `chat`, `buy_upgrade`, etc.; server sends tailored `snapshot` each tick with delta items (`itemsD`; full list on floor_init/reconnect/every 100 ticks), `fx`, `hallucination_audio`, `reality_result`, `elevator_state`, `run_end` (+stats/achievements), `profile`, `chat`.
+- **Run loop:** hub → start (modes `normal` | `endless` | `daily`) → floors; odd floors = lift, even floors = Freight Elevator (Bank/Push/Extract, multiplier `pushMultiplier`). Collapse timer → Foreman (unkillable, windup before hit). Wipe keeps banked cash only. Normal/daily end at floor 12.
+- **Lucidity bands** drive private entity caps, fake footsteps/crates, HUD lies, distortion. Reality Check: second player within 4 s resolves: ≥50 lucidity dissolves, <50 spreads.
+- **Accounts:** username+password or generated account key; session tokens (hashed, 30 d); server-owned cash/upgrades/character/career/journal; run checkpoints enable "Resume run". Guests play unsaved. See `docs/ACCOUNTS.md`.
+- **Rendering:** constant light count (headlamp spot + few points) to avoid shader recompiles; quality tiers + adaptive resolution (`fx/quality.ts`).
+
+## 6. Deployment (production)
+- Host: Proxmox LXC CT 131 `stratum` (192.168.1.79, DHCP — reserve it). Debian 12, Node 22, nginx serving `client/dist` on :80 and proxying `/ws`, `/api`, `/health` to the Node server on :8080 (systemd `stratum.service`, `DATA_DIR=/var/lib/stratum`). Zoraxy has ONE rule `stratum.noahs.world` → `:80` (no virtual directories), Cloudflare in front.
+- **Auto-deploy is pull-based:** `stratum-update.timer` (≈every 1–2 min) runs `/usr/local/bin/stratum-update` (copy of `deploy/auto-update.sh`): fetch tracked branch → `npm ci` → typecheck → build → restart → health check → rollback + bad-commit marker on failure. **Pushing to the tracked branch (currently `claude/optimistic-mayer-e4vozq`; switch `BRANCH` in the unit/script to `main` after merge) deploys within minutes.** Agents cannot reach the LAN; they deploy by pushing.
+- Git in `/opt/stratum-zero/app` must run as the `stratum` user (`runuser -u stratum -- git …`); root-owned files in `.git` break the updater (the script now self-heals ownership).
+- Backups: `deploy/install-backup.sh` (nightly 03:17 UTC, 14-day retention) + `stratum-restore`. Details: `docs/DEPLOY_LXC.md`, `docs/OPS.md`.
+- Docker alternative: `docker-compose.yml`, `server/Dockerfile`, `client/Dockerfile` (never validated with a daemon).
+
+## 7. Process history / conventions
+- Work was built in stages by parallel agents: shared contract → server core + client engine → split reality + client game → QA/audit → content/UX → feature branches (`audio-music`, `visual-polish`, `ops-social`, `accounts-saves`, `readme-art`) merged into the working branch. Commit footers used: `Co-Authored-By: …` and a session link.
+- Default working branch: `claude/optimistic-mayer-e4vozq` (remote `origin/main` exists but is not what production tracks yet). Do not push other branches without permission; do not open PRs unless asked.
+- Prefer new files over editing hot shared files (`game.ts`, `GameRoom.ts`, `protocol.ts`) when several agents work concurrently; re-read before editing.
+
+## 8. Known issues / open items (as of this handoff)
+- Floor-swap **texture count did not plateau** in e2e `soak` (pre-existing); a fix was in progress — verify `soak` passes.
+- Flaky: `test:leak` (reality_result timeouts), `world.ts` (door/ore) — were under investigation; if they still flake, treat as real races.
+- FPS viewmodel: hands did not animate with weapon swings and some held items sat wrongly — fix in progress in `client/src/world/characterMesh.ts`.
+- Balance for squads reaching floors 6–8 is **unverified**; audio mix was verified only numerically (never listened to); Dockerfiles unvalidated; iPhone Safari has no Fullscreen API (PWA/Add-to-Home-Screen only).
+- Solo: going down counts as wipe (harsh by design; revisit).
+- Trait unlocks are not enforced server-side.
+- A fun/fear improvement backlog was being generated (4 lenses: fear, combat feel, co-op/progression, juice); check recent commits / `docs/` for the resulting plan.
+
+## 9. How to verify a change
+1. `npm run typecheck && npm run build && npm test && npm run test:leak`.
+2. UI/visual: run `npx tsx server/index.ts` + `npx vite` in `client/`, drive with Playwright (see `e2e/lib.mjs`: `openGame`, `registerAccount`, `passAuthGate`), screenshot at 1280×720, 390×844, 844×390 and LOOK at them.
+3. Gameplay/netcode: `STRATUM_TEST=1` hooks + `server/test/bot.ts` patterns; verify no private ids appear in B's frames.
+4. Push to the tracked branch → watch `https://stratum.noahs.world/health` for the new `commit` once the updater writes `deployed-version`.
