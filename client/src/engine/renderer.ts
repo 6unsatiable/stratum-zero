@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import type { Biome } from "@stratum/shared";
 import { isMobileDevice } from "./device";
+import { quality, AdaptiveScale } from "../fx/quality";
+import { beamState } from "../fx/beamDust";
 
 /**
  * Renderer: low-res offscreen RT + ONE fullscreen blit pass (Bayer dither, grit, CA, vignette, grain).
@@ -240,6 +242,12 @@ void main(){
   col *= mix(0.55, 1.0, v) * (1.0 - uIns * 0.25 * (1.0 - v));
   // hurt / flash overlay
   col = mix(col, uFlashColor, uFlash * 0.55);
+  // ballpoint/charcoal cross-hatching in the shadows: diagonal pen strokes darken the dim areas, a 2nd direction in the deepest
+  float lm = dot(col, vec3(0.333));
+  vec2 hp = floor(uv * uRes);
+  float h1 = step(0.5, fract((hp.x + hp.y) * 0.25 + floor(uTime * 6.0) * 0.17));
+  float h2 = step(0.5, fract((hp.x - hp.y) * 0.25 + 0.31));
+  col *= 1.0 - (smoothstep(0.34, 0.08, lm) * 0.22 * h1 + smoothstep(0.14, 0.02, lm) * 0.18 * h2);
   // 4x4 Bayer ordered dither, quantised to a gritty palette
   float b = bayer4(floor(uv * uRes));
   col = floor(col * uLevels + mix(0.5, b, uDither)) / uLevels;
@@ -281,12 +289,16 @@ export class Renderer {
   /** accessibility / settings hooks: Bayer strength 0..1 and a multiplier for full-screen flashes */
   ditherStrength = 1;
   flashScale = 1;
+  /** adaptive frame-time governor (multiplies resScale) */
+  readonly adapt = new AdaptiveScale(quality.budgetMs);
+  private sized = false;
+  private beamDir = new THREE.Vector3();
 
   constructor(canvas: HTMLCanvasElement, opts: RendererOptions = {}) {
     this.canvas = canvas;
     canvas.style.touchAction = "none";
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", alpha: false, stencil: false });
-    const shadows = opts.shadows ?? !this.isMobile;
+    const shadows = opts.shadows ?? quality.shadows;
     if (shadows) { this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = THREE.PCFShadowMap; }
     this.gl.setClearColor(0x000000, 1);
     this.gl.info.autoReset = false;
@@ -320,11 +332,12 @@ export class Renderer {
 
   /** Call on window resize (auto-called from constructor; hook into window 'resize' yourself). */
   resize(cssW = this.canvas.clientWidth || window.innerWidth, cssH = this.canvas.clientHeight || window.innerHeight) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.gl.setPixelRatio(dpr);
-    this.gl.setSize(cssW, cssH, false);
+    const dpr = Math.min(window.devicePixelRatio || 1, quality.maxDpr);
+    if (this.gl.getPixelRatio() !== dpr) this.gl.setPixelRatio(dpr);
+    if (cssW !== this.width || cssH !== this.height || !this.sized) { this.gl.setSize(cssW, cssH, false); this.sized = true; }
     this.width = cssW; this.height = cssH;
-    const rtW = Math.min(640, Math.max(Math.round(cssW * this.resScale), Math.min(cssW, 320)));
+    const eff = this.resScale * quality.resMul * this.adapt.factor;
+    const rtW = Math.min(640, Math.max(Math.round(cssW * eff), Math.min(cssW, 240)));
     const rtH = Math.max(2, Math.round(rtW * (cssH / cssW)));
     this.rtWidth = rtW; this.rtHeight = rtH;
     this.rt.setSize(rtW, rtH);
@@ -383,6 +396,8 @@ export class Renderer {
       camera.aspect = this.width / this.height; camera.updateProjectionMatrix();
     }
     this.lamp.update(dt, this.lucidity / 100);
+    camera.getWorldDirection(this.beamDir); beamState.dir.copy(this.beamDir); beamState.on = this.lamp.isOn; beamState.viewH = this.rtHeight;
+    if (dt > 0 && this.adapt.tick(dt)) this.resize(this.width, this.height);
     this.gl.info.reset();
     this.gl.setRenderTarget(this.rt);
     this.gl.render(scene, camera);

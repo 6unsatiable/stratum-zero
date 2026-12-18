@@ -5,6 +5,8 @@ import {
 } from "@stratum/shared";
 import { applyPS1 } from "../engine/renderer";
 import { TextureSet, type TexKind } from "./textures";
+import { BeamDust, beamState } from "../fx/beamDust";
+import { quality } from "../fx/quality";
 
 /**
  * buildFloorMesh(level, biome) -> FloorMesh
@@ -650,7 +652,7 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
   const meshes: THREE.Mesh[] = [];
   const mirrorGroup = new THREE.Group();
   const mirrorY = 0.01;
-  const waterMirror = mirrors.some((m) => m.kind === "water");
+  const waterMirror = mirrors.some((m) => m.kind === "water") && quality.level !== "low"; // low tier: skip reflected duplicate geometry (halves draw calls)
   let triangles = 0;
   for (const e of builders.values()) {
     if (e.b.empty) continue;
@@ -686,17 +688,9 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
     return { light: l, src: null as LightSource | null, k: 0 };
   });
 
-  // dust motes
-  const DUST = 70;
-  const dustPos = new Float32Array(DUST * 3);
-  const dustSeed = new Float32Array(DUST * 3);
-  for (let i = 0; i < DUST * 3; i++) dustSeed[i] = rng();
-  const dustGeo = new THREE.BufferGeometry();
-  dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
-  const dustMat = new THREE.PointsMaterial({ size: 0.006, color: biome === "sub_basalt" ? 0xaab4c0 : 0xb8a890, transparent: true, opacity: 0.55, depthWrite: false });
-  const dust = new THREE.Points(dustGeo, dustMat);
-  dust.frustumCulled = false;
-  group.add(dust);
+  // beam dust motes (only visible inside the headlamp cone)
+  const dust = new BeamDust(quality.dust, rng, biome === "sub_basalt" ? 0xaab8cc : 0xd0bc98);
+  group.add(dust.points);
 
   function tubeFlicker(i: number, t: number): number {
     const slot = Math.floor(t * (6 + i * 3));
@@ -752,17 +746,7 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
           slot.light.intensity = s.intensity * 3 * slot.k * (s.flicker ? s.flicker(time) : 1);
         } else slot.light.intensity = 0;
       }
-      // dust
-      const arr = dustGeo.attributes.position!.array as Float32Array;
-      for (let i = 0; i < DUST; i++) {
-        const sx = dustSeed[i * 3]!, sy = dustSeed[i * 3 + 1]!, sz = dustSeed[i * 3 + 2]!;
-        const R = 9;
-        const wx = ((((sx * 2 * R + time * (0.05 + sy * 0.08) * 1 - cam.x) % (2 * R)) + 2 * R) % (2 * R)) - R;
-        const wz = ((((sz * 2 * R + Math.sin(time * 0.2 + i) * 0.4 - cam.z) % (2 * R)) + 2 * R) % (2 * R)) - R;
-        const wy = ((((sy * 4 - time * 0.04 * (1 + sx)) % 4) + 4) % 4);
-        arr[i * 3] = cam.x + wx; arr[i * 3 + 1] = wy; arr[i * 3 + 2] = cam.z + wz;
-      }
-      dustGeo.attributes.position!.needsUpdate = true;
+      dust.update(time, cam, beamState.dir, beamState.on, beamState.viewH);
       void tmp;
     },
     stats: () => ({ meshes: meshes.length + hatchMeshes.length + (waterMirror ? mirrorGroup.children.length : 0), triangles }),
@@ -773,7 +757,7 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
       mats.all().forEach((m) => m.dispose());
       mats.extraTex.forEach((t) => t.dispose());
       mats.tex.dispose();
-      dustGeo.dispose(); dustMat.dispose();
+      dust.dispose();
       slots.forEach((s) => s.light.dispose());
       group.removeFromParent();
       group.clear();
