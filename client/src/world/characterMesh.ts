@@ -454,49 +454,77 @@ export function buildItemModel(itemId: string, opts: { overlay?: boolean } = {})
 }
 
 // ───────────────────────── ViewModel (FPS) ─────────────────────────
-export type ViewAnim = "swing" | "charge" | "fire" | "use" | "equip" | "check";
-export interface ViewUpdate { speed?: number; sprint?: boolean; crouch?: boolean; yawDelta?: number; pitchDelta?: number; lampOn?: boolean }
+export type ViewAnim = "swing" | "charge" | "fire" | "use" | "equip" | "check" | "hurt" | "dry";
+export interface ViewUpdate { speed?: number; sprint?: boolean; crouch?: boolean; down?: boolean; yawDelta?: number; pitchDelta?: number; lampOn?: boolean }
 
-const HOLD: Record<string, { pos: Vec3; rot: Vec3; scale?: number }> = {
-  pickaxe: { pos: [0.02, 0.02, -0.02], rot: [0.95, 0.12, 0.0] },
-  shovel: { pos: [0.02, 0.0, -0.02], rot: [0.85, 0.1, 0.0] },
-  flare_gun: { pos: [0, 0.02, -0.02], rot: [0.1, 0, 0] },
-  rivet_gun: { pos: [0, 0.02, -0.02], rot: [0.08, 0, 0] },
-  rusty_revolver: { pos: [0, 0.02, -0.02], rot: [0.12, 0, 0] },
-  road_flare: { pos: [0, 0.03, -0.02], rot: [0.75, 0, 0] },
-  rx_pills: { pos: [0, 0.05, -0.04], rot: [0, 0, 0] },
-  pocket_watch: { pos: [0, 0.05, -0.04], rot: [-0.6, 0, 0] },
-  med_kit: { pos: [0, 0.04, -0.08], rot: [0.3, 0, 0] },
-  sledgehammer: { pos: [0.02, 0.0, -0.02], rot: [0.9, 0.1, 0.0] },
-  blast_charge: { pos: [0, 0.02, -0.02], rot: [0.1, 0, 0] },
-  smoke_flare: { pos: [0, 0.03, -0.02], rot: [0.75, 0, 0] },
-  noise_maker: { pos: [0, 0.05, -0.04], rot: [0, 0, 0] },
-  chalk_ward: { pos: [0, 0.05, -0.04], rot: [0.3, 0, 0] },
-  battery: { pos: [0, 0.05, -0.04], rot: [0, 0, 0] },
-  gas_mask: { pos: [0, 0.05, -0.05], rot: [0.2, 0, 0] },
+/**
+ * Grip = how an item sits in the glove(s). `at` is the point of the item model that sits in the right fist, `pos`/`rot`/`scale`
+ * place that point in hand space (fist centre is (0,0,-0.03), -Z = fingers), `two` is where the LEFT hand holds the item
+ * (item space; absent = one-handed), `lq` how much the left forearm aligns with the item (0..1), `root` shifts the whole right arm.
+ */
+interface Grip { at: Vec3; pos: Vec3; rot: Vec3; scale?: number; two?: Vec3; lq?: number; root?: Vec3 }
+const FIST: Vec3 = [0, 0, -0.03];
+const PI = Math.PI;
+const GRIPS: Record<string, Grip> = {
+  pickaxe: { at: [0, 0, 0.03], pos: FIST, rot: [0.95, 0.2, 0], two: [0, 0, -0.34], lq: 0.45, root: [-0.05, 0.02, 0] },
+  shovel: { at: [0, 0, 0.12], pos: FIST, rot: [0.85, 0.16, 0], two: [0, 0, -0.3], lq: 0.45, root: [-0.05, 0.02, 0] },
+  sledgehammer: { at: [0, 0, 0.1], pos: FIST, rot: [0.95, 0.18, 0], two: [0, 0, -0.3], lq: 0.45, root: [-0.05, 0.02, 0] },
+  flare_gun: { at: [0, -0.06, 0.01], pos: FIST, rot: [0.1, 0, 0] },
+  rivet_gun: { at: [0, -0.09, 0.03], pos: FIST, rot: [0.08, 0, 0] },
+  rusty_revolver: { at: [0, -0.05, 0.05], pos: FIST, rot: [0.12, 0, 0] },
+  blast_charge: { at: [0.02, -0.03, 0.09], pos: FIST, rot: [0.12, 0.05, 0], two: [0.04, -0.03, -0.26], lq: 0.4, root: [-0.04, 0.02, 0] },
+  road_flare: { at: [0, 0, 0.02], pos: FIST, rot: [0.75, 0, 0], two: [0, 0, -0.2], lq: 0.2 },
+  smoke_flare: { at: [0, 0, -0.02], pos: FIST, rot: [0.75, 0, 0], two: [0, 0, -0.22], lq: 0.2 },
+  rx_pills: { at: [0, 0, 0], pos: [0, 0.01, -0.04], rot: [0.1, PI, 0], scale: 1.3 },
+  pocket_watch: { at: [0, 0.0, 0.0], pos: [0, 0.045, -0.04], rot: [-0.5, PI, 0], scale: 1.7 },
+  med_kit: { at: [0, 0, 0], pos: [0, 0.09, -0.05], rot: [0.25, PI, 0], two: [0, 0.07, 0], lq: 0.2, root: [-0.03, 0.04, 0] },
+  noise_maker: { at: [0, 0, 0], pos: [0, 0.07, -0.04], rot: [0.2, PI, 0], scale: 1.2 },
+  chalk_ward: { at: [0, 0, 0], pos: [0, 0.05, -0.04], rot: [0.5, PI, 0] },
+  battery: { at: [0, 0, 0], pos: [0, 0.08, -0.04], rot: [0.1, PI, 0], scale: 1.3 },
+  gas_mask: { at: [0, 0, 0], pos: [0, 0.1, -0.07], rot: [0.15, PI, 0], scale: 0.75 },
+  key_rust: { at: [0, 0.0, 0], pos: [0, 0.05, -0.05], rot: [0.3, 0.5, -0.2], scale: 1.5 },
+  key_brass: { at: [0, 0.0, 0], pos: [0, 0.05, -0.05], rot: [0.3, 0.5, -0.2], scale: 1.5 },
+  fuse: { at: [0, 0, 0], pos: [0, 0.08, -0.04], rot: [0.15, 0, 0] },
+  mine_log: { at: [0, 0, 0], pos: [0, 0.05, -0.08], rot: [-0.9, 0, 0], scale: 0.9 },
+  survey_compass: { at: [0, 0, 0], pos: [0, 0.05, -0.05], rot: [-0.7, PI, 0], scale: 1.1 },
+  obsidian_eye: { at: [0, 0, 0], pos: [0, 0.08, -0.07], rot: [0, PI, 0], scale: 0.9 },
+  quartz_cluster: { at: [0, 0, 0], pos: [0, 0.07, -0.05], rot: [0.3, 0, 0] },
+  shrine_idol: { at: [0, 0.05, 0], pos: [0, 0.03, -0.05], rot: [0.15, PI, 0] },
 };
-const DUR: Record<string, number> = { swing: 0.42, charge: 0.6, fire: 0.28, use: 0.9, equip: 0.35, check: 1.5 };
+const DEFAULT_GRIP: Grip = { at: [0, 0, 0], pos: [0, 0.07, -0.06], rot: [0.25, 0, 0] };
+const DUR: Record<string, number> = { swing: 0.42, charge: 0.6, fire: 0.28, use: 0.9, equip: 0.35, check: 1.5, hurt: 0.32, dry: 0.22 };
 const ease = (x: number) => x * x * (3 - 2 * x);
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+const pulse = (u: number, a: number, b: number) => ease(clamp01(u / a)) * (1 - ease(clamp01((u - (1 - b)) / b))); // rise over a, hold, fall over b (fractions of 1)
 
 export class ViewModel {
   readonly group = new THREE.Group();
   private kit = new Kit(true);
   private rightRoot = new THREE.Group(); private leftRoot = new THREE.Group();
+  private rightHand!: THREE.Group; private leftHand!: THREE.Group;
   private hand = new THREE.Group();
   private itemHolder = new THREE.Group();
   private item: ItemModel | null = null;
   private itemId: string | null = null;
+  private grip: Grip = DEFAULT_GRIP;
   private charm = new THREE.Group();
   private chain!: THREE.Mesh;
   private charmV = new THREE.Vector3(); private charmP = new THREE.Vector3(); private prevAnchor = new THREE.Vector3();
   private anim: { kind: ViewAnim; t: number; dur: number; hold?: boolean } | null = null;
+  private freeze = -1;
   /** settings: 0..1.5 multiplier for the walking bob of the held item */ bobScale = 1;
   private t = 0; private bob = 0; private sway = new THREE.Vector2(); private swayV = new THREE.Vector2();
-  private sprintK = 0; private crouchK = 0;
-  private wasHeld = false;
+  private sprintK = 0; private crouchK = 0; private downK = 0; private grabK = 0;
   private lastMuzzle = 0;
   private lampK = 1;
+  // scratch (no per-frame allocation)
+  private v1 = new THREE.Vector3(); private v2 = new THREE.Vector3(); private v3 = new THREE.Vector3(); private v4 = new THREE.Vector3();
+  private q1 = new THREE.Quaternion(); private q2 = new THREE.Quaternion(); private e1 = new THREE.Euler();
+  private readonly rBase = new THREE.Vector3(0.23, -0.27, -0.5);
+  private readonly lBase = new THREE.Vector3(-0.26, -0.3, -0.48);
+  private readonly lQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.05, 0.22, 0.05));
+  private readonly Z = new THREE.Vector3(0, 0, 1);
+  private readonly lShoulder = new THREE.Vector3(-0.42, -1.0, 0.3);
 
   constructor(cfg: CharacterConfig) {
     const k = this.kit, coat = col(cfg.coatColor, "#5a6b4a");
@@ -505,7 +533,7 @@ export class ViewModel {
     const sleeveC = cfg.outerwear === 3 ? new THREE.Color("#2e3036") : cfg.outerwear === 1 ? coat.clone().multiplyScalar(0.8) : coat;
     const mSleeve = k.mat(sleeveC, { emissive: 0.3 }), mCuff = k.mat(coat.clone().multiplyScalar(0.55), { emissive: 0.3 });
     const buildArm = (root: THREE.Group, side: number) => {
-      // forearm extends from lower-back to the hand at origin (-Z forward)
+      // forearm extends from lower-back to the hand at origin (-Z forward); the hand is a child of the arm so it moves with the root
       const arm = new THREE.Group(); root.add(arm);
       k.box(arm, 0.1, 0.1, 0.42, mSleeve, [0, -0.02, 0.28], [0.12, 0, 0]);
       k.box(arm, 0.112, 0.112, 0.07, mCuff, [0, -0.005, 0.06], [0.12, 0, 0]);
@@ -515,10 +543,10 @@ export class ViewModel {
       k.box(hand, 0.026, 0.03, 0.06, mGlove, [side * -0.06, 0.01, -0.055], [0, side * 0.6, 0]);
       return hand;
     };
-    this.rightRoot.position.set(0.23, -0.27, -0.5);
-    this.leftRoot.position.set(-0.26, -0.3, -0.48); this.leftRoot.rotation.set(0.05, 0.22, 0.05);
-    const rh = buildArm(this.rightRoot, 1); buildArm(this.leftRoot, -1);
-    rh.add(this.hand); this.hand.add(this.itemHolder);
+    this.rightRoot.position.copy(this.rBase);
+    this.leftRoot.position.copy(this.lBase); this.leftRoot.quaternion.copy(this.lQ);
+    this.rightHand = buildArm(this.rightRoot, 1); this.leftHand = buildArm(this.leftRoot, -1);
+    this.rightHand.add(this.hand); this.hand.add(this.itemHolder);
     this.group.add(this.leftRoot, this.rightRoot);
     // charm
     const cm = k.mat("#d6b24a", { emissive: 0.4 });
@@ -538,22 +566,32 @@ export class ViewModel {
   setItem(id: string | null) {
     if (id === this.itemId && this.item) return;
     this.item?.dispose(); this.item = null; this.itemId = id;
+    this.grip = (id && GRIPS[id]) || DEFAULT_GRIP;
     if (id) {
       this.item = buildItemModel(id, { overlay: true });
       this.itemHolder.add(this.item.group);
-      const h = HOLD[id] ?? { pos: [0, 0.02, -0.04], rot: [0.3, 0, 0] };
-      this.itemHolder.userData.base = h;
+      const g = this.grip, s = g.scale ?? 1;
+      this.item.group.position.set(-g.at[0], -g.at[1], -g.at[2]);
+      this.itemHolder.position.set(...g.pos); this.itemHolder.rotation.set(...g.rot); this.itemHolder.scale.setScalar(s);
     }
     this.trigger("equip");
   }
   /** Play an animation. "charge" holds at wind-up until release(). */
   trigger(kind: ViewAnim) {
     const hold = kind === "charge";
-    this.anim = { kind, t: 0, dur: DUR[kind] ?? 0.4, hold };
+    let dur = DUR[kind] ?? 0.4;
+    if (kind === "swing" && this.itemId === "sledgehammer") dur = 0.62;
+    this.anim = { kind, t: 0, dur, hold };
     if (kind === "fire" && this.item?.muzzle) { this.item.muzzle.visible = true; this.lastMuzzle = 0.06; this.item.muzzle.rotation.z = Math.random() * 3; }
   }
   /** Release a held charge into a heavy swing. */
-  release() { if (this.anim?.kind === "charge") this.anim = { kind: "swing", t: 0.1, dur: 0.38 }; }
+  release() { if (this.anim?.kind === "charge") this.anim = { kind: "swing", t: 0.1, dur: this.itemId === "sledgehammer" ? 0.58 : 0.38 }; }
+  /** Dev/test: freeze an animation at progress 0..1 (null = resume normal playback). */
+  debugPose(kind: ViewAnim | null, progress = 0) {
+    if (!kind) { this.freeze = -1; this.anim = null; return; }
+    this.trigger(kind); this.freeze = clamp01(progress);
+    if (this.anim) this.anim.hold = false;
+  }
 
   update(dt: number, u: ViewUpdate = {}) {
     this.t += dt;
@@ -562,6 +600,7 @@ export class ViewModel {
     const sp = u.speed ?? 0;
     this.sprintK += (((u.sprint && sp > 1) ? 1 : 0) - this.sprintK) * Math.min(1, dt * 8);
     this.crouchK += ((u.crouch ? 1 : 0) - this.crouchK) * Math.min(1, dt * 8);
+    this.downK += ((u.down ? 1 : 0) - this.downK) * Math.min(1, dt * 5);
     this.bob += dt * (sp * 2.0 + 0.0);
     const bobAmt = Math.min(1, sp / 3.2) * this.bobScale;
     // look sway spring
@@ -572,75 +611,156 @@ export class ViewModel {
     this.group.position.set(this.sway.x * 0.5 + Math.cos(this.bob * 0.5) * 0.012 * bobAmt, this.sway.y * 0.5 + Math.abs(Math.sin(this.bob * 0.5)) * 0.016 * bobAmt - 0.03 * this.crouchK + Math.sin(this.t * 1.3) * 0.002, 0);
     this.group.rotation.set(-this.sway.y * 0.5 + this.sprintK * 0.25, this.sway.x * 0.6, this.sprintK * -0.15 + this.sway.x * 0.3);
 
-    // item pose + animations
-    const hp = this.itemHolder; const base = (hp.userData.base as { pos: Vec3; rot: Vec3 }) ?? { pos: [0, 0, 0], rot: [0, 0, 0] };
-    const p = new THREE.Vector3(...base.pos), r = new THREE.Euler(base.rot[0], base.rot[1], base.rot[2]);
-    const hOff = new THREE.Vector3(); const hRot = new THREE.Euler();
-    if (this.sprintK > 0.01) { hOff.add(new THREE.Vector3(-0.04, -0.05, 0.0).multiplyScalar(this.sprintK)); hRot.x += 0.4 * this.sprintK; }
+    // ── hand rig: every offset below drives the RIGHT ARM ROOT (glove + sleeve + item together); the left arm follows or grabs ──
+    const id = this.itemId ?? "", g = this.grip;
+    let px = 0, py = 0, pz = 0, rx = 0, ry = 0, rz = 0; // right arm root offset / rotation (pivot = fist)
+    let wx = 0, wz = 0; // wrist flick (hand relative to forearm)
+    let gk = g.two ? 1 : 0; // left-hand grab weight
+    let lx = 0, ly = 0, lz = 0; // extra left offset when not grabbing
+    const heavy = id === "sledgehammer" ? 1.2 : 1;
+    const melee = ITEMS[id]?.category === "melee";
+    const breathe = Math.sin(this.t * 1.3) * 0.003;
+    py += breathe; ly -= breathe;
+    // sprint: arms pumped back and low, tools tucked
+    const sk = this.sprintK;
+    if (sk > 0.01) { px += -0.04 * sk; py += -0.05 * sk; rx += (melee || g.two ? -0.5 : -0.3) * sk; wx += 0.1 * sk; lx += 0.05 * sk; ly += -0.06 * sk; lz += 0.03 * sk; }
+    // walking bob of the arms (opposite phase)
+    if (bobAmt > 0.01) { const b = this.bob * 0.5; py += Math.sin(b * 2) * 0.006 * bobAmt; ly += Math.sin(b * 2 + 1.6) * 0.006 * bobAmt; }
+    if (this.crouchK > 0.01) { py -= 0.015 * this.crouchK; ly -= 0.015 * this.crouchK; }
+    // downed: hands sag and tremble
+    const dk = this.downK;
+    if (dk > 0.01) { py -= 0.17 * dk; px += 0.05 * dk; rx -= 0.3 * dk; wx -= 0.3 * dk; ly -= 0.22 * dk; lx -= 0.03 * dk; px += Math.sin(this.t * 17) * 0.003 * dk; gk *= 1 - dk; }
+
     const a = this.anim;
-    const melee = this.itemId === "pickaxe" || this.itemId === "shovel";
     if (a) {
-      a.t += dt;
+      if (this.freeze >= 0) a.t = this.freeze * a.dur; else a.t += dt;
       let u01 = clamp01(a.t / a.dur);
       if (a.hold) { // charge: ease into wind-up then tremble
         const w = ease(clamp01(a.t / a.dur));
-        hOff.add(new THREE.Vector3(0.08 * w, 0.12 * w, 0.1 * w)); hRot.x += 0.9 * w; hRot.z -= 0.5 * w;
-        if (a.t > a.dur) { hOff.x += Math.sin(this.t * 60) * 0.003; }
+        px += 0.06 * w; py += 0.1 * w; pz += 0.0 * w; rx += 0.6 * w; rz -= 0.3 * w; wx += 0.2 * w;
+        if (a.t > a.dur) px += Math.sin(this.t * 60) * 0.003;
         u01 = 0.5;
       } else switch (a.kind) {
         case "swing": {
           const wind = ease(clamp01(u01 / 0.28)), strike = ease(clamp01((u01 - 0.28) / 0.27)), rec = ease(clamp01((u01 - 0.6) / 0.4));
           const w = wind * (1 - strike), s = strike * (1 - rec);
           if (melee) {
-            hOff.add(new THREE.Vector3(0.1 * w - 0.22 * s, 0.1 * w - 0.12 * s, 0.08 * w - 0.2 * s));
-            hRot.x += 0.8 * w - 1.55 * s; hRot.z += -0.5 * w + 0.9 * s; hRot.y += 0.3 * w - 0.7 * s;
-          } else { hOff.z += -0.12 * Math.sin(u01 * Math.PI); hRot.x -= 0.3 * Math.sin(u01 * Math.PI); }
+            px += (0.08 * w - 0.12 * s) * heavy; py += (0.06 * w - 0.02 * s) * heavy; pz += (0.0 * w - 0.14 * s) * heavy;
+            rx += (0.3 * w - 0.9 * s) * heavy; rz += -0.3 * w + 0.5 * s; ry += 0.2 * w - 0.3 * s;
+            wx += 0.3 * w - 0.3 * s; // wrists cock back then snap through
+          } else { pz += -0.12 * Math.sin(u01 * PI); rx -= 0.3 * Math.sin(u01 * PI); ly += 0.03 * Math.sin(u01 * PI); }
           break; }
         case "fire": {
-          const k = Math.exp(-u01 * 7);
-          hOff.z += 0.09 * k; hOff.y += 0.02 * k; hRot.x += 0.32 * k;
+          const k = Math.exp(-u01 * 7), big = id === "blast_charge" ? 1.25 : id === "rusty_revolver" ? 1.2 : 1;
+          pz += 0.09 * k * big; py += 0.02 * k * big; rx += 0.32 * k * big; wx += 0.7 * k * big; // wrist kicks up
+          lz += 0.03 * k; ly += 0.015 * k;
+          break; }
+        case "dry": {
+          const k = Math.sin(u01 * PI);
+          pz += 0.025 * k; wx -= 0.25 * k; rx -= 0.05 * k; // trigger-pull click
+          break; }
+        case "hurt": {
+          const k = Math.exp(-u01 * 5) * (1 - u01);
+          px += Math.sin(u01 * 40) * 0.012 * k; py -= 0.06 * k; pz += 0.07 * k; rx += 0.25 * k; wx += 0.2 * k;
+          ly -= 0.05 * k; lz += 0.04 * k;
           break; }
         case "use": {
-          const k = Math.sin(clamp01(u01) * Math.PI);
-          hOff.add(new THREE.Vector3(-0.14 * k, 0.2 * k, 0.1 * k)); hRot.x -= 0.7 * k; hRot.y += 0.5 * k;
-          if (this.itemId === "pocket_watch") { hOff.add(new THREE.Vector3(-0.1, 0.12, 0.08).multiplyScalar(k)); }
+          const k = Math.sin(clamp01(u01) * PI);
+          switch (id) {
+            case "rx_pills": { // bottle to the mouth, tip, back
+              const m = pulse(u01, 0.3, 0.25);
+              px += -0.2 * m; py += 0.14 * m; pz += 0.03 * m; rx += 0.25 * m + 0.9 * m * ease(clamp01((u01 - 0.35) / 0.15)) * (1 - ease(clamp01((u01 - 0.6) / 0.15))); ry += 0.2 * m;
+              break; }
+            case "med_kit": { // lift the case, left hand pops the latches, shake of the lid
+              const m = pulse(u01, 0.3, 0.25);
+              px += -0.14 * m; py += 0.1 * m; pz += 0.0 * m; wx += 0.3 * m;
+              gk = m; wz += Math.sin(u01 * 30) * 0.08 * m;
+              break; }
+            case "road_flare": case "smoke_flare": { // strike on the cap with the left hand, then lob it
+              const st = pulse(clamp01(u01 / 0.5), 0.25, 0.25), th = ease(clamp01((u01 - 0.55) / 0.2)) * (1 - ease(clamp01((u01 - 0.75) / 0.25)));
+              px += -0.1 * st; py += 0.08 * st; pz += 0.0 * st; rx += 0.3 * st; gk = st; lx += Math.sin(u01 * 38) * 0.02 * st;
+              pz += -0.22 * th; py += 0.06 * th; rx -= 0.9 * th; wx -= 0.5 * th; gk *= 1 - th;
+              break; }
+            case "noise_maker": case "chalk_ward": { // underhand toss / place at feet
+              const wd = pulse(clamp01(u01 / 0.45), 0.7, 0.01), th = ease(clamp01((u01 - 0.4) / 0.2)) * (1 - ease(clamp01((u01 - 0.62) / 0.3)));
+              const down = id === "chalk_ward" ? 1 : 0;
+              pz += 0.1 * wd - 0.26 * th; py += (-0.08 * wd + 0.04 * th) * (1 - down) - 0.12 * th * down; rx += (0.6 * wd - 1.0 * th) * (1 - down) + 0.9 * th * down; wx -= 0.4 * th;
+              break; }
+            case "battery": case "gas_mask": { // to the headlamp / the face
+              const m = pulse(u01, 0.3, 0.3);
+              px += -0.2 * m; py += (id === "battery" ? 0.4 : 0.22) * m; pz += 0.0 * m; wx += 0.6 * m;
+              if (id === "gas_mask") ly += 0.16 * k;
+              break; }
+            default: { // generic: raise and inspect
+              px += -0.14 * k; py += 0.16 * k; pz += 0.0 * k; wx += 0.7 * k; ry += 0.4 * k;
+            }
+          }
           break; }
         case "check": {
-          const k = Math.sin(clamp01(u01) * Math.PI);
-          hOff.add(new THREE.Vector3(-0.12 * k, 0.16 * k, 0.1 * k)); hRot.x -= 0.6 * k; hRot.z += 0.2 * k;
+          const k = pulse(u01, 0.2, 0.2);
+          if (id === "pocket_watch") { px += -0.17 * k; py += 0.2 * k; pz += 0.0 * k; wx += 1.0 * k; ry += 0.2 * k; }
+          else { px += -0.12 * k; py += 0.14 * k; pz += 0.0 * k; wx += 0.6 * k; rz += 0.2 * k; }
           break; }
         case "equip": {
           const k = 1 - ease(u01);
-          hOff.y -= 0.35 * k; hOff.z += 0.1 * k; hRot.x += 0.8 * k;
+          py -= 0.35 * k; pz += 0.0 * k; rx += 0.8 * k; wx += 0.4 * k; ly -= 0.3 * k; lz += 0.08 * k;
           break; }
       }
-      if (!a.hold && a.t >= a.dur) this.anim = null;
+      if (!a.hold && a.t >= a.dur && this.freeze < 0) this.anim = null;
     }
-    hp.position.copy(p).add(hOff); hp.rotation.set(r.x + hRot.x, r.y + hRot.y, r.z + hRot.z);
+    this.grabK += (gk - this.grabK) * Math.min(1, dt * 14);
+    if (this.freeze >= 0) this.grabK = gk;
+
+    // apply right arm
+    const R = this.rightRoot, rh = this.rightHand, hp = this.itemHolder;
+    const root = g.root;
+    R.position.set(this.rBase.x + px + (root ? root[0] : 0), this.rBase.y + py + (root ? root[1] : 0), this.rBase.z + pz + (root ? root[2] : 0));
+    // big rotations are shared: the forearm only takes part of it, the wrist the rest (so the sleeve never swings across the lens)
+    // the elbow stays put: when the fist rises/moves sideways the forearm tilts about it (and the wrist cancels the tilt so the item keeps its pose)
+    const tx = Math.max(-0.4, Math.min(0.7, py * 2.2)), ty = Math.max(-0.5, Math.min(0.5, -px * 2.2));
+    R.rotation.set(rx * 0.4 + tx, ry * 0.6 + ty, rz * 0.5);
+    rh.rotation.set(wx + rx * 0.6 - tx, ry * 0.4 - ty, wz + rz * 0.5);
+    R.updateMatrix(); rh.updateMatrix(); hp.updateMatrix();
+    // left arm: idle = shadows the right a little; grab = hand wraps the item at g.two (or a per-item point)
+    const L = this.leftRoot, gkk = this.grabK;
+    L.position.set(this.lBase.x + lx + px * 0.35, this.lBase.y + ly + py * 0.5, this.lBase.z + lz + pz * 0.5);
+    L.quaternion.copy(this.lQ);
+    if (gkk > 0.001 && g.two) {
+      const v = this.v1.set(g.two[0] - g.at[0], g.two[1] - g.at[1], g.two[2] - g.at[2]);
+      v.applyMatrix4(hp.matrix).applyMatrix4(rh.matrix).applyMatrix4(R.matrix); // item point in viewmodel space
+      if (v.z > -0.3) v.z = -0.3; // never let the grabbing hand reach the lens
+      // forearm runs from the grab point back to the left shoulder (so it never lies along the item or over the right arm);
+      // the twist follows the item a little (lq) so the glove reads as wrapped round it
+      this.v4.copy(this.lShoulder).sub(v).normalize();
+      this.q2.setFromUnitVectors(this.Z, this.v4);
+      this.q1.copy(R.quaternion).multiply(rh.quaternion).multiply(hp.quaternion);
+      this.q2.slerp(this.q1, (g.lq ?? 0.4) * 0.35);
+      this.v2.set(0, 0.005, -0.03).applyQuaternion(this.q2); // fist centre offset in the left root
+      this.v3.copy(v).sub(this.v2);
+      L.position.lerp(this.v3, gkk);
+      L.quaternion.slerp(this.q2, gkk);
+    }
     if (this.item) {
       this.item.update(dt, this.t);
       if (this.item.muzzle && this.lastMuzzle > 0) { this.lastMuzzle -= dt; if (this.lastMuzzle <= 0) this.item.muzzle.visible = false; }
     }
-    this.wasHeld = !!a?.hold;
 
-    // wrist charm spring (camera space)
-    this.group.updateMatrix();
-    const anchor = new THREE.Vector3(0.24, -0.3, -0.42).add(hOff).add(new THREE.Vector3(this.group.position.x, this.group.position.y, 0));
-    const target = anchor.clone().add(new THREE.Vector3(0.0, -0.17 - this.crouchK * 0.01, 0.03));
+    // wrist charm spring (camera space), hangs off the right wrist
+    const anchor = this.v1.set(0.24 + px, -0.3 + py, -0.42 + pz).add(this.v4.set(this.group.position.x, this.group.position.y, 0));
+    const target = this.v2.copy(anchor).add(this.v3.set(0.0, -0.17 - this.crouchK * 0.01, 0.03));
     const dtc = Math.min(dt, 0.033);
-    const accel = target.clone().sub(this.charmP).multiplyScalar(140).sub(this.charmV.clone().multiplyScalar(7.5));
-    accel.add(new THREE.Vector3(-(u.yawDelta ?? 0) * 90, (u.pitchDelta ?? 0) * 90, 0));
-    accel.add(new THREE.Vector3(0, 0, anchor.clone().sub(this.prevAnchor).z * -400));
-    this.charmV.addScaledVector(accel, dtc); this.charmP.addScaledVector(this.charmV, dtc);
+    const A = this.v3.copy(target).sub(this.charmP).multiplyScalar(140).addScaledVector(this.charmV, -7.5);
+    A.x += -(u.yawDelta ?? 0) * 90; A.y += (u.pitchDelta ?? 0) * 90; A.z += (anchor.z - this.prevAnchor.z) * -400;
+    this.charmV.addScaledVector(A, dtc); this.charmP.addScaledVector(this.charmV, dtc);
     this.prevAnchor.copy(anchor);
     // keep the chain at its natural length
-    const dv = this.charmP.clone().sub(anchor); const L = dv.length();
-    if (L > 0.22) this.charmP.copy(anchor).addScaledVector(dv, 0.22 / L);
+    const dv = this.v3.copy(this.charmP).sub(anchor); const Ln = dv.length();
+    if (Ln > 0.22) { this.charmP.copy(anchor).addScaledVector(dv, 0.22 / Ln); dv.copy(this.charmP).sub(anchor); }
+    const len = dv.length();
     this.charm.position.copy(this.charmP); this.charm.rotation.z = Math.atan2(dv.x, -dv.y) * 0.6; this.charm.rotation.x = Math.sin(this.t * 2) * 0.1;
-    const mid = anchor.clone().add(this.charmP).multiplyScalar(0.5);
-    this.chain.position.copy(mid);
-    this.chain.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dv.length() > 1e-4 ? dv.clone().normalize() : new THREE.Vector3(0, -1, 0));
-    this.chain.scale.set(1, 1, Math.max(0.001, dv.length() * 0.95));
+    this.chain.position.copy(anchor).add(this.charmP).multiplyScalar(0.5);
+    if (len > 1e-4) this.chain.quaternion.setFromUnitVectors(this.Z, dv.multiplyScalar(1 / len)); else this.chain.quaternion.setFromUnitVectors(this.Z, this.v2.set(0, -1, 0));
+    this.chain.scale.set(1, 1, Math.max(0.001, len * 0.95));
   }
 
   dispose() {

@@ -7,6 +7,7 @@ import {
 import { Renderer, ps1Uniforms } from "../engine/renderer";
 import { Input, setItemIconResolver, type InputState } from "../engine/input";
 import { Prediction } from "../engine/prediction";
+import { enterFullscreen, installFullscreen, autoFullscreen } from "../engine/fullscreen";
 import { Interpolator } from "../engine/interpolation";
 import { AudioEngine } from "../engine/audio";
 import { EnemyAudio } from "../audio/enemies";
@@ -166,6 +167,7 @@ export class Game {
     this.camera = this.renderer.createCamera();
     this.input = new Input({ element: canvas });
     this.audio.attachUnlock();
+    installFullscreen(() => this.mode !== "hub" || this.joining || !!this.roomCode);
     setItemIconResolver(itemIconHtml);
     this.mirrors = new MirrorRig(this.scene);
     this.entities.setCamera(this.camera);
@@ -403,6 +405,7 @@ export class Game {
   // ───────────────────────── session control ─────────────────────────
   private startRoom(code: string, solo: boolean, isPublic = false, resume = false) {
     if (this.joining) return;
+    if (autoFullscreen()) void enterFullscreen();
     this.joining = true; this.autoStart = solo; this.autoResume = resume; this.lastRoomCode = code;
     this.lobby.setBusy(solo ? "Entering the mine..." : "Joining room...");
     void this.shell.screens.cover({ title: solo ? "DESCENDING" : "JOINING", sub: solo ? (this.forceTutorial ? "Training descent" : "Solo descent") : `Room ${code}`, progress: true }, 380);
@@ -676,7 +679,7 @@ export class Game {
     switch (k) {
       case "hurt": {
         const dmg = m.value ?? 10; const phantom = m.text === "phantom";
-        this.hud.hurt(phantom ? 12 : Math.max(8, dmg)); this.shake = Math.max(this.shake, clamp(dmg / 30, 0.25, 1));
+        this.hud.hurt(phantom ? 12 : Math.max(8, dmg)); if (m.text !== "bleed") this.view3d.trigger("hurt"); this.shake = Math.max(this.shake, clamp(dmg / 30, 0.25, 1));
         this.renderer.flashScreen(phantom ? 0.35 : clamp(0.3 + dmg / 60, 0.3, 0.9), phantom ? "#7cffc0" : "#ff2a1a");
         if (m.text === "bleed") break;
         this.audio.hurt(phantom ? 8 : dmg);
@@ -911,7 +914,7 @@ export class Game {
     const selIdx = performance.now() < this.selUntil ? this.selLocal : (self?.sel ?? 0);
     const held = self?.hotbar[selIdx]?.itemId || null;
     if (held !== this.viewItem) { this.viewItem = held ?? ""; this.view3d.setItem(held); if (held) this.audio.weapon(held, "equip"); }
-    this.view3d.update(dt, { speed: this.speed, sprint: s.sprint && this.speed > 1, crouch, yawDelta: s.yawDelta, pitchDelta: s.pitchDelta, lampOn: s.headlamp });
+    this.view3d.update(dt, { speed: this.speed, sprint: s.sprint && this.speed > 1, crouch, yawDelta: s.yawDelta, pitchDelta: s.pitchDelta, lampOn: s.headlamp, down: state === "down" });
     if (this.input.isMobile && self) this.input.setHotbar(self.hotbar.map((sl) => ({ itemId: sl.itemId || undefined, count: sl.count })), selIdx);
     if (s.headlampToggled) this.audio.headlampClick(s.headlamp);
     this.entities.setWatchActive(performance.now() < this.watchUntil);
@@ -969,11 +972,11 @@ export class Game {
     if (s.primary && item && ready) {
       const def = ITEMS[item];
       const ranged = def?.category === "ranged";
-      if (ranged && (stack?.count ?? 0) <= 0) { this.audio.weapon(item, "empty"); this.cooldownUntil = nowMs + 300; }
+      if (ranged && (stack?.count ?? 0) <= 0) { this.audio.weapon(item, "empty"); this.view3d.trigger("dry"); this.cooldownUntil = nowMs + 300; }
       else {
         this.cooldownUntil = nowMs + (COOLDOWN[item] ?? 300);
         this.send({ t: "action", kind: "primary", slot: sel, dir });
-        if (item === "pickaxe" || item === "shovel") { this.view3d.trigger("swing"); this.audio.weapon(item, "swing"); setTimeout(() => this.audio.weapon(item, "hit"), 170); }
+        if (def?.category === "melee") { this.view3d.trigger("swing"); this.audio.weapon(item, "swing"); setTimeout(() => this.audio.weapon(item, "hit"), 170); }
         else if (ranged) { this.view3d.trigger("fire"); this.audio.weapon(item, "fire"); this.renderer.flashScreen(item === "rusty_revolver" ? 0.3 : 0.15, "#ffd890"); this.shake = Math.max(this.shake, item === "rusty_revolver" ? 0.35 : 0.15); }
         else { this.view3d.trigger("use"); this.audio.weapon(item, "use"); }
       }
@@ -1157,7 +1160,7 @@ export class Game {
   }
   /** Dev/test: rebuild the current floor mesh `n` times (dispose -> build) and report renderer memory after each cycle. */
   leakTest(n: number, floors?: number[]) {
-    const out: Array<{ floor: number; geometries: number; textures: number; programs: number }> = [];
+    const out: Array<{ floor: number; geometries: number; textures: number; programs: number; texRefs: number }> = [];
     const seed = this.floorSeed;
     for (let i = 0; i < n; i++) {
       const f = floors ? floors[i % floors.length]! : this.floor;
@@ -1167,17 +1170,27 @@ export class Game {
       this.renderer.applyBiome(this.scene, biome);
       this.fm = buildFloorMesh(lv, biome);
       this.scene.add(this.fm.group);
+      this.feat.onFloor(lv, biome, 0); // feature visuals (per-floor canvas textures) are swapped with the floor too
       this.mirrors.setPlanes(this.fm.mirrors);
       this.renderer.render(this.scene, this.camera, 0.016);
       const m = this.renderer.info();
-      out.push({ floor: f, geometries: m.geometries, textures: m.textures, programs: m.programs });
+      out.push({ floor: f, geometries: m.geometries, textures: m.textures, programs: m.programs, texRefs: this.sceneStats().texRefs });
     }
     return out;
   }
   sendRaw(m: ClientMsg) { this.net.send(m); }
   sceneStats() {
-    let n = 0; this.scene.traverse(() => n++);
-    return { objects: n, geometries: this.renderer.gl.info.memory.geometries, textures: this.renderer.gl.info.memory.textures };
+    // texRefs: unique per-floor textures (not the entity layer's cached sheets) referenced by scene materials. Unlike gl.info.memory.textures (counts only what has been
+    // uploaded, so it moves with what happens to be in view) this is independent of the camera.
+    const owned = this.entities.ownedTextures(); // lazily cached enemy/pickup sheets: bounded by the roster, not by floors
+    let n = 0; const refs = new Set<THREE.Texture>();
+    this.scene.traverse((o) => {
+      n++;
+      const mats = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      if (!mats) return;
+      for (const m of Array.isArray(mats) ? mats : [mats]) for (const v of Object.values(m)) if (v && (v as THREE.Texture).isTexture) { if (!owned.has(v as THREE.Texture)) refs.add(v as THREE.Texture); }
+    });
+    return { objects: n, texRefs: refs.size, geometries: this.renderer.gl.info.memory.geometries, textures: this.renderer.gl.info.memory.textures };
   }
 }
 
