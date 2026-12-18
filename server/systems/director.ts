@@ -1,6 +1,7 @@
 import { TICK_MS, bfs, isWalkable, tuningFor, worldToCell, type Ambush, type EnemyId } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { cellCenter } from "./pathing";
+import { Pacing } from "./pacing";
 
 /**
  * Scripted events: lights-out blackout, whisper storm, the elevator power-flicker set piece, long-hall ambush and the
@@ -21,7 +22,10 @@ export class Director {
   private blackoutLive = false;
   private stormLive = false;
 
-  constructor(private readonly room: GameRoom) {}
+  readonly pacing: Pacing;
+  /** Set before reset() when the squad includes a first-timer (D passes the join flag). */
+  newbie = false;
+  constructor(private readonly room: GameRoom) { this.pacing = new Pacing(room); }
 
   get blackoutActive(): boolean { return this.room.tick < this.blackoutUntil; }
   get flickering(): boolean { return this.room.tick < this.flickerUntil; }
@@ -31,6 +35,7 @@ export class Director {
     this.blackoutUntil = this.stormUntil = this.flickerUntil = 0;
     this.blackoutLive = this.stormLive = false;
     this.bossAnnounced = false;
+    this.pacing.reset(this.newbie);
     const total = room.collapseTotalMs;
     this.blackoutAt = Math.random() < t.blackout ? now + ticks(total * rnd(0.2, 0.65)) : -1;
     this.stormAt = Math.random() < t.whisperStorm ? now + ticks(total * rnd(0.3, 0.7)) : -1;
@@ -77,6 +82,7 @@ export class Director {
       room.broadcast({ t: "event", kind: "power_flicker", ms: 0, text: "Power stable." });
     }
     if (!this.bossAnnounced && tick % 10 === 0) this.checkBoss();
+    this.pacing.update();
   }
 
   startBlackout(): void {

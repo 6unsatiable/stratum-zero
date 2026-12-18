@@ -35,7 +35,7 @@ class Bot {
   raw: string[] = [];
   mirror = new ItemMirror();
   snap: Snap | null = null;
-  fx: Array<{ kind: string; text?: string }> = [];
+  fx: Array<{ kind: string; text?: string; pos?: number[]; at?: number[] }> = [];
   results: Array<{ outcome: string; targetPos: number[] }> = [];
   audio = 0;
   seq = 0;
@@ -50,7 +50,7 @@ class Bot {
         if (m.t === "joined") this.id = m.id;
         else if (m.t === "floor_init") this.mirror.reset();
         else if (m.t === "snapshot") { m.items = this.mirror.apply(m); this.snap = m; }
-        else if (m.t === "fx") this.fx.push({ kind: m.kind, text: m.text });
+        else if (m.t === "fx") this.fx.push({ kind: m.kind, text: m.text, pos: m.pos, at: this.snap ? [this.snap.self.pos[0], this.snap.self.pos[2]] : undefined });
         else if (m.t === "reality_result") this.results.push({ outcome: m.outcome, targetPos: m.targetPos });
         else if (m.t === "hallucination_audio") this.audio++;
       });
@@ -82,7 +82,7 @@ async function waitFor(cond: () => boolean, ms: number, what: string) {
 
 async function main() {
   server = spawn(process.execPath, ["--import", "tsx", "index.ts"], {
-    cwd: new URL("..", import.meta.url).pathname, env: { ...process.env, PORT: String(PORT), STRATUM_TEST: "1", DATA_DIR: mkdtempSync(join(tmpdir(), "sz-leak-")) }, stdio: ["ignore", "pipe", "inherit"],
+    cwd: new URL("..", import.meta.url).pathname, env: { ...process.env, PORT: String(PORT), STRATUM_TEST: "1", STRATUM_PACING_FAST: "1", DATA_DIR: mkdtempSync(join(tmpdir(), "sz-leak-")) }, stdio: ["ignore", "pipe", "inherit"],
   });
   let up = false;
   server.stdout!.on("data", (d) => { if (String(d).includes("server on")) up = true; });
@@ -252,6 +252,27 @@ async function main() {
     for (const id of m.itemsD?.del ?? []) { if (!sentB.has(id)) orphanRef++; sentB.delete(id); }
   }
   check(orphanRef === 0, "B's deltas only ever update/remove ids B was already sent");
+
+  // ── Workstream A: pacing micro events (shock_tick fx, footsteps/knock audio) are strictly per-owner ──
+  console.log("pacing micro events");
+  await api("lucidity", { player: a.id, value: 100, pin: 0 });
+  await api("lucidity", { player: b.id, value: 100, pin: 0 });
+  await api("enemies", { clear: 1 });
+  a.fx.length = 0; b.fx.length = 0;
+  const rawA0 = a.raw.length, rawB0 = b.raw.length;
+  await sleep(14000);
+  const tickA = a.fx.filter((f) => f.kind === "shock_tick"), tickB = b.fx.filter((f) => f.kind === "shock_tick");
+  check(tickA.length > 0 && tickB.length > 0, `each player got its own micro events (A ${tickA.length}, B ${tickB.length})`);
+  // shock_tick carries the owner's own position; it must never be the other player's
+  const bad = [...tickA.filter((f) => f.pos && f.at && Math.hypot(f.pos[0]! - f.at[0]!, f.pos[2]! - f.at[1]!) > 3), ...tickB.filter((f) => f.pos && f.at && Math.hypot(f.pos[0]! - f.at[0]!, f.pos[2]! - f.at[1]!) > 3)];
+  check(bad.length === 0, "every shock_tick is anchored on its own recipient");
+  const audioA = a.raw.slice(rawA0).filter((r) => r.includes('"hallucination_audio"')).length, audioB = b.raw.slice(rawB0).filter((r) => r.includes('"hallucination_audio"')).length;
+  check(audioA > 0 && audioB > 0, `micro audio delivered per owner (A ${audioA}, B ${audioB})`);
+  // Fix-up: with both players' micro events running, ids/hallucination sets must still not cross (existing id audit re-run on new frames)
+  const newIdsA = new Set<string>();
+  for (const r of a.raw.slice(rawA0)) { if (!r.startsWith('{"t":"snapshot"')) continue; for (const e of (JSON.parse(r) as Snap).entities) if (e.scope === "private") newIdsA.add(e.id); }
+  const rawBNew = b.raw.slice(rawB0).join("\n");
+  check([...newIdsA].every((id) => !rawBNew.includes(`"${id}"`)), "no private id from A appears in B's frames during micro events");
 
   console.log("PASS (split-reality leak test)");
   a.ws.close(); b.ws.close();
