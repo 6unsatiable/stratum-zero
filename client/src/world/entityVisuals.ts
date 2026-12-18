@@ -327,6 +327,13 @@ export class EntityRenderer {
 
   // ───── dissolve / particles ─────
   /** Chalk-dust pop at pos (reality check shatter). Pass kind "graphite" for darker dust, "spark" for flare embers. */
+  /** Long-lived cached textures owned by this layer (excluded from per-floor texture leak accounting). */
+  ownedTextures(): Set<THREE.Texture> {
+    const s = new Set<THREE.Texture>([this.glintTex, this.glowTex, this.amberTex, this.crateTex, this.woodTex]);
+    for (const f of this.frames.values()) for (const t of f) s.add(t);
+    for (const t of this.markTex) s.add(t);
+    return s;
+  }
   dissolve(pos: Vec3, kind: "chalk" | "graphite" | "spark" = "chalk", count = 46) {
     const p = this.particles;
     const c = kind === "chalk" ? [0.92, 0.9, 0.82] : kind === "graphite" ? [0.35, 0.35, 0.38] : [1, 0.6, 0.25];
