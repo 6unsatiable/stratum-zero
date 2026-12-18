@@ -72,6 +72,12 @@ banked + carried loot). Greed is the game: *unbanked loot dies with you.*
 
 ## Features
 
+### Fun and fear pass (four merged workstreams)
+- **Horror AI and pacing (A):** the director paces tension with lulls and swells, near-miss and glimpse hallucinations, a Foreman that stalks and hoists on a ramp, telegraphed Whisperer ambushes, Mimic clasp tells and hit flinch. Enemy spawns read the room's live tuning (`room.tuning`), so Dread Cards and tiers change the mine.
+- **Atmosphere (B):** floor-depth and theme darkness, lamp battery and blackout, red collapse strobe, fractured-band camera sway, richer monster sprites and a dread audio layer. The Whisperer's `chalk_note` fx (owner-only) paints chalk scratches and ink creeping in from the screen edge.
+- **Juice (C):** one fx registry (`client/src/fx/registry.ts`) hosts core feedback (hitstop, FOV punch, damage numbers) and B's atmosphere handlers; a persistent objective tracker driven by the server's breaker/fuse state; fullscreen on play and a noise/lamp HUD.
+- **Progression (D):** Dread Card drafts, difficulty tiers, floor themes and the floor-12 finale, per-floor contracts, end-of-run Testimony, the clasp handshake, costly banking/recall, and resource scarcity.
+
 ### Server-authoritative, zero-leak split reality
 The 20 Hz Node server owns **all** truth: positions, damage, Lucidity, loot, banking. Every snapshot is built **per client** by a visibility filter. A `private` hallucination's ID, position and audio cue are only ever
 serialized to its owner, so there is nothing for a teammate to find in DevTools. This is enforced by an automated leak test (`npm run test:leak`) that inspects every packet sent to the *other* players.

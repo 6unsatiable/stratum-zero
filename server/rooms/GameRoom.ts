@@ -337,7 +337,7 @@ export class GameRoom {
   private sendFloorState(p?: Player) {
     const w = this.world;
     const msg: ServerMsg = {
-      t: "floor_state", keys: [...w.keys], fuses: w.fusesHeld, fusesNeeded: w.fusesNeeded, breaker: w.breaker, powered: w.powered,
+      t: "floor_state", keys: [...w.keys], fuses: w.fusesHeld, fusesInserted: w.fusesInserted, fusesNeeded: w.fusesNeeded, breaker: w.breaker, powered: w.powered,
       secretsFound: w.secretsFound, secretsTotal: this.level.features?.secrets.length ?? 0, oreLeft: w.oreLeft,
     };
     if (p) this.send(p, msg); else this.broadcast(msg);

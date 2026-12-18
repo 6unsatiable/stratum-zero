@@ -73,9 +73,11 @@ Playwright + Chromium are preinstalled in the Claude cloud sandbox; use swiftsha
 - Prefer new files over editing hot shared files (`game.ts`, `GameRoom.ts`, `protocol.ts`) when several agents work concurrently; re-read before editing.
 
 ## 8. Known issues / open items (as of this handoff)
+- **Merged fun/fear workstreams (A-D)** on branch `integ`; see `docs/FUN_SCARE_PLAN.md`. Hookups: atmosphere (B) is registered on C's fx registry via `installAtmosphere()` (`client/src/fx/atmosphere.ts`; `lull`/`swell` director events are forwarded into the registry as synthetic fx); `renderer.lucidityRoll` is added to camera roll in `Game.updateCamera`; enemy spawns/loot/floor state read `room.tuning` (cards + tier), not `tuningFor(room.floor)`; the objective tracker reads D's `floor_state` (`breaker` = floor needs it, `powered` = restored, `fuses` = held, `fusesInserted` = seated).
+- Not yet playtested end to end in a browser after the merge (no e2e run): run `npm run test:e2e` and `npm run test:e2e:features`, then the section-7 playtest of the plan. `prefs.darkness` (renderer.darkness 0/1/2) has no settings UI yet; renderer default is Standard. Some server code still uses `tuningFor(floor)` without cards (`floorState.populate`, `loot.populateFloor` default), only the room-driven paths pass `room.tuning`.
 - Floor-swap **texture count did not plateau** in e2e `soak` (pre-existing); a fix was in progress — verify `soak` passes.
 - Flaky: `test:leak` (reality_result timeouts), `world.ts` (door/ore) — were under investigation; if they still flake, treat as real races.
-- FPS viewmodel: hands did not animate with weapon swings and some held items sat wrongly — fix in progress in `client/src/world/characterMesh.ts`.
+- FPS viewmodel hands/grips fix and fullscreen-on-play are in the base. `EntityRenderer.ownedTextures()` was missing in the base branch (typecheck failed) and was added during the merge.
 - Balance for squads reaching floors 6–8 is **unverified**; audio mix was verified only numerically (never listened to); Dockerfiles unvalidated; iPhone Safari has no Fullscreen API (PWA/Add-to-Home-Screen only).
 - Solo: going down counts as wipe (harsh by design; revisit).
 - Trait unlocks are not enforced server-side.

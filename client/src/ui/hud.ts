@@ -1,3 +1,4 @@
+import { prefs } from "../game/prefs";
 import { ITEMS, type InventorySlot } from "@stratum/shared";
 import { h, money, clear } from "./dom";
 import { itemIcon } from "./icons";
@@ -10,6 +11,7 @@ export interface HudState {
   state: "alive" | "down" | "dead"; bleedMs: number;
   hotbar: InventorySlot[]; sel: number; pack: InventorySlot[]; packCap: number; carried: number; banked: number;
   prompt: string; collapse: number; floor: number; biomeName: string;
+  noise?: number; lamp?: number;
   fakeAmmo?: number; fakeTeammateHp?: Record<string, number>;
   roster: Array<{ id: string; name: string; state: "alive" | "down" | "dead"; fakeHp?: number; connected: boolean }>;
   tags: TagView[]; markers: MarkerView[];
@@ -46,6 +48,7 @@ export class Hud {
   private hpNum = h("span", { class: "num" }); private lucNum = h("span", { class: "num" });
   private stFill = h("div", { class: "stfill" });
   private vitals = h("div", { class: "vitals" });
+  private earRing = h("div", { class: "earring hidden", title: "Noise" }); private lampPip = h("div", { class: "lamppip hidden", title: "Lamp battery" }, h("i"));
   // hotbar
   private hotbar = h("div", { class: "hotbar" });
   private slotEls: Array<{ root: HTMLElement; icon: HTMLElement; cnt: HTMLElement; key: HTMLElement }> = [];
@@ -113,7 +116,7 @@ export class Hud {
     this.collapseEl.append(h("div", { class: "cbar" }, this.collapseFill), this.collapseTxt);
     this.promptEl.append(h("span", { class: "pk" }, "E"), h("span", { class: "pt" }));
     this.downEl.append(this.downTitle, h("div", { class: "dbar" }, this.downBar), this.downSub);
-    this.el.append(this.vignette, this.lowvig, this.flashEl, this.tagsEl, this.markersEl, this.cross, this.promptEl, this.realityEl, this.subs,
+    this.el.append(this.vignette, this.lowvig, this.flashEl, this.tagsEl, this.markersEl, this.cross, this.promptEl, this.earRing, this.lampPip, this.realityEl, this.subs,
       this.floorEl, this.collapseEl, this.roster, this.net, this.toasts, this.card, this.downEl, this.conn, this.vitals, this.hotbar, this.packEl);
   }
   mount(parent: HTMLElement) { parent.append(this.el); }
@@ -139,6 +142,8 @@ export class Hud {
     while (this.toasts.children.length > 4) this.toasts.firstChild?.remove();
     setTimeout(() => d.classList.add("out"), 4200); setTimeout(() => d.remove(), 4900);
   }
+  /** any key / tap dismisses the floor card early */
+  dismissFloorCard() { this.card.classList.remove("show"); }
   floorCard(floor: number, biome: string, hint: string) {
     clear(this.card);
     this.card.append(h("div", { class: "fc1" }, `FLOOR ${floor}`), h("div", { class: "fc2" }, biomeName(biome)), h("div", { class: "fc3" }, hint));
@@ -179,6 +184,15 @@ export class Hud {
     this.setClass("st", this.stFill, "low", s.stamina < 25);
     this.eyeT += dt; if (this.eyeT > 0.09 || Math.abs(luc - this.lastLuc) > 0.5) { this.eyeT = 0; this.lastLuc = luc; this.drawEye(luc); }
 
+    if (s.noise !== undefined) { // noise ear-ring: grows and reddens as you get louder
+      this.setClass("ear", this.earRing, "hidden", s.state !== "alive" || s.noise < 0.08);
+      this.setStyle("ear", this.earRing, "--n", s.noise.toFixed(2));
+    }
+    if (s.lamp !== undefined) { // lamp battery pip, pulses on the last round
+      this.setClass("lamp", this.lampPip, "hidden", s.state !== "alive");
+      this.setStyle("lamp", this.lampPip, "--l", Math.max(0, Math.min(1, s.lamp)).toFixed(2));
+      this.setClass("lamp", this.lampPip, "low", s.lamp < 0.2);
+    }
     this.updateHotbar(s);
     this.updatePack(s);
 
@@ -295,12 +309,43 @@ export class Hud {
       }
       (this.packEl.querySelector(".pcount") as HTMLElement).textContent = `${s.pack.length}/${s.packCap}`;
     }
-    const ck = `${s.carried}|${s.banked}`;
-    if (this.cache.get("cash") !== ck) {
-      this.cache.set("cash", ck);
-      clear(this.cashRow);
-      this.cashRow.append(h("div", null, h("span", { class: "k" }, "CARRIED"), h("b", { class: "carried" }, money(s.carried))), h("div", null, h("span", { class: "k" }, "BANKED"), h("b", { class: "banked" }, money(s.banked))));
+    this.tweenCash(s.carried, s.banked);
+  }
+
+  // cash count-up tween, +$ popups and the BANKED card
+  private cashEls: { c: HTMLElement; b: HTMLElement } | null = null;
+  private cashTarget = { c: 0, b: 0 }; private cashShown = { c: 0, b: 0 }; private cashInit = false;
+  private bankCard = h("div", { class: "bankcard hidden" });
+  private tweenCash(carried: number, banked: number) {
+    if (!this.cashEls) {
+      const c = h("b", { class: "carried" }, "$0"), b = h("b", { class: "banked" }, "$0");
+      this.cashRow.append(h("div", null, h("span", { class: "k" }, "CARRIED"), c), h("div", null, h("span", { class: "k" }, "BANKED"), b));
+      this.cashEls = { c, b }; this.el.append(this.bankCard);
     }
+    if (!this.cashInit) { this.cashInit = true; this.cashShown = { c: carried, b: banked }; this.cashTarget = { c: carried, b: banked }; }
+    const t = this.cashTarget;
+    if (carried > t.c) this.popup(`+${money(carried - t.c)}`, this.cashEls.c);
+    if (banked > t.b) this.showBanked(banked - t.b);
+    t.c = carried; t.b = banked;
+    const k = 1 - Math.exp(-this.dtLast * 9), reduce = prefs.data.reducedFlicker;
+    for (const key of ["c", "b"] as const) {
+      const sh = this.cashShown, d = t[key] - sh[key];
+      sh[key] = reduce || Math.abs(d) < 1 ? t[key] : sh[key] + d * k;
+      const txt = money(sh[key]); const el = this.cashEls[key];
+      if (el.textContent !== txt) el.textContent = txt;
+      el.classList.toggle("tick", Math.abs(d) >= 1);
+    }
+  }
+  private popup(text: string, near: HTMLElement) {
+    const r = near.getBoundingClientRect(), hr = this.el.getBoundingClientRect();
+    const d = h("div", { class: "cashpop" }, text);
+    d.style.left = `${r.left - hr.left}px`; d.style.top = `${r.top - hr.top}px`;
+    this.el.append(d); setTimeout(() => d.remove(), 1200);
+  }
+  private showBanked(n: number) {
+    this.bankCard.textContent = `BANKED ${money(n)}`;
+    this.bankCard.classList.remove("hidden", "go"); void this.bankCard.offsetWidth; this.bankCard.classList.add("go");
+    setTimeout(() => this.bankCard.classList.add("hidden"), 2200);
   }
 
   private updateRoster(s: HudState) {

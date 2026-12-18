@@ -363,6 +363,7 @@ export class EntityRenderer {
   private smearTex: THREE.CanvasTexture | null = null;
   private ghostTex: THREE.CanvasTexture[] = [];
   private lock = 0;
+  private notes: MarkVis[] = [];
   private hazeTex = radialTexture([[0, "rgba(170,176,190,0.5)"], [0.5, "rgba(120,126,140,0.18)"], [1, "rgba(90,95,110,0)"]]);
 
   constructor() {
@@ -380,6 +381,40 @@ export class EntityRenderer {
   }
 
   setCamera(cam: THREE.Camera) { this.camera = cam; }
+  /**
+   * Whisperer `chalk_note` fx (owner-only, from the server): a handful of chalk scratches / graphite smears appear around `pos`
+   * and drift toward the player; `stage` (1..4) feeds the screen-edge ink creep. Purely cosmetic and short-lived.
+   */
+  chalkNote(pos: Vec3, stage: number) {
+    if (!this.markTex.length) this.markTex = this.framesFor("whisperer");
+    if (!this.smearTex) this.smearTex = smearTexture();
+    const cam = this.camera?.position;
+    this.lock = Math.max(this.lock, Math.min(1, stage * 0.22));
+    const n = 2 + Math.min(4, Math.round(stage));
+    for (let i = 0; i < n && this.notes.length < 24; i++) {
+      const smear = Math.random() < 0.35;
+      const mat = new THREE.MeshBasicMaterial({ map: smear ? this.smearTex : this.markTex[Math.floor(Math.random() * this.markTex.length)]!, transparent: true, depthWrite: false, opacity: 0 });
+      const mesh = new THREE.Mesh(this.centerGeo, mat);
+      const x = pos[0] + (Math.random() - 0.5) * 2.4, z = pos[2] + (Math.random() - 0.5) * 2.4, y = 0.5 + Math.random() * 1.6;
+      mesh.position.set(x, y, z);
+      mesh.scale.set(smear ? 1.5 + Math.random() : 0.5 + Math.random() * 0.5, smear ? 0.35 : 0.5 + Math.random() * 0.5, 1);
+      mesh.rotation.z = smear ? 0 : (Math.random() - 0.5) * 1.2;
+      const L = cam ? Math.hypot(cam.x - x, cam.z - z) || 1 : 1, sp = 0.8 + stage * 0.7;
+      this.group.add(mesh);
+      this.notes.push({ mesh, mat, life: 0, max: 0.9 + Math.random() * 0.9, vx: cam ? ((cam.x - x) / L) * sp : 0, vz: cam ? ((cam.z - z) / L) * sp : 0, smear });
+    }
+  }
+  private updateNotes(dt: number) {
+    const cam = this.camera?.position;
+    for (let i = this.notes.length - 1; i >= 0; i--) {
+      const m = this.notes[i]!; m.life += dt;
+      const k = m.life / m.max;
+      m.mesh.position.x += (m.vx ?? 0) * dt; m.mesh.position.z += (m.vz ?? 0) * dt;
+      m.mat.opacity = (k < 0.15 ? k / 0.15 : Math.max(0, 1 - (k - 0.15) / 0.85)) * (m.smear ? 0.8 : 1);
+      if (cam) m.mesh.rotation.y = Math.atan2(cam.x - m.mesh.position.x, cam.z - m.mesh.position.z);
+      if (m.life >= m.max) { m.mesh.removeFromParent(); m.mat.dispose(); this.notes.splice(i, 1); }
+    }
+  }
   setPlayerConfigs(m: Map<string, CharacterConfig> | Record<string, CharacterConfig>) { this.players = m instanceof Map ? m : new Map(Object.entries(m)); }
   /** Pocket watch active: real items' glints freeze; fake items jitter. */
   setWatchActive(on: boolean) { this.watch = on; }
@@ -391,6 +426,8 @@ export class EntityRenderer {
     const s = new Set<THREE.Texture>([this.glintTex, this.glowTex, this.amberTex, this.crateTex, this.woodTex]);
     for (const f of this.frames.values()) for (const t of f) s.add(t);
     for (const t of this.markTex) s.add(t);
+    for (const t of this.ghostTex) s.add(t);
+    s.add(this.hazeTex); if (this.smearTex) s.add(this.smearTex);
     return s;
   }
   dissolve(pos: Vec3, kind: "chalk" | "graphite" | "spark" = "chalk", count = 46) {
@@ -513,6 +550,7 @@ export class EntityRenderer {
     }
     for (const id of [...this.ents.keys()]) if (!seen.has(id)) { const v = this.ents.get(id)!; this.removeEntity(id, v.scope === "private" && v.lastPos != null && HALLUCINATIONS.has(v.kind === "sprite" ? v.arch : "whisperer")); }
     inkState.edge += (this.lock - inkState.edge) * Math.min(1, dt * (this.lock > inkState.edge ? 3 : 1.2)); this.lock = 0;
+    this.updateNotes(dt);
     this.syncItems(items, dt);
     this.updateLights(dt);
     this.updateParticles(dt);
@@ -756,6 +794,7 @@ export class EntityRenderer {
     for (const id of [...this.items.keys()]) this.removeItem(id);
     for (const arr of this.pool.values()) arr.forEach((s) => { s.mesh.removeFromParent(); s.mat.dispose(); });
     this.pool.clear();
+    for (const m of this.notes) { m.mesh.removeFromParent(); m.mat.dispose(); } this.notes.length = 0;
     for (const f of this.frames.values()) f.forEach((t) => t.dispose());
     this.frames.clear();
     this.hazeTex.dispose(); this.smearTex?.dispose(); this.ghostTex.forEach((t) => t.dispose()); inkState.edge = 0;

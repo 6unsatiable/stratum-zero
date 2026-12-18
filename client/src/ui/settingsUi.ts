@@ -44,6 +44,7 @@ export function settingsPanel(onChange: () => void, opts: { startTab?: TabId } =
     toggle("s-jitter", "Vertex jitter", "PS1-style wobbling geometry", () => s.jitter, (v) => (s.jitter = v), commitMeta),
     slider("s-fov", "Field of view", "Wider sees more, bends the edges", 60, 100, 1, () => p.fov, (v) => (p.fov = v), (v) => `${Math.round(v)} deg`, commitPrefs),
     slider("s-bob", "View bob", "Head and tool sway while walking", 0, 1.5, 0.05, () => p.viewBob, (v) => (p.viewBob = v), (v) => (v <= 0.02 ? "off" : Math.round(v * 100) + "%"), commitPrefs),
+    slider("s-fxi", "Effects intensity", "Hit juice, camera kick and screen punch", 0, 1.5, 0.05, () => p.fxIntensity, (v) => (p.fxIntensity = v), (v) => (v <= 0.02 ? "off" : Math.round(v * 100) + "%"), commitPrefs),
     head("Overlay"),
     toggle("s-stats", "Show ping / FPS", "Network and frame stats", () => s.showStats, (v) => (s.showStats = v), commitMeta),
   ];

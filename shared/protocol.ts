@@ -106,7 +106,7 @@ export type ServerMsg =
   | { t: "contract_progress"; id: string; progress: number; target: number }
   | { t: "contract_done"; id: string; name: string; reward: number }
   | { t: "run_end"; reason: "extract" | "wipe"; floor: number; earned: number; banked: number; carried: number; mode?: RunMode; dailyId?: string; stats?: RunStats; achievements?: string[]; bestiary?: EnemyId[]; testimony?: TestimonyEntry[]; superlatives?: Superlative[]; cards?: string[]; contractsDone?: string[]; killer?: string }
-  | { t: "floor_state"; keys: string[]; fuses: number; fusesNeeded: number; breaker: boolean; powered: boolean; secretsFound: number; secretsTotal: number; oreLeft: number }
+  | { t: "floor_state"; keys: string[]; fuses: number /* held */; fusesInserted?: number; fusesNeeded: number; breaker: boolean; powered: boolean; secretsFound: number; secretsTotal: number; oreLeft: number }
   | { t: "event"; kind: EventKind; ms: number; text: string; pos?: Vec3 }
   | { t: "achievement"; id: string; name: string; description: string }
   | { t: "bestiary"; id: EnemyId; how: "seen" | "killed" }
