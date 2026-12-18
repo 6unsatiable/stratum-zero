@@ -41,8 +41,8 @@ export class AudioEngine {
   private muffleAmt = 0;
   private volume = 0.8; private musicVol = 0.7; private sfxVol = 1; private muted = false; private forceReady = false;
   /** adaptive score (created on unlock). */
-  music: MusicEngine | null = null;
-  private musicState: Partial<MusicState> = { biome: "hub" };
+  music: MusicEngine | null = null; /** fixed composition seed (tests); default = fresh per session */ musicSeed?: number;
+  private musicState: Partial<MusicState> = { biome: "menu" };
   private surface: sfx.Surface | null = null;
   private pendingBiome: Biome | null = null;
   private unlocked = false;
@@ -110,7 +110,7 @@ export class AudioEngine {
     this.ringGain = c.createGain(); this.ringGain.gain.value = 0; ring.connect(this.ringGain); this.ringGain.connect(this.ambBus); ring.start();
     this.startDrone();
     this.applyBiome();
-    this.music = new MusicEngine(c, this.duckG, { seed: 1337, maxVoices: this.isMobile() ? 18 : 26 });
+    this.music = new MusicEngine(c, this.duckG, { seed: this.musicSeed ?? (((Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0) || 1337), maxVoices: this.isMobile() ? 18 : 26 });
     this.music.setState(this.musicState); this.music.snap();
   }
   private isMobile() { return typeof navigator !== "undefined" && /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent); }
@@ -198,6 +198,8 @@ export class AudioEngine {
   }
   /** Adaptive music state (biome/lucidity/collapse/threat/inElevator/down/chase). Safe before unlock. */
   setMusicState(p: Partial<MusicState>) { Object.assign(this.musicState, p); this.music?.setState(p); }
+  /** Run-end stinger (somber wipe / hopeful extract). */
+  musicSting(kind: "wipe" | "extract") { this.music?.sting(kind); }
   ui(kind: "click" | "hover" | "back" | "error" = "click") { sfx.ui(this, kind); }
   breath(intensity = 0.5) { if (this.ready()) sfx.breath(this, intensity); }
   /** Per-archetype positional vocalisation (HRTF). */
