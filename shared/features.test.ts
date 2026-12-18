@@ -61,6 +61,7 @@ for (let seed = 1; seed <= 150; seed++) {
     // ore on real wall faces next to floor
     for (const o of f.ore) {
       if (!isWalkable(a, o.cx, o.cy) || isWalkable(a, o.cx + o.dx, o.cy + o.dy)) fail("ore vein not on a wall face " + tag);
+      if (f.doors.some((d) => d.cx === o.cx && d.cy === o.cy)) fail("ore vein sits inside a locked doorway (unreachable) " + tag);
       const w = veinWorld(o);
       if (!Number.isFinite(w.x)) fail("vein world pos " + tag);
     }
