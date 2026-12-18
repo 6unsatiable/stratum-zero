@@ -357,6 +357,7 @@ export class Game {
 
   private shellHost() {
     return {
+      onTitle: () => this.audio.setMusicState({ biome: "menu", lucidity: 100, collapse: 0, threat: 0, inElevator: false, down: false, chase: false }),
       openModal: (t: string, c: HTMLElement) => {
         this.modalReturn = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
         this.modal.open(t, c); this.updateBlocking(); if (!isMobileDevice) setTimeout(() => this.shell.nav.focusFirst(), 30);
@@ -729,10 +730,11 @@ export class Game {
     this.hud.show(false); this.elevator.update(null); this.pause.show(false);
     this.input.exitPointerLock(); this.lockHint.classList.add("hidden");
     this.dust.style.opacity = "0";
-    this.audio.playFx(extracted ? "banked" : "down"); this.audio.musicSting(extracted ? "extract" : "wipe");
+    this.audio.playFx(extracted ? "banked" : "down");
     // squad stands on the hub landing behind the summary
     this.lobby.setRoom(this.roomView());
     this.enterHubView(false); this.mode = "ended";
+    this.audio.musicSting(extracted ? "extract" : "wipe"); // after the hub state reset so the sting owns the run-end moment
     const sm = this.tracker.summary(this.snap?.self.state ?? "alive", m.reason);
     if (extracted) { if (this.lobbyPlayers.length >= 3) journal.award("c_squad"); if (sm.collapsed) journal.award("c_late_exit"); }
     for (const id of m.achievements ?? []) journal.onServerMsg({ t: "achievement", id });

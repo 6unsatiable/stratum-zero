@@ -27,6 +27,8 @@ type Fx = Extract<ServerMsg, { t: "fx" }>;
 
 /** What the shell needs from the game. Kept as a narrow interface so game.ts stays small and the shell stays testable. */
 export interface ShellHost {
+  /** Title/menu became visible (music hook). */
+  onTitle?(): void;
   openModal(title: string, content: HTMLElement): void;
   closeModal(): void;
   modalOpen(): boolean;
@@ -87,7 +89,7 @@ export class Shell {
       settings: () => this.openSettings(), bestiary: () => this.openBestiary(), journal: () => this.openLogs(), achievements: () => this.openAchievements(), credits: () => this.openCredits(),
     });
     this.nav = new MenuNav(() => this.menuActive(), () => this.back());
-    this.warn.onDone = () => { this.title.show(); this.focusSoon(); };
+    this.warn.onDone = () => { this.title.show(); this.host.onTitle?.(); this.focusSoon(); };
     this.recap.onSpectate = () => this.recap.hide();
     this.reconnect.onLeave = () => { this.reconnect.hide(); host.leaveRoom(); };
     this.endScreen.onBack = () => { host.leaveRoom(); this.showTitle(); };
@@ -119,10 +121,10 @@ export class Shell {
   boot(directToLobby: boolean) {
     if (!prefs.data.photoAck) { this.warn.show(); this.focusSoon(); return; }
     if (directToLobby) return;
-    this.title.show(); this.focusSoon();
+    this.title.show(); this.host.onTitle?.(); this.focusSoon();
   }
   focusSoon() { if (!isMobileDevice) setTimeout(() => this.nav.focusFirst(), 60); }
-  showTitle() { void this.screens.wipe(() => { this.title.show(); this.focusSoon(); }); }
+  showTitle() { void this.screens.wipe(() => { this.title.show(); this.host.onTitle?.(); this.focusSoon(); }); }
 
   // ───────── modals ─────────
   openSettings() { this.host.openModal("Settings", settingsPanel(() => this.host.applyAll())); }
