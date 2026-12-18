@@ -267,7 +267,7 @@ export class FloorState {
   private breakOre(p: Player, v: OreVein): void {
     this.ore.delete(v.id);
     p.stats.oreMined++;
-    const t = tuningFor(this.room.floor);
+    const t = this.room.tuning;
     const w = veinWorld(v);
     const [cx, cz] = cellWorld(v.cx, v.cy);
     this.room.fxAll("dust_pop", [w.x, 1.2, w.z], 0, "feat:ore_break");

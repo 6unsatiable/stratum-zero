@@ -39,6 +39,8 @@ export class LucidityManager {
   constructor(private readonly room: GameRoom) {}
 
   reset(): void { this.st.clear(); }
+  /** Test hook state: pinned players get no automatic scares (incl. pacing micro events). */
+  isPinned(p: Player): boolean { return this.state(p).pinned; }
 
   private state(p: Player): LState {
     let s = this.st.get(p.id);
@@ -161,9 +163,18 @@ export class LucidityManager {
       const f = s.forming[i]!;
       if (t < f.at) continue;
       s.forming.splice(i, 1);
-      if (room.enemies.privateOf(p.id).length < max) room.split.spawnPrivate(p, f.arch);
+      if (room.enemies.privateOf(p.id).length < max) {
+        if (room.director.pacing.shock(p, f.arch !== "whisperer")) room.split.spawnPrivate(p, f.arch);
+        else if (!room.director.pacing.relaxing) s.forming.push({ at: t + sec(rnd(6, 12)), arch: f.arch }); // over budget: try again later
+      }
     }
 
+    // Dread pacing: during RELAX nothing random forms, the next spike has to land.
+    if (room.director.pacing.relaxing && band !== "psychosis") {
+      s.forming.length = 0;
+      s.nextEntity = Math.max(s.nextEntity, t + sec(4)); s.nextFoot = Math.max(s.nextFoot, t + sec(8)); s.nextCrate = Math.max(s.nextCrate, t + sec(8));
+      return;
+    }
     if (band !== "clear" && t >= s.nextEntity) {
       const pending = mine.length + s.forming.length;
       if (pending < max) {

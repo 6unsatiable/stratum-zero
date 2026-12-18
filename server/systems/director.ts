@@ -1,6 +1,7 @@
-import { TICK_MS, bfs, isWalkable, tuningFor, worldToCell, type Ambush, type EnemyId } from "@stratum/shared";
+import { TICK_MS, bfs, isWalkable, worldToCell, type Ambush, type EnemyId } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { cellCenter } from "./pathing";
+import { Pacing } from "./pacing";
 
 /**
  * Scripted events: lights-out blackout, whisper storm, the elevator power-flicker set piece, long-hall ambush and the
@@ -21,16 +22,20 @@ export class Director {
   private blackoutLive = false;
   private stormLive = false;
 
-  constructor(private readonly room: GameRoom) {}
+  readonly pacing: Pacing;
+  /** Set before reset() when the squad includes a first-timer (D passes the join flag). */
+  newbie = false;
+  constructor(private readonly room: GameRoom) { this.pacing = new Pacing(room); }
 
   get blackoutActive(): boolean { return this.room.tick < this.blackoutUntil; }
   get flickering(): boolean { return this.room.tick < this.flickerUntil; }
 
   reset(): void {
-    const room = this.room, t = tuningFor(room.floor), now = room.tick;
+    const room = this.room, t = room.tuning, now = room.tick;
     this.blackoutUntil = this.stormUntil = this.flickerUntil = 0;
     this.blackoutLive = this.stormLive = false;
     this.bossAnnounced = false;
+    this.pacing.reset(this.newbie);
     const total = room.collapseTotalMs;
     this.blackoutAt = Math.random() < t.blackout ? now + ticks(total * rnd(0.2, 0.65)) : -1;
     this.stormAt = Math.random() < t.whisperStorm ? now + ticks(total * rnd(0.3, 0.7)) : -1;
@@ -77,6 +82,7 @@ export class Director {
       room.broadcast({ t: "event", kind: "power_flicker", ms: 0, text: "Power stable." });
     }
     if (!this.bossAnnounced && tick % 10 === 0) this.checkBoss();
+    this.pacing.update();
   }
 
   startBlackout(): void {
@@ -114,7 +120,7 @@ export class Director {
     const room = this.room;
     const [x0, z0] = cellCenter(a.x0, a.y0), [x1, z1] = cellCenter(a.x1, a.y1);
     const spawn = (arch: "spiral_hound" | "static_husk", x: number, z: number) => {
-      const t = tuningFor(room.floor);
+      const t = room.tuning;
       const e = room.enemies.make(arch, t.hpMult, t.dmgMult);
       e.x = x; e.z = z;
       room.enemies.add(e);
@@ -129,7 +135,7 @@ export class Director {
 
   /** Spawn `n` of an archetype on walkable cells far from every living player. */
   spawnFar(arch: "spiral_hound" | "static_husk" | "grinning_man", n: number, nearX: number, nearZ: number): void {
-    const room = this.room, level = room.level, t = tuningFor(room.floor);
+    const room = this.room, level = room.level, t = room.tuning;
     const d = bfs(level, level.spawn.x, level.spawn.y);
     const cands: Array<[number, number]> = [];
     for (let y = 0; y < level.h; y++) for (let x = 0; x < level.w; x++) {

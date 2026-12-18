@@ -1,4 +1,4 @@
-import { CELL_SIZE, ITEMS, TICK_MS, MAX_LUCIDITY, type ActionKind, type Vec3 } from "@stratum/shared";
+import { CELL_SIZE, ITEMS, NOISE, TICK_MS, MAX_LUCIDITY, type ActionKind, type Vec3 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { EMPTY_SLOT, medChannelMs, medHeal, type Player } from "../rooms/state";
 import { handleToolAction } from "./tools";
@@ -70,7 +70,7 @@ function melee(room: GameRoom, p: Player, stackId: string, aim: [number, number]
   p.nextActionTick = room.tick + msToTicks(cdMs);
   const range = def.range ?? 2.4;
   const cosLimit = Math.cos((arcDeg * Math.PI) / 180);
-  room.emitNoise(p.x, p.z, def.noise * (heavy ? 1.3 : 1), p.id, "melee");
+  noteNoise(room, p, def.noise * (heavy ? 1.3 : 1), "melee");
   room.fxAll("swing", [p.x + aim[0] * 0.8, 1.2, p.z + aim[1] * 0.8], heavy ? 1 : 0);
 
   for (const e of room.enemies.getHittable()) {
@@ -80,8 +80,11 @@ function melee(room: GameRoom, p: Player, stackId: string, aim: [number, number]
     if (d > 0.01 && (dx * aim[0] + dz * aim[1]) / d < cosLimit) continue;
     if (!room.lineClear(p.x, p.z, e.x, e.z, false)) continue;
     e.lastHitBy = p.id;
-    const killed = e.takeDamage(damage, p.x, p.z, knock, room);
-    room.fxAll("hit", [e.x, 1.2, e.z], damage);
+    const backstab = e.killable && e.alertLevel() === 0 && e.isBehind(p.x, p.z);
+    const dealt = backstab ? damage * NOISE.backstabDmgMult : damage;
+    const killed = e.takeDamage(dealt, p.x, p.z, knock, room);
+    room.emitNoise(e.x, e.z, NOISE.clang * (backstab ? NOISE.backstabMult : 1), p.id, "clang");
+    room.fxAll("hit", [e.x, 1.2, e.z], dealt, backstab ? "backstab" : undefined);
     if (killed) room.fxAll("shatter", [e.x, 1.2, e.z]);
   }
 
@@ -188,6 +191,14 @@ export function startHandRevive(room: GameRoom, p: Player, target: Player): bool
   if (p.channel || target.state !== "down") return false;
   p.channel = { kind: "revive", targetId: target.id, totalMs: HAND_REVIVE_MS, remainingMs: HAND_REVIVE_MS, itemSlot: -1 };
   return true;
+}
+
+/** Publish player noise: emits a world noise event and records the 0..1 loudness for the HUD (`Player.noiseNow`, owned by D). */
+export function noteNoise(room: GameRoom, p: Player, radius: number, kind = "noise"): void {
+  if (radius <= 0) return;
+  room.emitNoise(p.x, p.z, radius, p.id, kind);
+  const q = p as Player & { noiseNow?: number };
+  q.noiseNow = Math.max(q.noiseNow ?? 0, Math.min(1, radius / 40));
 }
 
 export function cancelChannel(room: GameRoom, p: Player, why?: string): void {

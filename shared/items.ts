@@ -10,8 +10,8 @@ export interface ItemDef {
   desc?: string;
 }
 export const ITEMS: Record<string, ItemDef> = {
-  pickaxe:        { id: "pickaxe", name: "Pickaxe", category: "melee", damage: 28, chargedDamage: 45, noise: 6, range: 2.4 },
-  shovel:         { id: "shovel", name: "Shovel", category: "melee", damage: 20, noise: 5, range: 2.6 },
+  pickaxe:        { id: "pickaxe", name: "Pickaxe", category: "melee", damage: 28, chargedDamage: 45, noise: 11, range: 2.4 },
+  shovel:         { id: "shovel", name: "Shovel", category: "melee", damage: 20, noise: 9, range: 2.6 },
   flare_gun:      { id: "flare_gun", name: "Flare Gun", category: "ranged", damage: 15, noise: 16, range: 30 },
   rivet_gun:      { id: "rivet_gun", name: "Rivet Gun", category: "ranged", damage: 38, noise: 24, lucidityCost: 2.5, range: 14 },
   rusty_revolver: { id: "rusty_revolver", name: "Rusty Revolver", category: "ranged", damage: 65, crit: 110, noise: 38, lucidityCost: 3.5, range: 40 },

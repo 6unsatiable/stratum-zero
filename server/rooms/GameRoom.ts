@@ -295,7 +295,7 @@ export class GameRoom {
     this.world.load(this.level, this.runSeed, this.floor);
     this.zones = []; this.noises = [];
     const secretRooms = (this.level.features?.secrets ?? []).map((s) => this.level.rooms[s.room]!);
-    this.enemies.spawnForFloor(this.level, this.floor, this.players.size, (x, y) => secretRooms.some((r) => x >= r.x - 1 && x <= r.x + r.w && y >= r.y - 1 && y <= r.y + r.h));
+    this.enemies.spawnForFloor(this.level, this.floor, this.players.size, (x, y) => secretRooms.some((r) => x >= r.x - 1 && x <= r.x + r.w && y >= r.y - 1 && y <= r.y + r.h), this.tuning);
     this.split.reset(); this.lucidity.reset();
     this.collapseTotalMs = this.tuning.collapseMin * 60_000;
     this.collapseMsLeft = this.collapseTotalMs;
