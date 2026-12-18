@@ -40,7 +40,7 @@ class Bot {
       this.ws.on("message", (raw) => this.onMsg(JSON.parse(raw.toString()) as ServerMsg));
       this.ws.on("error", reject);
       this.ws.on("open", () => {
-        this.send({ t: "join", roomCode: "bottest", name: this.name, character: CHAR, token, upgrades: { grounding_kit: 2 } });
+        this.send({ t: "join", roomCode: "bottest", name: this.name, character: CHAR, token });
         const t = setInterval(() => { if (this.id) { clearInterval(t); resolve(); } }, 20);
         setTimeout(() => { clearInterval(t); reject(new Error("join timeout")); }, 4000);
       });
@@ -112,7 +112,7 @@ async function main() {
   if (level.w !== fi.gridW) fail("client/server level mismatch");
   const s0 = a.snap!.self;
   if (s0.hotbar[0]?.itemId !== "pickaxe") fail("starting hotbar should have pickaxe");
-  if (s0.hotbar[1]?.itemId !== "rx_pills" || s0.hotbar[2]?.itemId !== "road_flare") fail("grounding_kit upgrade extras missing");
+  if (s0.hotbar[1]?.itemId) fail("guest should have no upgrade extras (server owns upgrades)");
   if (a.snap!.players.length !== 1) fail("expected 1 other player in snapshot");
 
   // Walk to nearest reachable loot using A* over the shared level.

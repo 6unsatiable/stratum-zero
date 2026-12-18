@@ -20,6 +20,8 @@ import { ElevatorPanel, Modal, PausePanel, RunEndPanel, helpPanel, settingsPanel
 import { itemIconHtml } from "../ui/icons";
 import { h, money } from "../ui/dom";
 import { HubScene } from "./hubScene";
+import { account } from "../net/account";
+import { AuthScreen } from "../ui/auth";
 import { DEFAULT_CHARACTER, meta, sanitizeCharacter, type Settings } from "./meta";
 
 type Snap = Extract<ServerMsg, { t: "snapshot" }>;
@@ -85,6 +87,8 @@ export class Game {
   private lobbyPlayers: LobbyPlayer[] = [];
   private lobbyPhase: RunPhase = "hub";
   private autoStart = false;
+  private autoResume = false;
+  private auth = new AuthScreen();
   private myCfg: CharacterConfig = meta.data.character;
   private cashApplied = false;
   private joining = false;
@@ -141,6 +145,8 @@ export class Game {
 
     this.lobby = new Lobby(this.hubScene, {
       solo: () => this.startRoom(randCode(6, "S"), true),
+      resume: () => { if (this.roomCode) this.net.send({ t: "start", resume: true }); else this.startRoom(randCode(6, "S"), true, true); },
+      logout: () => void this.logout(),
       create: () => this.startRoom(randCode(5), false),
       join: (code) => this.startRoom(code, false),
       start: () => this.net.send({ t: "start" }),
@@ -166,14 +172,47 @@ export class Game {
     window.addEventListener("keydown", (e) => this.onKey(e));
     requestAnimationFrame((t) => this.frame(t));
 
-    // resume a dropped session (page reload within the 30s slot grace)
+    meta.buyHandler = (id) => this.buyUpgrade(id);
+    meta.characterHandler = (c) => { if (this.net.connected && this.roomCode) this.net.send({ t: "set_character", character: c }); else void account.setCharacter(c); };
+    root.append(this.auth.el);
+    void this.initAccount();
+    (window as unknown as { __game: Game }).__game = this;
+  }
+
+  /** Validate the stored session (or show the login gate), then resume a dropped room session if there is one. */
+  private async initAccount() {
     const s = loadSession();
+    const me = await account.me();
+    if (me && me !== "offline") meta.applyProfile(me);
+    else if (!s) {
+      const o = await this.auth.show();
+      if (o.guest) meta.clearProfile(); else meta.applyProfile(o.profile);
+      this.lobby.refreshAccount();
+    }
+    this.lobby.refreshAccount();
+    // resume a dropped session (page reload within the 30s slot grace)
     if (s) {
       this.boot.classList.remove("hidden");
       this.joining = true;
-      this.net.join({ roomCode: s.roomCode, name: this.lobby.name, character: meta.data.character, upgrades: { ...meta.data.upgrades } }, s.token);
+      this.net.join({ roomCode: s.roomCode, name: this.lobby.name, character: meta.data.character, sessionToken: account.token || undefined }, s.token);
     }
-    (window as unknown as { __game: Game }).__game = this;
+  }
+
+  private async logout() {
+    if (this.roomCode) this.leaveRoom();
+    await account.logout();
+    meta.clearProfile();
+    const o = await this.auth.show();
+    if (o.guest) meta.clearProfile(); else meta.applyProfile(o.profile);
+    this.lobby.refreshAccount();
+  }
+
+  private async buyUpgrade(id: string): Promise<boolean> {
+    if (this.net.connected && this.roomCode) { this.net.send({ t: "buy_upgrade", id }); return true; } // server answers with a profile message
+    const p = await account.buy(id);
+    if (!p) return false;
+    meta.applyProfile(p);
+    return true;
   }
 
   // ───────────────────────── wiring ─────────────────────────
@@ -223,12 +262,12 @@ export class Game {
   }
 
   // ───────────────────────── session control ─────────────────────────
-  private startRoom(code: string, solo: boolean) {
+  private startRoom(code: string, solo: boolean, resume = false) {
     if (this.joining) return;
-    this.joining = true; this.autoStart = solo;
+    this.joining = true; this.autoStart = solo; this.autoResume = resume;
     this.lobby.setBusy(solo ? "Entering the mine..." : "Joining room...");
     this.myCfg = sanitizeCharacter(meta.data.character, meta.data.upgrades);
-    this.net.join({ roomCode: code, name: this.lobby.name, character: this.myCfg, upgrades: { ...meta.data.upgrades } });
+    this.net.join({ roomCode: code, name: this.lobby.name, character: this.myCfg, sessionToken: account.token || undefined });
   }
 
   private leaveRoom() {
@@ -237,7 +276,7 @@ export class Game {
   }
 
   private toHubOffline(err: string) {
-    this.selfId = ""; this.roomCode = ""; this.hostId = ""; this.lobbyPlayers = []; this.lobbyPhase = "hub"; this.autoStart = false; this.joining = false;
+    this.selfId = ""; this.roomCode = ""; this.hostId = ""; this.lobbyPlayers = []; this.lobbyPhase = "hub"; this.autoStart = false; this.autoResume = false; this.joining = false;
     this.runEnd.hide(); this.pause.show(false); this.elevator.update(null); this.hud.show(false); this.input.exitPointerLock();
     this.clearRun();
     this.enterHubView();
@@ -315,6 +354,7 @@ export class Game {
         this.selfId = m.id; this.roomCode = m.roomCode; this.hostId = m.hostId; this.joining = false;
         this.boot.classList.add("hidden"); this.lobby.setBusy(null);
         break;
+      case "profile": meta.applyProfile(m); break;
       case "lobby": this.onLobby(m); break;
       case "floor_init": this.onFloorInit(m); break;
       case "snapshot": this.onSnapshot(m); break;
@@ -342,7 +382,7 @@ export class Game {
     if (m.phase === "hub") {
       if (this.mode === "run") { this.runEnd.hide(); this.clearRun(); this.elevator.update(null); this.enterHubView(); }
       this.lobby.setRoom(this.roomView()); // (while reading the run summary we stay on it until the player chooses)
-      if (this.autoStart && m.hostId === this.selfId) { this.autoStart = false; this.net.send({ t: "start" }); }
+      if (this.autoStart && m.hostId === this.selfId) { this.autoStart = false; this.net.send({ t: "start", resume: this.autoResume }); this.autoResume = false; }
     } else if (m.phase === "ended" && this.mode === "hub") {
       this.net.send({ t: "return_hub" }); // we missed the run_end (reconnect); just go back to the lobby
     }
@@ -512,7 +552,7 @@ export class Game {
     if (this.mode === "ended") return;
     this.mode = "ended";
     const extracted = m.reason === "extract";
-    if (!this.cashApplied) { this.cashApplied = true; meta.addCash(m.earned); meta.recordRun({ extracted, floor: m.floor, earned: m.earned }); }
+    if (!this.cashApplied) { this.cashApplied = true; meta.recordRun({ extracted, floor: m.floor, earned: m.earned }); }
     this.hud.show(false); this.elevator.update(null); this.pause.show(false);
     this.input.exitPointerLock(); this.lockHint.classList.add("hidden");
     this.dust.style.opacity = "0";

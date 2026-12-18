@@ -51,7 +51,7 @@ class Bot {
       });
       this.ws.on("error", reject);
       this.ws.on("open", () => {
-        this.send({ t: "join", roomCode: ROOM, name: this.name, character: CHAR, upgrades: {} });
+        this.send({ t: "join", roomCode: ROOM, name: this.name, character: CHAR });
         const t = setInterval(() => { if (this.id) { clearInterval(t); resolve(); } }, 20);
         setTimeout(() => { clearInterval(t); reject(new Error("join timeout")); }, 4000);
       });

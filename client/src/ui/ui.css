@@ -319,3 +319,30 @@ body.mobile .hud .prompt { top: 40%; } body.mobile .hud .down { top: 15%; }
   body.mobile .hud .pack { top: calc(var(--u) * 17); }
   body.mobile .hud .vitals { left: calc(var(--u) * 2); }
 }
+
+/* ───── account gate ───── */
+.auth { position: fixed; inset: 0; z-index: 75; display: flex; align-items: center; justify-content: center; pointer-events: auto; padding: max(2vmin, env(safe-area-inset-top)) 2vmin; background: rgba(0, 0, 0, .82); overflow-y: auto; touch-action: pan-y; }
+.authbox { width: min(92vw, 30em); max-height: 96vh; overflow-y: auto; margin: auto; display: flex; flex-direction: column; }
+.auth-logo { flex-direction: row; gap: .5em; justify-content: center; padding: .7em 1em .5em; }
+.auth-logo .l1, .auth-logo .l2 { font-size: 1.4em; margin: 0; }
+.authbody { padding: 1em; display: flex; flex-direction: column; gap: .8em; }
+.authbody .field { display: flex; flex-direction: column; gap: .3em; }
+.authbody .field > span { color: var(--dim); font-size: .78em; letter-spacing: .12em; text-transform: uppercase; }
+.authbody .blurb, .authbody .hint, .authbody .warn { margin: 0; }
+.autherr { color: #ff8a7a; border: 2px solid var(--blood); background: rgba(80, 12, 8, .5); padding: .5em .7em; }
+.authguest { padding: .6em 1em 1em; display: flex; flex-direction: column; gap: .5em; align-items: center; text-align: center; border-top: 2px solid var(--faint); }
+.warn { color: var(--amber); }
+.keybox { display: block; word-break: break-all; padding: .8em; background: #0a0907; border: 2px dashed var(--amber); color: var(--bone); text-align: center; user-select: all; -webkit-user-select: all; }
+.chk { display: flex; gap: .6em; align-items: center; pointer-events: auto; cursor: pointer; }
+.chk input { width: 1.4em; height: 1.4em; }
+.authbody .row { display: flex; gap: .6em; justify-content: center; }
+.acctchip { display: flex; align-items: center; gap: .6em; font-size: .85em; pointer-events: auto; }
+.acctchip b { color: var(--amber); }
+@media (max-height: 460px) {
+  .auth-logo { padding: .3em; } .authbody { padding: .6em; gap: .5em; } .authguest { padding: .4em .6em .6em; } .btn.big { padding: .6em; }
+}
+.authbody .rtitle { font-size: 1.15em; letter-spacing: .12em; text-align: center; color: var(--amber); }
+@media (max-width: 560px) {
+  .hub-top { flex-wrap: wrap; gap: .4em .8em; }
+  .hub-top .acctchip { order: 5; flex-basis: 100%; }
+}

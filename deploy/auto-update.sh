@@ -5,8 +5,10 @@ set -euo pipefail
 APP=${APP:-/opt/stratum-zero/app}
 BRANCH=${BRANCH:-claude/optimistic-mayer-e4vozq}
 USER_=${APP_USER:-stratum}
+DATA_DIR=${DATA_DIR:-/var/lib/stratum}   # persistent accounts/saves: outside the repo, so `git reset --hard` never touches it
 run() { runuser -u "$USER_" -- "$@"; }
 cd "$APP"
+install -d -o "$USER_" -g "$USER_" -m 700 "$DATA_DIR"
 exec 9>/run/stratum-update.lock; flock -n 9 || exit 0
 
 run git fetch -q origin "$BRANCH"

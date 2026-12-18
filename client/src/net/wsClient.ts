@@ -8,7 +8,7 @@ import { KEEPALIVE_MS, RECONNECT_GRACE_MS, type CharacterConfig, type ClientMsg,
  */
 export type NetStatus = "idle" | "connecting" | "open" | "reconnecting" | "lost";
 
-export interface JoinParams { roomCode: string; name: string; character: CharacterConfig; upgrades: Record<string, number> }
+export interface JoinParams { roomCode: string; name: string; character: CharacterConfig; sessionToken?: string }
 interface Session { roomCode: string; token: string; lastSeen: number }
 const SESSION_KEY = "stratum-zero/session";
 
@@ -96,7 +96,7 @@ export class WsClient {
     ws.onopen = () => {
       if (this.ws !== ws || !this.params) return;
       const p = this.params;
-      ws.send(JSON.stringify({ t: "join", roomCode: p.roomCode, name: p.name, character: p.character, token: this.token || undefined, upgrades: p.upgrades } satisfies ClientMsg));
+      ws.send(JSON.stringify({ t: "join", roomCode: p.roomCode, name: p.name, character: p.character, token: this.token || undefined, sessionToken: p.sessionToken } satisfies ClientMsg));
       this.lastMsgAt = this.lastPongAt = Date.now();
       this.startTimers();
     };

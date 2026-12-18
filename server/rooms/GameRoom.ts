@@ -10,7 +10,7 @@ import {
   EMPTY_SLOT, carriedValue, createPlayer, packCapFor, resetPlayerForRun, round2,
   type Barricade, type LightZone, type NoiseEvent, type Player, type SnapshotEntity, type SnapshotMsg, type WorldItem,
 } from "./state";
-import { sanitizeUpgrades } from "./state";
+import { beginRun, bindJoin, checkpointAll, checkpointOne, handleProfileMsg, sendProfile, settleRun } from "../accounts/roomHooks";
 import { EnemyManager } from "../systems/enemyAI";
 import { bankCarried, dropCrate, extractPayout, populateFloor, promptForItem, tryPickup, PICKUP_RANGE } from "../systems/loot";
 import { cancelChannel, handleAction, startHandRevive, updateStatus } from "../systems/combat";
@@ -22,7 +22,7 @@ const TICK_S = TICK_MS / 1000;
 const BLEED_OUT_MS = 45_000;
 const ITEM_VIEW_RANGE = 40;
 
-export interface JoinRequest { roomCode: string; name: string; character: Player["character"]; token?: string; upgrades: Record<string, number> }
+export interface JoinRequest { roomCode: string; name: string; character: Player["character"]; token?: string; sessionToken?: string }
 
 /**
  * Authoritative game room. Public fields are intentionally accessible: systems (combat, loot, enemyAI and future
@@ -35,6 +35,7 @@ export class GameRoom {
   readonly players = new Map<string, Player>();
 
   runSeed = 0;
+  runId = "";
   floor = 1;
   level!: Level;
   readonly items = new Map<string, WorldItem>();
@@ -94,6 +95,7 @@ export class GameRoom {
         if (existing.ws && existing.ws !== ws) { try { existing.ws.close(4000, "replaced"); } catch { /* ignore */ } }
         existing.ws = ws; existing.connected = true; existing.disconnectedAt = 0; existing.lastMsgAt = Date.now();
         this.send(existing, { t: "joined", id: existing.id, token: existing.token, roomCode: this.code, hostId: this.hostId });
+        sendProfile(this, existing);
         this.broadcastLobby();
         if (this.phase === "run") this.sendFloorInit(existing);
         return existing;
@@ -101,10 +103,13 @@ export class GameRoom {
     }
     if (this.players.size >= MAX_PLAYERS) { this.reject(ws, "Room is full"); return null; }
     if (this.phase !== "hub") { this.reject(ws, "Run in progress"); return null; }
-    const p = createPlayer({ name: req.name, character: req.character, token: randomUUID(), ws, upgrades: sanitizeUpgrades(req.upgrades) });
+    const p = createPlayer({ name: req.name, character: req.character, token: randomUUID(), ws, upgrades: {} });
+    const bound = bindJoin(this, p, req.sessionToken);
+    if (!bound.ok) { this.reject(ws, bound.reason); return null; }
     this.players.set(p.id, p);
     if (!this.hostId || !this.players.has(this.hostId)) this.hostId = p.id;
     this.send(p, { t: "joined", id: p.id, token: p.token, roomCode: this.code, hostId: this.hostId });
+    sendProfile(this, p);
     this.broadcastLobby();
     return p;
   }
@@ -119,12 +124,14 @@ export class GameRoom {
   handleDisconnect(p: Player, ws: WebSocket) {
     if (p.ws !== ws) return; // stale socket (already replaced by a reconnect)
     p.ws = null; p.connected = false; p.disconnectedAt = Date.now();
+    checkpointOne(this, p);
     p.inputQueue = []; p.sprint = false;
     this.broadcastLobby();
   }
 
   /** Free a slot permanently (grace expired). */
   private removePlayer(p: Player) {
+    checkpointOne(this, p);
     if (this.phase === "run" && p.state !== "dead") {
       p.state = "dead";
       dropCrate(this, p);
@@ -164,7 +171,8 @@ export class GameRoom {
     p.lastMsgAt = Date.now();
     switch (msg.t) {
       case "ping_keepalive": this.send(p, { t: "pong_keepalive", ts: msg.ts }); return;
-      case "start": this.handleStart(p); return;
+      case "start": this.handleStart(p, msg.resume === true); return;
+      case "buy_upgrade": case "set_character": handleProfileMsg(this, p, msg); return;
       case "return_hub": this.handleReturnHub(); return;
       case "input": this.handleInput(p, msg); return;
       case "hotbar":
@@ -190,12 +198,10 @@ export class GameRoom {
     });
   }
 
-  private handleStart(p: Player) {
+  private handleStart(p: Player, resume = false) {
     if (p.id !== this.hostId) { this.notice(p, "Only the host can start the run"); return; }
     if (this.phase !== "hub") return;
-    this.runSeed = (Math.random() * 0xffffffff) >>> 0;
-    this.floor = 1;
-    for (const q of this.players.values()) resetPlayerForRun(q);
+    beginRun(this, p, resume);
     this.phase = "run";
     this.startFloor();
     this.broadcastLobby();
@@ -258,6 +264,7 @@ export class GameRoom {
       p.inputQueue = []; p.inElevator = false; p.moveBudget = 0.1;
       this.sendFloorInit(p);
     }
+    checkpointAll(this);
   }
 
   private sendFloorInit(p: Player) {
@@ -283,6 +290,7 @@ export class GameRoom {
       const carried = reason === "extract" && p.state !== "dead" ? carriedValue(p) : 0;
       const earned = reason === "extract" ? extractPayout(p, mult) : p.banked;
       this.send(p, { t: "run_end", reason, floor: this.floor, earned, banked: p.banked, carried });
+      settleRun(this, p, earned);
     }
     this.enemies.clear(); this.split.reset();
     this.broadcastLobby();
@@ -458,7 +466,9 @@ export class GameRoom {
       }
       if (!any) this.notice(p, "Nothing to bank");
       this.elevatorDirty = true;
+      checkpointAll(this);
     } else if (choice === "push") {
+      checkpointAll(this);
       this.descend();
     } else {
       this.endRun("extract");

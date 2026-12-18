@@ -4,6 +4,7 @@ import { GameRoom } from "./rooms/GameRoom";
 import { parseClientMsg } from "./rooms/validate";
 import type { Player } from "./rooms/state";
 import { handleTestRequest } from "./rooms/testHooks";
+import { handleAccountsRequest } from "./accounts/http";
 
 const PORT = Number(process.env.PORT ?? 8080);
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN;
@@ -15,6 +16,7 @@ const TEST_MODE = process.env.STRATUM_TEST === "1";
 
 const http = createServer((req, res) => {
   if (TEST_MODE && handleTestRequest(rooms, req, res)) return;
+  if (handleAccountsRequest(req, res)) return;
   if (req.url === "/health") { res.writeHead(200, { "content-type": "text/plain" }); res.end("ok"); return; }
   res.writeHead(404); res.end();
 });
@@ -68,7 +70,7 @@ wss.on("connection", (ws: WebSocket) => {
       if (msg.t !== "join") return;
       const r = getOrCreateRoom(msg.roomCode);
       if (!r) { ws.close(1013, "Server busy"); return; }
-      const p = r.join(ws, { roomCode: msg.roomCode, name: msg.name, character: msg.character, token: msg.token, upgrades: msg.upgrades });
+      const p = r.join(ws, { roomCode: msg.roomCode, name: msg.name, character: msg.character, token: msg.token, sessionToken: msg.sessionToken });
       if (!p) return;
       room = r; player = p;
       clearTimeout(joinTimer);

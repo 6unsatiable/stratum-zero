@@ -1,0 +1,195 @@
+import { createHash, randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { promises as fsp } from "node:fs";
+import { join } from "node:path";
+import type { CharacterConfig, InventorySlot } from "@stratum/shared";
+
+/** Zero-dependency JSON file store for accounts + sessions. Atomic (tmp+rename), debounced, flushed on exit/SIGTERM. */
+
+export interface AccountMeta {
+  cash: number;
+  upgrades: Record<string, number>;
+  character: CharacterConfig | null;
+  /** Reserved for future persistent item stash. */
+  stash: InventorySlot[];
+}
+
+export interface RunSave {
+  runId: string; runSeed: number; floor: number;
+  hp: number; lucidity: number;
+  hotbar: InventorySlot[]; pack: InventorySlot[];
+  banked: number; carried: number;
+  savedAt: number;
+}
+
+export interface Account {
+  id: string;
+  username: string;
+  passHash: string | null;
+  keyHash: string;
+  meta: AccountMeta;
+  run?: RunSave;
+  createdAt: number;
+}
+
+interface SessionRec { accountId: string; exp: number }
+interface FileShape { version: 1; accounts: Record<string, Account>; sessions: Record<string, SessionRec> }
+
+export const SESSION_TTL_MS = 30 * 24 * 3600_000;
+export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+
+const scrypt = (pw: string, salt: Buffer): Promise<Buffer> =>
+  new Promise((res, rej) => scryptCb(pw, salt, 64, { N: 16384, r: 8, p: 1 }, (e, k) => (e ? rej(e) : res(k))));
+
+export async function hashPassword(pw: string): Promise<string> {
+  const salt = randomBytes(16);
+  return `scrypt$${salt.toString("hex")}$${(await scrypt(pw, salt)).toString("hex")}`;
+}
+
+export async function verifyPassword(pw: string, stored: string | null): Promise<boolean> {
+  // Always burn a scrypt run so unknown users / key-only accounts are not distinguishable by timing.
+  const parts = stored?.split("$");
+  if (!parts || parts.length !== 3 || parts[0] !== "scrypt") { await scrypt(pw, Buffer.alloc(16)); return false; }
+  const want = Buffer.from(parts[2]!, "hex");
+  const got = await scrypt(pw, Buffer.from(parts[1]!, "hex"));
+  return want.length === got.length && timingSafeEqual(want, got);
+}
+
+export function newAccountKey(): string { return `sz-${randomBytes(24).toString("base64url")}`; }
+export function newSessionToken(): string { return randomBytes(32).toString("base64url"); }
+
+export function emptyMeta(): AccountMeta { return { cash: 0, upgrades: {}, character: null, stash: [] }; }
+
+export class AccountStore {
+  private accounts = new Map<string, Account>();
+  private byName = new Map<string, string>();
+  private byKey = new Map<string, string>();
+  private sessions = new Map<string, SessionRec>();
+  private timer: NodeJS.Timeout | null = null;
+  private writing: Promise<void> = Promise.resolve();
+  private dirty = false;
+  readonly file: string;
+
+  constructor(readonly dir: string, private debounceMs = 750) {
+    mkdirSync(dir, { recursive: true });
+    this.file = join(dir, "accounts.json");
+    this.load();
+    liveStores.add(this);
+    installExitHooks();
+  }
+
+  private load() {
+    if (!existsSync(this.file)) return;
+    let raw: FileShape;
+    try { raw = JSON.parse(readFileSync(this.file, "utf8")) as FileShape; }
+    catch (err) { throw new Error(`accounts file ${this.file} is corrupt: ${(err as Error).message}`); }
+    for (const a of Object.values(raw.accounts ?? {})) this.index(a);
+    const now = Date.now();
+    for (const [k, s] of Object.entries(raw.sessions ?? {})) if (s.exp > now && this.accounts.has(s.accountId)) this.sessions.set(k, s);
+  }
+
+  private index(a: Account) {
+    this.accounts.set(a.id, a);
+    this.byName.set(a.username.toLowerCase(), a.id);
+    this.byKey.set(a.keyHash, a.id);
+  }
+
+  get(id: string): Account | undefined { return this.accounts.get(id); }
+  findByName(name: string): Account | undefined { const id = this.byName.get(name.toLowerCase()); return id ? this.accounts.get(id) : undefined; }
+  findByKeyHash(h: string): Account | undefined { const id = this.byKey.get(h); return id ? this.accounts.get(id) : undefined; }
+  get size() { return this.accounts.size; }
+
+  create(username: string, passHash: string | null, keyHash: string): Account | null {
+    if (this.byName.has(username.toLowerCase())) return null;
+    const a: Account = { id: randomUUID(), username, passHash, keyHash, meta: emptyMeta(), createdAt: Date.now() };
+    this.index(a);
+    this.touch();
+    return a;
+  }
+
+  createSession(accountId: string): string {
+    const token = newSessionToken();
+    this.sessions.set(sha256(token), { accountId, exp: Date.now() + SESSION_TTL_MS });
+    if (this.sessions.size > 5000) this.pruneSessions();
+    this.touch();
+    return token;
+  }
+
+  sessionAccount(token: string): Account | undefined {
+    if (typeof token !== "string" || token.length < 20 || token.length > 128) return undefined;
+    const rec = this.sessions.get(sha256(token));
+    if (!rec) return undefined;
+    if (rec.exp <= Date.now()) { this.sessions.delete(sha256(token)); this.touch(); return undefined; }
+    return this.accounts.get(rec.accountId);
+  }
+
+  destroySession(token: string) { if (this.sessions.delete(sha256(token))) this.touch(); }
+
+  private pruneSessions() {
+    const now = Date.now();
+    for (const [k, s] of this.sessions) if (s.exp <= now) this.sessions.delete(k);
+  }
+
+  /** Mark state changed; schedules a debounced atomic write. */
+  touch() {
+    this.dirty = true;
+    if (this.timer) return;
+    this.timer = setTimeout(() => { this.timer = null; void this.flush(); }, this.debounceMs);
+    this.timer.unref?.();
+  }
+
+  private serialize(): string {
+    const accounts: Record<string, Account> = {};
+    for (const [id, a] of this.accounts) accounts[id] = a;
+    const sessions: Record<string, SessionRec> = {};
+    for (const [k, s] of this.sessions) sessions[k] = s;
+    return JSON.stringify({ version: 1, accounts, sessions } satisfies FileShape);
+  }
+
+  /** Async atomic write (tmp + rename); writes are serialized. */
+  flush(): Promise<void> {
+    if (this.timer) { clearTimeout(this.timer); this.timer = null; }
+    this.writing = this.writing.then(async () => {
+      if (!this.dirty) return;
+      this.dirty = false;
+      const tmp = `${this.file}.${process.pid}.tmp`;
+      try { await fsp.writeFile(tmp, this.serialize(), { mode: 0o600 }); await fsp.rename(tmp, this.file); }
+      catch (err) { this.dirty = true; console.error("[accounts] write failed", err); }
+    });
+    return this.writing;
+  }
+
+  /** Synchronous flush for shutdown. */
+  flushSync() {
+    if (this.timer) { clearTimeout(this.timer); this.timer = null; }
+    if (!this.dirty) return;
+    this.dirty = false;
+    const tmp = `${this.file}.${process.pid}.sync.tmp`;
+    try { writeFileSync(tmp, this.serialize(), { mode: 0o600 }); renameSync(tmp, this.file); }
+    catch (err) { this.dirty = true; console.error("[accounts] sync write failed", err); }
+  }
+
+  close() { this.flushSync(); liveStores.delete(this); }
+}
+
+const liveStores = new Set<AccountStore>();
+let hooked = false;
+function installExitHooks() {
+  if (hooked) return;
+  hooked = true;
+  // 'exit' fires on process.exit() (used by the SIGTERM/SIGINT shutdown path) and on normal exit.
+  process.on("exit", () => { for (const s of liveStores) s.flushSync(); });
+  const onSig = (sig: NodeJS.Signals) => () => {
+    for (const s of liveStores) s.flushSync();
+    // Preserve default termination if nothing else handles the signal.
+    if (process.listenerCount(sig) <= 1) process.exit(0);
+  };
+  process.on("SIGTERM", onSig("SIGTERM"));
+  process.on("SIGINT", onSig("SIGINT"));
+}
+
+let defaultStore: AccountStore | null = null;
+export function getStore(): AccountStore {
+  return (defaultStore ??= new AccountStore(process.env.DATA_DIR ?? "./data"));
+}
+export function setDefaultStore(s: AccountStore | null) { defaultStore = s; }

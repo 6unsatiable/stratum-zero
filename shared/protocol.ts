@@ -13,8 +13,10 @@ export interface ItemView { id: string; itemId: string; pos: Vec3; kind: "loot" 
 
 // ───────────── Client -> Server ─────────────
 export type ClientMsg =
-  | { t: "join"; roomCode: string; name: string; character: CharacterConfig; token?: string; upgrades: Record<string, number> }
-  | { t: "start" }                                   // host only (solo ok): hub -> run
+  | { t: "join"; roomCode: string; name: string; character: CharacterConfig; token?: string; sessionToken?: string /* account session; omitted = guest */ }
+  | { t: "start"; resume?: boolean }                // host only (solo ok): hub -> run (resume = continue the host's saved run)
+  | { t: "buy_upgrade"; id: string }                 // server-validated purchase (hub phase)
+  | { t: "set_character"; character: CharacterConfig }
   | { t: "input"; seq: number; dt: number; move: [number, number]; yaw: number; pitch: number; headlamp: boolean; crouch: boolean; sprint: boolean }
   | { t: "action"; kind: ActionKind; slot: number; dir: [number, number, number]; targetId?: string }
   | { t: "hotbar"; slot: number }
@@ -25,6 +27,7 @@ export type ClientMsg =
 // ───────────── Server -> Client ─────────────
 export type ServerMsg =
   | { t: "joined"; id: string; token: string; roomCode: string; hostId: string }
+  | { t: "profile"; cash: number; upgrades: Record<string, number>; character: CharacterConfig | null; hasRunSave: boolean; resumeFloor?: number; username?: string }
   | { t: "lobby"; phase: RunPhase; hostId: string; players: LobbyPlayer[] }
   | { t: "floor_init"; floor: number; seed: number /* runSeed: client calls generateLevel(seed, floor) */; biome: string; gridW: number; gridH: number; spawn: Vec3; collapseTotalMs: number; hasElevator: boolean }
   | {

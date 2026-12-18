@@ -1,4 +1,5 @@
 import type { WebSocket } from "ws";
+import { emptyMeta, type AccountMeta } from "../accounts/store";
 import {
   BASE_PACK, HOTBAR_SLOTS, ITEMS, UPGRADES, MAX_LUCIDITY,
   type CharacterConfig, type InventorySlot, type ServerMsg,
@@ -69,6 +70,9 @@ export interface Player {
   connected: boolean;
   disconnectedAt: number; // ms epoch
   upgrades: Record<string, number>;
+  /** Account id ("" = guest). `meta` is the account's persistent meta (or a throwaway guest profile); server-owned. */
+  accountId: string;
+  meta: AccountMeta;
 
   x: number; z: number; yaw: number; pitch: number;
   hp: number; maxHp: number;
@@ -159,6 +163,7 @@ export function createPlayer(init: {
     id: `p${++playerCounter}${Math.random().toString(36).slice(2, 6)}`,
     name: init.name, character: init.character, token: init.token,
     ws: init.ws, connected: true, disconnectedAt: 0, upgrades: init.upgrades,
+    accountId: "", meta: emptyMeta(),
     x: 0, z: 0, yaw: 0, pitch: 0, hp: 100, maxHp: 100,
     stamina: 100, staminaDelayMs: 0, exhausted: false,
     lucidity: MAX_LUCIDITY, state: "alive", bleedMs: 0,
