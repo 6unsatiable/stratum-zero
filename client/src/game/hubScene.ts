@@ -9,6 +9,8 @@ import { applyPS1 } from "../engine/renderer";
  * The shared camera is parked here while no run is active. Layout is driven by the DOM stage rectangle so avatars always
  * appear centred in the free area next to the panels (desktop columns, mobile portrait top area...).
  */
+export interface StagePose { crouch: boolean; headlamp: boolean; /** item id held in the right hand (null = none) */ hold: string | null }
+export type StageFocus = "full" | "head" | "torso" | "legs" | "feet";
 export interface StageEntry { id: string; cfg: CharacterConfig; self?: boolean; connected?: boolean }
 
 export class HubScene {
@@ -19,6 +21,16 @@ export class HubScene {
   private lantern: THREE.PointLight;
   private key: THREE.PointLight;
   private rim: THREE.PointLight;
+  /** locker spotlight (always in the scene so the light count never changes; intensity 0 outside the creator) */
+  private spot: THREE.SpotLight;
+  private plinth: THREE.Group;
+  private cone: THREE.Mesh;
+  private creatorK = 0; private creatorOn = false;
+  /** creator view state */
+  pose: StagePose = { crouch: false, headlamp: true, hold: null };
+  focus: StageFocus = "full";
+  zoom = 1;
+  private fy = 0.95; private fh = 3.3; private heldApplied = new Map<string, string | null>();
   private lanternMesh: THREE.Mesh;
   private motes: THREE.Points;
   private geos: THREE.BufferGeometry[] = [];
@@ -77,6 +89,18 @@ export class HubScene {
     this.rim = new THREE.PointLight(0x6a8fb0, 18, 14, 2);
     this.rim.position.set(-2.8, 2.2, -1.8);
     this.scene.add(this.rim);
+    this.spot = new THREE.SpotLight(0xfff0d0, 0, 14, 0.42, 0.7, 1.6);
+    this.spot.position.set(0.6, 4.6, 2.2); this.spot.target.position.set(0, 0.9, 0);
+    this.scene.add(this.spot, this.spot.target);
+    // plinth: stepped disc + light shaft, only visible in the creator "locker"
+    this.plinth = new THREE.Group(); this.plinth.visible = false; this.root.add(this.plinth);
+    const dark = mat(tex("rust", 1, 1), 0x6a6258);
+    const pa = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.95, 1.05, 0.1, 14)), dark); pa.position.y = 0.05; this.plinth.add(pa);
+    const pb = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.78, 0.82, 0.05, 14)), mat(tex("timber", 1, 1), 0xb8a890)); pb.position.y = 0.125; this.plinth.add(pb);
+    const ring = new THREE.MeshBasicMaterial({ color: 0xe8d070, transparent: true, opacity: 0.55 }); this.mats.push(ring);
+    const pr = new THREE.Mesh(geo(new THREE.TorusGeometry(0.86, 0.012, 3, 28)), ring); pr.rotation.x = Math.PI / 2; pr.position.y = 0.155; this.plinth.add(pr);
+    const shaft = new THREE.MeshBasicMaterial({ color: 0xfff0c0, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }); this.mats.push(shaft);
+    this.cone = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.15, 1.0, 4.6, 14, 1, true)), shaft); this.cone.position.set(0.3, 2.5, 1.1); this.cone.rotation.set(0.45, 0, -0.1); this.cone.renderOrder = 3; this.cone.visible = false; this.root.add(this.cone);
     // dust motes
     const n = 90, pos = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { pos[i * 3] = (Math.random() - 0.5) * 9; pos[i * 3 + 1] = Math.random() * 4; pos[i * 3 + 2] = -4 + Math.random() * 8; }
@@ -84,6 +108,10 @@ export class HubScene {
     const mm = new THREE.PointsMaterial({ size: 0.014, color: 0xd8c8a0, transparent: true, opacity: 0.5, depthWrite: false }); this.mats.push(mm);
     this.motes = new THREE.Points(mg, mm); this.motes.frustumCulled = false; this.root.add(this.motes);
   }
+
+  /** Creator "locker" mode: spot-lit plinth, orbit/zoom/focus/pose control for the self avatar. */
+  setCreatorMode(on: boolean) { this.creatorOn = on; if (on) { this.autoSpin = true; } else { this.zoom = 1; this.focus = "full"; this.pose = { crouch: false, headlamp: true, hold: null }; } }
+  get inCreator() { return this.creatorOn; }
 
   /** Replace the avatar line-up (self + teammates). */
   setEntries(list: StageEntry[]) {
@@ -98,6 +126,7 @@ export class HubScene {
       const avatar = new Avatar(e.cfg, { beam: false });
       this.root.add(avatar.group);
       this.avatars.set(e.id, { avatar, key, self: !!e.self, slot: i });
+      this.heldApplied.delete(e.id);
     });
   }
 
@@ -105,10 +134,12 @@ export class HubScene {
   setStageRect(r: { x: number; y: number; w: number; h: number } | null) { this.rect = r; this.lastW = 0; }
 
   addSpin(d: number) { this.spinV = 0; this.spin += d; }
+  /** absolute yaw offset of the self avatar (stops the turntable) */
+  setSpin(v: number) { this.autoSpin = false; this.spinV = 0; this.spin = v; }
 
   update(dt: number, camera: THREE.PerspectiveCamera, W: number, H: number) {
     this.t += dt;
-    if (this.autoSpin && Math.abs(this.spinV) < 0.001) this.spin = Math.sin(this.t * 0.45) * 0.55;
+    if (this.autoSpin && Math.abs(this.spinV) < 0.001) { if (this.creatorOn) this.spin += dt * 0.6; else this.spin = Math.sin(this.t * 0.45) * 0.55; }
     const n = Math.max(1, this.entries.length);
     const spacing = n === 1 ? 0 : 1.25;
     this.entries.forEach((e, i) => {
@@ -117,12 +148,19 @@ export class HubScene {
       const z = n === 1 ? 0 : 0.35 * Math.abs(i - (n - 1) / 2) * -1;
       const base = Math.PI + (n > 1 ? -x * 0.09 : 0);
       const yaw = base + (v.self ? this.spin : Math.sin(this.t * 0.7 + i * 1.7) * 0.18);
-      v.avatar.update(dt, { pos: [x, 0, z], yaw, pitch: Math.sin(this.t * 0.6 + i) * 0.06, headlamp: true, crouch: false, state: "alive" });
+      const P = v.self && this.creatorOn ? this.pose : null;
+      if (this.heldApplied.get(e.id) !== (P?.hold ?? null)) { v.avatar.setHeld(P?.hold ?? null); this.heldApplied.set(e.id, P?.hold ?? null); }
+      v.avatar.update(dt, { pos: [x, this.creatorOn && v.self ? 0.15 : 0, z], yaw, pitch: Math.sin(this.t * 0.6 + i) * 0.06, headlamp: P ? P.headlamp : true, crouch: P?.crouch ?? false, hold: !!P?.hold, state: "alive" });
       v.avatar.group.visible = e.connected !== false;
     });
     // lantern flicker + sway
     const f = 0.85 + Math.sin(this.t * 13) * 0.05 + Math.sin(this.t * 5.3) * 0.06 + (Math.sin(this.t * 31) > 0.96 ? -0.25 : 0);
-    this.lantern.intensity = 38 * f; this.lanternMesh.position.x = Math.sin(this.t * 0.8) * 0.05;
+    this.creatorK += ((this.creatorOn ? 1 : 0) - this.creatorK) * Math.min(1, dt * 5);
+    const ck = this.creatorK;
+    this.lantern.intensity = 38 * f * (1 - 0.7 * ck); this.lanternMesh.position.x = Math.sin(this.t * 0.8) * 0.05;
+    this.key.intensity = 34 * (1 - 0.8 * ck); this.rim.intensity = 18 * (1 + 0.6 * ck);
+    this.spot.intensity = 44 * ck * (0.97 + Math.sin(this.t * 17) * 0.015);
+    this.plinth.visible = ck > 0.05; this.cone.visible = ck > 0.05; (this.cone.material as THREE.MeshBasicMaterial).opacity = 0.022 * ck;
     const p = this.motes.geometry.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < p.count; i++) { p.setY(i, (p.getY(i) + dt * (0.05 + (i % 5) * 0.02)) % 4); p.setX(i, p.getX(i) + Math.sin(this.t * 0.3 + i) * dt * 0.05); }
     p.needsUpdate = true;
@@ -143,14 +181,18 @@ export class HubScene {
   private frame(camera: THREE.PerspectiveCamera, W: number, H: number) {
     const r = this.rect ?? { x: 0, y: 0, w: W, h: H };
     const n = Math.max(1, this.entries.length);
-    const needW = Math.max(1.8, n * 1.3 + 0.4), needH = 3.3;
+    const FOC: Record<StageFocus, [number, number]> = { full: [0.95, 3.1], head: [1.75, 1.7], torso: [1.25, 2.4], legs: [0.65, 2.4], feet: [0.35, 1.6] };
+    const [ty, th] = this.creatorOn ? FOC[this.focus] : FOC.full;
+    this.fy += (ty - this.fy) * Math.min(1, 0.12); this.fh += (th / (this.creatorOn ? this.zoom : 1) - this.fh) * 0.12;
+    const needW = this.creatorOn ? Math.max(1.4, this.fh * 0.55) : Math.max(1.8, n * 1.3 + 0.4), needH = this.creatorOn ? this.fh : 3.3;
     // fixed camera distance (keeps fog/lighting consistent); the FOV adapts so the line-up fills the stage rect
     this.camDist = 6.2;
     const t = Math.max((needW * H) / (2 * this.camDist * Math.max(80, r.w)), (needH * H) / (2 * this.camDist * Math.max(80, r.h)));
-    const fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(t)), 14, 70);
+    const fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(t)), 8, 70);
     if (Math.abs(fov - camera.fov) > 0.05) camera.fov += (fov - camera.fov) * 0.2;
-    camera.position.set(0, 1.25, this.camDist);
-    camera.rotation.set(-Math.atan2(1.25 - 0.95, this.camDist), 0, 0);
+    const camY = this.creatorOn ? this.fy + 0.35 : 1.25;
+    camera.position.set(0, camY, this.camDist);
+    camera.rotation.set(-Math.atan2(camY - (this.creatorOn ? this.fy : 0.95), this.camDist), 0, 0);
     const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
     if (Math.abs(cx - this.camCx) > 0.5 || Math.abs(cy - this.camCy) > 0.5 || this.lastW !== W || this.lastH !== H) {
       this.camCx = cx; this.camCy = cy; this.lastW = W; this.lastH = H;
@@ -163,6 +205,6 @@ export class HubScene {
     for (const v of this.avatars.values()) v.avatar.dispose();
     this.avatars.clear();
     this.geos.forEach((g) => g.dispose()); this.mats.forEach((m) => m.dispose()); this.texs.forEach((t) => t.dispose());
-    this.lantern.dispose(); this.key.dispose(); this.rim.dispose();
+    this.lantern.dispose(); this.key.dispose(); this.rim.dispose(); this.spot.dispose();
   }
 }

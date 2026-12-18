@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { ITEMS, type CharacterConfig, type Vec3 } from "@stratum/shared";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { applyPS1 } from "../engine/renderer";
+import { dressAvatar, gloveColor, sleeveInfo, col as colA, type DressResult, type Sway } from "./avatarParts";
 import type { MirrorPlane } from "./meshBuilder";
 
 /**
@@ -22,7 +24,10 @@ const DISTORT_TINT = new THREE.Color("#6dffb4");
 const col = (hex: string | undefined, fallback: string) => new THREE.Color(hex && HEX.test(hex) ? hex : fallback);
 
 // ───────────────────────── Kit: owned resources ─────────────────────────
-class Kit {
+export class Kit {
+  /** when true (non-overlay only) primitives are baked + merged per (parent, material) on flush(): fewer draw calls. */
+  batch = false;
+  private buckets = new Map<string, { parent: THREE.Object3D; mat: THREE.Material; geos: THREE.BufferGeometry[] }>();
   geos: THREE.BufferGeometry[] = [];
   mats = new Map<string, THREE.Material>();
   texs: THREE.Texture[] = [];
@@ -49,7 +54,14 @@ class Kit {
   }
   /** viewmodel brightness (headlamp on/off) */
   setBrightness(k: number) { this.mats.forEach((m) => { const b = m.userData.base as THREE.Color | undefined; if (b) (m as THREE.MeshBasicMaterial).color.copy(b).multiplyScalar(k); }); }
-  private add(g: THREE.BufferGeometry, m: THREE.Material, parent: THREE.Object3D, p: Vec3, r: Vec3) {
+  private add(g: THREE.BufferGeometry, m: THREE.Material, parent: THREE.Object3D, p: Vec3, r: Vec3): THREE.Mesh {
+    if (this.batch && !this.overlay) {
+      g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), new THREE.Vector3(1, 1, 1)));
+      const key = `${parent.uuid}|${m.uuid}`;
+      let b = this.buckets.get(key); if (!b) this.buckets.set(key, (b = { parent, mat: m, geos: [] }));
+      b.geos.push(g);
+      return undefined as unknown as THREE.Mesh;
+    }
     this.geos.push(g);
     if (this.overlay) {
       const n = g.attributes.normal!, cols = new Float32Array(n.count * 3), L = new THREE.Vector3(-0.35, 0.75, 0.55).normalize();
@@ -68,6 +80,17 @@ class Kit {
     return this.add(part ? new THREE.SphereGeometry(rad, ws, hs, 0, Math.PI * 2, part[0], part[1]) : new THREE.SphereGeometry(rad, ws, hs), m, parent, p, [0, 0, 0]);
   }
   cone(parent: THREE.Object3D, rad: number, h: number, seg: number, m: THREE.Material, p: Vec3 = [0, 0, 0], r: Vec3 = [0, 0, 0]) { return this.add(new THREE.ConeGeometry(rad, h, seg), m, parent, p, r); }
+  torus(parent: THREE.Object3D, rad: number, tube: number, m: THREE.Material, p: Vec3 = [0, 0, 0], r: Vec3 = [0, 0, 0], seg = 8) { return this.add(new THREE.TorusGeometry(rad, tube, 4, seg), m, parent, p, r); }
+  /** merge everything queued while `batch` was on into one mesh per (parent, material). */
+  flush() {
+    for (const b of this.buckets.values()) {
+      const g = b.geos.length === 1 ? b.geos[0]! : mergeGeometries(b.geos, false);
+      if (b.geos.length > 1) b.geos.forEach((x) => x.dispose());
+      if (!g) continue;
+      this.geos.push(g); b.parent.add(new THREE.Mesh(g, b.mat));
+    }
+    this.buckets.clear();
+  }
   adopt(g: THREE.BufferGeometry) { this.geos.push(g); return g; }
   dispose() {
     this.geos.forEach((g) => g.dispose()); this.mats.forEach((m) => m.dispose()); this.texs.forEach((t) => t.dispose());
@@ -75,25 +98,12 @@ class Kit {
   }
 }
 
-function checkerTexture(kit: Kit, base: THREE.Color): THREE.CanvasTexture {
-  const c = document.createElement("canvas"); c.width = c.height = 16;
-  const g = c.getContext("2d")!;
-  g.fillStyle = `#${base.getHexString()}`; g.fillRect(0, 0, 16, 16);
-  g.fillStyle = "rgba(0,0,0,0.38)"; for (let i = 0; i < 16; i += 8) { g.fillRect(i, 0, 4, 16); g.fillRect(0, i, 16, 4); }
-  g.fillStyle = "rgba(255,255,255,0.12)"; g.fillRect(0, 4, 16, 1); g.fillRect(4, 0, 1, 16);
-  const t = new THREE.CanvasTexture(c); t.magFilter = t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  kit.texs.push(t);
-  return t;
-}
-
-const HAIR = ["#1d1511", "#3a2618", "#6d4a2a", "#a58a55", "#c9c2b4", "#5a1f18"];
-const LAMP_TINTS = ["#fff2cc", "#d8f0ff", "#ffd6a5"];
-const sanitizeLamp = (c: string) => (LAMP_TINTS.includes(c) ? c : "#fff2cc");
-
 // ───────────────────────── Avatar ─────────────────────────
 export interface AvatarState {
   pos: Vec3; yaw: number; pitch: number;
   headlamp: boolean; crouch: boolean;
+  /** raise the right arm holding the item set with Avatar.setHeld (creator pose) */
+  hold?: boolean;
   state: "alive" | "down" | "dead";
   /** 0..1 teammate distortion: head tilt, wide eyes, cold flickering lamp */
   distortion?: number;
@@ -106,9 +116,16 @@ export class Avatar {
   neckOffset = 0;
   /** stepped animation FPS (Mimic = 6). 0 = smooth. */
   stepFps = 0;
-  private kit = new Kit(false);
+  private kit: Kit;
   private body = new THREE.Group();
+  private torso = new THREE.Group();
   private head = new THREE.Group();
+  private swayers: Sway[] = [];
+  private handAnchor!: THREE.Group;
+  private blinkMat?: THREE.MeshBasicMaterial;
+  private held: ItemModel | null = null;
+  private holdK = 0;
+  private idleT = 0;
   private armL = new THREE.Group(); private armR = new THREE.Group();
   private legL = new THREE.Group(); private legR = new THREE.Group();
   private beam!: THREE.Mesh;
@@ -125,96 +142,29 @@ export class Avatar {
   private lastStep = -1;
   private build: number;
 
-  constructor(cfg: CharacterConfig, opts: { beam?: boolean } = {}) {
+  constructor(cfg: CharacterConfig, opts: { beam?: boolean; ps1?: boolean } = {}) {
     this.config = cfg;
+    this.kit = new Kit(false, opts.ps1 ?? true);
     this.build = [0.9, 1, 1.16][cfg.bodyBuild] ?? 1;
     this.group.add(this.body);
     this.buildParts(opts.beam ?? true);
   }
 
   private buildParts(withBeam: boolean) {
-    const k = this.kit, c = this.config, b = this.build;
-    const skin = col(c.skinTone, "#c68642");
-    const coat = col(c.coatColor, "#5a6b4a");
-    const pants = new THREE.Color("#2b2f3a");
-    const boots = new THREE.Color("#151210");
-    const mSkin = k.mat(skin), mCoat = k.mat(coat), mPants = k.mat(pants), mBoots = k.mat(boots);
-    const hairC = col(HAIR[(c.headStyle * 3 + c.hairStyle) % HAIR.length], "#2a1c14");
-    const mHair = k.mat(hairC);
-    const glove = [new THREE.Color("#7a5230"), new THREE.Color("#1a1a1c"), new THREE.Color("#b9b19b")][c.gloveStyle] ?? new THREE.Color("#7a5230");
-    const mGlove = k.mat(glove);
-    const tint = sanitizeLamp(c.lampTint);
-    this.lampBase.set(tint);
-
-    // legs
-    for (const [leg, x] of [[this.legL, -0.12], [this.legR, 0.12]] as const) {
-      leg.position.set(x * b, 0.92, 0);
-      k.box(leg, 0.17 * b, 0.8, 0.2, c.outerwear === 0 ? mCoat : mPants, [0, -0.4, 0]);
-      k.box(leg, 0.19 * b, 0.16, 0.3, mBoots, [0, -0.86, -0.04]);
-      this.body.add(leg);
-    }
-    // torso
-    const torso = new THREE.Group(); torso.position.y = 0.92; this.body.add(torso);
-    const tw = 0.44 * b;
-    let torsoMat: THREE.Material = mCoat;
-    if (c.outerwear === 1) torsoMat = k.mat(0xffffff, { map: checkerTexture(k, coat) });
-    k.box(torso, tw, 0.56, 0.26, c.outerwear === 3 ? k.mat("#2e3036") : torsoMat, [0, 0.3, 0]);
-    k.box(torso, tw + 0.02, 0.1, 0.28, k.mat("#1c1612"), [0, 0.02, 0]); // belt
-    if (c.outerwear === 2) { // trench: long skirt + collar
-      k.box(torso, tw + 0.04, 0.55, 0.3, mCoat, [0, -0.28, 0]);
-      k.box(torso, tw + 0.05, 0.12, 0.31, k.mat(coat.clone().multiplyScalar(0.6)), [0, 0.6, 0]);
-      k.box(torso, 0.04, 0.4, 0.3, k.mat("#111"), [0, 0.3, -0.135]);
-    } else if (c.outerwear === 3) { // canvas vest
-      k.box(torso, tw + 0.03, 0.54, 0.285, mCoat, [0, 0.3, 0]);
-      k.box(torso, 0.06, 0.58, 0.29, k.mat("#161616"), [-tw / 3, 0.3, 0]); k.box(torso, 0.06, 0.58, 0.29, k.mat("#161616"), [tw / 3, 0.3, 0]);
-      k.box(torso, 0.1, 0.1, 0.06, k.mat("#2b2418"), [tw / 4, 0.15, -0.16]);
-    } else if (c.outerwear === 0) { k.box(torso, 0.1, 0.12, 0.05, k.mat("#c9a227"), [-0.1, 0.45, -0.14]); } // coverall patch
-    // arms
-    const sleeve = c.outerwear === 3 ? k.mat("#2e3036") : torsoMat;
-    for (const [arm, side] of [[this.armL, -1], [this.armR, 1]] as const) {
-      arm.position.set(side * (tw / 2 + 0.07), 0.55, 0);
-      k.box(arm, 0.13, 0.55, 0.15, sleeve, [0, -0.25, 0]);
-      k.box(arm, 0.14, 0.09, 0.16, k.mat(coat.clone().multiplyScalar(0.7)), [0, -0.52, 0]);
-      k.box(arm, 0.11, 0.13, 0.13, mGlove, [0, -0.62, 0]);
-      torso.add(arm);
-    }
-    // head & neck
-    this.head.position.set(0, 0.78, 0); torso.add(this.head);
-    const hs = c.headStyle;
-    if (hs === 0) k.box(this.head, 0.22, 0.26, 0.24, mSkin, [0, 0.14, 0]);
-    else if (hs === 1) k.cyl(this.head, 0.13, 0.1, 0.27, 5, mSkin, [0, 0.14, 0], [0, Math.PI / 5, 0]);
-    else if (hs === 2) { k.box(this.head, 0.19, 0.22, 0.22, mSkin, [0, 0.16, 0]); k.box(this.head, 0.12, 0.1, 0.18, mSkin, [0, 0.04, -0.03]); }
-    else { k.box(this.head, 0.25, 0.2, 0.25, mSkin, [0, 0.17, 0]); k.box(this.head, 0.2, 0.1, 0.22, mSkin, [0, 0.04, -0.01]); }
-    k.box(this.head, 0.06, 0.07, 0.07, mSkin, [0, 0.12, -0.13]); // nose
-    k.box(this.head, 0.08, 0.1, 0.08, mSkin, [0, -0.02, 0.0]); // neck
-    const eyeW = k.mat("#e8e8e0", { basic: true }), eyeB = k.mat("#050505", { basic: true });
-    for (const x of [-0.055, 0.055]) {
-      const e = k.box(this.head, 0.045, 0.035, 0.02, eyeB, [x, 0.19, -0.125]);
-      e.userData.pupil = true; this.eyes.push(e);
-      const w = k.box(this.head, 0.04, 0.03, 0.01, eyeW, [x, 0.19, -0.14]); w.visible = false; w.userData.wide = true; this.eyes.push(w);
-    }
-    // hair
-    const hair = c.hairStyle, helm = c.helmet;
-    const hideHair = helm === 0 || helm === 1 || helm === 3;
-    if (!hideHair) {
-      if (hair === 1) k.box(this.head, 0.235, 0.05, 0.25, mHair, [0, 0.285, 0.005]);
-      else if (hair === 2) { k.box(this.head, 0.26, 0.09, 0.27, mHair, [0, 0.27, 0.01]); k.box(this.head, 0.27, 0.2, 0.08, mHair, [0, 0.14, 0.12]); k.box(this.head, 0.05, 0.16, 0.2, mHair, [-0.13, 0.15, 0.02]); k.box(this.head, 0.05, 0.16, 0.2, mHair, [0.13, 0.15, 0.02]); }
-      else if (hair === 3) { k.box(this.head, 0.24, 0.07, 0.26, mHair, [0, 0.28, 0.01]); k.box(this.head, 0.06, 0.26, 0.06, mHair, [0, 0.1, 0.17], [0.25, 0, 0]); }
-      else if (hair === 4) k.sph(this.head, 0.16, k.mat("#3b3a4a"), [0, 0.26, 0.01], 6, 4, [0, Math.PI / 2]);
-    }
-    // helmet + lamp
-    const mMetal = k.mat("#6c7078"), mTin = k.mat("#8a7f66"), mYellow = k.mat("#d4a017"), mCloth = k.mat("#3b4038"), mHood = k.mat("#232a22");
-    let lampPos: Vec3 = [0, 0.3, -0.14];
-    if (helm === 0) { k.cyl(this.head, 0.1, 0.17, 0.16, 8, mTin, [0, 0.32, 0]); k.cyl(this.head, 0.21, 0.21, 0.02, 8, mTin, [0, 0.25, 0]); lampPos = [0, 0.33, -0.16]; }
-    else if (helm === 1) { k.sph(this.head, 0.17, mYellow, [0, 0.25, 0], 8, 4, [0, Math.PI / 2]); k.box(this.head, 0.34, 0.02, 0.3, mYellow, [0, 0.25, -0.03]); k.box(this.head, 0.05, 0.03, 0.34, k.mat("#b58612"), [0, 0.42, 0]); lampPos = [0, 0.32, -0.17]; }
-    else if (helm === 2) { k.box(this.head, 0.25, 0.08, 0.26, mCloth, [0, 0.29, 0.005]); k.box(this.head, 0.23, 0.02, 0.1, mCloth, [0, 0.26, -0.17]); lampPos = [0, 0.29, -0.14]; }
-    else { k.box(this.head, 0.3, 0.36, 0.3, mHood, [0, 0.15, 0.015]); k.cyl(this.head, 0.05, 0.065, 0.12, 6, mMetal, [0, 0.07, -0.19], [Math.PI / 2, 0, 0]); k.cyl(this.head, 0.045, 0.045, 0.02, 6, k.mat("#10161a", { emissive: 0.6 }), [-0.065, 0.17, -0.155], [Math.PI / 2, 0, 0]); k.cyl(this.head, 0.045, 0.045, 0.02, 6, k.mat("#10161a", { emissive: 0.6 }), [0.065, 0.17, -0.155], [Math.PI / 2, 0, 0]); k.box(this.head, 0.03, 0.2, 0.03, mMetal, [0.12, -0.06, -0.1], [0, 0, 0.3]); lampPos = [0, 0.31, -0.16]; }
-    this.lampMat = new THREE.MeshBasicMaterial({ color: tintColor(this.lampBase) }); // unique so it can flicker
-    const lampMesh = k.box(this.head, 0.07, 0.06, 0.05, this.lampMat, lampPos);
-    lampMesh.material = this.lampMat;
+    const c = this.config;
+    const torso = this.torso;
+    torso.position.y = 0.92; this.body.add(torso);
+    this.body.add(this.legL, this.legR);
+    torso.add(this.armL, this.armR, this.head);
+    this.head.position.set(0, 0.78, 0);
+    const r: DressResult = dressAvatar({ kit: this.kit, torso, head: this.head, armL: this.armL, armR: this.armR, legL: this.legL, legR: this.legR, b: this.build, withBeam }, c);
+    this.eyes = r.eyes; this.lampMat = r.lampMat; this.lampBase.copy(r.lampBase); this.swayers = r.sway; this.handAnchor = r.hand; this.blinkMat = r.blink;
+    const lampPos = r.lampPos;
+    const wd = [0.88, 0.94, 1, 1.07, 1.15][c.wd ?? 2] ?? 1, ht = [0.9, 0.95, 1, 1.05, 1.1][c.ht ?? 2] ?? 1;
+    this.body.scale.set(wd, ht, wd);
     // beam cone along -Z from the lamp
     if (withBeam) {
-      const geo = k.adopt(new THREE.ConeGeometry(1.2, 6.5, 10, 1, true));
+      const geo = this.kit.adopt(new THREE.ConeGeometry(1.2, 6.5, 10, 1, true));
       geo.translate(0, -3.25, 0); geo.rotateX(Math.PI / 2); // apex at origin, opens toward -Z
       geo.scale(1, 1, 1);
       this.beamMat = new THREE.MeshBasicMaterial({ color: this.lampBase, transparent: true, opacity: 0.014, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
@@ -252,6 +202,17 @@ export class Avatar {
     this.body.rotation.x = 0.3 * ck - this.downK * 1.45;
     this.legL.rotation.x -= 0.85 * ck; this.legR.rotation.x -= 0.85 * ck;
     this.body.rotation.z = this.downK * 0.35;
+    // idle breathing + hold pose + accessory sway (cheap: a few rotations)
+    this.idleT += dt;
+    const idle = (1 - Math.min(1, this.speed / 1.2)) * (1 - this.downK);
+    this.holdK += ((s.hold && this.held && !down ? 1 : 0) - this.holdK) * Math.min(1, dt * 9);
+    this.torso.scale.y = 1 + Math.sin(this.idleT * 1.9) * 0.012 * idle;
+    this.torso.rotation.z = Math.sin(this.idleT * 0.7) * 0.015 * idle;
+    this.armL.rotation.z = -0.03 - Math.sin(this.idleT * 1.9) * 0.02 * idle;
+    this.armR.rotation.z = 0.03 + Math.sin(this.idleT * 1.9) * 0.02 * idle;
+    if (this.holdK > 0.01) { this.armR.rotation.x = THREE.MathUtils.lerp(this.armR.rotation.x, -1.25 + Math.sin(this.idleT * 1.4) * 0.03, this.holdK); this.armL.rotation.x = THREE.MathUtils.lerp(this.armL.rotation.x, -0.5, this.holdK * 0.6); }
+    for (const w of this.swayers) { const v = Math.sin(this.idleT * w.speed + w.ph) * w.amp + this.speed * 0.04 * Math.sin(this.phase * 2 + w.ph); if (w.axis === "x") w.o.rotation.x = v; else w.o.rotation.z = v; }
+    if (this.blinkMat) this.blinkMat.color.setRGB(Math.sin(this.idleT * 5) > 0.55 ? 1 : 0.15, 0.1, 0.05);
     // head follows pitch
     const dist = s.distortion ?? 0;
     this.head.rotation.x = THREE.MathUtils.clamp(s.pitch, -1.2, 1.2) * 0.8;
@@ -270,16 +231,26 @@ export class Avatar {
     // headlamp points where the head looks; beam is a child of head so it follows pitch
   }
 
+  /** Put an item in the right hand (shown when `hold` is set in update). null clears it. */
+  setHeld(id: string | null) {
+    this.held?.group.removeFromParent(); this.held?.dispose(); this.held = null;
+    if (!id) return;
+    const m = buildItemModel(id); this.held = m;
+    m.group.rotation.set(-Math.PI / 2, 0, 0); m.group.position.set(0, -0.02, 0); m.group.scale.setScalar(0.85);
+    this.handAnchor.add(m.group);
+  }
+  get heldId() { return this.held ? true : false; }
+
   /** Reflection helper: world matrix source for MirrorRig. */
   get object(): THREE.Object3D { return this.group; }
 
   dispose() {
     this.group.removeFromParent();
+    this.held?.dispose(); this.held = null;
     this.kit.dispose();
-    this.lampMat.dispose(); this.beamMat?.dispose();
+    this.lampMat.dispose(); this.beamMat?.dispose(); this.blinkMat?.dispose();
   }
 }
-function tintColor(c: THREE.Color) { return c.clone(); }
 
 // ───────────────────────── Item models ─────────────────────────
 export interface ItemModel { group: THREE.Group; muzzle?: THREE.Object3D; update(dt: number, t: number): void; dispose(): void }
@@ -531,10 +502,9 @@ export class ViewModel {
 
   constructor(cfg: CharacterConfig) {
     const k = this.kit, coat = col(cfg.coatColor, "#5a6b4a");
-    const glove = [new THREE.Color("#7a5230"), new THREE.Color("#1a1a1c"), new THREE.Color("#b9b19b")][cfg.gloveStyle] ?? new THREE.Color("#7a5230");
-    const mGlove = k.mat(glove, { emissive: 0.3 });
-    const sleeveC = cfg.outerwear === 3 ? new THREE.Color("#2e3036") : cfg.outerwear === 1 ? coat.clone().multiplyScalar(0.8) : coat;
-    const mSleeve = k.mat(sleeveC, { emissive: 0.3 }), mCuff = k.mat(coat.clone().multiplyScalar(0.55), { emissive: 0.3 });
+    const mGlove = k.mat(gloveColor(cfg), { emissive: 0.3 });
+    const si = sleeveInfo(cfg), skinC = colA(cfg.skinTone, "#c68642");
+    const mSleeve = k.mat(si.sleeve ?? skinC, { emissive: 0.3 }), mCuff = k.mat(si.sleeve ? si.cuff : skinC, { emissive: 0.3 });
     const buildArm = (root: THREE.Group, side: number) => {
       // forearm extends from lower-back to the hand at origin (-Z forward); the hand is a child of the arm so it moves with the root
       const arm = new THREE.Group(); root.add(arm);
@@ -558,6 +528,10 @@ export class ViewModel {
       case 0: k.cyl(this.charm, 0.03, 0.03, 0.008, 8, cm, [0, 0, 0], [Math.PI / 2, 0, 0]); break;
       case 1: k.box(this.charm, 0.035, 0.05, 0.035, k.mat("#c8bfae", { emissive: 0.35 }), [0, 0, 0]); k.sph(this.charm, 0.022, k.mat("#c8bfae", { emissive: 0.35 }), [0, -0.035, 0]); break;
       case 2: k.box(this.charm, 0.012, 0.06, 0.01, k.mat("#c9a227", { emissive: 0.45 })); k.box(this.charm, 0.04, 0.012, 0.01, k.mat("#c9a227", { emissive: 0.45 }), [0, 0.012, 0]); break;
+      case 4: k.sph(this.charm, 0.03, k.mat("#d8d4c4", { emissive: 0.35 }), [0, 0, 0], 6, 4); break;
+      case 5: k.box(this.charm, 0.012, 0.1, 0.004, k.mat("#e8e0c8", { emissive: 0.35 }), [0, -0.03, 0]); break;
+      case 6: k.cone(this.charm, 0.035, 0.06, 6, k.mat("#d8b8a0", { emissive: 0.35 }), [0, 0, 0], [Math.PI, 0, 0]); break;
+      case 7: k.cyl(this.charm, 0.025, 0.025, 0.03, 6, k.mat("#aab0b4", { emissive: 0.35 }), [0, 0, 0]); break;
       default: k.cyl(this.charm, 0.015, 0.015, 0.008, 6, cm, [0, 0.035, 0], [Math.PI / 2, 0, 0]); k.box(this.charm, 0.01, 0.06, 0.008, cm); k.box(this.charm, 0.03, 0.012, 0.008, cm, [0.012, -0.025, 0]);
     }
     this.chain = k.box(this.group, 0.006, 0.006, 1, k.mat("#8a8470", { emissive: 0.4 }));

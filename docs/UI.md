@@ -43,3 +43,8 @@ and button size, one-time hints can be turned off.
 
 Keyboard (rebindable), mouse, touch, and a standard-mapping gamepad (sticks, triggers, face buttons, D-pad menus). During play the mouse
 is captured, so the training card is also keyboard driven: `Enter` next / skip step, `Backspace` skip training.
+
+## Character creator ("locker")
+- Wardrobe data (catalogs, unlock tiers, palettes, defaults) and the ONE sanitizer live in `shared/cosmetics.ts`; server (`validate.ts`, `accounts/service.ts`) and client (`game/meta.ts`) both call `sanitizeCharacterConfig`. New `CharacterConfig` fields are optional, short-keyed and omitted at default (JSON < 400 B, checked in `shared/meta.test.ts`). Ids are append-only. Items with `tier: 1` need the "cosmetics" shop upgrade.
+- Avatar parts: `client/src/world/avatarParts.ts` (`dressAvatar`) builds into `Kit` with `batch=true`, merged per (parent, material) in `Kit.flush()`. `gloveColor`/`sleeveInfo` keep the first-person ViewModel in sync.
+- UI: `ui/creator.ts` (tabs, grids, undo/random/reset, 5 saved outfit slots in `meta.data.outfits`), `creatorThumbs.ts` (real-avatar thumbnails from one offscreen WebGL context), `colorPicker.ts`, `creator.css`. The hub stage gains a spot-lit plinth, focus/zoom/pose via `HubScene.setCreatorMode`.
