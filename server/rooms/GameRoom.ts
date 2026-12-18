@@ -16,6 +16,8 @@ import { bankCarried, dropCrate, extractPayout, populateFloor, promptForItem, tr
 import { cancelChannel, handleAction, startHandRevive, updateStatus } from "../systems/combat";
 import { LucidityManager } from "../systems/lucidity";
 import { SplitReality } from "../systems/splitReality";
+import { netStats } from "../ops/metrics";
+import { canStart, handleSocial, isSocialMsg, lobbyExtras, lobbyPlayerExtras } from "../social/rooms";
 
 export const MAX_PLAYERS = 4;
 const TICK_S = TICK_MS / 1000;
@@ -52,6 +54,11 @@ export class GameRoom {
   /** Tick cost telemetry (EMA + max since last read) for the load tests. */
   stepAvgMs = 0;
   stepMaxMs = 0;
+  /** Ops telemetry: consecutive/total tick exceptions and the last time the loop ran (watchdog, server/ops). */
+  tickErrStreak = 0;
+  tickErrors = 0;
+  lastLoopAt = Date.now();
+  readonly createdAt = Date.now();
 
   private idCounter = 0;
   private timer: NodeJS.Timeout | null = null;
@@ -74,11 +81,12 @@ export class GameRoom {
       this.acc -= TICK_MS;
       steps++;
       const t0 = performance.now();
-      try { this.step(); } catch (err) { console.error(`[room ${this.code}] tick error`, err); }
+      try { this.step(); this.tickErrStreak = 0; } catch (err) { this.tickErrStreak++; this.tickErrors++; console.error(`[room ${this.code}] tick error`, err); }
       const ms = performance.now() - t0;
       this.stepAvgMs += (ms - this.stepAvgMs) * 0.05; if (ms > this.stepMaxMs) this.stepMaxMs = ms;
     }
     if (steps === 4) this.acc = 0;
+    this.lastLoopAt = now;
   }
 
   dispose() {
@@ -139,7 +147,7 @@ export class GameRoom {
   }
 
   /** Free a slot permanently (grace expired). */
-  private removePlayer(p: Player) {
+  removePlayer(p: Player) {
     if (this.phase === "run" && p.state !== "dead") {
       p.state = "dead";
       dropCrate(this, p);
@@ -159,7 +167,7 @@ export class GameRoom {
     const ws = p.ws;
     if (!ws || ws.readyState !== ws.OPEN) return;
     if (ws.bufferedAmount > 512 * 1024 && msg.t === "snapshot") return; // drop snapshots for slow consumers
-    try { ws.send(JSON.stringify(msg)); } catch { /* ignore */ }
+    try { const raw = JSON.stringify(msg); ws.send(raw); netStats.add(msg.t === "snapshot", raw.length); } catch { /* ignore */ }
   }
 
   broadcast(msg: ServerMsg) { for (const p of this.players.values()) this.send(p, msg); }
@@ -170,13 +178,14 @@ export class GameRoom {
   fxAll(kind: FxKind, pos?: Vec3, value?: number, text?: string) { this.broadcast({ t: "fx", kind, pos, value, text }); }
 
   private lobbyPlayers(): LobbyPlayer[] {
-    return [...this.players.values()].map((p) => ({ id: p.id, name: p.name, character: p.character, connected: p.connected }));
+    return [...this.players.values()].map((p) => ({ id: p.id, name: p.name, character: p.character, connected: p.connected, ...lobbyPlayerExtras(this, p) }));
   }
-  broadcastLobby() { this.broadcast({ t: "lobby", phase: this.phase, hostId: this.hostId, players: this.lobbyPlayers() }); }
+  broadcastLobby() { this.broadcast({ t: "lobby", phase: this.phase, hostId: this.hostId, players: this.lobbyPlayers(), ...lobbyExtras(this) }); }
 
   // ───────────── Client messages ─────────────
   handleMessage(p: Player, msg: ClientMsg) {
     p.lastMsgAt = Date.now();
+    if (isSocialMsg(msg)) { handleSocial(this, p, msg); return; }
     switch (msg.t) {
       case "ping_keepalive": this.send(p, { t: "pong_keepalive", ts: msg.ts }); return;
       case "start": this.handleStart(p); return;
@@ -208,6 +217,7 @@ export class GameRoom {
   private handleStart(p: Player) {
     if (p.id !== this.hostId) { this.notice(p, "Only the host can start the run"); return; }
     if (this.phase !== "hub") return;
+    if (!canStart(this, p)) return;
     this.runSeed = (Math.random() * 0xffffffff) >>> 0;
     this.floor = 1;
     for (const q of this.players.values()) resetPlayerForRun(q);

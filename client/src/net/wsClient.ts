@@ -8,7 +8,7 @@ import { KEEPALIVE_MS, RECONNECT_GRACE_MS, type CharacterConfig, type ClientMsg,
  */
 export type NetStatus = "idle" | "connecting" | "open" | "reconnecting" | "lost";
 
-export interface JoinParams { roomCode: string; name: string; character: CharacterConfig; upgrades: Record<string, number> }
+export interface JoinParams { roomCode: string; name: string; character: CharacterConfig; upgrades: Record<string, number>; public?: boolean }
 interface Session { roomCode: string; token: string; lastSeen: number }
 const SESSION_KEY = "stratum-zero/session";
 
@@ -76,6 +76,14 @@ export class WsClient {
     return false;
   }
 
+  // social helpers (server validates/limits everything; these are thin typed senders)
+  sendChat(text: string) { return this.send({ t: "chat", text: text.slice(0, 120) }); }
+  sendQuickChat(preset: number) { return this.send({ t: "chat", preset }); }
+  setReady(ready: boolean) { return this.send({ t: "ready", ready }); }
+  kick(id: string) { return this.send({ t: "kick", id }); }
+  mute(id: string, muted: boolean) { return this.send({ t: "mute", id, muted }); }
+  setRoomPublic(isPublic: boolean) { return this.send({ t: "room_opts", public: isPublic }); }
+
   /** Intentionally leave the room (no reconnect). */
   leave() {
     this.wantOpen = false; this.params = null; this.token = ""; clearSession();
@@ -96,7 +104,7 @@ export class WsClient {
     ws.onopen = () => {
       if (this.ws !== ws || !this.params) return;
       const p = this.params;
-      ws.send(JSON.stringify({ t: "join", roomCode: p.roomCode, name: p.name, character: p.character, token: this.token || undefined, upgrades: p.upgrades } satisfies ClientMsg));
+      ws.send(JSON.stringify({ t: "join", roomCode: p.roomCode, name: p.name, character: p.character, token: this.token || undefined, upgrades: p.upgrades, public: p.public || undefined } satisfies ClientMsg));
       this.lastMsgAt = this.lastPongAt = Date.now();
       this.startTimers();
     };

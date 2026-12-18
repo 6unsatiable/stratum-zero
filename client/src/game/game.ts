@@ -16,6 +16,7 @@ import { EntityRenderer, type EntityView } from "../world/entityVisuals";
 import { WsClient, clearSession, loadSession, type NetStatus } from "../net/wsClient";
 import { Hud, biomeName, subtitleFor, type HudState, type MarkerView, type TagView } from "../ui/hud";
 import { Lobby, type RoomView } from "../ui/lobby";
+import { Social } from "../ui/social";
 import { ElevatorPanel, Modal, PausePanel, RunEndPanel, helpPanel, settingsPanel, type ElevatorData } from "../ui/overlays";
 import { itemIconHtml } from "../ui/icons";
 import { h, money } from "../ui/dom";
@@ -49,6 +50,7 @@ export class Game {
   // hub
   private hubScene = new HubScene();
   private lobby: Lobby;
+  private social: Social;
   // ui
   private root: HTMLElement;
   private hud = new Hud();
@@ -81,6 +83,7 @@ export class Game {
   mode: View = "hub";
   private selfId = "";
   roomCode = "";
+  private roomPublic = false;
   private hostId = "";
   private lobbyPlayers: LobbyPlayer[] = [];
   private lobbyPhase: RunPhase = "hub";
@@ -139,9 +142,15 @@ export class Game {
     this.view3d = new ViewModel(this.myCfg);
     this.camera.add(this.view3d.group);
 
+    this.social = new Social({
+      net: this.net, getMode: () => this.mode, selfId: () => this.selfId, players: () => this.lobbyPlayers,
+      join: (code) => this.startRoom(code, false), create: (pub) => this.startRoom(randCode(5), false, pub),
+    });
     this.lobby = new Lobby(this.hubScene, {
+      social: this.social,
+      ready: (r) => this.net.setReady(r), kick: (id) => this.net.kick(id), setPublic: (p) => this.net.setRoomPublic(p),
       solo: () => this.startRoom(randCode(6, "S"), true),
-      create: () => this.startRoom(randCode(5), false),
+      create: () => this.startRoom(randCode(5), false, this.social.createPublic),
       join: (code) => this.startRoom(code, false),
       start: () => this.net.send({ t: "start" }),
       leave: () => this.leaveRoom(),
@@ -151,7 +160,7 @@ export class Game {
     });
     this.lobby.mount(root);
     this.hud.mount(root);
-    root.append(this.dust, this.elevator.el, this.runEnd.el, this.pause.el, this.modal.el, this.lockHint, this.connBanner, this.pauseBtn, this.boot);
+    root.append(this.social.overlayEl, this.dust, this.elevator.el, this.runEnd.el, this.pause.el, this.modal.el, this.lockHint, this.connBanner, this.pauseBtn, this.boot);
     this.boot.classList.add("hidden");
 
     this.wireUi();
@@ -173,6 +182,9 @@ export class Game {
       this.joining = true;
       this.net.join({ roomCode: s.roomCode, name: this.lobby.name, character: meta.data.character, upgrades: { ...meta.data.upgrades } }, s.token);
     }
+    // invite link: ?join=CODE auto-joins that room
+    const invite = this.social.consumeDeepLink();
+    if (invite && !s) this.startRoom(invite, false);
     (window as unknown as { __game: Game }).__game = this;
   }
 
@@ -219,16 +231,16 @@ export class Game {
 
   private roomView(): RoomView | null {
     if (!this.selfId || !this.roomCode) return null;
-    return { code: this.roomCode, hostId: this.hostId, selfId: this.selfId, players: this.lobbyPlayers };
+    return { code: this.roomCode, hostId: this.hostId, selfId: this.selfId, players: this.lobbyPlayers, public: this.roomPublic };
   }
 
   // ───────────────────────── session control ─────────────────────────
-  private startRoom(code: string, solo: boolean) {
+  private startRoom(code: string, solo: boolean, isPublic = false) {
     if (this.joining) return;
     this.joining = true; this.autoStart = solo;
     this.lobby.setBusy(solo ? "Entering the mine..." : "Joining room...");
     this.myCfg = sanitizeCharacter(meta.data.character, meta.data.upgrades);
-    this.net.join({ roomCode: code, name: this.lobby.name, character: this.myCfg, upgrades: { ...meta.data.upgrades } });
+    this.net.join({ roomCode: code, name: this.lobby.name, character: this.myCfg, upgrades: { ...meta.data.upgrades }, public: isPublic });
   }
 
   private leaveRoom() {
@@ -238,7 +250,7 @@ export class Game {
 
   private toHubOffline(err: string) {
     this.selfId = ""; this.roomCode = ""; this.hostId = ""; this.lobbyPlayers = []; this.lobbyPhase = "hub"; this.autoStart = false; this.joining = false;
-    this.runEnd.hide(); this.pause.show(false); this.elevator.update(null); this.hud.show(false); this.input.exitPointerLock();
+    this.social.reset(); this.runEnd.hide(); this.pause.show(false); this.elevator.update(null); this.hud.show(false); this.input.exitPointerLock();
     this.clearRun();
     this.enterHubView();
     this.lobby.setBusy(null); this.lobby.setRoom(null);
@@ -247,7 +259,7 @@ export class Game {
 
   // ───────────────────────── view switching ─────────────────────────
   private enterHubView(showLobby = true) {
-    this.mode = "hub";
+    this.mode = "hub"; this.social.setMode("hub");
     const sc = this.hubScene.scene;
     sc.add(this.camera); sc.add(this.renderer.ambient);
     this.renderer.applyBiome(sc, "timber_shafts");
@@ -268,7 +280,7 @@ export class Game {
   }
 
   private enterRunView() {
-    this.mode = "run";
+    this.mode = "run"; this.social.setMode("run");
     this.scene.add(this.camera); this.scene.add(this.renderer.ambient);
     this.camera.clearViewOffset(); this.camera.fov = 74; this.camera.aspect = this.renderer.width / this.renderer.height; this.camera.updateProjectionMatrix();
     this.view3d.group.visible = true;
@@ -316,6 +328,7 @@ export class Game {
         this.boot.classList.add("hidden"); this.lobby.setBusy(null);
         break;
       case "lobby": this.onLobby(m); break;
+      case "chat": this.social.onMsg(m); break;
       case "floor_init": this.onFloorInit(m); break;
       case "snapshot": this.onSnapshot(m); break;
       case "fx": this.onFx(m); break;
@@ -334,7 +347,7 @@ export class Game {
   }
 
   private onLobby(m: Extract<ServerMsg, { t: "lobby" }>) {
-    this.hostId = m.hostId; this.lobbyPlayers = m.players; this.lobbyPhase = m.phase;
+    this.hostId = m.hostId; this.lobbyPlayers = m.players; this.lobbyPhase = m.phase; this.roomPublic = !!m.public;
     const me = m.players.find((p) => p.id === this.selfId);
     if (me) this.myCfg = me.character;
     const cfgs = new Map<string, CharacterConfig>(m.players.map((p) => [p.id, p.character]));
@@ -362,7 +375,7 @@ export class Game {
       this.rebuildView();
       this.exhausted = false;
     }
-    this.mode = "run";
+    this.mode = "run"; this.social.setMode("run");
     this.autoStart = false;
     if (this.fm && this.floorSeed === m.seed && this.floor === m.floor) { this.updateBlocking(); return; } // reconnect re-send
     this.fm?.dispose(); this.fm = null;
@@ -510,7 +523,7 @@ export class Game {
 
   private onRunEnd(m: Extract<ServerMsg, { t: "run_end" }>) {
     if (this.mode === "ended") return;
-    this.mode = "ended";
+    this.mode = "ended"; this.social.setMode("ended");
     const extracted = m.reason === "extract";
     if (!this.cashApplied) { this.cashApplied = true; meta.addCash(m.earned); meta.recordRun({ extracted, floor: m.floor, earned: m.earned }); }
     this.hud.show(false); this.elevator.update(null); this.pause.show(false);
@@ -519,7 +532,7 @@ export class Game {
     this.audio.playFx(extracted ? "banked" : "down");
     // squad stands on the hub landing behind the summary
     this.lobby.setRoom(this.roomView());
-    this.enterHubView(false); this.mode = "ended";
+    this.enterHubView(false); this.mode = "ended"; this.social.setMode("ended");
     this.runEnd.show({ reason: m.reason, floor: m.floor, earned: m.earned, banked: m.banked, carried: m.carried, stash: meta.data.cash }, true);
     this.updateBlocking();
   }

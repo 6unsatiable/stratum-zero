@@ -38,8 +38,14 @@ After=network.target
 [Service]
 User=stratum
 WorkingDirectory=/opt/stratum-zero/app
-Environment=PORT=8080 NODE_ENV=production ALLOWED_ORIGIN=https://stratum.noahs.world
+Environment=PORT=8080 NODE_ENV=production ALLOWED_ORIGIN=https://stratum.noahs.world TRUST_PROXY=1
+Environment=DATA_DIR=/var/lib/stratum LOG_LEVEL=info
+# secrets / overrides (ADMIN_TOKEN, METRICS_TOKEN, ...) live here, mode 600, never in the repo
+EnvironmentFile=-/etc/default/stratum
+StateDirectory=stratum
 ExecStart=/usr/bin/npm start -w server
+KillSignal=SIGTERM
+TimeoutStopSec=15
 Restart=always
 RestartSec=2
 [Install]
@@ -64,6 +70,8 @@ server {
     proxy_read_timeout 300s; proxy_send_timeout 300s;
   }
   location = /health { proxy_pass http://127.0.0.1:8080/health; }
+  location = /api/rooms { proxy_pass http://127.0.0.1:8080/api/rooms; }   # public lobby browser
+  # /metrics and /admin/* are deliberately NOT proxied: reach them on 127.0.0.1:8080 from inside the LXC
   location /assets/ { expires 1y; add_header Cache-Control "public, immutable"; }
   location / { try_files $uri /index.html; }
 }
@@ -84,7 +92,15 @@ curl -fs https://stratum.noahs.world/health    # via Zoraxy + Cloudflare
 ```
 WebSocket check from any machine: `npx wscat -c wss://stratum.noahs.world/ws` should stay open past 2 minutes with no drops. Then open the site on desktop and a phone and join the same room code.
 
+## 7b. Data dir, logs, backups (see docs/OPS.md)
+- Persistent data lives in `DATA_DIR=/var/lib/stratum` (created by `StateDirectory=stratum`; owned by the `stratum` user). Never inside the git checkout, so `git reset --hard` during updates cannot touch it.
+- `/health` returns JSON `{status, version, commit, uptimeS, rooms}`; `curl -s 127.0.0.1:8080/metrics` is Prometheus text.
+- Nightly backup (keeps 14 days in `/var/backups/stratum`): `bash /opt/stratum-zero/app/deploy/install-backup.sh`
+- Optional admin API: put `ADMIN_TOKEN=<long random>` in `/etc/default/stratum` (`chmod 600`), `systemctl restart stratum`.
+- Logs are one JSON object per line: `journalctl -u stratum -o cat | jq .`
+
 ## 8. Update procedure
+Preferred: the auto-update timer (`deploy/install-autoupdate.sh`). It takes a `pre-update` backup, builds, writes `/var/lib/stratum/deployed-version` (shown by `/health`), restarts (graceful SIGTERM: clients get a notice and reconnect) and rolls back if `/health` fails. Manual:
 ```bash
 cd /opt/stratum-zero/app && git pull && npm ci && npm run build && systemctl restart stratum
 ```

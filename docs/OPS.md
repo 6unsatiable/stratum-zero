@@ -1,0 +1,53 @@
+# OPS — running STRATUM ZERO in production
+
+Code: `server/ops/*` (logging, metrics, watchdog, admin, shutdown), `server/social/*` (rooms/chat), `deploy/*`, `tools/loadtest.mjs`. Setup of the LXC itself: `docs/DEPLOY_LXC.md`.
+
+## Environment variables
+| Var | Default | Purpose |
+|---|---|---|
+| `PORT` | 8080 | HTTP + WS port |
+| `DATA_DIR` | `/var/lib/stratum` | persistent data (accounts/saves from other modules), backups source, `deployed-version` |
+| `LOG_LEVEL` | info | `debug\|info\|warn\|error` |
+| `ADMIN_TOKEN` | unset | enables `/admin/*` (404 when unset). Keep in `/etc/default/stratum` (mode 600) |
+| `METRICS_TOKEN` | unset | if set, `/metrics` requires `Authorization: Bearer <token>` |
+| `TICK_STALL_MS` / `TICK_SLOW_MS` | 2000 / 40 | watchdog thresholds |
+| `REQUIRE_READY` | 0 | `1`: host cannot start until all connected players are ready |
+| `GIT_COMMIT`, `VERSION_FILE` | – | override the commit shown by `/health` |
+
+## Endpoints
+- `GET /health` → `{"status":"ok","version","commit","branch","deployedAt","uptimeS","rooms"}` (503 + `shutting_down` during shutdown). Used by auto-update for rollback.
+- `GET /metrics` (Prometheus text): `stratum_rooms`, `_rooms_in_run`, `_players`, `_ws_clients`, `_tick_ms_avg`, `_tick_ms_max` (60 s window), `_event_loop_lag_ms`, `_snapshot_bytes_per_second`, `_out_bytes_per_second`, `_memory_rss_bytes`, `_uptime_seconds`, plus error counters (`_unhandled_rejections_total`, `_tick_stalls_total`, `_rooms_crashed_total`, …). Not proxied by nginx; scrape on `127.0.0.1:8080`.
+- `GET /api/rooms` (public, cached 1 s): open public lobbies `{rooms:[{code,players,max,host}]}`.
+- Admin (`Authorization: Bearer $ADMIN_TOKEN`, localhost only):
+  ```bash
+  curl -H "Authorization: Bearer $ADMIN_TOKEN" localhost:8080/admin/rooms
+  curl -H "Authorization: Bearer $ADMIN_TOKEN" -d '{"room":"ABCDE","player":"Bob"}' localhost:8080/admin/kick
+  curl -H "Authorization: Bearer $ADMIN_TOKEN" -d '{"text":"Restart in 5 min"}' localhost:8080/admin/notice   # optional "room"
+  ```
+
+## Reliability behaviour
+- **Crash safety:** each room tick and each message handler is wrapped in try/catch; `unhandledRejection`/`uncaughtException` are logged (and counted), not fatal. If >20 stray errors occur in 60 s the process exits so systemd restarts it.
+- **Watchdog (1 Hz):** warns on slow rooms (EMA tick > 40 ms), logs `room tick stalled` if a room's loop hasn't run for 2 s, and **quarantines** a room whose ticks fail 40 times in a row (players get a notice, socket closed 1011, room removed) so it cannot affect others.
+- **Graceful shutdown (SIGTERM/SIGINT):** stop accepting, notice to all rooms, run registered flush hooks (`registerShutdownFlush(name, fn)` in `server/ops/lifecycle.ts` — accounts/saves modules should register here), close sockets with 1012 (clients auto-reconnect), exit 0. Hard exit after 8 s.
+
+## Backups & restore
+- Install: `bash deploy/install-backup.sh` (timer at ~03:17 daily). Archives: `/var/backups/stratum/stratum-nightly-*.tar.gz`, pruned after 14 days (`KEEP_DAYS`). SQLite files (`*.sqlite|*.db`) are snapshotted with `sqlite3 .backup` when `sqlite3` is installed. Auto-update also takes a `pre-update` backup.
+- Run now: `sudo stratum-backup manual`; list: `ls -lh /var/backups/stratum`.
+- **Restore:** `sudo stratum-restore /var/backups/stratum/<archive>.tar.gz` — stops the service, moves the current data to `/var/lib/stratum.before-restore.<ts>` (never deleted automatically), extracts, fixes ownership, restarts, checks `/health`. Manual equivalent: `systemctl stop stratum; mv /var/lib/stratum{,.old}; mkdir /var/lib/stratum; tar -C /var/lib/stratum -xzf <archive>; chown -R stratum: /var/lib/stratum; systemctl start stratum`.
+- Off-box copy is advisable: `rsync -a /var/backups/stratum/ nas:/backups/stratum/` from cron, or a Proxmox snapshot/PBS job for the LXC.
+
+## Load testing
+```bash
+node tools/loadtest.mjs --spawn --bots 160 --secs 20            # local server on a random port
+node tools/loadtest.mjs --url ws://192.168.1.79:8080/ws --bots 40 # against a running server (needs /metrics reachable)
+```
+Bots (4/room) walk and swing at 20 Hz; the tool prints snapshots/s and KB/s per bot, mean/worst tick time (budget 50 ms) and event-loop lag; exit code 2 if over budget.
+Reference (dev container, 1 vCPU share): 160 bots / 40 rooms → worst tick 3 ms, mean 0.1 ms, lag ≤1 ms, ~42 KB/s per client down, 92 MB RSS. Bots die in about 15 s (no AI), so rooms drop to the ended phase; use short `--secs` for steady-state numbers.
+
+## Findings outside the ops/social code (for the owners)
+- Snapshot payload is ~2.3 KB × 20 Hz ≈ 42 KB/s per client (JSON, 4 decimals on positions, every entity every tick). Delta/quantised snapshots would cut egress 3-5×; this is the dominant cost at scale, not CPU.
+- `GameRoom.join` is not wrapped by its own try/catch inside the room; `server/index.ts` now guards it.
+
+## Troubleshooting
+- Players report disconnect storms: `journalctl -u stratum -o cat | jq 'select(.level!="info")'`; check `stratum_event_loop_lag_ms` and `stratum_tick_ms_max`.
+- `/health` 503 → shutting down; loops of `FAILED, rolling back` in `journalctl -u stratum-update` → bad commit is remembered in `/var/lib/stratum-bad-commit`.

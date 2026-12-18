@@ -52,8 +52,19 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
         t: "join", roomCode, name: sanitizeName(o.name), character: sanitizeCharacter(o.character),
         token: typeof o.token === "string" && o.token.length <= 64 ? o.token : undefined,
         upgrades: sanitizeUpgrades(o.upgrades),
+        public: o.public === true ? true : undefined,
       };
     }
+    case "chat": {
+      const preset = typeof o.preset === "number" ? int(o.preset, 0, 63, -1) : -1;
+      const text = typeof o.text === "string" ? o.text.slice(0, 240) : undefined;
+      if (preset < 0 && !text) return null;
+      return { t: "chat", preset: preset >= 0 ? preset : undefined, text: preset >= 0 ? undefined : text };
+    }
+    case "ready": return { t: "ready", ready: o.ready === true };
+    case "kick": return typeof o.id === "string" ? { t: "kick", id: o.id.slice(0, 40) } : null;
+    case "mute": return typeof o.id === "string" ? { t: "mute", id: o.id.slice(0, 40), muted: o.muted === true } : null;
+    case "room_opts": return { t: "room_opts", public: o.public === true };
     case "start": return { t: "start" };
     case "return_hub": return { t: "return_hub" };
     case "input": {

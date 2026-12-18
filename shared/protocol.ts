@@ -8,12 +8,17 @@ export type FxKind =
   | "hit" | "hurt" | "shatter" | "static_shriek" | "flash" | "pickup" | "down" | "revive"
   | "gunshot" | "swing" | "flare_burst" | "break_barricade" | "banked" | "foreman_roar" | "dust_pop";
 
-export interface LobbyPlayer { id: string; name: string; character: CharacterConfig; connected: boolean }
+export interface LobbyPlayer { id: string; name: string; character: CharacterConfig; connected: boolean; ready?: boolean }
 export interface ItemView { id: string; itemId: string; pos: Vec3; kind: "loot" | "tool" | "crate" | "barricade" | "flare"; fake?: boolean; value?: number }
 
 // ───────────── Client -> Server ─────────────
 export type ClientMsg =
-  | { t: "join"; roomCode: string; name: string; character: CharacterConfig; token?: string; upgrades: Record<string, number> }
+  | { t: "join"; roomCode: string; name: string; character: CharacterConfig; token?: string; upgrades: Record<string, number>; public?: boolean /* only honoured when this join creates the room */ }
+  | { t: "chat"; preset?: number /* index into server QUICK_CHAT */; text?: string /* <=120 chars, filtered server-side */ }
+  | { t: "ready"; ready: boolean }                   // lobby ready-up
+  | { t: "kick"; id: string }                        // host only, lobby only
+  | { t: "mute"; id: string; muted: boolean }        // per-listener chat mute
+  | { t: "room_opts"; public: boolean }              // host only: list room in the public browser
   | { t: "start" }                                   // host only (solo ok): hub -> run
   | { t: "input"; seq: number; dt: number; move: [number, number]; yaw: number; pitch: number; headlamp: boolean; crouch: boolean; sprint: boolean }
   | { t: "action"; kind: ActionKind; slot: number; dir: [number, number, number]; targetId?: string }
@@ -25,7 +30,8 @@ export type ClientMsg =
 // ───────────── Server -> Client ─────────────
 export type ServerMsg =
   | { t: "joined"; id: string; token: string; roomCode: string; hostId: string }
-  | { t: "lobby"; phase: RunPhase; hostId: string; players: LobbyPlayer[] }
+  | { t: "lobby"; phase: RunPhase; hostId: string; players: LobbyPlayer[]; public?: boolean }
+  | { t: "chat"; from: string; name: string; text: string; preset?: number; ts: number } /* player-authored text only, NEVER game state */
   | { t: "floor_init"; floor: number; seed: number /* runSeed: client calls generateLevel(seed, floor) */; biome: string; gridW: number; gridH: number; spawn: Vec3; collapseTotalMs: number; hasElevator: boolean }
   | {
       t: "snapshot";
