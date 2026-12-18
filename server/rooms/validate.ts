@@ -1,4 +1,4 @@
-import { HOTBAR_SLOTS, RUN_MODES, sanitizeJournal, type CharacterConfig, type ClientMsg, type ActionKind, type RunMode } from "@stratum/shared";
+import { HOTBAR_SLOTS, sanitizeCharacterConfig, RUN_MODES, sanitizeJournal, type CharacterConfig, type ClientMsg, type ActionKind, type RunMode } from "@stratum/shared";
 
 const isObj = (o: unknown): o is Record<string, unknown> => typeof o === "object" && o !== null && !Array.isArray(o);
 const num = (v: unknown, d = 0): number => (typeof v === "number" && Number.isFinite(v) ? v : d);
@@ -23,22 +23,8 @@ export function sanitizeRoomCode(v: unknown): string | null {
   return /^[A-Z0-9_-]{1,16}$/.test(s) ? s : null;
 }
 
-export function sanitizeCharacter(raw: unknown): CharacterConfig {
-  const r = isObj(raw) ? raw : {};
-  return {
-    bodyBuild: int(r.bodyBuild, 0, 2, 1) as CharacterConfig["bodyBuild"],
-    headStyle: int(r.headStyle, 0, 3, 0) as CharacterConfig["headStyle"],
-    hairStyle: int(r.hairStyle, 0, 4, 0) as CharacterConfig["hairStyle"],
-    skinTone: hex(r.skinTone, "#d9b99b"),
-    helmet: int(r.helmet, 0, 3, 0) as CharacterConfig["helmet"],
-    lampTint: pick(r.lampTint, ["#fff2cc", "#d8f0ff", "#ffd6a5"] as const, "#fff2cc"),
-    outerwear: int(r.outerwear, 0, 3, 0) as CharacterConfig["outerwear"],
-    coatColor: hex(r.coatColor, "#6b4f2a"),
-    gloveStyle: int(r.gloveStyle, 0, 2, 0) as CharacterConfig["gloveStyle"],
-    charm: int(r.charm, 0, 3, 0) as CharacterConfig["charm"],
-    trait: pick(r.trait, ["hypervigilant", "skeptic", "hauler", "quiet_step"] as const, "skeptic"),
-  };
-}
+/** Shape-only validation (unlock tiers are enforced where the account's upgrades are known: accounts/service.ts). */
+export function sanitizeCharacter(raw: unknown): CharacterConfig { return sanitizeCharacterConfig(raw, null); }
 
 /** Validate and normalise an untrusted client message. Returns null if unusable. */
 export function parseClientMsg(o: unknown): ClientMsg | null {

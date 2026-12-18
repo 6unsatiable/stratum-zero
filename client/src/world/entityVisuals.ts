@@ -321,6 +321,12 @@ export class EntityRenderer {
   }
 
   setCamera(cam: THREE.Camera) { this.camera = cam; }
+  /** Textures this layer caches for the whole session (not per floor): enemy frames, glow/glint, crate/wood/marks. */
+  ownedTextures(): Set<THREE.Texture> {
+    const set = new Set<THREE.Texture>([this.glintTex, this.glowTex, this.amberTex, this.crateTex, this.woodTex, ...this.markTex]);
+    for (const fr of this.frames.values()) for (const t of fr) set.add(t);
+    return set;
+  }
   setPlayerConfigs(m: Map<string, CharacterConfig> | Record<string, CharacterConfig>) { this.players = m instanceof Map ? m : new Map(Object.entries(m)); }
   /** Pocket watch active: real items' glints freeze; fake items jitter. */
   setWatchActive(on: boolean) { this.watch = on; }

@@ -811,6 +811,7 @@ export class Game {
     this.shell.frame(dt, { self: null, state: "alive", rtt: this.net.rtt, status: this.net.status, stale: 0, tracker: this.tracker, floor: this.floor, mode: this.mode });
     if (this.shell.title.visible) { this.audio.update(dt); return; } // the title paints its own backdrop: let the 3D hub sleep
     const W = this.renderer.width, H = this.renderer.height;
+    this.renderer.setDetailBoost(this.hubScene.inCreator ? 2 : 1);
     this.hubScene.update(dt, this.camera, W, H);
     this.audio.setListener([0, 1.4, 4], 0); this.audio.update(dt);
     this.renderer.render(this.hubScene.scene, this.camera, dt);
@@ -933,6 +934,7 @@ export class Game {
     this.audio.setListener(this.camera.position, this.camera.rotation.y); this.audio.update(dt);
     if (alive && allow) this.audio.moveUpdate(dt, this.speed, crouch, s.sprint && this.speed > 1, quiet);
 
+    this.renderer.setDetailBoost(1);
     this.renderer.render(this.scene, this.camera, dt);
 
     // ── HUD (after render so projection matrices are current) ──

@@ -286,6 +286,8 @@ export class Renderer {
   rtWidth = 1; rtHeight = 1;
   /** Internal render-target width as a fraction of the viewport (settings: low-res scale). */
   resScale = 0.42;
+  /** hub creator preview renders sharper (1 = normal) */
+  detailBoost = 1;
   /** accessibility / settings hooks: Bayer strength 0..1 and a multiplier for full-screen flashes */
   ditherStrength = 1;
   flashScale = 1;
@@ -336,8 +338,8 @@ export class Renderer {
     if (this.gl.getPixelRatio() !== dpr) this.gl.setPixelRatio(dpr);
     if (cssW !== this.width || cssH !== this.height || !this.sized) { this.gl.setSize(cssW, cssH, false); this.sized = true; }
     this.width = cssW; this.height = cssH;
-    const eff = this.resScale * quality.resMul * this.adapt.factor;
-    const rtW = Math.min(640, Math.max(Math.round(cssW * eff), Math.min(cssW, 240)));
+    const eff = this.resScale * quality.resMul * this.adapt.factor * this.detailBoost;
+    const rtW = Math.min(640 * this.detailBoost, Math.max(Math.round(cssW * eff), Math.min(cssW, 240)));
     const rtH = Math.max(2, Math.round(rtW * (cssH / cssW)));
     this.rtWidth = rtW; this.rtHeight = rtH;
     this.rt.setSize(rtW, rtH);
@@ -345,6 +347,7 @@ export class Renderer {
     ps1Uniforms.uSnap.value.set(rtW * 0.5, rtH * 0.5);
   }
 
+  setDetailBoost(b: number) { if (b !== this.detailBoost) { this.detailBoost = b; this.resize(this.width, this.height); } }
   /** Change the low-res scale (0.25..0.7) and re-fit the render target. */
   setResolutionScale(s: number) { this.resScale = THREE.MathUtils.clamp(s, 0.25, 0.7); this.resize(this.width, this.height); }
 

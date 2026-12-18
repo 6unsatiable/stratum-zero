@@ -1,4 +1,4 @@
-import { UPGRADES, type CharacterConfig, type ProfileData } from "@stratum/shared";
+import { UPGRADES, DEFAULT_CHARACTER, SKIN_TONES, COAT_COLORS, LAMP_TINTS, cosmeticLocked, sanitizeCharacterConfig, type CharacterConfig, type ProfileData } from "@stratum/shared";
 
 /** Persistent meta-progression + preferences, stored in localStorage. */
 export interface Settings {
@@ -23,51 +23,25 @@ export interface Meta {
   upgrades: Record<string, number>;
   name: string;
   character: CharacterConfig;
+  /** creator "locker": saved outfit slots (device-local, shape-validated; unlock tiers are re-checked on load) */
+  outfits: Array<CharacterConfig | null>;
   settings: Settings;
   /** lifetime stats shown in the hub */
   stats: { runs: number; extracts: number; deepest: number; totalEarned: number };
 }
 
 const KEY = "stratum-zero/meta/v1";
+export const OUTFIT_SLOTS = 5;
 
-export const DEFAULT_CHARACTER: CharacterConfig = {
-  bodyBuild: 1, headStyle: 0, hairStyle: 1, skinTone: "#c68642", helmet: 0, lampTint: "#fff2cc",
-  outerwear: 0, coatColor: "#6b4f2a", gloveStyle: 0, charm: 0, trait: "skeptic",
-};
+export { DEFAULT_CHARACTER };
 export const DEFAULT_SETTINGS: Settings = { sensitivity: 1, touchSensitivity: 1, volume: 0.8, musicVolume: 0.7, sfxVolume: 1, muted: false, jitter: true, resScale: 0.42, subtitles: true, showStats: false };
 
-export const SKIN_TONES = ["#f1c9a5", "#e0b090", "#c68642", "#b07a52", "#8d5a3b", "#6b4a32", "#4a3222", "#d9b99b"];
-export const COAT_COLORS = ["#6b4f2a", "#5a6b4a", "#4a5f6a", "#8a3a2a", "#6a5a3c", "#3b3a4a", "#9a8a5a", "#2e3036"];
-export const LAMP_TINTS: CharacterConfig["lampTint"][] = ["#fff2cc", "#d8f0ff", "#ffd6a5"];
-
-/** Cosmetic unlocks (shop upgrade "cosmetics"): helmets 2-3, outerwear 2-3, charms 2-3. */
-export function cosmeticLocked(field: "helmet" | "outerwear" | "charm", value: number, upgrades: Record<string, number>): boolean {
-  return value >= 2 && (upgrades.cosmetics ?? 0) < 1;
-}
+export { SKIN_TONES, COAT_COLORS, LAMP_TINTS, cosmeticLocked };
 
 const clampInt = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.floor(v))) : d);
-const hex = (v: unknown, d: string) => (typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v) ? v : d);
 
-export function sanitizeCharacter(raw: unknown, upgrades: Record<string, number> = {}): CharacterConfig {
-  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const c: CharacterConfig = {
-    bodyBuild: clampInt(r.bodyBuild, 0, 2, 1) as CharacterConfig["bodyBuild"],
-    headStyle: clampInt(r.headStyle, 0, 3, 0) as CharacterConfig["headStyle"],
-    hairStyle: clampInt(r.hairStyle, 0, 4, 1) as CharacterConfig["hairStyle"],
-    skinTone: hex(r.skinTone, DEFAULT_CHARACTER.skinTone),
-    helmet: clampInt(r.helmet, 0, 3, 0) as CharacterConfig["helmet"],
-    lampTint: (LAMP_TINTS as string[]).includes(r.lampTint as string) ? (r.lampTint as CharacterConfig["lampTint"]) : "#fff2cc",
-    outerwear: clampInt(r.outerwear, 0, 3, 0) as CharacterConfig["outerwear"],
-    coatColor: hex(r.coatColor, DEFAULT_CHARACTER.coatColor),
-    gloveStyle: clampInt(r.gloveStyle, 0, 2, 0) as CharacterConfig["gloveStyle"],
-    charm: clampInt(r.charm, 0, 3, 0) as CharacterConfig["charm"],
-    trait: (["hypervigilant", "skeptic", "hauler", "quiet_step"] as const).includes(r.trait as never) ? (r.trait as CharacterConfig["trait"]) : "skeptic",
-  };
-  if (cosmeticLocked("helmet", c.helmet, upgrades)) c.helmet = 0;
-  if (cosmeticLocked("outerwear", c.outerwear, upgrades)) c.outerwear = 0;
-  if (cosmeticLocked("charm", c.charm, upgrades)) c.charm = 0;
-  return c;
-}
+/** Same sanitizer the server runs (shared/cosmetics.ts): old saves load unchanged, locked premium items reset. */
+export function sanitizeCharacter(raw: unknown, upgrades: Record<string, number> = {}): CharacterConfig { return sanitizeCharacterConfig(raw, upgrades); }
 
 function sanitizeUpgrades(raw: unknown): Record<string, number> {
   const out: Record<string, number> = {};
@@ -90,6 +64,7 @@ function load(): Meta {
     upgrades,
     name: typeof raw.name === "string" ? raw.name.slice(0, 16) : "",
     character: sanitizeCharacter(raw.character, upgrades),
+    outfits: Array.from({ length: OUTFIT_SLOTS }, (_, i) => { const o = Array.isArray(raw.outfits) ? raw.outfits[i] : null; return o && typeof o === "object" ? sanitizeCharacterConfig(o, null) : null; }),
     settings: {
       sensitivity: num(s.sensitivity, 0.2, 3, 1), touchSensitivity: num(s.touchSensitivity, 0.3, 3, 1), volume: num(s.volume, 0, 1, 0.8), musicVolume: num(s.musicVolume, 0, 1, 0.7), sfxVolume: num(s.sfxVolume, 0, 1, 1), muted: s.muted === true,
       jitter: s.jitter !== false, resScale: num(s.resScale, 0.25, 0.7, 0.42), subtitles: s.subtitles !== false, showStats: s.showStats === true,
@@ -146,6 +121,7 @@ class MetaStore {
     this.save();
   }
   setCharacter(c: CharacterConfig) { this.data.character = c; this.save(); this.characterHandler(c); }
+  setOutfit(i: number, c: CharacterConfig | null) { if (i >= 0 && i < OUTFIT_SLOTS) { this.data.outfits[i] = c ? sanitizeCharacterConfig(c, null) : null; this.save(); } }
   setName(n: string) { this.data.name = n.slice(0, 16); this.save(); }
 }
 export const meta = new MetaStore();

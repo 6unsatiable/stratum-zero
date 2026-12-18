@@ -90,7 +90,8 @@ export class Lobby {
 
   constructor(private hub: HubScene, private cb: LobbyCallbacks) {
     if (!meta.data.name) meta.setName(`${SOLO_NAMES[Math.floor(Math.random() * SOLO_NAMES.length)]}${Math.floor(Math.random() * 90 + 10)}`);
-    this.creator = new Creator(meta.data.character, () => meta.data.upgrades, (c) => { meta.setCharacter(c); this.refreshStage(); this.renderStash(); }, () => this.setTab("shop"));
+    this.creator = new Creator(meta.data.character, () => meta.data.upgrades, (c) => { meta.setCharacter(c); this.refreshStage(); this.renderStash(); }, () => this.setTab("shop"), (n) => { this.nameIn.value = n; });
+    this.creator.attachHub(hub);
     const qroom = new URLSearchParams(location.search).get("room");
     this.nameIn = h("input", { class: "inp", id: "name-in", type: "text", maxLength: 16, placeholder: "Miner name", value: meta.data.name, autocomplete: "off", spellcheck: false });
     this.nameIn.addEventListener("input", () => meta.setName(this.nameIn.value.replace(/[^\p{L}\p{N} _.\-]/gu, "")));
@@ -108,14 +109,27 @@ export class Lobby {
         h("button", { class: "btn small", type: "button", on: { click: () => this.cb.openSettings() } }, "Settings")));
     this.panel.append(this.tabsEl, this.body);
     this.el.append(top, h("div", { class: "hub-main" }, this.panel, h("div", { class: "hub-right" }, this.stageEl, this.errEl)));
-    this.stageEl.append(this.plates);
-    // drag to spin
-    let dragging = false, lastX = 0;
-    this.stageEl.addEventListener("pointerdown", (e) => { dragging = true; lastX = e.clientX; this.hub.autoSpin = false; this.stageEl.setPointerCapture(e.pointerId); });
-    this.stageEl.addEventListener("pointermove", (e) => { if (dragging) { this.hub.addSpin((e.clientX - lastX) * 0.012); lastX = e.clientX; } });
-    const up = () => { dragging = false; };
+    this.stageEl.append(this.plates, this.creator.stageControls);
+    // drag to spin; two-finger pinch / wheel to zoom (creator)
+    const ptrs = new Map<number, { x: number; y: number }>(); let pinch0 = 0, zoom0 = 1;
+    this.stageEl.addEventListener("pointerdown", (e) => {
+      if ((e.target as HTMLElement).closest(".cr-stage")) return;
+      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.hub.autoSpin = false; this.stageEl.setPointerCapture(e.pointerId);
+      if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a!.x - b!.x, a!.y - b!.y); zoom0 = this.hub.zoom; }
+    });
+    this.stageEl.addEventListener("pointermove", (e) => {
+      const p = ptrs.get(e.pointerId); if (!p) return;
+      if (ptrs.size >= 2) {
+        p.x = e.clientX; p.y = e.clientY; const [a, b] = [...ptrs.values()];
+        if (pinch0 > 10 && this.hub.inCreator) this.hub.zoom = Math.max(0.6, Math.min(2.6, zoom0 * (Math.hypot(a!.x - b!.x, a!.y - b!.y) / pinch0)));
+        return;
+      }
+      this.hub.addSpin((e.clientX - p.x) * 0.012); p.x = e.clientX; p.y = e.clientY;
+    });
+    const up = (e: PointerEvent) => { ptrs.delete(e.pointerId); };
     this.stageEl.addEventListener("pointerup", up); this.stageEl.addEventListener("pointercancel", up);
-    this.stageEl.addEventListener("dblclick", () => { this.hub.autoSpin = true; });
+    this.stageEl.addEventListener("wheel", (e) => { if (!this.hub.inCreator) return; e.preventDefault(); this.hub.zoom = Math.max(0.6, Math.min(2.6, this.hub.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1))); }, { passive: false });
+    this.stageEl.addEventListener("dblclick", () => { this.hub.autoSpin = true; if (this.hub.inCreator) this.hub.zoom = 1; });
     this.ro = new ResizeObserver(() => this.syncRect());
     this.ro.observe(this.stageEl);
     meta.subscribe(() => this.renderStash());
@@ -127,8 +141,8 @@ export class Lobby {
     if (r.width > 0) this.hub.setStageRect({ x: r.left, y: r.top, w: r.width, h: r.height });
   }
   mount(parent: HTMLElement) { parent.append(this.el); requestAnimationFrame(() => this.syncRect()); }
-  show() { this.el.classList.remove("hidden"); this.syncRect(); this.refreshStage(); }
-  hide() { this.el.classList.add("hidden"); }
+  show() { this.el.classList.remove("hidden"); this.syncRect(); this.refreshStage(); this.syncCreatorStage(); }
+  hide() { this.el.classList.add("hidden"); this.creator.setActive(false); this.stageEl.classList.remove("creating"); }
   get name() { return (this.nameIn.value.trim() || meta.data.name || "Miner").slice(0, 16); }
   get roomView() { return this.room; }
 
@@ -137,11 +151,16 @@ export class Lobby {
     this.room = r;
     this.creator.setLocked(!!r, "You are in a room. Leave the room to change your character.");
     if (changed && r) this.tab = "play";
+    this.syncCreatorStage();
     this.renderTabs(); this.renderBody(); this.refreshStage();
   }
   setBusy(msg: string | null) { this.busy = msg; this.renderBody(); }
   setError(msg: string) { this.errEl.textContent = msg; this.errEl.classList.toggle("show", !!msg); if (msg) { clearTimeout((this.errEl as unknown as { _t?: number })._t); (this.errEl as unknown as { _t?: number })._t = window.setTimeout(() => this.errEl.classList.remove("show"), 6000); } }
-  setTab(t: Tab) { this.tab = t; this.renderTabs(); this.renderBody(); }
+  setTab(t: Tab) { this.tab = t; this.syncCreatorStage(); this.renderTabs(); this.renderBody(); }
+  private syncCreatorStage() {
+    const on = this.tab === "character" && !this.room && !this.el.classList.contains("hidden");
+    this.creator.setActive(on); this.stageEl.classList.toggle("creating", on); this.el.classList.toggle("is-creator", this.tab === "character");
+  }
 
   private doJoin() {
     const code = this.codeIn.value.trim();

@@ -8,6 +8,7 @@ import {
 } from "./achievements";
 import { dailyId, dailySeed } from "./daily";
 import type { ItemView } from "./protocol";
+import { CATALOG, CHARACTER_JSON_BUDGET, DEFAULT_CHARACTER, EXTRA_NUM, cosmeticLocked, sanitizeCharacterConfig } from "./cosmetics";
 
 let fails = 0;
 const check = (c: unknown, m: string) => { if (!c) { fails++; console.error("FAIL " + m); } };
@@ -125,6 +126,28 @@ check(BESTIARY.length === 8, "bestiary covers every creature");
 check(dailyId(new Date(Date.UTC(2026, 0, 5, 23, 59))) === "2026-01-05", "daily id is the UTC date");
 check(dailySeed("2026-01-05") === dailySeed("2026-01-05") && dailySeed("2026-01-05") !== dailySeed("2026-01-06"), "daily seed stable per date");
 check(dailyId(new Date(Date.UTC(2026, 0, 5, 23, 59, 59))) === dailyId(new Date(Date.UTC(2026, 0, 5, 0, 0, 1))), "same UTC day -> same id");
+
+// ───────── character config sanitization ─────────
+{
+  const old = { bodyBuild: 2, headStyle: 1, hairStyle: 3, skinTone: "#b07a52", helmet: 1, lampTint: "#d8f0ff", outerwear: 1, coatColor: "#8a3a2a", gloveStyle: 2, charm: 1, trait: "hauler" };
+  const s1 = sanitizeCharacterConfig(old, {});
+  check(JSON.stringify(s1) === JSON.stringify(old), "v1 save round-trips byte-for-byte (no new keys added)");
+  check(JSON.stringify(sanitizeCharacterConfig(undefined)) === JSON.stringify(DEFAULT_CHARACTER) && JSON.stringify(sanitizeCharacterConfig("junk")) === JSON.stringify(DEFAULT_CHARACTER), "garbage falls back to defaults");
+  const bad = sanitizeCharacterConfig({ ...old, helmet: 99, hairStyle: -4, outerwear: 1e9, ey: 77, bk: "x", hc: "red", ht: 9, wd: -1, pa: 3.7, skinTone: "#12", __proto__: { evil: 1 }, extra: "no" }, null) as unknown as Record<string, unknown>;
+  check(bad.helmet === CATALOG.helmet.length - 1 && bad.hairStyle === 0 && bad.outerwear === CATALOG.outerwear.length - 1, "numeric ids clamp into the catalog");
+  check(bad.ey === CATALOG.ey.length - 1 && !("bk" in bad) && !("hc" in bad) && bad.ht === 4 && bad.wd === 0 && bad.pa === 3 && bad.skinTone === DEFAULT_CHARACTER.skinTone && !("extra" in bad), "optional fields clamp / drop garbage and unknown keys");
+  const full: Record<string, unknown> = { ...old, helmet: 11, outerwear: 6, charm: 7, hc: "#ABCDEF", tc: "#123456", pc: "#654321", ac: "#00ff00", ht: 0, wd: 4, lampTint: "#ffb0b0" };
+  for (const k of EXTRA_NUM) full[k] = CATALOG[k].length - 1;
+  const f = sanitizeCharacterConfig(full, { cosmetics: 1 });
+  check(JSON.stringify(f).length < CHARACTER_JSON_BUDGET, `fully loaded loadout stays under ${CHARACTER_JSON_BUDGET} bytes (${JSON.stringify(f).length})`);
+  check(f.hc === "#abcdef", "hex colours normalise to lower case");
+  const locked = sanitizeCharacterConfig(full, {}) as unknown as Record<string, unknown>;
+  check(locked.helmet === 0 && locked.outerwear === 0 && !("mk" in locked && cosmeticLocked("mk", locked.mk as number, {})) && !("bk" in locked && cosmeticLocked("bk", locked.bk as number, {})) && !("sh" in locked && cosmeticLocked("sh", locked.sh as number, {})), "premium cosmetics reset without the Cosmetic Unlocks upgrade");
+  check(locked.charm !== 7 || !cosmeticLocked("charm", 7, {}), "free charms stay free");
+  check(sanitizeCharacterConfig(sanitizeCharacterConfig(full, {}), {}) && JSON.stringify(sanitizeCharacterConfig(locked, {})) === JSON.stringify(locked), "sanitize is idempotent");
+  const free = Object.keys(CATALOG).every((k) => CATALOG[k as keyof typeof CATALOG].filter((d) => !d.tier).length >= 2) && CATALOG.helmet.filter((d) => !d.tier).length >= 8 && CATALOG.outerwear.filter((d) => !d.tier).length >= 6;
+  check(free, "generous free set (every category has options without the upgrade)");
+}
 
 if (fails) { console.error(`${fails} failures`); process.exit(1); }
 console.log("meta OK: difficulty table, item delta sync, achievements/profile, daily seed");

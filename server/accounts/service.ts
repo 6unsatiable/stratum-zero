@@ -1,19 +1,16 @@
-import { UPGRADES, MAX_LUCIDITY, applyRunResult, type CharacterConfig, type InventorySlot, type RunMode, type RunStats, type ServerMsg } from "@stratum/shared";
+import { UPGRADES, sanitizeCharacterConfig, MAX_LUCIDITY, applyRunResult, type CharacterConfig, type InventorySlot, type RunMode, type RunStats, type ServerMsg } from "@stratum/shared";
 import {
   AccountStore, emptyMeta, getStore, hashPassword, newAccountKey, sha256, verifyPassword,
   type Account, type AccountMeta, type RunSave,
 } from "./store";
-import { sanitizeCharacter as sanitizeRaw } from "../rooms/validate";
 import type { Player } from "../rooms/state";
 
 /** Account logic shared by the HTTP API and the game room. Keeps GameRoom edits tiny. */
 
 export const USERNAME_RE = /^[A-Za-z0-9_.-]{3,20}$/;
-/** Sanitise a character and enforce the server-side cosmetic unlock (items >= 2 need the "cosmetics" upgrade). */
+/** Sanitise a character and enforce the server-side cosmetic unlock tiers (premium items need the "cosmetics" upgrade). */
 function sanitizeCharacter(raw: unknown, upgrades: Record<string, number>): CharacterConfig {
-  const c = sanitizeRaw(raw);
-  if ((upgrades.cosmetics ?? 0) < 1) { if (c.helmet >= 2) c.helmet = 0; if (c.outerwear >= 2) c.outerwear = 0; if (c.charm >= 2) c.charm = 0; }
-  return c;
+  return sanitizeCharacterConfig(raw, upgrades);
 }
 
 export type ProfileMsg = Extract<ServerMsg, { t: "profile" }>;
