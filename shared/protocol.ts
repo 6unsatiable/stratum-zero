@@ -72,6 +72,8 @@ export type ServerMsg =
         prompt?: string; // contextual interact hint (e.g. "Loot Quartz", "Revive Sam")
         status?: StatusTag[]; // gas / masked / flooded / lamp boost / chalk ward ... (HUD strip)
         blurMs?: number; // rx_pills blur
+        /** STUB (workstream D owns): 0..1 how loud the player currently is / headlamp battery left. HUD ignores when absent. */
+        noise?: number; lamp?: number;
       };
       hudOverride?: { fakeAmmo?: number; fakeTeammateHp?: Record<string, number>; breathingWallIntensity?: number };
       players: Array<{ id: string; pos: Vec3; yaw: number; pitch: number; headlamp: boolean; crouch: boolean; state: "alive" | "down" | "dead"; distortion?: number }>;

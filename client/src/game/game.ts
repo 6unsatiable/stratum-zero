@@ -203,6 +203,7 @@ export class Game {
     this.lobby.mount(root);
     this.hud.mount(root);
     installFeedback();
+    window.addEventListener("keydown", () => this.hud.dismissFloorCard()); canvas.addEventListener("pointerdown", () => this.hud.dismissFloorCard());
     this.feat = new FeatureLayer(this.featureHost(), root);
     root.append(this.dust, this.elevator.el, this.pause.el, this.modal.el, this.lockHint, this.connBanner, this.pauseBtn, this.boot);
     root.append(...this.shell.elements);
@@ -596,7 +597,10 @@ export class Game {
   private finishLoading(floor: number) {
     const sc = this.shell.screens;
     const begin = () => {
-      const training = (!prefs.data.tutorialDone || this.forceTutorial) && floor === 1;
+      const training = this.forceTutorial && floor === 1;
+      // C4: no blocking cards. New players get four event toasts; veterans never see them.
+      if (prefs.data.tutorialDone) this.shell.markOnboardSeen();
+      else if (floor === 1) { prefs.data.tutorialDone = true; prefs.save(); }
       this.forceTutorial = false;
       if (training) { this.shell.tutorial.onFinish = (done) => { this.hud.notice(done ? "Training complete" : "Training skipped. Replay it from the menu.", "good"); this.updateBlocking(); }; this.shell.tutorial.start(); }
     };
@@ -698,7 +702,7 @@ export class Game {
     this.tracker.onFx(m, this.pred ? [this.pred.x, this.pred.z] : null);
     this.shell.captionFx(m, this.pred ? [this.pred.x, this.pred.z] : null);
     if (m.kind === "static_shriek") this.shell.hintFakeCrate();
-    if (m.kind === "pickup" && d < 3) this.shell.tutorial.noteLoot();
+    if (m.kind === "pickup" && d < 3) { this.shell.tutorial.noteLoot(); this.shell.hintFirstPickup(); }
     if (m.kind === "hurt" && m.text !== "bleed") this.shell.pad.rumble(clamp((m.value ?? 10) / 40, 0.25, 1), 180);
     dispatchFx(m, this.fxEnv(), d);
   }
@@ -857,6 +861,10 @@ export class Game {
 
     // ── camera ──
     runFrameHooks(this.fxEnv(), rawDt);
+    if (self && alive && this.frameCount % 15 === 0) {
+      let near = 99; for (const e of this.sampleEntities()) if (e.scope !== "private" || true) near = Math.min(near, Math.hypot(e.pos[0] - px, e.pos[2] - pz));
+      this.shell.onboardTick({ stamina: self.stamina, lucidity: self.lucidity, nearestEnemy: near });
+    }
     this.updateCamera(dt, px, pz, state, crouch, s);
 
     // ── lucidity / status driven rendering ──
@@ -1092,7 +1100,7 @@ export class Game {
       hotbar: self.hotbar, sel: selIdx, pack: self.pack, packCap: self.packCap, carried: self.carried, banked: self.banked,
       prompt: self.prompt ?? "", collapse: snap.collapse, floor: this.floor, biomeName: biomeName(this.biome),
       fakeAmmo: this.fakeAmmo, fakeTeammateHp: lies, roster, tags, markers,
-      rtt: this.net.rtt, fps: this.fps, showStats: meta.data.settings.showStats, checking: s.realityCheck,
+      noise: self?.noise, lamp: self?.lamp, rtt: this.net.rtt, fps: this.fps, showStats: meta.data.settings.showStats, checking: s.realityCheck,
       spectating: this.spectateName, offline: this.net.status !== "open", hasElevator: this.hasElevator,
     };
     this.hud.update(dt, hs);
