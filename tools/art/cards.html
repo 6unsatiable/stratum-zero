@@ -1,0 +1,68 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#000"><canvas id="c"></canvas><script>
+// Shared drawing helpers for README banner + bestiary cards (ink / charcoal / PS1 dither look).
+function rng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const BAYER=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+function paper(g,W,H,seed,tint=[22,21,24]){
+  const r=rng(seed);
+  g.fillStyle=`rgb(${tint})`;g.fillRect(0,0,W,H);
+  // charcoal smudges
+  for(let i=0;i<60;i++){g.fillStyle=`rgba(${r()<.5?0:60},${r()<.5?0:60},${r()<.5?0:62},${.03+r()*.05})`;g.beginPath();g.ellipse(r()*W,r()*H,40+r()*160,20+r()*80,r()*3,0,7);g.fill();}
+  // hatch scribbles (ballpoint)
+  g.lineCap="round";
+  for(let i=0;i<260;i++){const x=r()*W,y=r()*H,a=-0.9+r()*0.25,l=30+r()*120;g.strokeStyle=`rgba(150,150,160,${.04+r()*.07})`;g.lineWidth=.6+r()*.8;g.beginPath();g.moveTo(x,y);g.lineTo(x+Math.cos(a)*l+(r()-.5)*6,y+Math.sin(a)*l+(r()-.5)*6);g.stroke();}
+}
+function vignette(g,W,H,k=.75){const gr=g.createRadialGradient(W/2,H/2,Math.min(W,H)*.25,W/2,H/2,Math.hypot(W,H)*.55);gr.addColorStop(0,"rgba(0,0,0,0)");gr.addColorStop(1,`rgba(0,0,0,${k})`);g.fillStyle=gr;g.fillRect(0,0,W,H);}
+function dither(g,W,H,levels=10,grain=10){
+  const im=g.getImageData(0,0,W,H),d=im.data,r=rng(99);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4,b=(BAYER[(y&3)*4+(x&3)]/16-.5)*(255/levels);const n=(r()-.5)*grain;
+    for(let c=0;c<3;c++){let v=d[i+c]+b+n;v=Math.round(v/(255/levels))*(255/levels);d[i+c]=Math.max(0,Math.min(255,v));}}
+  g.putImageData(im,0,0);
+}
+function img(src){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=src;});}
+function scribbleText(g,txt,x,y,size,fill,seed,align="left"){
+  const r=rng(seed);g.font=`900 ${size}px "DejaVu Sans Mono","Liberation Mono",monospace`;g.textAlign=align;g.textBaseline="alphabetic";
+  g.fillStyle="rgba(0,0,0,.8)";g.fillText(txt,x+4,y+5);
+  // jittered double-strike for hand-inked look
+  for(let k=0;k<3;k++){g.fillStyle=fill;g.globalAlpha=k?.5:1;g.fillText(txt,x+(r()-.5)*2.6*k,y+(r()-.5)*2.6*k);}
+  g.globalAlpha=1;
+}
+window.makeBanner=async function(){
+  const W=1600,H=520,c=document.getElementById("c");c.width=W;c.height=H;const g=c.getContext("2d");
+  paper(g,W,H,5,[26,24,26]);
+  // distant lift shaft glow + beams
+  const gl=g.createRadialGradient(W/2,H*.62,10,W/2,H*.62,420);gl.addColorStop(0,"rgba(190,120,50,.45)");gl.addColorStop(1,"rgba(190,120,50,0)");g.fillStyle=gl;g.fillRect(0,0,W,H);
+  g.strokeStyle="rgba(8,8,10,.9)";g.lineWidth=26;for(const x of[70,W-70]){g.beginPath();g.moveTo(x,0);g.lineTo(x,H);g.stroke();}
+  g.lineWidth=14;g.beginPath();g.moveTo(0,40);g.lineTo(W,40);g.stroke();
+  // hazard stripe floor
+  for(let x=-40;x<W;x+=44){g.fillStyle=(x/44|0)%2?"rgba(190,150,30,.55)":"rgba(10,10,10,.9)";g.beginPath();g.moveTo(x,H-26);g.lineTo(x+44,H-26);g.lineTo(x+30,H);g.lineTo(x-14,H);g.fill();}
+  const names=[["shadow_tall",95,1.1,.95],["static_husk",225,.95,.9],["spiral_hound",1090,.5,.8],["grinning_man",1290,.95,.9],["foreman",1470,1.05,.95]];
+  for(const[n,x,s,a]of names){const im=await img(`/@fs${window.ART}/enemy-${n}.png`);const h=(n==="spiral_hound"?160:340)*s,w=im.width*h/im.height;g.globalAlpha=a;g.imageSmoothingEnabled=false;
+    // pale halo so ink silhouettes read on dark paper
+    g.save();g.filter="drop-shadow(0 0 10px rgba(236,233,221,.55))";g.drawImage(im,x-w/2,H-24-h,w,h);g.restore();g.globalAlpha=1;}
+  vignette(g,W,H,.8);
+  scribbleText(g,"STRATUM",W/2-8,290,118,"#e9e4d4",1,"right");
+  scribbleText(g,"ZERO",W/2+8,290,118,"#c1352a",2,"left");
+  g.font='700 24px "DejaVu Sans Mono","Liberation Mono",monospace';g.textAlign="center";g.fillStyle="rgba(220,215,200,.85)";
+  g.fillText("DESCEND  ·  LOOT  ·  TRUST NO ONE'S EYES",W/2,340);
+  g.fillStyle="rgba(190,60,50,.8)";g.fillText("co-op split-reality extraction horror",W/2,378);
+  // scratched tally marks + strike
+  g.strokeStyle="rgba(236,233,221,.55)";g.lineWidth=3;const r=rng(8);for(let i=0;i<5;i++){g.beginPath();g.moveTo(560+i*11,90+(r()-.5)*4);g.lineTo(562+i*11,140+(r()-.5)*4);g.stroke();}g.beginPath();g.moveTo(550,125);g.lineTo(620,102);g.stroke();
+  dither(g,W,H,12,8);
+  return c.toDataURL("image/png");
+};
+window.makeCard=async function(n,title,tag,line,accent){
+  const W=360,H=440,c=document.getElementById("c");c.width=W;c.height=H;const g=c.getContext("2d");
+  paper(g,W,H,n.length*7,[24,23,26]);
+  const gl=g.createRadialGradient(W/2,200,5,W/2,200,230);gl.addColorStop(0,"rgba(120,115,105,.32)");gl.addColorStop(1,"rgba(0,0,0,0)");g.fillStyle=gl;g.fillRect(0,0,W,H);
+  const im=await img(`/@fs${window.ART}/enemy-${n}.png`);
+  const maxH=n==="whisperer"?150:300,maxW=300,k=Math.min(maxH/im.height,maxW/im.width),w=im.width*k,h=im.height*k;
+  g.imageSmoothingEnabled=false;g.save();g.filter="drop-shadow(0 0 9px rgba(236,233,221,.5))";g.drawImage(im,(W-w)/2,30+(300-h)*(n==="spiral_hound"||n==="mimic"||n==="eye_cluster"?.5:1)-(n==="whisperer"?60:0),w,h);g.restore();
+  g.fillStyle="rgba(8,8,10,.92)";g.fillRect(0,332,W,H-332);g.strokeStyle=accent;g.lineWidth=3;g.beginPath();g.moveTo(14,334);g.lineTo(W-14,334);g.stroke();
+  g.font='900 26px "DejaVu Sans Mono","Liberation Mono",monospace';g.textAlign="left";g.fillStyle="#ece9dd";g.fillText(title.toUpperCase(),16,372);
+  g.font='700 14px "DejaVu Sans Mono","Liberation Mono",monospace';g.fillStyle=accent;g.fillText(tag.toUpperCase(),16,396);
+  g.font='13px "DejaVu Sans Mono","Liberation Mono",monospace';g.fillStyle="rgba(220,215,200,.8)";g.fillText(line,16,420);
+  vignette(g,W,332,.5);dither(g,W,H,14,6);
+  g.strokeStyle="rgba(236,233,221,.25)";g.lineWidth=2;g.strokeRect(1,1,W-2,H-2);
+  return c.toDataURL("image/png");
+};
+</script></body></html>
