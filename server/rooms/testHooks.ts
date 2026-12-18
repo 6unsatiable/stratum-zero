@@ -162,6 +162,9 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
         loot: [...room.items.values()].filter((i) => i.kind === "loot").map((i) => ({ id: i.id, itemId: i.itemId, x: i.x, z: i.z, value: i.value })),
       });
     }
+    case "advance": { room.testAdvance(); return out(200, { draft: !!room.draft, cards: room.cards }); }
+    case "wipe": { room.testEnd(q("reason") === "extract" ? "extract" : "wipe"); return out(200, { phase: room.phase }); }
+    case "progress": return out(200, { floor: room.floor, cards: room.cards, tier: room.tier, draft: room.draft ? { offers: room.draft.offers, votes: room.draft.votes.size } : null, contracts: room.meta.contracts.map((c) => ({ id: c.view.id, done: c.done })), log: room.meta.log.length });
     case "jump": { room.testJumpToFloor(num("floor", 1)); return out(200, { floor: room.floor }); }
     case "event": {
       const k = q("kind");

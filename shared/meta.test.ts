@@ -8,6 +8,8 @@ import {
 } from "./achievements";
 import { dailyId, dailySeed } from "./daily";
 import type { ItemView } from "./protocol";
+import { CARDS, CARD_BY_ID, MAX_TIER, THEMES, applyCards, offerCards, themeFor } from "./constants";
+import { CONTRACTS, pickContracts, pickHighlights, superlatives } from "./contracts";
 
 let fails = 0;
 const check = (c: unknown, m: string) => { if (!c) { fails++; console.error("FAIL " + m); } };
@@ -125,6 +127,50 @@ check(BESTIARY.length === 8, "bestiary covers every creature");
 check(dailyId(new Date(Date.UTC(2026, 0, 5, 23, 59))) === "2026-01-05", "daily id is the UTC date");
 check(dailySeed("2026-01-05") === dailySeed("2026-01-05") && dailySeed("2026-01-05") !== dailySeed("2026-01-06"), "daily seed stable per date");
 check(dailyId(new Date(Date.UTC(2026, 0, 5, 23, 59, 59))) === dailyId(new Date(Date.UTC(2026, 0, 5, 0, 0, 1))), "same UTC day -> same id");
+
+// ───────── Dread Cards, tiers, themes, contracts, testimony ─────────
+check(new Set(CARDS.map((c) => c.id)).size === CARDS.length && CARDS.length >= 8, "card ids unique");
+check(JSON.stringify(offerCards(123, 3, [])) === JSON.stringify(offerCards(123, 3, [])), "card offers deterministic per seed+floor");
+check(offerCards(123, 3, []).length === 3 && new Set(offerCards(123, 3, [])).size === 3, "3 distinct offers");
+check(!offerCards(123, 3, ["deep_pockets", "quiet_mine"]).some((c) => c === "deep_pockets" || c === "quiet_mine"), "owned cards never re-offered");
+check(JSON.stringify(offerCards(1, 2, [])) !== JSON.stringify(offerCards(99, 2, [])) || JSON.stringify(offerCards(1, 5, [])) !== JSON.stringify(offerCards(99, 5, [])), "offers vary with seed");
+for (const c of CARDS) for (const f of [1, 6, 12, 25]) {
+  const t = tuningFor(f, [c.id]);
+  check(Object.values(t.counts).every((n) => n >= 0 && Number.isInteger(n)), `${c.id} keeps counts sane at ${f}`);
+  check(t.collapseMin >= 4 && t.collapseMin <= 10 + 1e-9 && t.ore <= 10, `${c.id} keeps collapse/ore within caps at ${f}`);
+}
+check(tuningFor(3, ["borrowed_face"]).counts.mimic === tuningFor(3).counts.mimic + 1, "Borrowed Face adds a mimic");
+check(tuningFor(3, ["quiet_mine"]).counts.spiral_hound === tuningFor(3).counts.spiral_hound + 1, "Quiet Mine adds a hound");
+check(applyCards(tuningFor(2), ["deep_pockets", "deep_pockets"]).lootMult > tuningFor(2).lootMult * 1.5, "cards stack in order");
+check(CARD_BY_ID.get("thick_skin")!.apply(tuningFor(1)).playerHp === 20, "Thick Skin grants hp");
+for (let f = 1; f < 20; f++) {
+  const a = tuningFor(f), b = tuningFor(f, [], 3);
+  check(b.hpMult > a.hpMult && b.dmgMult > a.dmgMult && b.collapseMin <= a.collapseMin, `tier 3 harder at ${f}`);
+  check(JSON.stringify(tuningFor(f, [], 0)) === JSON.stringify(a), `tier 0 is the base table at ${f}`);
+}
+check(MAX_TIER === 3, "tier cap");
+for (const seed of [1, 7, 12345, 0xdeadbeef]) {
+  for (let f = 1; f < CAMPAIGN_FLOORS; f++) check(themeFor(seed, f).id !== themeFor(seed, f + 1).id || f + 1 === CAMPAIGN_FLOORS, `theme never repeats (${seed}/${f})`);
+  check(themeFor(seed, CAMPAIGN_FLOORS) === THEMES[THEMES.length - 1] && themeFor(seed, 4) === themeFor(seed, 4), "floor 12 finale theme, themes deterministic");
+}
+for (const f of [1, 2, 3, 6, 12]) {
+  const c = pickContracts(77, f);
+  check(c.length === 2 && c[0]!.id !== c[1]!.id && c.every((x) => x.target >= 1 && x.reward > 0), `two distinct contracts at ${f}`);
+  check(JSON.stringify(c) === JSON.stringify(pickContracts(77, f)), `contracts seeded at ${f}`);
+}
+check(CONTRACTS.every((c) => c.minFloor <= 4), "every contract is available by floor 4");
+{
+  const log = Array.from({ length: 80 }, (_, i) => ({ tMs: i * 1000, floor: 1, kind: "x", text: String(i), score: i % 10 }));
+  const hl = pickHighlights(log, 10);
+  check(hl.length === 10 && hl.every((e, i) => i === 0 || hl[i - 1]!.tMs <= e.tMs), "highlights are chronological");
+  check(hl.every((e) => (e.score ?? 0) >= 8), "highlights keep the top-scored moments");
+  const a = emptyRunStats(); a.killsTotal = 5; a.revives = 0; const b = emptyRunStats(); b.killsTotal = 2; b.revives = 3;
+  const sup = superlatives([{ id: "a", name: "A", stats: a }, { id: "b", name: "B", stats: b }]);
+  check(sup.find((s) => s.id === "slayer")?.playerId === "a" && sup.find((s) => s.id === "guardian")?.playerId === "b", "superlatives pick the right miners");
+  const pr = applyRunResult(emptyProfile(), { ...emptyRunStats(), extracted: true, tier: 1, cards: ["deep_pockets"], contractsDone: 2, clasps: 1 });
+  check(pr.profile.maxTier === 1 && pr.profile.totalContracts === 2 && pr.profile.cardsTaken?.deep_pockets === 1, "profile folds tier/cards/contracts");
+  check(applyRunResult({ ...emptyProfile(), maxTier: undefined, cardsTaken: undefined }, emptyRunStats()).profile.maxTier === 0, "legacy profiles without new fields still fold");
+}
 
 if (fails) { console.error(`${fails} failures`); process.exit(1); }
 console.log("meta OK: difficulty table, item delta sync, achievements/profile, daily seed");

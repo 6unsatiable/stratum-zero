@@ -32,12 +32,18 @@ export interface RunStats {
   timeMs: number;
   /** creatures this player laid eyes on (first sighting only) */
   seen: EnemyId[];
+  /** Dread Cards chosen this run, contracts completed, mate clasps, difficulty tier */
+  cards?: string[];
+  contractsDone?: number;
+  clasps?: number;
+  tier?: number;
 }
 
 export const emptyRunStats = (mode: RunMode = "normal", dailyId?: string): RunStats => ({
   mode, dailyId, kills: {}, killsTotal: 0, bossesKilled: 0, floorReached: 1, extracted: false, lootValue: 0, hallucinationsDissolved: 0,
   deaths: 0, downs: 0, revives: 0, oreMined: 0, secretsFound: 0, doorsUnlocked: 0, fusesInserted: 0, hazardHits: 0, gasMaskSeconds: 0,
   eventsSurvived: 0, damageTaken: 0, timeMs: 0, seen: [],
+  cards: [], contractsDone: 0, clasps: 0, tier: 0,
 });
 
 // ───────────── Persistent profile (what accounts will store) ─────────────
@@ -50,10 +56,17 @@ export interface ProfileData {
   bestiary: Partial<Record<EnemyId, BestiaryEntry>>;
   /** dailyId -> best payout that day */
   dailyBest: Record<string, number>;
+  /** highest difficulty tier cleared (extracted) so far; gates the tier selector */
+  maxTier?: number;
+  /** career counters for cards / contracts / clasps */
+  totalContracts?: number;
+  totalClasps?: number;
+  cardsTaken?: Record<string, number>;
 }
 export const emptyProfile = (): ProfileData => ({
   runs: 0, extractions: 0, wipes: 0, bestFloor: 0, bestEndlessFloor: 0, totalEarned: 0, totalKills: 0, totalDissolved: 0, totalOre: 0, totalSecrets: 0,
   deaths: 0, achievements: [], bestiary: {}, dailyBest: {},
+  maxTier: 0, totalContracts: 0, totalClasps: 0, cardsTaken: {},
 });
 
 // ───────────── Journal blob (client-side collectibles, persisted per account) ─────────────
@@ -115,6 +128,10 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: "deep_diver", name: "Deep Diver", description: "Reach floor 6.", scope: "run", condition: (s) => s.floorReached >= 6 },
   { id: "the_bottom", name: "The Bottom", description: "Extract from floor 12.", scope: "run", condition: (s) => s.mode !== "endless" && s.floorReached >= 12 && s.extracted },
   { id: "abyss_walker", name: "Abyss Walker", description: "Reach floor 15 in Endless.", scope: "run", condition: (s) => s.mode === "endless" && s.floorReached >= 15 },
+  { id: "card_shark", name: "Card Shark", description: "Take 3 Dread Cards in one run.", scope: "run", condition: (s) => (s.cards?.length ?? 0) >= 3 },
+  { id: "contractor", name: "Contractor", description: "Complete 3 contracts in one run.", scope: "run", condition: (s) => (s.contractsDone ?? 0) >= 3 },
+  { id: "hand_in_hand", name: "Hand in Hand", description: "Clasp hands with a squadmate.", scope: "run", condition: (s) => (s.clasps ?? 0) >= 1 },
+  { id: "dread_walker", name: "Dread Walker", description: "Extract on Dread I or higher.", scope: "run", condition: (s) => s.extracted && (s.tier ?? 0) >= 1 },
   { id: "home_safe", name: "Home Safe", description: "Extract from a run.", scope: "run", condition: (s) => s.extracted },
   { id: "big_haul", name: "Big Haul", description: "Earn $2,000 in one run.", scope: "run", condition: (s) => s.lootValue >= 2000 },
   { id: "tycoon", name: "Tycoon", description: "Earn $25,000 over your career.", scope: "meta", condition: (_s, p) => p.totalEarned >= 25_000 },
@@ -157,7 +174,7 @@ export interface RunResult {
  */
 export function applyRunResult(profile: ProfileData, stats: RunStats): RunResult {
   const p: ProfileData = {
-    ...profile, achievements: [...profile.achievements], dailyBest: { ...profile.dailyBest },
+    ...profile, achievements: [...profile.achievements], dailyBest: { ...profile.dailyBest }, cardsTaken: { ...(profile.cardsTaken ?? {}) },
     bestiary: Object.fromEntries(Object.entries(profile.bestiary).map(([k, v]) => [k, { ...v! }])),
   };
   p.runs++;
@@ -170,6 +187,11 @@ export function applyRunResult(profile: ProfileData, stats: RunStats): RunResult
   p.totalOre += stats.oreMined;
   p.totalSecrets += stats.secretsFound;
   p.deaths += stats.deaths;
+  p.maxTier ??= 0;
+  p.totalContracts = (p.totalContracts ?? 0) + Math.max(0, stats.contractsDone ?? 0);
+  p.totalClasps = (p.totalClasps ?? 0) + Math.max(0, stats.clasps ?? 0);
+  for (const c of stats.cards ?? []) p.cardsTaken![c] = (p.cardsTaken![c] ?? 0) + 1;
+  if (stats.extracted && stats.mode !== "daily") p.maxTier = Math.max(p.maxTier ?? 0, Math.min(3, Math.max(0, stats.tier ?? 0)));
   if (stats.mode === "daily" && stats.dailyId) p.dailyBest[stats.dailyId] = Math.max(p.dailyBest[stats.dailyId] ?? 0, stats.lootValue);
 
   const newBestiary: EnemyId[] = [];

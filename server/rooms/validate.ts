@@ -52,6 +52,7 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
         token: typeof o.token === "string" && o.token.length <= 64 ? o.token : undefined,
         sessionToken: typeof o.sessionToken === "string" && o.sessionToken.length <= 128 ? o.sessionToken : undefined,
         public: o.public === true ? true : undefined,
+        newbie: o.newbie === true ? true : undefined,
       };
     }
     case "chat": {
@@ -64,7 +65,7 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
     case "kick": return typeof o.id === "string" ? { t: "kick", id: o.id.slice(0, 40) } : null;
     case "mute": return typeof o.id === "string" ? { t: "mute", id: o.id.slice(0, 40), muted: o.muted === true } : null;
     case "room_opts": return { t: "room_opts", public: o.public === true };
-    case "start": return { t: "start", mode: RUN_MODES.includes(o.mode as RunMode) ? (o.mode as RunMode) : undefined, resume: o.resume === true };
+    case "start": return { t: "start", mode: RUN_MODES.includes(o.mode as RunMode) ? (o.mode as RunMode) : undefined, resume: o.resume === true, tier: int(o.tier, 0, 3, 0) };
     case "buy_upgrade": return typeof o.id === "string" && o.id.length <= 32 ? { t: "buy_upgrade", id: o.id } : null;
     case "set_character": return { t: "set_character", character: sanitizeCharacter(o.character) };
     case "journal_sync": return { t: "journal_sync", journal: sanitizeJournal(o.journal) };
@@ -95,8 +96,10 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
     case "hotbar": return { t: "hotbar", slot: int(o.slot, 0, HOTBAR_SLOTS - 1, 0) };
     case "elevator": {
       const c = o.choice;
+      if (c === "recall") return { t: "elevator", choice: c, targetId: typeof o.targetId === "string" ? o.targetId.slice(0, 40) : undefined };
       return c === "bank" || c === "push" || c === "extract" ? { t: "elevator", choice: c } : null;
     }
+    case "card_vote": return typeof o.id === "string" && /^[a-z0-9_]{1,24}$/.test(o.id) ? { t: "card_vote", id: o.id } : null;
     case "ping_keepalive": return { t: "ping_keepalive", ts: num(o.ts) };
     default: return null;
   }
