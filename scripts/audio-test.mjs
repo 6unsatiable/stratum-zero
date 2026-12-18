@@ -78,7 +78,9 @@ for (const [id, k] of [["pickaxe", "swing"], ["pickaxe", "hit"], ["shovel", "hit
 sfxJobs.push(["headlamp_on", 1, "headlampClick", [true]], ["hurt", 1.5, "hurt", [30]], ["breath", 1.6, "breath", [0.8]], ["ui_click", 0.6, "ui", ["click"]], ["ui_error", 0.6, "ui", ["error"]]);
 for (const k of ["static_shriek", "pickup", "foreman_roar", "dust_pop", "banked", "down", "break_barricade", "gunshot"]) sfxJobs.push([`fx_${k}`, 3.2, "playFx", [k]]);
 for (const e of ["shadow_tall", "eye_cluster", "static_husk", "mimic", "whisperer", "grinning_man", "spiral_hound", "foreman"]) for (const k of ["idle", "attack"]) sfxJobs.push([`enemy_${e}_${k}`, 3.4, "enemy", [e, k, [3, 1, -4]]]);
-for (const h of ["whisper", "reverse_voice", "chain", "scratch"]) sfxJobs.push([`halluc_${h}`, 2.2, "playHallucination", [h, [2, 0, 3], 1, 1600]]);
+for (const k of ["equip", "drop", "gasp", "land", "unlockSting", "toastTick", "pickupChime", "clasp", "lastRound"]) sfxJobs.push([`sfx_${k}`, 1.5, k, k === "pickupChime" ? [300] : []]);
+sfxJobs.push(["dread_threat", 3, "dreadSmoke", []]);
+for (const h of ["whisper", "reverse_voice", "chain", "scratch", "knock"]) sfxJobs.push([`halluc_${h}`, 2.2, "playHallucination", [h, [2, 0, 3], 1, 1600]]);
 
 const rows = []; const fails = [];
 const check = (name, m, opt) => {

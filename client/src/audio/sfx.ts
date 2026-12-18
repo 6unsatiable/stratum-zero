@@ -191,3 +191,22 @@ export function roar(a: AudioEngine, o: AudioNode) {
   a.tone(1400, "sawtooth", t + 0.15, 1.2, 0.07, shaper(a, o, crushC()), 700, 0.3); // screech
   ring(a, t, 190, 1.8, 0.2, o); // pipe struck by the scream
 }
+
+// ───────── sfx matrix additions (B3) ─────────
+export function equip(a: AudioEngine, id: string) {
+  const t = a.ctx!.currentTime, o = a.out({ gain: 0.5 }), metal = /pick|shovel|rivet|flare|revolver/.test(id);
+  a.burst(t, 0.06, o, { f0: metal ? 3200 : 900, q: 3, gain: 0.35 }); a.tone(metal ? 520 : 180, metal ? "triangle" : "sine", t + 0.03, 0.09, 0.2, o, metal ? 380 : 120);
+  a.burst(t + 0.09, 0.05, o, { f0: 1400, q: 2, gain: 0.2 }); // strap/holster rustle
+}
+export function drop(a: AudioEngine) { const t = a.ctx!.currentTime, o = a.out({ gain: 0.55, rev: 0.3 }); a.tone(110, "sine", t, 0.12, 0.6, o, 50); a.burst(t, 0.08, o, { f0: 700, f1: 250, q: 0.8, gain: 0.4 }); a.burst(t + 0.14, 0.04, o, { f0: 1600, q: 3, gain: 0.15 }); }
+export function gasp(a: AudioEngine) { const t = a.ctx!.currentTime, o = a.out({ gain: 0.6 }); a.burst(t, 0.35, o, { f0: 600, f1: 1800, q: 0.9, gain: 0.6, attack: 0.05 }); a.burst(t + 0.05, 0.3, o, { type: "highpass", f0: 3500, gain: 0.12, attack: 0.05 }); }
+export function land(a: AudioEngine, hard: number) { const t = a.ctx!.currentTime, o = a.out({ gain: 0.35 + hard * 0.5, rev: 0.25 }); a.tone(80, "sine", t, 0.16, 0.8, o, 38); a.burst(t, 0.1, o, { f0: 600, f1: 200, q: 0.7, gain: 0.5 }); }
+export function unlockChime(a: AudioEngine) { const t = a.ctx!.currentTime, o = a.out({ rev: 0.5, gain: 0.45 }); [392, 523, 659, 784].forEach((f, i) => a.tone(f, "triangle", t + i * 0.09, 0.7, 0.2, o)); a.tone(1568, "sine", t + 0.36, 0.9, 0.06, o); }
+export function toastTick(a: AudioEngine) { const t = a.ctx!.currentTime, o = a.out({ gain: 0.6 }); a.tone(1200, "square", t, 0.04, 0.4, o, 900); }
+export function pickupChime(a: AudioEngine, value: number) {
+  const t = a.ctx!.currentTime, o = a.out({ rev: 0.35, gain: 0.4 }), k = Math.min(1, value / 400), base = 600 + k * 500, n = 1 + Math.round(k * 2);
+  for (let i = 0; i <= n; i++) a.tone(base * (1 + i * 0.25), "triangle", t + i * 0.06, 0.25 + k * 0.4, 0.16, o);
+  a.burst(t, 0.04, o, { f0: 5000, q: 6, gain: 0.08 + k * 0.1 });
+}
+export function clasp(a: AudioEngine) { const t = a.ctx!.currentTime, o = a.out({ gain: 0.45 }); a.burst(t, 0.12, o, { f0: 500, f1: 300, q: 0.8, gain: 0.5, attack: 0.03 }); a.tone(120, "sine", t, 0.15, 0.5, o, 90); a.tone(392, "sine", t + 0.15, 0.6, 0.1, o); }
+export function lastRound(a: AudioEngine) { const t = a.ctx!.currentTime, o = a.out({ gain: 0.5 }); a.burst(t, 0.03, o, { f0: 4500, q: 5, gain: 0.5 }); a.tone(1800, "square", t, 0.04, 0.12, o, 900); a.tone(250, "sine", t + 0.05, 0.25, 0.2, o, 200); }

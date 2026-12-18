@@ -18,7 +18,8 @@ interface Job { kind: "music" | "sfx"; seconds: number; state?: Record<string, u
   } else {
     const x = a as unknown as { musicG: GainNode; ambG: GainNode };
     x.musicG.gain.value = 0; x.ambG.gain.value = 0; // isolate the one-shot sfx (no score, no ambient drone)
-    const fn = (a as unknown as Record<string, (...x: unknown[]) => void>)[j.fn!]; if (!fn) throw new Error("no sfx " + j.fn);
+    if (j.fn === "dreadSmoke") { (a as unknown as { ambG: GainNode }).ambG.gain.value = 1; a.setThreat(0.9, 5); for (let i = 0; i < 40; i++) a.update(1 / 20); a.tinnitus(1); a.silence(0.9, 2); }
+    const fn = j.fn === "dreadSmoke" ? () => {} : (a as unknown as Record<string, (...x: unknown[]) => void>)[j.fn!]; if (!fn) throw new Error("no sfx " + j.fn);
     for (let i = 0; i < (j.repeat ?? 1); i++) fn.apply(a, j.args ?? []);
   }
   const buf = await ctx.startRendering();

@@ -38,6 +38,11 @@ export class AudioEngine {
   private timers = { creak: 5, drip: 2, thud: 18, zap: 9, whisper: 14 };
   private voices = 0;
   private tremor = 0;
+  // dread layer (B3)
+  private threat = 0; private threatS = 0; private foreDist = Infinity; private hush = 0; private hushS = 0; private tinn = 0; private fracPan = 0;
+  private thr: { sub: GainNode; subLfo: OscillatorNode; dis: GainNode; amb: BiquadFilterNode } | null = null;
+  /** Hookup: (x,z) -> true when a wall blocks the line to the listener (shared hasLineOfSight). Positional sfx get lowpassed. */
+  occluder: ((x: number, z: number) => boolean) | null = null;
   private muffleAmt = 0;
   private volume = 0.8; private musicVol = 0.7; private sfxVol = 1; private muted = false; private forceReady = false;
   /** adaptive score (created on unlock). */
@@ -89,7 +94,7 @@ export class AudioEngine {
     this.bus = c.createGain(); this.ambBus = c.createGain(); this.mixIn = c.createGain(); this.master = c.createGain();
     this.sfxG = c.createGain(); this.ambG = c.createGain(); this.musicG = c.createGain(); this.duckG = c.createGain();
     this.sfxG.gain.value = this.sfxVol * SFX_TRIM; this.ambG.gain.value = this.sfxVol; this.musicG.gain.value = this.musicVol;
-    this.bus.connect(this.sfxG); this.sfxG.connect(this.mixIn); this.ambBus.connect(this.ambG); this.ambG.connect(this.mixIn); this.duckG.connect(this.musicG); this.musicG.connect(this.mixIn);
+    this.bus.connect(this.sfxG); this.sfxG.connect(this.mixIn); const ambLP = c.createBiquadFilter(); ambLP.type = "lowpass"; ambLP.frequency.value = 20000; this.ambBus.connect(ambLP); ambLP.connect(this.ambG); this.threatNodes(ambLP); this.ambG.connect(this.mixIn); this.duckG.connect(this.musicG); this.musicG.connect(this.mixIn);
     this.muffle = c.createBiquadFilter(); this.muffle.type = "lowpass"; this.muffle.frequency.value = 22000; this.muffle.Q.value = 0.4;
     this.comp = c.createDynamicsCompressor(); this.comp.threshold.value = -16; this.comp.ratio.value = 5; this.comp.attack.value = 0.005; this.comp.release.value = 0.2;
     // master: mix → muffle → compressor → brickwall limiter → soft clip → master gain
@@ -129,8 +134,11 @@ export class AudioEngine {
     const g = c.createGain(); g.gain.value = opts.gain ?? 1;
     let tail: AudioNode = g;
     if (opts.pos) {
-      const p = this.makePanner(xyz(opts.pos));
-      g.connect(p); tail = p;
+      const pp = xyz(opts.pos);
+      const p = this.makePanner(pp);
+      if (this.occluder && this.occluder(pp[0], pp[2])) { const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 650; lp.Q.value = 0.5; g.gain.value *= 0.7; g.connect(lp); lp.connect(p); }
+      else g.connect(p);
+      tail = p;
     }
     tail.connect(this.bus);
     if (opts.rev) { const s = c.createGain(); s.gain.value = opts.rev; g.connect(s); s.connect(this.reverbIn); }
@@ -138,6 +146,10 @@ export class AudioEngine {
   }
   makePanner(p: Vec3): PannerNode {
     const c = this.ctx!;
+    if (this.fracPan > 0) { // fractured: distant sounds drift up to +/-15 degrees around the listener
+      const dx = p[0] - this.lpos[0], dz = p[2] - this.lpos[2], d = Math.hypot(dx, dz);
+      if (d > 8) { const a = (Math.random() * 2 - 1) * 0.26 * this.fracPan, ca = Math.cos(a), sa = Math.sin(a); p = [this.lpos[0] + dx * ca - dz * sa, p[1], this.lpos[2] + dx * sa + dz * ca]; }
+    }
     const n = c.createPanner();
     n.panningModel = "HRTF"; n.distanceModel = "inverse"; n.refDistance = 1.5; n.maxDistance = 60; n.rolloffFactor = 1.3;
     if (n.positionX) { n.positionX.value = p[0]; n.positionY.value = p[1]; n.positionZ.value = p[2]; } else (n as unknown as { setPosition(x: number, y: number, z: number): void }).setPosition(p[0], p[1], p[2]);
@@ -211,6 +223,50 @@ export class AudioEngine {
     const f = 22000 * Math.pow(500 / 22000, a);
     this.muffle.frequency.setTargetAtTime(f, this.ctx.currentTime, 0.25); this.applyMaster();
   }
+  // ───────── dread layer (B3) ─────────
+  private threatNodes(ambLP: BiquadFilterNode) {
+    const c = this.ctx!;
+    const sub = c.createGain(); sub.gain.value = 0; const so = c.createOscillator(); so.type = "sine"; so.frequency.value = 38;
+    const pulse = c.createGain(); pulse.gain.value = 0.5; so.connect(pulse); pulse.connect(sub); sub.connect(this.ambBus);
+    const lfo = c.createOscillator(); lfo.frequency.value = 1.1; const lg = c.createGain(); lg.gain.value = 0.5; lfo.connect(lg); lg.connect(pulse.gain);
+    const dis = c.createGain(); dis.gain.value = 0; const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 420; lp.Q.value = 3; lp.connect(dis); dis.connect(this.ambBus);
+    for (const f of [92, 130.8, 138.6]) { const o = c.createOscillator(); o.type = "sawtooth"; o.frequency.value = f; o.connect(lp); o.start(); } // tritone-ish cluster
+    so.start(); lfo.start();
+    this.thr = { sub, subLfo: lfo, dis, amb: ambLP };
+  }
+  /** Per-frame threat 0..1 (nearest shared enemy distance x alert) and optional Foreman distance (m). Drives sub-bass pulse, dissonant drone, ambience lowpass. */
+  setThreat(threat: number, foremanDist = Infinity) { this.threat = Math.max(0, Math.min(1, threat)); this.foreDist = foremanDist; }
+  get foremanDistance() { return this.foreDist; }
+  /** Silence before a spike: duck music/ambience for `seconds` (default 4s). Also called on the `lull` event. */
+  silence(depth = 0.9, seconds = 4) {
+    this.duck(depth, seconds);
+    if (!this.ctx || !this.thr) return; const t = this.ctx.currentTime;
+    this.ambG.gain.cancelScheduledValues(t); this.ambG.gain.setTargetAtTime(this.sfxVol * (1 - depth * 0.6), t, 0.05); this.ambG.gain.setTargetAtTime(this.sfxVol, t + seconds * 0.5, seconds / 4);
+  }
+  /** Gunshot / explosion ear damage: tinnitus ring + lowpass for ~1.5s. */
+  tinnitus(seconds = 1.5) { this.tinn = Math.max(this.tinn, seconds); }
+  /** Fractured band: distant sounds pan-drift by +/-15 degrees (0..1 scales it). */
+  setPanDrift(v: number) { this.fracPan = v; }
+  private updateDread(dt: number) {
+    const c = this.ctx!, t = c.currentTime;
+    this.threatS += (this.threat - this.threatS) * Math.min(1, dt * (this.threat > this.threatS ? 2.5 : 0.7));
+    const th = this.threatS, fd = this.foreDist, near = fd < 8 ? 1 - fd / 8 : 0;
+    this.hush += ((near > 0 ? 1 : 0) - this.hush) * Math.min(1, dt * 1.5);
+    if (this.thr) {
+      this.thr.sub.gain.setTargetAtTime(th * th * 0.3 + near * 0.2, t, 0.2);
+      this.thr.subLfo.frequency.setTargetAtTime(0.9 + th * 1.6 + near * 1.2, t, 0.3);
+      this.thr.dis.gain.setTargetAtTime(th * th * 0.02, t, 0.4);
+      this.thr.amb.frequency.setTargetAtTime(Math.min(20000, 20000 * Math.pow(0.1, th * 0.8)) * (this.tinn > 0 ? 0.04 : 1), t, this.tinn > 0 ? 0.01 : 0.3);
+    }
+    if (Math.abs(this.hush - this.hushS) > 0.01) { this.hushS = this.hush; this.musicG.gain.setTargetAtTime(this.muted ? 0 : this.musicVol * (1 - this.hush * 0.88), t, 0.3); }
+    if (this.tinn > 0) this.tinn -= dt;
+    // heartbeat rises only when the threat is real and the player is idle; close Foreman = fast heartbeat + breath
+    if (th > 0.25 || near > 0) {
+      this.thbT -= dt;
+      if (this.thbT <= 0) { const k = Math.max(th, near); this.thbT = 1.1 - k * 0.6; this.heartbeat(0.1 + k * 0.5); if (near > 0.3 && Math.random() < 0.4) this.breath(0.4 + near * 0.4); }
+    }
+  }
+  private thbT = 0;
   /** 0..1 floor-collapse tremor rumble. */
   setTremor(a: number) { this.tremor = a; if (this.drone) this.drone.gains.rumble!.gain.setTargetAtTime(0.05 + a * 0.5, this.ctx!.currentTime, 0.4); }
   setBiome(b: Biome) {
@@ -266,6 +322,7 @@ export class AudioEngine {
     if (this.ctx && this.ctx.state === "running") this.music?.update(dt);
     if (!this.ready()) return;
     const c = this.ctx!;
+    this.updateDread(dt);
     // ambient random events
     const T = this.timers;
     const ev = (k: keyof typeof T, lo: number, hi: number, fn: () => void) => { T[k] -= dt; if (T[k] <= 0) { T[k] = rr(lo, hi); fn(); } };
@@ -285,7 +342,7 @@ export class AudioEngine {
         this.heartbeat(0.12 + stress * 0.55);
       }
     }
-    this.ringGain?.gain.setTargetAtTime(this.lucidity < 25 ? ((25 - this.lucidity) / 25) * 0.012 : 0, c.currentTime, 0.4);
+    this.ringGain?.gain.setTargetAtTime(Math.max(this.lucidity < 25 ? ((25 - this.lucidity) / 25) * 0.012 : 0, this.tinn > 0 ? 0.03 : 0), c.currentTime, 0.2);
   }
 
   /** Call each frame with horizontal speed (m/s); triggers footsteps by distance travelled. */
@@ -352,6 +409,17 @@ export class AudioEngine {
     }
     void loud;
   }
+  // ───────── sfx matrix for C (B3) ─────────
+  equip(itemId = "") { if (this.ready()) sfx.equip(this, itemId); }
+  drop() { if (this.ready()) sfx.drop(this); }
+  gasp() { if (this.ready()) sfx.gasp(this); }
+  land(hard = 0.5) { if (this.ready()) sfx.land(this, hard); }
+  unlockSting() { if (this.ready()) sfx.unlockChime(this); }
+  toastTick() { if (this.ready()) sfx.toastTick(this); }
+  /** value-scaled pickup chime (higher/longer for pricier loot). */
+  pickupChime(value = 30) { if (this.ready()) sfx.pickupChime(this, value); }
+  clasp() { if (this.ready()) sfx.clasp(this); }
+  lastRound() { if (this.ready()) sfx.lastRound(this); }
   hurt(amount = 20) { if (!this.ready()) return; this.duck(0.4, 0.5); sfx.hurt(this, amount); }
   heartbeat(vol = 0.3) {
     if (!this.ready()) return;
@@ -402,7 +470,7 @@ export class AudioEngine {
       case "banked": [523, 659, 784, 1047].forEach((f, i) => this.tone(f, "triangle", t + i * 0.08, 0.5, 0.2, o)); this.burst(t, 0.3, o, { f0: 5000, q: 6, gain: 0.08 }); break;
       case "down": this.tone(55, "sine", t, 1.2, 0.8, o, 25); this.burst(t, 0.6, o, { type: "lowpass", f0: 800, f1: 80, gain: 0.5 }); break;
       case "revive": [262, 330, 392].forEach((f, i) => this.tone(f, "sine", t + i * 0.12, 0.8, 0.18, o)); break;
-      case "gunshot": this.weapon("rusty_revolver", "fire", pos); break;
+      case "gunshot": this.weapon("rusty_revolver", "fire", pos); if (!pos || Math.hypot(xyz(pos)[0] - this.lpos[0], xyz(pos)[2] - this.lpos[2]) < 3) this.tinnitus(1.5); break;
       case "swing": this.weapon("pickaxe", "swing", pos); break;
       case "flare_burst": this.weapon("road_flare", "use", pos); break;
       case "break_barricade":
