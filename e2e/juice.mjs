@@ -15,6 +15,10 @@ try {
     await sleep(600);
     // enemy 4m ahead of the camera for projection
     const inject = (msgs) => page.evaluate((ms) => { const g = window.__game; const p = g.camera.position; const f = g.forward(); for (const m of ms) { const pos = m.at ? [p.x + f[0] * 4, 1.2, p.z + f[2] * 4] : undefined; g.onFx({ t: "fx", ...m, pos }); } }, msgs);
+    await page.evaluate(() => { const g = window.__game; g.floorT = 100; });
+    await sleep(300);
+    check(`${tag}: objective tracker visible`, (await page.locator(".objective:not(.hidden)").count()) === 1);
+    await shot(page, `juice-${tag}-objective`);
     await inject([{ kind: "hit", value: 14, at: 1 }, { kind: "hit", value: 30, text: "crit", at: 1 }]);
     await sleep(120);
     await shot(page, `juice-${tag}-hit`);

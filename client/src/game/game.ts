@@ -34,6 +34,7 @@ import { AuthScreen, type AuthOutcome } from "../ui/auth";
 import { prefs, applyPrefsToDom } from "./prefs";
 import { dispatchFx, runFrameHooks, type FxEnv } from "../fx/registry";
 import { installFeedback, juice } from "../fx/feedback";
+import { Objective } from "../ui/objective";
 
 import { DEFAULT_CHARACTER, meta, sanitizeCharacter, type Settings } from "./meta";
 
@@ -130,7 +131,8 @@ export class Game {
   private floor = 1;
   private floorSeed = -1;
   private biome: Biome = "timber_shafts";
-  private hasElevator = false;
+  private hasElevator = false; private needsBreaker = false; private floorT = 0;
+  private objective = new Objective();
   private yaw = 0; private pitch = 0;
   private acc = 0;
   private barricades = new Set<number>();
@@ -203,6 +205,8 @@ export class Game {
     this.lobby.mount(root);
     this.hud.mount(root);
     installFeedback();
+    this.objective.mount(this.hud.el);
+    this.objective.onComplete = () => { this.audio.playFx("banked"); this.hud.flash("#ffe08a", 320); this.shake = Math.max(this.shake, 0.15); };
     window.addEventListener("keydown", () => this.hud.dismissFloorCard()); canvas.addEventListener("pointerdown", () => this.hud.dismissFloorCard());
     this.feat = new FeatureLayer(this.featureHost(), root);
     root.append(this.dust, this.elevator.el, this.pause.el, this.modal.el, this.lockHint, this.connBanner, this.pauseBtn, this.boot);
@@ -572,7 +576,7 @@ export class Game {
     this.interpP.clear(); this.interpE.clear();
     this.snap = null; this.barricades.clear(); this.pings = []; this.elevData = null;
     const level = generateLevel(m.seed, m.floor);
-    this.level = level; this.floor = m.floor; this.floorSeed = m.seed; this.hasElevator = m.hasElevator;
+    this.level = level; this.floor = m.floor; this.floorSeed = m.seed; this.hasElevator = m.hasElevator; this.needsBreaker = !!m.breaker; this.floorT = 0; this.objective.reset();
     const biome = (["timber_shafts", "seepage", "sub_basalt", "scribble_core"].includes(m.biome) ? m.biome : biomeForFloor(m.floor)) as Biome;
     this.biome = biome;
     this.renderer.applyBiome(this.scene, biome);
@@ -861,6 +865,8 @@ export class Game {
 
     // ── camera ──
     runFrameHooks(this.fxEnv(), rawDt);
+    this.floorT += rawDt;
+    this.objective.update(rawDt, this.level && this.snap ? { level: this.level, floorState: this.feat.floorState, needsBreaker: this.needsBreaker, hasElevator: this.hasElevator, px, pz, yaw: this.yaw, elevOpen: this.elevatorOpen, floorTime: this.floorT, alive } : null);
     if (self && alive && this.frameCount % 15 === 0) {
       let near = 99; for (const e of this.sampleEntities()) if (e.scope !== "private" || true) near = Math.min(near, Math.hypot(e.pos[0] - px, e.pos[2] - pz));
       this.shell.onboardTick({ stamina: self.stamina, lucidity: self.lucidity, nearestEnemy: near });

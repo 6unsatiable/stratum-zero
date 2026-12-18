@@ -78,6 +78,7 @@ export class FeatureLayer {
     this.status = []; this.fstate = null; this.active = false; this.strip.textContent = ""; this.lastKey = "";
   }
 
+  get floorState() { return this.fstate; }
   setScanLevel(n: number) { this.scan = n; }
 
   // ───────── messages ─────────
