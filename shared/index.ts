@@ -10,3 +10,4 @@ export * from "./itemSync";
 export * from "./achievements";
 export * from "./daily";
 export * from "./chatPresets";
+export * from "./horror";

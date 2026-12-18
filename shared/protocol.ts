@@ -8,7 +8,9 @@ export type RunPhase = "hub" | "run" | "ended";
 export type ActionKind = "primary" | "secondary" | "interact" | "ping" | "reality_check" | "use";
 export type FxKind =
   | "hit" | "hurt" | "shatter" | "static_shriek" | "flash" | "pickup" | "down" | "revive"
-  | "gunshot" | "swing" | "flare_burst" | "break_barricade" | "banked" | "foreman_roar" | "dust_pop";
+  | "gunshot" | "swing" | "flare_burst" | "break_barricade" | "banked" | "foreman_roar" | "dust_pop"
+  // workstream A stubs (reconcile with D protocol batch)
+  | "blackout" | "heard" | "glimpse_fade" | "shock_tick";
 
 export interface LobbyPlayer { id: string; name: string; character: CharacterConfig; connected: boolean; ready?: boolean }
 export type ItemKind =
@@ -31,7 +33,7 @@ export interface ItemView {
 /** Per-viewer item list delta. Ids only ever refer to items already in that viewer's own list. */
 export interface ItemDelta { add?: ItemView[]; upd?: ItemView[]; del?: string[] }
 export type StatusTag = "gas" | "masked" | "flooded" | "lamp" | "warded" | "blackout" | "smoke";
-export type EventKind = "blackout" | "whisper_storm" | "power_flicker" | "mini_boss" | "ambush" | "tremor";
+export type EventKind = "blackout" | "whisper_storm" | "power_flicker" | "mini_boss" | "ambush" | "tremor" | "lull" | "swell";
 
 // ───────────── Client -> Server ─────────────
 export type ClientMsg =
