@@ -10,6 +10,7 @@ import { createRequire } from "node:module";
 import { build } from "esbuild";
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { longMetrics, phraseStats } from "./audio-metrics.mjs";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -58,10 +59,10 @@ await page.setContent("<!doctype html><title>audio</title>");
 await page.addScriptTag({ path: bundle });
 await page.waitForFunction(() => window.ready === true);
 
-const S = QUICK ? 5 : 8;
+const S = QUICK ? 30 : 45; // sparse music needs a long window to contain notes
 const base = { lucidity: 100, collapse: 0, threat: 0, inElevator: false, down: false, chase: false };
 const musicJobs = [
-  ...["timber_shafts", "seepage", "sub_basalt", "scribble_core", "hub"].map((b) => [`music_${b}`, { biome: b, ...base }]),
+  ...["menu", "hub", "timber_shafts", "seepage", "sub_basalt", "scribble_core"].map((b) => [`music_${b}`, { biome: b, ...base }]),
   ["music_lucidity_55", { biome: "timber_shafts", ...base, lucidity: 55 }],
   ["music_lucidity_15", { biome: "seepage", ...base, lucidity: 15 }],
   ["music_threat_high", { biome: "sub_basalt", ...base, threat: 1 }],
@@ -82,7 +83,7 @@ for (const k of ["equip", "drop", "gasp", "land", "unlockSting", "toastTick", "p
 sfxJobs.push(["dread_threat", 3, "dreadSmoke", []]);
 for (const h of ["whisper", "reverse_voice", "chain", "scratch", "knock"]) sfxJobs.push([`halluc_${h}`, 2.2, "playHallucination", [h, [2, 0, 3], 1, 1600]]);
 
-const rows = []; const fails = [];
+const rows = []; const fails = []; let cpuSteady = 0;
 const check = (name, m, opt) => {
   const bad = [];
   if (m.nan) bad.push(`NaN x${m.nan}`);
@@ -98,7 +99,10 @@ for (const [name, state] of musicJobs) {
   const r = await page.evaluate((j) => window.render(j), { kind: "music", seconds: S, state });
   const L = dec(r.L), R = dec(r.R), m = analyse(L, R, r.sr); rows.push({ name, ...m, ms: r.ms, nodes: r.nodes, rt: r.ms / 1000 / S });
   writeFileSync(join(OUT, `${name}.wav`), wav(L, R, r.sr));
-  check(name, m, { minRms: 0.004, maxCentroid: 1800, minBass: 0.45 });
+  check(name, m, { minPeak: 0.003, maxCentroid: 1800, minBass: 0.15 });
+  if (m.peakDb > -5) fails.push(`${name}: music peak ${m.peakDb.toFixed(1)} dBFS too hot (music must sit under sfx)`);
+  if (r.nodes > 90) fails.push(`${name}: ${r.nodes} static nodes (mobile budget 90)`);
+  if (r.peakVoices > 18) fails.push(`${name}: ${r.peakVoices} simultaneous voices (> mobile cap 18)`);
 }
 for (const [name, secs, fn, a] of sfxJobs) {
   const r = await page.evaluate((j) => window.render(j), { kind: "sfx", seconds: secs, fn, args: a, biome: "timber_shafts" });
@@ -106,11 +110,42 @@ for (const [name, secs, fn, a] of sfxJobs) {
   if (name.startsWith("weapon_rusty") || name.startsWith("enemy_foreman_attack") || name.startsWith("fx_static") || name.startsWith("step_water") || name.startsWith("enemy_mimic_idle")) writeFileSync(join(OUT, `${name}.wav`), wav(L, R, r.sr));
   check(name, m, { minPeak: 0.01 });
 }
+// ── generative-music checks: long renders, repetition / silence / harshness / per-session variation ──
+const LONG = QUICK ? 120 : 240, longRows = [];
+const longJobs = [["menu", { biome: "menu", ...base }, "menu"], ["timber_shafts", { biome: "timber_shafts", ...base }, "timber_shafts"], ["seepage", { biome: "seepage", ...base }, "seepage"], ["elevator", { biome: "seepage", ...base, inElevator: true }, "elev"], ["chase", { biome: "sub_basalt", ...base, threat: 0.8, chase: true }, "chase"]];
+const logs = {};
+for (const [name, state, scene] of longJobs) {
+  const r = await page.evaluate((j) => window.render(j), { kind: "music", seconds: LONG, state, musicSeed: 424242 });
+  const m = longMetrics(dec(r.L), dec(r.R), r.sr), ps = phraseStats(r.log, scene); logs[name] = r.log.filter((x) => x.scene === scene).map((x) => x.kind + ":" + x.sig);
+  longRows.push({ name, ...m, ...ps }); const bad = [];
+  if (m.nan) bad.push("NaN"); if (m.peakDb > -6) bad.push(`peak ${m.peakDb.toFixed(1)} dB too hot`);
+  if (m.rmsDb < -50 || m.rmsDb > -24) bad.push(`rms ${m.rmsDb.toFixed(1)} dB outside -50..-24`);
+  if (m.hfFrac > 0.005) bad.push(`harsh: ${(m.hfFrac * 100).toFixed(2)}% energy > 4 kHz`);
+  if (m.midHarshDb > -22) bad.push(`harsh: 2-5 kHz band ${m.midHarshDb.toFixed(1)} dB re total`);
+  if (m.repetition > 0.65) bad.push(`repetitive: spectral self-similarity ${m.repetition.toFixed(2)} at lag ${m.repLag}s`);
+  if (name !== "chase" && ps.phrases >= 8 && ps.distinct / ps.phrases < 0.6) bad.push(`only ${ps.distinct}/${ps.phrases} distinct phrases`);
+  if (ps.repeatedBlock >= (name === "chase" ? 3 : 2)) bad.push(`phrase block of ${ps.repeatedBlock} repeats back-to-back`);
+  if (name === "menu" && ps.kinds < 4) bad.push(`menu used only ${ps.kinds} phrase kinds`);
+  if (["timber_shafts", "seepage"].includes(name)) { if (m.silenceRatio < 0.3) bad.push(`exploration music too busy (silence ${(m.silenceRatio * 100).toFixed(0)}%)`); if (!QUICK && m.longestSilence < 20) bad.push(`no 20 s+ silent gap (longest ${m.longestSilence}s)`); if (m.longestLoud > 60) bad.push(`continuous loud run ${m.longestLoud}s`); }
+  if (bad.length) fails.push(`long_${name}: ${bad.join(", ")}`);
+}
+{ // per-session variation: a different seed must give a different score
+  const r2 = await page.evaluate((j) => window.render(j), { kind: "music", seconds: 100, state: { biome: "menu", ...base }, musicSeed: 777 });
+  const a = logs.menu.slice(0, 6).join("|"), b = r2.log.filter((x) => x.scene === "menu").map((x) => x.kind + ":" + x.sig).slice(0, 6).join("|");
+  if (a === b) fails.push("session variation: different seeds produced identical menu phrases");
+  for (const [n, st] of [["wipe", "wipe"], ["extract", "extract"]]) { const r = await page.evaluate((j) => window.render(j), { kind: "music", seconds: 14, state: { biome: "menu", ...base }, sting: st, musicSeed: 5 }); const m = analyse(dec(r.L), dec(r.R), r.sr); check(`sting_${n}`, m, { minPeak: 0.02, maxCentroid: 1200 }); }
+  // slow crossfades: menu -> hub -> forest -> elevator -> chase -> wipe sting, driven by update() like the game
+  const steps = [[0, { biome: "menu", ...base }], [30, { biome: "hub" }], [60, { biome: "timber_shafts" }], [90, { inElevator: true }], [120, { inElevator: false, chase: true, threat: 0.8 }], [150, { chase: false, threat: 0 }], [170, { sting: "wipe" }]];
+  const jr = await page.evaluate((j) => window.render(j), { kind: "journey", seconds: 200, steps, musicSeed: 9 }); const jm = analyse(dec(jr.L), dec(jr.R), jr.sr); check("journey", jm, { minPeak: 0.01 });
+  if (jm.peakDb > -5) fails.push(`journey: peak ${jm.peakDb.toFixed(1)} dB too hot`);
+  cpuSteady = jr.ms / 200000;
+}
 // CPU cost vs. simultaneous voices (offline render time per second of audio; <1.0 = faster than realtime, mobile ≈ 3-6x slower than this container)
 const cpu = [];
 for (const n of [1, 8, 24, 48]) { const r = await page.evaluate((j) => window.render(j), { kind: "sfx", seconds: 3, fn: "weapon", args: ["rusty_revolver", "fire"], repeat: n }); cpu.push({ test: `revolver x${n} (3s)`, ms: r.ms.toFixed(0), rt: (r.ms / 3000).toFixed(3) }); const m = analyse(dec(r.L), dec(r.R), r.sr); check(`stack_x${n}`, m, {}); }
 const chaseRow = rows.find((x) => x.name === "music_everything"), idleRow = rows.find((x) => x.name === "music_timber_shafts");
 cpu.push({ test: `music idle (${idleRow.nodes} static nodes)`, ms: idleRow.ms.toFixed(0), rt: idleRow.rt.toFixed(3) }, { test: `music everything on (${chaseRow.nodes} static nodes)`, ms: chaseRow.ms.toFixed(0), rt: chaseRow.rt.toFixed(3) });
+cpu.push({ test: "music journey (200 s, just-in-time scheduling)", ms: (cpuSteady * 200000).toFixed(0), rt: cpuSteady.toFixed(3) }); if (cpuSteady > 0.4) fails.push(`music CPU x${cpuSteady.toFixed(2)} realtime (budget 0.4 in this container)`);
 const rt = await page.evaluate(() => window.realtime(2500));
 console.log("\nrealtime AudioContext smoke:", JSON.stringify(rt)); if (rt.state !== "running" || !rt.music) fails.push(`realtime context not running: ${JSON.stringify(rt)}`);
 if (errors.length) fails.push(`console errors: ${errors.slice(0, 5).join(" | ")}`);
@@ -119,6 +154,7 @@ await browser.close();
 const f = (x, d = 1) => x.toFixed(d);
 console.log("\nname".padEnd(34), "rms dB".padStart(8), "peak dB".padStart(8), "centroid Hz".padStart(12), "<250Hz %".padStart(9));
 for (const r of rows) console.log(r.name.padEnd(33), f(r.rmsDb).padStart(8), f(r.peakDb).padStart(8), f(r.centroid, 0).padStart(12), f(r.bassFrac * 100, 0).padStart(9));
+console.log("\nlong music (generative checks):\nname".padEnd(16), "rms".padStart(7), "peak".padStart(7), ">4k%".padStart(6), "2-5kdB".padStart(7), "silent%".padStart(8), "maxSil".padStart(7), "rep".padStart(5), "phrases/distinct"); for (const x of longRows) console.log(x.name.padEnd(15), f(x.rmsDb).padStart(7), f(x.peakDb).padStart(7), f(x.hfFrac * 100, 2).padStart(6), f(x.midHarshDb).padStart(7), f(x.silenceRatio * 100, 0).padStart(8), (x.longestSilence + "s").padStart(7), f(x.repetition, 2).padStart(5), `${x.phrases}/${x.distinct}`);
 console.log("\nCPU (offline render time / audio time):"); for (const c of cpu) console.log(" ", c.test.padEnd(44), `${c.ms} ms`.padStart(9), `x${c.rt} realtime`);
 writeFileSync(join(OUT, "metrics.json"), JSON.stringify({ rows, cpu, fails }, null, 1));
 console.log(`\nWAVs + metrics.json in ${OUT}`);

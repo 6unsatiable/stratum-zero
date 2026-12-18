@@ -223,6 +223,7 @@ export class Game {
     this.enterHubView();
     const resuming = !!loadSession();
     this.shell.boot(resuming || !!new URLSearchParams(location.search).get("room"));
+    if (!resuming) this.audio.setMusicState({ biome: "menu" }); // title/menu theme until Play enters the hub
 
     window.addEventListener("resize", () => this.resize());
     window.addEventListener("orientationchange", () => setTimeout(() => this.resize(), 250));
@@ -366,7 +367,7 @@ export class Game {
       showLobby: (focus?: "code") => {
         // Play: sign in / create an account / continue as guest first (once), then on to the lobby
         void this.ensureAuth().then(() => {
-          void this.shell.screens.wipe(() => { this.shell.title.hide(); this.lobby.show(); this.lobby.setTab("play"); });
+          void this.shell.screens.wipe(() => { this.shell.title.hide(); this.lobby.show(); this.lobby.setTab("play"); this.audio.setMusicState({ biome: "hub" }); });
           if (focus === "code") setTimeout(() => (document.getElementById("code-in") as HTMLInputElement | null)?.focus(), 500);
         });
       },
@@ -728,7 +729,7 @@ export class Game {
     this.hud.show(false); this.elevator.update(null); this.pause.show(false);
     this.input.exitPointerLock(); this.lockHint.classList.add("hidden");
     this.dust.style.opacity = "0";
-    this.audio.playFx(extracted ? "banked" : "down");
+    this.audio.playFx(extracted ? "banked" : "down"); this.audio.musicSting(extracted ? "extract" : "wipe");
     // squad stands on the hub landing behind the summary
     this.lobby.setRoom(this.roomView());
     this.enterHubView(false); this.mode = "ended";
