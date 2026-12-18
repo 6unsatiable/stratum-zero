@@ -13,6 +13,9 @@ import { beamState } from "../fx/beamDust";
  * Lighting rule: keep the number of lights in the scene constant (lamp spot + ambient + 2 level + 2 flare) to avoid recompiles.
  */
 
+/** Whisperer lock-on telegraph (set by EntityRenderer): 0..1 ink creeping in from the screen edges + extra wobble. */
+export const inkState = { edge: 0 };
+
 /** Uniforms shared by every material patched with applyPS1(). Updated by Renderer.render(). */
 export const ps1Uniforms = {
   uTime: { value: 0 },
@@ -105,6 +108,7 @@ function makeCookie(size = 256): THREE.CanvasTexture {
 }
 
 const COLD_TINT = new THREE.Color("#7cffc0");
+const RED = new THREE.Color("#ff2a14");
 export class Headlamp {
   readonly light: THREE.SpotLight;
   private cookie: THREE.CanvasTexture;
@@ -116,6 +120,12 @@ export class Headlamp {
   private tint = new THREE.Color("#fff2cc");
   private t = 0;
   private widthMul = 1;
+  /** blackout: seconds of remaining total darkness; afterwards the lamp returns dimmer (recover ramps 0..1). */
+  private black = 0; private recover = 1; private recoverFloor = 1;
+  /** 0..1 emergency red tint (collapse strobe). */
+  red = 0;
+  /** 0..1 battery pip from self.lamp (<0.2 dims + flickers). Optional until protocol lands. */
+  battery = 1;
   /** 0..1 how dim the battery is (cosmetic, e.g. when collapsing). */
   dim = 0;
   /** 1 = full flicker, 0 = steady (reduced-flicker accessibility option) */
@@ -147,8 +157,11 @@ export class Headlamp {
     this.baseIntensity = 330 + this.level * 58;
   }
   /** Trait hypervigilant: +25% cone. */
-  setConeScale(m: number) { this.widthMul = m; this.light.angle = 0.62 * m; }
+  setConeScale(m: number) { this.widthMul = m; }
   setOn(on: boolean) { this.on = on; }
+  /** Lamp dies for `seconds`, then returns dimmer (dimmerTo 0..1 of full) for ~6s. */
+  blackout(seconds = 2, dimmerTo = 0.55) { this.black = Math.max(this.black, seconds); this.recover = 0; this.recoverFloor = dimmerTo; }
+  get isBlackedOut() { return this.black > 0; }
   get isOn() { return this.on; }
   /** Force a flicker burst (seconds). */
   flicker(seconds = 0.6) { this.flickerBurst = Math.max(this.flickerBurst, seconds); }
@@ -168,8 +181,15 @@ export class Headlamp {
     }
     if (this.flickerScale < 1) k = k0 + (k - k0) * this.flickerScale;
     k *= 1 - this.dim * 0.6;
+    if (this.black > 0) { this.black = Math.max(0, this.black - dt); k *= this.flickerScale < 1 ? 0.04 : (this.black < 0.25 && Math.sin(this.t * 60) > 0 ? 0.25 : 0); }
+    else if (this.recover < 1) { this.recover = Math.min(1, this.recover + dt / 6); k *= this.recoverFloor + (1 - this.recoverFloor) * this.recover; }
+    if (this.battery < 0.2) { k *= 0.55 + 0.45 * this.battery / 0.2; if (this.flickerScale > 0 && Math.sin(this.t * 11) * Math.sin(this.t * 3.1) > 0.85) k *= 0.3; }
+    // psychosis: cone narrows 0.62 -> 0.45 and goes cold below 35 lucidity
+    const psy = Math.max(0, Math.min(1, (0.35 - lucidity01) / 0.35));
+    this.light.angle = 0.62 * this.widthMul * (1 - psy * 0.27);
     this.light.intensity = this.baseIntensity * k;
-    this.light.color.copy(this.tint).lerp(COLD_TINT, this.cold);
+    this.light.color.copy(this.tint).lerp(COLD_TINT, Math.max(this.cold, psy * 0.5));
+    if (this.red > 0) this.light.color.lerp(RED, this.red * 0.7);
   }
 }
 
@@ -193,6 +213,7 @@ uniform float uLevels;
 uniform float uDither;  // 0 = flat posterise, 1 = full Bayer
 uniform float uFlash;   // 0..1 white/hurt flash
 uniform vec3 uFlashColor;
+uniform float uInk;     // whisperer lock-on: ink creeping from the edges
 
 float bayer4(vec2 p){
   int x = int(mod(p.x, 4.0)); int y = int(mod(p.y, 4.0));
@@ -240,6 +261,13 @@ void main(){
   // vignette
   float v = smoothstep(0.95, 0.25, length(d * vec2(1.05, 1.0)));
   col *= mix(0.55, 1.0, v) * (1.0 - uIns * 0.25 * (1.0 - v));
+  // whisperer ink creep: tendrils crawl in from the screen edge as the lock-on tightens
+  if (uInk > 0.01) {
+    float ang = atan(d.y, d.x), rr = length(d * vec2(1.1, 1.0)) * 1.55;
+    float tend = 0.5 + 0.5 * sin(ang * 7.0 + uTime * 0.9) * sin(ang * 3.0 - uTime * 0.6 + 1.7);
+    float edge = smoothstep(1.05 - uInk * 0.7 - tend * 0.18 * uInk, 1.15, rr + (hash(floor(uv * uRes * 0.5)) - 0.5) * 0.07);
+    col = mix(col, vec3(0.012, 0.012, 0.016), clamp(edge * (0.55 + 0.45 * uInk), 0.0, 0.95));
+  }
   // hurt / flash overlay
   col = mix(col, uFlashColor, uFlash * 0.55);
   // ballpoint/charcoal cross-hatching in the shadows: diagonal pen strokes darken the dim areas, a 2nd direction in the deepest
@@ -282,6 +310,15 @@ export class Renderer {
   private fogBase = 0.09;
   private fog?: THREE.FogExp2;
   private gradeLevels = 26;
+  private ambBase = 5.4; private ambColor = new THREE.Color(); private ambRed = new THREE.Color("#5a0c08");
+  private fogColor = new THREE.Color(); private floorN = 1;
+  /** 0 cozy / 1 standard / 2 grim (C owns prefs.darkness and sets this). */
+  darkness = 1;
+  /** 0..1 red strobing emergency lighting during collapse (B6). */
+  lampRed = 0;
+  /** camera roll in radians from psychosis; C reads and adds to camera.rotation.z. */
+  lucidityRoll = 0;
+  private theme: { fogMul?: number; fogColor?: string; amb?: string; ambMul?: number } | null = null;
   width = 1; height = 1;
   rtWidth = 1; rtHeight = 1;
   /** Internal render-target width as a fraction of the viewport (settings: low-res scale). */
@@ -289,6 +326,9 @@ export class Renderer {
   /** accessibility / settings hooks: Bayer strength 0..1 and a multiplier for full-screen flashes */
   ditherStrength = 1;
   flashScale = 1;
+  /** reducedShake accessibility: 0 disables roll */
+  rollScale = 1;
+  private get flickerOK() { return this.lamp.flickerScale > 0; }
   /** adaptive frame-time governor (multiplies resScale) */
   readonly adapt = new AdaptiveScale(quality.budgetMs);
   private sized = false;
@@ -315,7 +355,7 @@ export class Renderer {
         tDiffuse: { value: this.rt.texture },
         uRes: { value: new THREE.Vector2(2, 2) },
         uTime: { value: 0 }, uIns: { value: 0 }, uBlur: { value: 0 }, uBreath: { value: 0 },
-        uLevels: { value: this.gradeLevels }, uDither: { value: 1 }, uFlash: { value: 0 }, uFlashColor: { value: this.flashColor },
+        uLevels: { value: this.gradeLevels }, uDither: { value: 1 }, uFlash: { value: 0 }, uInk: { value: 0 }, uFlashColor: { value: this.flashColor },
       },
     });
     this.blitScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.blitMat));
@@ -356,6 +396,24 @@ export class Renderer {
   setBreathing(v: number) { this.breathOverride = v; }
   /** Flash overlay (hurt = red, shatter = white). */
   flashScreen(strength = 1, color = "#ff2a1a") { this.flash = Math.max(this.flash, strength * this.flashScale); this.flashColor.set(color); }
+  /** Floor depth drives ambient darkness (-40% at floor 3+ in Standard, readability floor kept). Call from floor_init. */
+  setFloor(n: number) { this.floorN = Math.max(1, n); this.applyAmbient(); }
+  /** Floor theme from floor_init.theme: fog density / colour / ambient tint multipliers. */
+  setTheme(t: { fogMul?: number; fogColor?: string; amb?: string; ambMul?: number } | null) {
+    this.theme = t;
+    this.fogBase = this.fogBase0 * (t?.fogMul ?? 1);
+    if (this.fog) { this.fog.color.set(t?.fogColor ?? this.fogColor); if (this.sceneRef) (this.sceneRef.background as THREE.Color).copy(this.fog.color); }
+    this.ambColor.set(t?.amb ?? this.ambient0);
+    this.applyAmbient();
+  }
+  private sceneRef?: THREE.Scene; private ambient0 = new THREE.Color();
+  private fogBase0 = 0.09;
+  private applyAmbient() {
+    // Cozy: untouched. Standard: -38% from floor 3. Grim: -45% from floor 3 and -60% by floor 5. Readability floor 0.4.
+    const deep = this.floorN >= 3, d5 = THREE.MathUtils.clamp((this.floorN - 3) / 2, 0, 1);
+    const f = this.darkness === 0 || !deep ? 1 : this.darkness === 2 ? 0.55 - 0.15 * d5 : 0.62;
+    this.ambient.intensity = this.ambBase * Math.max(0.4, f) * (this.theme?.ambMul ?? 1);
+  }
   get insanity() { return (100 - this.lucidity) / 100; }
 
   /** Configure scene fog/ambient for a biome. Call after creating the scene. */
@@ -367,12 +425,12 @@ export class Renderer {
       scribble_core: { fog: 0.108, color: 0x0a0a0a, amb: 0x363636, ambI: 5.0 },
     };
     const c = cfg[biome] ?? cfg.timber_shafts!;
-    this.fogBase = c.fog;
+    this.fogBase = c.fog; this.fogBase0 = c.fog; this.ambBase = c.ambI; this.theme = null;
     this.fog = new THREE.FogExp2(c.color, c.fog);
     scene.fog = this.fog;
     scene.background = new THREE.Color(c.color);
-    this.ambient.color.set(c.amb);
-    this.ambient.intensity = c.ambI;
+    this.ambient.color.set(c.amb); this.ambient0.set(c.amb); this.sceneRef = scene;
+    this.ambient.intensity = c.ambI; this.ambColor.copy(this.ambient.color); this.fogColor.set(c.color); this.applyAmbient();
     if (!this.ambient.parent) scene.add(this.ambient);
   }
 
@@ -382,12 +440,13 @@ export class Renderer {
     this.blur += (this.blurTarget - this.blur) * Math.min(1, dt * 4);
     this.flash = Math.max(0, this.flash - dt * 2.2);
     const auto = Math.max(0, (30 - this.lucidity) / 30) * 0.75;
-    const breath = Math.max(auto, this.breathOverride);
+    const fract = this.lucidity < 60 ? 0.15 * Math.min(1, (60 - this.lucidity) / 20) : 0; // fractured band: walls breathe at 0.15
+    const breath = Math.max(auto, this.breathOverride, fract, inkState.edge * 0.4);
     ps1Uniforms.uTime.value = this.time;
     ps1Uniforms.uBreath.value = breath;
     const u = this.blitMat.uniforms;
     u.uTime!.value = this.time; u.uIns!.value = ins; u.uBlur!.value = this.blur; u.uBreath!.value = breath;
-    u.uFlash!.value = this.flash;
+    u.uFlash!.value = this.flash; u.uInk!.value = inkState.edge;
     u.uLevels!.value = 30 - ins * 10; u.uDither!.value = this.ditherStrength;
     if (this.fog) this.fog.density = this.fogBase * (1 + ins * 0.22);
     if (!camera.parent) scene.add(camera);
@@ -395,7 +454,16 @@ export class Renderer {
       this.resize();
       camera.aspect = this.width / this.height; camera.updateProjectionMatrix();
     }
+    this.lamp.red = this.lampRed;
     this.lamp.update(dt, this.lucidity / 100);
+    // emergency strobe: ambient pulses red while collapsing
+    if (this.lampRed > 0 && this.flickerOK) {
+      const pulse = Math.max(0, Math.sin(this.time * 5.5)) ** 3;
+      this.ambient.color.copy(this.ambColor).lerp(this.ambRed, this.lampRed * (0.35 + 0.65 * pulse));
+    } else if (this.ambient.color.getHex() !== this.ambColor.getHex()) this.ambient.color.copy(this.ambColor);
+    // psychosis slow camera roll
+    const psy = Math.max(0, (35 - this.lucidity) / 35);
+    this.lucidityRoll = psy * 0.05 * Math.sin(this.time * 0.35) * this.rollScale;
     camera.getWorldDirection(this.beamDir); beamState.dir.copy(this.beamDir); beamState.on = this.lamp.isOn; beamState.viewH = this.rtHeight;
     if (dt > 0 && this.adapt.tick(dt)) this.resize(this.width, this.height);
     this.gl.info.reset();
@@ -404,6 +472,9 @@ export class Renderer {
     this.gl.setRenderTarget(null);
     this.gl.render(this.blitScene, this.blitCam);
   }
+
+  /** Compile all shader programs for the scene up front (call during the loading cover) to avoid first-sight hitches. */
+  prewarm(scene: THREE.Scene, camera: THREE.PerspectiveCamera) { try { this.gl.compile(scene, camera); } catch { /* ignore */ } }
 
   /** Renderer memory/draw info for leak checks. */
   info() { return { geometries: this.gl.info.memory.geometries, textures: this.gl.info.memory.textures, programs: this.gl.info.programs?.length ?? 0, calls: this.gl.info.render.calls, triangles: this.gl.info.render.triangles }; }
