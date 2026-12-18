@@ -1,0 +1,383 @@
+import * as THREE from "three";
+import type { Biome } from "@stratum/shared";
+import { isMobileDevice } from "./device";
+
+/**
+ * Renderer: low-res offscreen RT + ONE fullscreen blit pass (Bayer dither, grit, CA, vignette, grain).
+ * Usage:
+ *   const r = new Renderer(canvas); const cam = r.createCamera(); r.applyBiome(scene, "seepage");
+ *   r.lamp.setTint(cfg.lampTint); r.setLucidity(l); r.render(scene, cam, dt);
+ * Camera is added to the scene automatically so that the headlamp (child of camera) and viewmodel work.
+ * Lighting rule: keep the number of lights in the scene constant (lamp spot + ambient + 2 level + 2 flare) to avoid recompiles.
+ */
+
+/** Uniforms shared by every material patched with applyPS1(). Updated by Renderer.render(). */
+export const ps1Uniforms = {
+  uTime: { value: 0 },
+  uBreath: { value: 0 },
+  uJitter: { value: 1 },
+  uSnap: { value: new THREE.Vector2(256, 144) },
+};
+
+/** Patch a Lambert/Standard/Basic material with PS1 vertex snapping + wall breathing (lucidity loss). */
+export function applyPS1<T extends THREE.Material>(material: T, opts: { breathe?: boolean; jitter?: boolean } = {}): T {
+  const breathe = opts.breathe ?? true;
+  const jitter = opts.jitter ?? true;
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, ps1Uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", `#include <common>\nuniform float uTime; uniform float uBreath; uniform float uJitter; uniform vec2 uSnap;`)
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>\n${breathe ? `
+        {
+          float bph = dot(position, vec3(1.7, 2.3, 1.3));
+          transformed += normal * (sin(bph * 1.9 + uTime * 1.6) * 0.5 + sin(bph * 4.1 - uTime * 2.3) * 0.25) * uBreath * 0.085;
+        }` : ""}`,
+      )
+      .replace(
+        "#include <project_vertex>",
+        `#include <project_vertex>\n${jitter ? `
+        if (uJitter > 0.5) {
+          vec2 sn = gl_Position.xy / gl_Position.w;
+          sn = floor(sn * uSnap + 0.5) / uSnap;
+          gl_Position.xy = sn * gl_Position.w;
+        }` : ""}`,
+      );
+    if (breathe) {
+      shader.vertexShader = shader.vertexShader.replace(
+        "#include <uv_vertex>",
+        `#include <uv_vertex>\n#ifdef USE_MAP\n vMapUv += vec2(sin(uTime * 1.3 + position.y * 3.0 + position.x), cos(uTime * 1.1 + position.z * 2.7)) * uBreath * 0.05;\n#endif`,
+      );
+    }
+  };
+  material.customProgramCacheKey = () => `ps1${breathe ? "b" : ""}${jitter ? "j" : ""}`;
+  return material;
+}
+
+// ───────────────────────── Headlamp ─────────────────────────
+
+function makeCookie(size = 256): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const g = c.getContext("2d")!;
+  const h = size / 2;
+  const grad = g.createRadialGradient(h, h, 0, h, h, h);
+  grad.addColorStop(0, "#ffffff");
+  grad.addColorStop(0.35, "#e6e6e6");
+  grad.addColorStop(0.7, "#8a8a8a");
+  grad.addColorStop(0.92, "#2a2a2a");
+  grad.addColorStop(1, "#000000");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, size, size);
+  // deterministic dirty-glass smudges (no Math.random: tiny LCG)
+  let s = 1337;
+  const r = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  g.globalCompositeOperation = "multiply";
+  for (let i = 0; i < 26; i++) {
+    const x = r() * size, y = r() * size, rad = 6 + r() * 26;
+    const sg = g.createRadialGradient(x, y, 0, x, y, rad);
+    const a = 0.12 + r() * 0.32;
+    sg.addColorStop(0, `rgba(30,25,20,${a})`);
+    sg.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = sg;
+    g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  // lens ridges (concentric rings) and scratches
+  g.strokeStyle = "rgba(60,55,50,0.12)";
+  for (let i = 1; i < 6; i++) { g.beginPath(); g.arc(h, h, h * (i / 6.5), 0, Math.PI * 2); g.lineWidth = 1.5; g.stroke(); }
+  g.globalCompositeOperation = "source-over";
+  g.strokeStyle = "rgba(0,0,0,0.25)";
+  for (let i = 0; i < 18; i++) {
+    g.lineWidth = 0.6 + r();
+    g.beginPath(); const x = r() * size, y = r() * size; g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 90, y + (r() - 0.5) * 90); g.stroke();
+  }
+  // dark hotspot filament shadow cross
+  g.fillStyle = "rgba(0,0,0,0.18)";
+  g.fillRect(h - 1.5, h - h * 0.7, 3, h * 1.4);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = false;
+  return t;
+}
+
+export class Headlamp {
+  readonly light: THREE.SpotLight;
+  private cookie: THREE.CanvasTexture;
+  private on = true;
+  private level = 0;
+  private baseIntensity = 520;
+  private flickerBurst = 0;
+  private cold = 0;
+  private tint = new THREE.Color("#fff2cc");
+  private t = 0;
+  private widthMul = 1;
+  /** 0..1 how dim the battery is (cosmetic, e.g. when collapsing). */
+  dim = 0;
+
+  constructor(shadows: boolean) {
+    this.cookie = makeCookie();
+    this.light = new THREE.SpotLight(0xfff2cc, this.baseIntensity, 15, 0.62, 0.75, 1.6);
+    this.light.map = this.cookie;
+    this.light.position.set(0, 0.08, 0.05);
+    this.light.target.position.set(0, 0, -5);
+    if (shadows) {
+      this.light.castShadow = true;
+      this.light.shadow.mapSize.set(512, 512);
+      this.light.shadow.camera.near = 0.2;
+      this.light.shadow.camera.far = 18;
+      this.light.shadow.bias = -0.002;
+    }
+  }
+  attach(camera: THREE.Camera) {
+    camera.add(this.light);
+    camera.add(this.light.target);
+  }
+  setTint(hex: string) { this.tint.set(hex); }
+  /** Headlamp upgrade level (0..4): extends range and brightness. */
+  setUpgradeLevel(level: number) {
+    this.level = THREE.MathUtils.clamp(level, 0, 4);
+    this.light.distance = 14 + this.level * 3.2;
+    this.baseIntensity = 520 + this.level * 90;
+  }
+  /** Trait hypervigilant: +25% cone. */
+  setConeScale(m: number) { this.widthMul = m; this.light.angle = 0.62 * m; }
+  setOn(on: boolean) { this.on = on; }
+  get isOn() { return this.on; }
+  /** Force a flicker burst (seconds). */
+  flicker(seconds = 0.6) { this.flickerBurst = Math.max(this.flickerBurst, seconds); }
+  /** 0..1: lamp goes cold green (teammate distortion / psychosis). */
+  setCold(v: number) { this.cold = v; }
+  update(dt: number, lucidity01: number) {
+    this.t += dt;
+    this.flickerBurst = Math.max(0, this.flickerBurst - dt);
+    let k = this.on ? 1 : 0;
+    // low lucidity -> subtle instability
+    const unstable = Math.max(0, 0.5 - lucidity01) * 1.4;
+    if (this.flickerBurst > 0) {
+      k *= Math.sin(this.t * 90) > -0.2 + this.flickerBurst * 0.2 ? 0.2 + 0.8 * Math.abs(Math.sin(this.t * 37)) : 0.02;
+    } else if (unstable > 0 && Math.sin(this.t * 7.3) * Math.sin(this.t * 2.9 + 1.2) > 0.93 - unstable * 0.1) {
+      k *= 0.35;
+    }
+    k *= 1 - this.dim * 0.6;
+    this.light.intensity = this.baseIntensity * k;
+    this.light.color.copy(this.tint).lerp(new THREE.Color("#7cffc0"), this.cold);
+  }
+}
+
+// ───────────────────────── Renderer ─────────────────────────
+
+const BLIT_VERT = /* glsl */ `
+varying vec2 vUv;
+void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
+`;
+
+const BLIT_FRAG = /* glsl */ `
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D tDiffuse;
+uniform vec2 uRes;
+uniform float uTime;
+uniform float uIns;     // insanity 0..1 = (100-lucidity)/100
+uniform float uBlur;    // 0..1
+uniform float uBreath;
+uniform float uLevels;
+uniform float uFlash;   // 0..1 white/hurt flash
+uniform vec3 uFlashColor;
+
+float bayer4(vec2 p){
+  int x = int(mod(p.x, 4.0)); int y = int(mod(p.y, 4.0));
+  int i = y * 4 + x;
+  float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+  return (m[i] + 0.5) / 16.0;
+}
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+vec3 tap(vec2 uv){ return texture2D(tDiffuse, clamp(uv, vec2(0.0), vec2(1.0))).rgb; }
+
+void main(){
+  vec2 uv = vUv;
+  vec2 px = 1.0 / uRes;
+  // breathing screen wobble
+  uv += uBreath * 0.006 * vec2(sin(uv.y * 22.0 + uTime * 1.7), cos(uv.x * 17.0 + uTime * 1.3));
+  // chromatic aberration scales with insanity, radial
+  vec2 d = uv - 0.5;
+  float ca = (0.0004 + 0.006 * uIns * uIns + 0.0015 * uIns) * (0.4 + dot(d, d) * 4.0);
+  vec3 col;
+  if (uBlur > 0.01) {
+    float r = uBlur * 3.2;
+    vec3 acc = vec3(0.0);
+    acc += tap(uv) * 0.26;
+    acc += tap(uv + px * vec2( r, 0.0)) * 0.1; acc += tap(uv + px * vec2(-r, 0.0)) * 0.1;
+    acc += tap(uv + px * vec2(0.0,  r)) * 0.1; acc += tap(uv + px * vec2(0.0, -r)) * 0.1;
+    acc += tap(uv + px * vec2( r,  r) * 0.7) * 0.085; acc += tap(uv + px * vec2(-r,  r) * 0.7) * 0.085;
+    acc += tap(uv + px * vec2( r, -r) * 0.7) * 0.085; acc += tap(uv + px * vec2(-r, -r) * 0.7) * 0.085;
+    col = acc;
+  } else {
+    col = vec3(tap(uv + d * ca * 2.0).r, tap(uv).g, tap(uv - d * ca * 2.0).b);
+  }
+  // sickly desaturation / tint with insanity
+  float lum = dot(col, vec3(0.299, 0.587, 0.114));
+  col = mix(col, vec3(lum) * vec3(0.92, 1.0, 0.9), 0.18 + 0.45 * uIns);
+  // linear -> display gamma
+  col = pow(max(col, vec3(0.0)), vec3(1.0 / 2.2));
+  // film grain
+  vec2 gp = floor(uv * uRes);
+  float gr = hash(gp + floor(uTime * 24.0) * 17.3) - 0.5;
+  col += gr * (0.035 + 0.1 * uIns);
+  // rare scanline crawl at low lucidity
+  col *= 1.0 - uIns * 0.08 * step(0.5, fract(uv.y * uRes.y * 0.5 + uTime * 3.0));
+  // vignette
+  float v = smoothstep(0.95, 0.25, length(d * vec2(1.05, 1.0)));
+  col *= mix(0.55, 1.0, v) * (1.0 - uIns * 0.25 * (1.0 - v));
+  // hurt / flash overlay
+  col = mix(col, uFlashColor, uFlash * 0.55);
+  // 4x4 Bayer ordered dither, quantised to a gritty palette
+  float b = bayer4(floor(uv * uRes));
+  col = floor(col * uLevels + b) / uLevels;
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
+export interface RendererOptions {
+  /** Headlamp shadow map (desktop 512x512). Default: !mobile. */
+  shadows?: boolean;
+  /** PS1 vertex snapping. Default true. */
+  ps1?: boolean;
+}
+
+export class Renderer {
+  readonly gl: THREE.WebGLRenderer;
+  readonly canvas: HTMLCanvasElement;
+  readonly lamp: Headlamp;
+  readonly ambient: THREE.AmbientLight;
+  readonly isMobile = isMobileDevice;
+  private rt: THREE.WebGLRenderTarget;
+  private blitScene = new THREE.Scene();
+  private blitCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private blitMat: THREE.ShaderMaterial;
+  private time = 0;
+  private lucidity = 100;
+  private blur = 0;
+  private blurTarget = 0;
+  private breathOverride = 0;
+  private flash = 0;
+  private flashColor = new THREE.Color("#ff2a1a");
+  private fogBase = 0.09;
+  private fog?: THREE.FogExp2;
+  private gradeLevels = 26;
+  width = 1; height = 1;
+  rtWidth = 1; rtHeight = 1;
+
+  constructor(canvas: HTMLCanvasElement, opts: RendererOptions = {}) {
+    this.canvas = canvas;
+    canvas.style.touchAction = "none";
+    this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", alpha: false, stencil: false });
+    const shadows = opts.shadows ?? !this.isMobile;
+    if (shadows) { this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = THREE.PCFShadowMap; }
+    this.gl.setClearColor(0x000000, 1);
+    this.gl.info.autoReset = false;
+    ps1Uniforms.uJitter.value = (opts.ps1 ?? true) ? 1 : 0;
+    this.rt = new THREE.WebGLRenderTarget(2, 2, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true, generateMipmaps: false });
+    this.rt.texture.colorSpace = THREE.SRGBColorSpace;
+    this.lamp = new Headlamp(shadows);
+    this.ambient = new THREE.AmbientLight(0x1b1c24, 4);
+    this.blitMat = new THREE.ShaderMaterial({
+      vertexShader: BLIT_VERT,
+      fragmentShader: BLIT_FRAG,
+      depthTest: false, depthWrite: false,
+      uniforms: {
+        tDiffuse: { value: this.rt.texture },
+        uRes: { value: new THREE.Vector2(2, 2) },
+        uTime: { value: 0 }, uIns: { value: 0 }, uBlur: { value: 0 }, uBreath: { value: 0 },
+        uLevels: { value: this.gradeLevels }, uFlash: { value: 0 }, uFlashColor: { value: this.flashColor },
+      },
+    });
+    this.blitScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.blitMat));
+    this.resize();
+  }
+
+  /** Create a camera configured for this renderer (rotation order YXZ for yaw/pitch). */
+  createCamera(fov = 74): THREE.PerspectiveCamera {
+    const cam = new THREE.PerspectiveCamera(fov, this.width / this.height, 0.05, 70);
+    cam.rotation.order = "YXZ";
+    this.lamp.attach(cam);
+    return cam;
+  }
+
+  /** Call on window resize (auto-called from constructor; hook into window 'resize' yourself). */
+  resize(cssW = this.canvas.clientWidth || window.innerWidth, cssH = this.canvas.clientHeight || window.innerHeight) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.gl.setPixelRatio(dpr);
+    this.gl.setSize(cssW, cssH, false);
+    this.width = cssW; this.height = cssH;
+    const rtW = Math.min(640, Math.max(Math.round(cssW * 0.42), Math.min(cssW, 320)));
+    const rtH = Math.max(2, Math.round(rtW * (cssH / cssW)));
+    this.rtWidth = rtW; this.rtHeight = rtH;
+    this.rt.setSize(rtW, rtH);
+    this.blitMat.uniforms.uRes!.value.set(rtW, rtH);
+    ps1Uniforms.uSnap.value.set(rtW * 0.5, rtH * 0.5);
+  }
+
+  /** Lucidity 0..100. Drives chromatic aberration, vignette, grain, fog tightening and breathing walls. */
+  setLucidity(l: number) { this.lucidity = THREE.MathUtils.clamp(l, 0, 100); }
+  /** Pill blur 0..1 (smoothly eased). */
+  setBlur(b: number) { this.blurTarget = THREE.MathUtils.clamp(b, 0, 1); }
+  /** hudOverride.breathingWallIntensity 0..1 */
+  setBreathing(v: number) { this.breathOverride = v; }
+  /** Flash overlay (hurt = red, shatter = white). */
+  flashScreen(strength = 1, color = "#ff2a1a") { this.flash = Math.max(this.flash, strength); this.flashColor.set(color); }
+  get insanity() { return (100 - this.lucidity) / 100; }
+
+  /** Configure scene fog/ambient for a biome. Call after creating the scene. */
+  applyBiome(scene: THREE.Scene, biome: Biome | string) {
+    const cfg: Record<string, { fog: number; color: number; amb: number; ambI: number }> = {
+      timber_shafts: { fog: 0.085, color: 0x0c0a08, amb: 0x2a2220, ambI: 4.0 },
+      seepage: { fog: 0.1, color: 0x070b0c, amb: 0x2a4048, ambI: 5.0 },
+      sub_basalt: { fog: 0.078, color: 0x08090b, amb: 0x2c3340, ambI: 4.5 },
+      scribble_core: { fog: 0.108, color: 0x0a0a0a, amb: 0x363636, ambI: 3.8 },
+    };
+    const c = cfg[biome] ?? cfg.timber_shafts!;
+    this.fogBase = c.fog;
+    this.fog = new THREE.FogExp2(c.color, c.fog);
+    scene.fog = this.fog;
+    scene.background = new THREE.Color(c.color);
+    this.ambient.color.set(c.amb);
+    this.ambient.intensity = c.ambI;
+    if (!this.ambient.parent) scene.add(this.ambient);
+  }
+
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, dt: number) {
+    this.time += dt;
+    const ins = this.insanity;
+    this.blur += (this.blurTarget - this.blur) * Math.min(1, dt * 4);
+    this.flash = Math.max(0, this.flash - dt * 2.2);
+    const auto = Math.max(0, (30 - this.lucidity) / 30) * 0.75;
+    const breath = Math.max(auto, this.breathOverride);
+    ps1Uniforms.uTime.value = this.time;
+    ps1Uniforms.uBreath.value = breath;
+    const u = this.blitMat.uniforms;
+    u.uTime!.value = this.time; u.uIns!.value = ins; u.uBlur!.value = this.blur; u.uBreath!.value = breath;
+    u.uFlash!.value = this.flash;
+    u.uLevels!.value = 30 - ins * 10;
+    if (this.fog) this.fog.density = this.fogBase * (1 + ins * 0.22);
+    if (!camera.parent) scene.add(camera);
+    if (this.canvas.clientWidth && (this.canvas.clientWidth !== this.width || this.canvas.clientHeight !== this.height)) {
+      this.resize();
+      camera.aspect = this.width / this.height; camera.updateProjectionMatrix();
+    }
+    this.lamp.update(dt, this.lucidity / 100);
+    this.gl.info.reset();
+    this.gl.setRenderTarget(this.rt);
+    this.gl.render(scene, camera);
+    this.gl.setRenderTarget(null);
+    this.gl.render(this.blitScene, this.blitCam);
+  }
+
+  /** Renderer memory/draw info for leak checks. */
+  info() { return { geometries: this.gl.info.memory.geometries, textures: this.gl.info.memory.textures, programs: this.gl.info.programs?.length ?? 0, calls: this.gl.info.render.calls, triangles: this.gl.info.render.triangles }; }
+
+  dispose() {
+    this.rt.dispose(); this.blitMat.dispose(); this.gl.dispose();
+  }
+}

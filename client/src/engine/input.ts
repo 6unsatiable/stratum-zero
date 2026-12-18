@@ -1,0 +1,364 @@
+import { isMobileDevice } from "./device";
+
+/**
+ * Unified desktop (PointerLock + keyboard) and mobile (floating thumbstick + look drag + buttons) input.
+ *
+ *   const input = new Input({ element: canvas });
+ *   // every frame:
+ *   const s = input.poll();   // edge flags + accumulated deltas are consumed
+ *   input.setInteractPrompt("Loot Quartz");   // null hides the mobile interact button
+ *   input.setHotbar([{ itemId: "pickaxe", count: 1 }, ...], selectedIndex);
+ *
+ * move = [strafe (+right), forward (+forward)] — feed directly into shared stepPlayer / "input" packets.
+ * yawDelta/pitchDelta are radians: add yawDelta to yaw (positive = turn left) and pitchDelta to pitch (positive = look up).
+ */
+export interface InputState {
+  move: [number, number];
+  yawDelta: number;
+  pitchDelta: number;
+  sprint: boolean;
+  /** crouch state (hold Ctrl / toggle C / mobile toggle) */
+  crouch: boolean;
+  /** headlamp state (toggled by F / bulb button) */
+  headlamp: boolean;
+  /** true only on the poll where the toggle happened (for click sfx) */
+  headlampToggled: boolean;
+  /** primary pressed this poll (edge) */
+  primary: boolean;
+  primaryHeld: boolean;
+  /** use/secondary edge (Q, or tapping the already-selected hotbar slot on mobile) */
+  secondary: boolean;
+  interact: boolean;
+  ping: boolean;
+  /** requested hotbar slot 0..3 (keys 1-4, scroll, hotbar tap) */
+  hotbar?: number;
+  /** reality check / watch held (RMB / eye button) */
+  realityCheck: boolean;
+  /** edge: reality check button went down this poll */
+  realityCheckPressed: boolean;
+}
+
+export interface HotbarSlotView { itemId?: string; count?: number }
+
+export interface InputOptions {
+  element: HTMLElement;
+  /** where to mount the touch overlay (default document.body) */
+  container?: HTMLElement;
+  sensitivity?: number;
+  forceMobile?: boolean;
+}
+
+export const ITEM_ABBR: Record<string, string> = {
+  pickaxe: "PICK", shovel: "SHVL", flare_gun: "FLRG", rivet_gun: "RVT", rusty_revolver: "REVO",
+  road_flare: "FLRE", rx_pills: "RX", pocket_watch: "WTCH", med_kit: "MED",
+};
+
+const ICONS: Record<string, string[]> = {
+  eye: ["........", "..####..", ".#....#.", "#..##..#", "#.####.#", ".#.##.#.", "..####..", "........"],
+  bulb: ["..####..", ".######.", ".######.", ".######.", "..####..", "..#..#..", "..####..", "...##..."],
+  crouch: ["........", "..##....", "..##....", ".####...", ".#.##...", "...####.", "...#..#.", "..##..##"],
+  hit: ["#......#", ".#....#.", "..#..#..", "...##...", "...##...", "..#..#..", ".#....#.", "#......#"],
+  hand: ["...#....", "..###.#.", "..###.#.", ".#####..", "#######.", "#######.", ".######.", "..####.."],
+};
+function pixIcon(name: string, color = "#e8e0c8"): string {
+  const rows = ICONS[name]!;
+  let rects = "";
+  rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === "#") rects += `<rect x="${x}" y="${y}" width="1" height="1"/>`; }));
+  return `<svg viewBox="0 0 8 8" shape-rendering="crispEdges" fill="${color}" style="width:62%;height:62%;image-rendering:pixelated">${rects}</svg>`;
+}
+
+const CSS = `
+.sz-touch,.sz-touch *{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}
+.sz-touch{position:fixed;inset:0;z-index:30;pointer-events:none;--u:calc(min(100vw,100vh)/100);font-family:"Courier New",monospace;font-weight:bold;image-rendering:pixelated}
+.sz-zone{position:absolute;inset:0;pointer-events:auto}
+.sz-btn{position:absolute;pointer-events:auto;display:flex;align-items:center;justify-content:center;color:#e8e0c8;
+ background:rgba(18,16,12,.5);border:calc(var(--u)*.7) solid #8d8670;box-shadow:calc(var(--u)*.7) calc(var(--u)*.7) 0 #000,inset 0 0 0 calc(var(--u)*.4) rgba(0,0,0,.5);
+ border-radius:0;font-size:calc(var(--u)*3.4);letter-spacing:.05em;text-transform:uppercase;text-shadow:1px 1px #000}
+.sz-btn.on{background:rgba(120,100,50,.65);border-color:#f0e6b0}
+.sz-btn.dn{background:rgba(160,150,110,.55);border-color:#fff}
+.sz-primary{width:calc(var(--u)*20);height:calc(var(--u)*20);right:calc(var(--u)*4 + env(safe-area-inset-right,0px));bottom:calc(var(--u)*17 + env(safe-area-inset-bottom,0px))}
+.sz-eye{width:calc(var(--u)*13);height:calc(var(--u)*13);right:calc(var(--u)*8 + env(safe-area-inset-right,0px));bottom:calc(var(--u)*40 + env(safe-area-inset-bottom,0px))}
+.sz-interact{width:calc(var(--u)*17);height:calc(var(--u)*17);right:calc(var(--u)*26 + env(safe-area-inset-right,0px));bottom:calc(var(--u)*34 + env(safe-area-inset-bottom,0px));flex-direction:column;border-color:#e8d070;background:rgba(60,50,10,.6);display:none}
+.sz-interact span{font-size:calc(var(--u)*2.5);max-width:calc(var(--u)*16);text-align:center;line-height:1.1;overflow:hidden;max-height:calc(var(--u)*7)}
+.sz-lamp{width:calc(var(--u)*11);height:calc(var(--u)*11);right:calc(var(--u)*3 + env(safe-area-inset-right,0px));top:calc(var(--u)*3 + env(safe-area-inset-top,0px))}
+.sz-crouch{width:calc(var(--u)*13);height:calc(var(--u)*13);right:calc(var(--u)*26 + env(safe-area-inset-right,0px));bottom:calc(var(--u)*17 + env(safe-area-inset-bottom,0px))}
+.sz-hotbar{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--u)*2 + env(safe-area-inset-bottom,0px));display:flex;gap:calc(var(--u)*1.2);pointer-events:none}
+.sz-slot{pointer-events:auto;position:relative;width:calc(var(--u)*12);height:calc(var(--u)*12);display:flex;align-items:center;justify-content:center;color:#cfc7a8;background:rgba(18,16,12,.55);
+ border:calc(var(--u)*.6) solid #5d5a4c;box-shadow:calc(var(--u)*.6) calc(var(--u)*.6) 0 #000;font-size:calc(var(--u)*2.6)}
+.sz-slot.sel{border-color:#f0e6b0;color:#fff;background:rgba(110,92,44,.6)}
+.sz-slot b{position:absolute;right:calc(var(--u)*.6);bottom:calc(var(--u)*.2);font-size:calc(var(--u)*2.4);color:#e8d070}
+.sz-slot i{position:absolute;left:calc(var(--u)*.7);top:calc(var(--u)*.2);font-style:normal;font-size:calc(var(--u)*2.2);color:#7d7a6c}
+.sz-stick-base{position:absolute;pointer-events:none;border:calc(var(--u)*.7) dashed rgba(200,192,160,.55);border-radius:50%;background:rgba(10,10,8,.28);display:none}
+.sz-stick-base.sprint{border-color:rgba(255,220,120,.9);background:rgba(80,60,10,.3)}
+.sz-stick-knob{position:absolute;left:50%;top:50%;width:42%;height:42%;margin:-21% 0 0 -21%;border:calc(var(--u)*.7) solid #e8e0c8;background:rgba(232,224,200,.35);border-radius:50%}
+.sz-stick-idle{position:absolute;pointer-events:none;border:calc(var(--u)*.5) dashed rgba(200,192,160,.18);border-radius:50%}
+`;
+
+export class Input {
+  readonly isMobile: boolean;
+  readonly element: HTMLElement;
+  sensitivity: number;
+  /** mobile look sensitivity multiplier */
+  touchSensitivity = 1;
+
+  private enabled = true;
+  private keys = new Set<string>();
+  private yaw = 0; private pitch = 0;
+  private primaryEdge = false; private primaryDown = false;
+  private secondaryEdge = false; private interactEdge = false; private pingEdge = false;
+  private realityDown = false; private realityEdge = false;
+  private crouchToggle = false; private crouchHold = false;
+  private lamp = true; private lampEdge = false;
+  private hotbarReq: number | undefined;
+  private hotbarSel = 0;
+  private hotbarSlots: HotbarSlotView[] = [];
+  private locked = false;
+  private gestureCbs: Array<() => void> = [];
+  private gestured = false;
+  private cleanups: Array<() => void> = [];
+
+  // mobile
+  private root?: HTMLDivElement;
+  private zone?: HTMLDivElement;
+  private stickBase?: HTMLDivElement; private stickKnob?: HTMLDivElement; private stickIdle?: HTMLDivElement;
+  private interactBtn?: HTMLDivElement; private interactLabel?: HTMLSpanElement;
+  private lampBtn?: HTMLDivElement; private crouchBtn?: HTMLDivElement; private primaryBtn?: HTMLDivElement; private eyeBtn?: HTMLDivElement;
+  private slotEls: HTMLDivElement[] = [];
+  private stickId = -1; private stickOrigin: [number, number] = [0, 0]; private stickVec: [number, number] = [0, 0]; private stickSprint = false; private stickR = 60;
+  private lookId = -1; private lookLast: [number, number] = [0, 0];
+  private styleEl?: HTMLStyleElement;
+
+  constructor(opts: InputOptions) {
+    this.element = opts.element;
+    this.isMobile = opts.forceMobile ?? isMobileDevice;
+    this.sensitivity = opts.sensitivity ?? 0.0022;
+    this.element.style.touchAction = "none";
+    if (this.isMobile) this.buildTouch(opts.container ?? document.body);
+    else this.bindDesktop();
+    const g = () => this.fireGesture();
+    window.addEventListener("pointerdown", g, true); window.addEventListener("keydown", g, true); window.addEventListener("touchend", g, true);
+    this.cleanups.push(() => { window.removeEventListener("pointerdown", g, true); window.removeEventListener("keydown", g, true); window.removeEventListener("touchend", g, true); });
+    const onBlur = () => { this.keys.clear(); this.realityDown = false; this.primaryDown = false; };
+    window.addEventListener("blur", onBlur); document.addEventListener("visibilitychange", onBlur);
+    this.cleanups.push(() => { window.removeEventListener("blur", onBlur); document.removeEventListener("visibilitychange", onBlur); });
+  }
+
+  // ── public api ──
+  /** Called once on the first user gesture (pointerdown/keydown/touchend). Use to unlock audio. */
+  onFirstGesture(cb: () => void) { if (this.gestured) cb(); else this.gestureCbs.push(cb); }
+  private fireGesture() { if (this.gestured) return; this.gestured = true; this.gestureCbs.splice(0).forEach((c) => c()); }
+
+  get pointerLocked() { return this.locked; }
+  requestPointerLock() { if (!this.isMobile) (this.element as HTMLElement).requestPointerLock?.(); }
+  exitPointerLock() { if (document.pointerLockElement) document.exitPointerLock(); }
+
+  /** Disable gameplay input (menus). Clears held state. */
+  setEnabled(on: boolean) {
+    this.enabled = on;
+    if (!on) { this.keys.clear(); this.primaryDown = false; this.realityDown = false; this.stickVec = [0, 0]; this.stickId = -1; this.lookId = -1; this.hideStick(); this.yaw = this.pitch = 0; }
+    if (this.root) this.root.style.display = on ? "" : "none";
+  }
+  /** Show/hide the touch overlay without disabling input. */
+  setOverlayVisible(v: boolean) { if (this.root) this.root.style.display = v ? "" : "none"; }
+
+  setHeadlamp(on: boolean) { this.lamp = on; this.syncButtons(); }
+  setCrouchToggle(on: boolean) { this.crouchToggle = on; this.syncButtons(); }
+
+  /** Contextual interact button (mobile). null hides it. */
+  setInteractPrompt(text: string | null) {
+    if (!this.interactBtn) return;
+    if (text === null || text === "") { this.interactBtn.style.display = "none"; return; }
+    this.interactBtn.style.display = "flex";
+    if (this.interactLabel!.textContent !== text) this.interactLabel!.textContent = text;
+  }
+  /** Update mobile hotbar visuals; also lets scroll-wheel know the current slot. */
+  setHotbar(slots: HotbarSlotView[], selected: number) {
+    this.hotbarSlots = slots; this.hotbarSel = selected;
+    this.slotEls.forEach((el, i) => {
+      const s = slots[i];
+      el.className = "sz-slot" + (i === selected ? " sel" : "");
+      const abbr = s?.itemId ? (ITEM_ABBR[s.itemId] ?? s.itemId.slice(0, 4).toUpperCase()) : "";
+      el.innerHTML = `<i>${i + 1}</i>${abbr}${s?.count && s.count > 1 ? `<b>${s.count}</b>` : ""}`;
+    });
+  }
+  setPrimaryLabel(text: string) { if (this.primaryBtn) this.primaryBtn.innerHTML = text ? `<span>${text}</span>` : pixIcon("hit"); }
+
+  /** Consume accumulated input. Call once per render/sim frame. */
+  poll(): InputState {
+    let mx = 0, mf = 0, sprint = false;
+    if (this.enabled) {
+      if (this.isMobile) { mx = this.stickVec[0]; mf = this.stickVec[1]; sprint = this.stickSprint; }
+      else {
+        const k = this.keys;
+        mf = (k.has("KeyW") || k.has("ArrowUp") ? 1 : 0) - (k.has("KeyS") || k.has("ArrowDown") ? 1 : 0);
+        mx = (k.has("KeyD") || k.has("ArrowRight") ? 1 : 0) - (k.has("KeyA") || k.has("ArrowLeft") ? 1 : 0);
+        sprint = k.has("ShiftLeft") || k.has("ShiftRight");
+        this.crouchHold = k.has("ControlLeft") || k.has("ControlRight");
+      }
+    }
+    const crouch = this.crouchToggle || this.crouchHold;
+    if (crouch) sprint = false;
+    const s: InputState = {
+      move: [mx, mf], yawDelta: this.yaw, pitchDelta: this.pitch, sprint, crouch, headlamp: this.lamp, headlampToggled: this.lampEdge,
+      primary: this.primaryEdge, primaryHeld: this.primaryDown, secondary: this.secondaryEdge, interact: this.interactEdge, ping: this.pingEdge,
+      hotbar: this.hotbarReq, realityCheck: this.realityDown, realityCheckPressed: this.realityEdge,
+    };
+    this.yaw = this.pitch = 0; this.primaryEdge = this.secondaryEdge = this.interactEdge = this.pingEdge = this.realityEdge = this.lampEdge = false;
+    this.hotbarReq = undefined;
+    return s;
+  }
+
+  dispose() {
+    this.cleanups.forEach((c) => c());
+    this.cleanups = [];
+    this.root?.remove(); this.styleEl?.remove();
+    this.exitPointerLock();
+  }
+
+  // ── desktop ──
+  private bindDesktop() {
+    const on = <K extends keyof WindowEventMap>(t: K, f: (e: WindowEventMap[K]) => void, target: Window | Document | HTMLElement = window) => {
+      (target as Window).addEventListener(t, f as EventListener); this.cleanups.push(() => (target as Window).removeEventListener(t, f as EventListener));
+    };
+    on("keydown", (e) => {
+      if (!this.enabled) return;
+      if ((e.target as HTMLElement)?.tagName === "INPUT" || (e.target as HTMLElement)?.tagName === "TEXTAREA") return;
+      if (e.repeat) { if (this.locked) e.preventDefault(); return; }
+      this.keys.add(e.code);
+      switch (e.code) {
+        case "KeyF": this.lamp = !this.lamp; this.lampEdge = true; break;
+        case "KeyE": this.interactEdge = true; break;
+        case "KeyQ": this.secondaryEdge = true; break;
+        case "KeyV": this.pingEdge = true; break;
+        case "KeyC": this.crouchToggle = !this.crouchToggle; break;
+        case "Digit1": this.hotbarReq = 0; break;
+        case "Digit2": this.hotbarReq = 1; break;
+        case "Digit3": this.hotbarReq = 2; break;
+        case "Digit4": this.hotbarReq = 3; break;
+        case "Tab": case "Space": if (this.locked) e.preventDefault(); break;
+      }
+      if (this.locked && (e.code === "ControlLeft" || e.code.startsWith("Arrow"))) e.preventDefault();
+    });
+    on("keyup", (e) => { this.keys.delete(e.code); });
+    const el = this.element;
+    on("mousedown", (e) => {
+      if (!this.enabled) return;
+      if (!this.locked) { if (e.button === 0 && e.target === el) this.requestPointerLock(); return; }
+      if (e.button === 0) { this.primaryEdge = true; this.primaryDown = true; }
+      else if (e.button === 2) { this.realityDown = true; this.realityEdge = true; }
+    });
+    on("mouseup", (e) => { if (e.button === 0) this.primaryDown = false; else if (e.button === 2) this.realityDown = false; });
+    on("contextmenu", (e) => { if (this.locked || e.target === el) e.preventDefault(); });
+    on("mousemove", (e) => {
+      if (!this.locked || !this.enabled) return;
+      if (Math.abs(e.movementX) > 300 || Math.abs(e.movementY) > 300) return; // chrome pointer-lock spikes
+      this.yaw -= e.movementX * this.sensitivity;
+      this.pitch -= e.movementY * this.sensitivity;
+    });
+    on("wheel", (e) => {
+      if (!this.locked || !this.enabled) return;
+      const n = Math.max(1, this.hotbarSlots.length || 4);
+      this.hotbarReq = (((this.hotbarReq ?? this.hotbarSel) + (e.deltaY > 0 ? 1 : -1)) % n + n) % n;
+      e.preventDefault();
+    }, window);
+    on("pointerlockchange" as keyof WindowEventMap, (() => { this.locked = document.pointerLockElement === el; if (!this.locked) { this.primaryDown = false; this.realityDown = false; } }) as never, document);
+  }
+
+  // ── mobile ──
+  private buildTouch(container: HTMLElement) {
+    this.styleEl = document.createElement("style"); this.styleEl.textContent = CSS; document.head.appendChild(this.styleEl);
+    const root = this.root = document.createElement("div"); root.className = "sz-touch";
+    const zone = this.zone = document.createElement("div"); zone.className = "sz-zone"; root.appendChild(zone);
+    this.stickIdle = document.createElement("div"); this.stickIdle.className = "sz-stick-idle"; root.appendChild(this.stickIdle);
+    this.stickBase = document.createElement("div"); this.stickBase.className = "sz-stick-base";
+    this.stickKnob = document.createElement("div"); this.stickKnob.className = "sz-stick-knob"; this.stickBase.appendChild(this.stickKnob);
+    root.appendChild(this.stickBase);
+
+    const mkBtn = (cls: string, html: string) => { const d = document.createElement("div"); d.className = `sz-btn ${cls}`; d.innerHTML = html; root.appendChild(d); return d; };
+    this.primaryBtn = mkBtn("sz-primary", pixIcon("hit"));
+    this.eyeBtn = mkBtn("sz-eye", pixIcon("eye"));
+    this.interactBtn = mkBtn("sz-interact", `${pixIcon("hand")}<span></span>`);
+    this.interactLabel = this.interactBtn.querySelector("span") as HTMLSpanElement;
+    this.lampBtn = mkBtn("sz-lamp", pixIcon("bulb"));
+    this.crouchBtn = mkBtn("sz-crouch", pixIcon("crouch"));
+    const hb = document.createElement("div"); hb.className = "sz-hotbar"; root.appendChild(hb);
+    for (let i = 0; i < 4; i++) {
+      const s = document.createElement("div"); s.className = "sz-slot"; s.innerHTML = `<i>${i + 1}</i>`; hb.appendChild(s); this.slotEls.push(s);
+      this.hold(s, () => {
+        if (i === this.hotbarSel) this.secondaryEdge = true; else this.hotbarReq = i;
+      });
+    }
+    this.hold(this.primaryBtn, () => { this.primaryEdge = true; this.primaryDown = true; }, () => { this.primaryDown = false; });
+    this.hold(this.eyeBtn, () => { this.realityDown = true; this.realityEdge = true; }, () => { this.realityDown = false; });
+    this.hold(this.interactBtn, () => { this.interactEdge = true; });
+    this.hold(this.lampBtn, () => { this.lamp = !this.lamp; this.lampEdge = true; this.syncButtons(); });
+    this.hold(this.crouchBtn, () => { this.crouchToggle = !this.crouchToggle; this.syncButtons(); });
+
+    // stick + look zone
+    zone.addEventListener("pointerdown", (e) => {
+      if (!this.enabled) return;
+      e.preventDefault();
+      zone.setPointerCapture(e.pointerId);
+      const w = window.innerWidth, h = window.innerHeight;
+      if (e.clientX < w * 0.5 && this.stickId < 0 && e.clientY > h * 0.18) {
+        this.stickId = e.pointerId; this.stickOrigin = [e.clientX, e.clientY];
+        this.stickR = Math.max(44, Math.min(78, Math.min(w, h) * 0.17));
+        const b = this.stickBase!; const d = this.stickR * 2;
+        b.style.display = "block"; b.style.width = b.style.height = `${d}px`; b.style.left = `${e.clientX - this.stickR}px`; b.style.top = `${e.clientY - this.stickR}px`;
+        this.stickIdle!.style.display = "none";
+        this.updateStick(e.clientX, e.clientY);
+      } else if (e.clientX >= w * 0.5 && this.lookId < 0) {
+        this.lookId = e.pointerId; this.lookLast = [e.clientX, e.clientY];
+      }
+    });
+    zone.addEventListener("pointermove", (e) => {
+      if (e.pointerId === this.stickId) { e.preventDefault(); this.updateStick(e.clientX, e.clientY); }
+      else if (e.pointerId === this.lookId) {
+        e.preventDefault();
+        const dx = e.clientX - this.lookLast[0], dy = e.clientY - this.lookLast[1];
+        this.lookLast = [e.clientX, e.clientY];
+        const k = 0.0052 * this.touchSensitivity;
+        this.yaw -= dx * k; this.pitch -= dy * k;
+      }
+    });
+    const end = (e: PointerEvent) => {
+      if (e.pointerId === this.stickId) { this.stickId = -1; this.stickVec = [0, 0]; this.stickSprint = false; this.hideStick(); }
+      if (e.pointerId === this.lookId) this.lookId = -1;
+    };
+    zone.addEventListener("pointerup", end); zone.addEventListener("pointercancel", end); zone.addEventListener("lostpointercapture", end);
+    root.addEventListener("contextmenu", (e) => e.preventDefault());
+    const stop = (e: Event) => e.preventDefault();
+    root.addEventListener("touchmove", stop, { passive: false });
+    document.addEventListener("gesturestart", stop as EventListener);
+    this.cleanups.push(() => document.removeEventListener("gesturestart", stop as EventListener));
+    container.appendChild(root);
+    const layoutIdle = () => {
+      const w = window.innerWidth, h = window.innerHeight, r = Math.max(44, Math.min(78, Math.min(w, h) * 0.17));
+      const i = this.stickIdle!; i.style.width = i.style.height = `${r * 2}px`; i.style.left = `${Math.min(w * 0.25, w * 0.5 - r - 6) - r}px`; i.style.top = `${h - r * 2 - Math.max(16, h * 0.08) - (w < h ? h * 0.07 : 0)}px`;
+    };
+    layoutIdle(); window.addEventListener("resize", layoutIdle); this.cleanups.push(() => window.removeEventListener("resize", layoutIdle));
+    this.syncButtons();
+    this.setHotbar([], 0);
+  }
+  private hold(el: HTMLElement, down: () => void, up?: () => void) {
+    el.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); el.setPointerCapture(e.pointerId); el.classList.add("dn"); down(); });
+    const end = (e: PointerEvent) => { if (el.classList.contains("dn")) { el.classList.remove("dn"); up?.(); } e.stopPropagation(); };
+    el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
+  }
+  private updateStick(x: number, y: number) {
+    const R = this.stickR;
+    let dx = x - this.stickOrigin[0], dy = y - this.stickOrigin[1];
+    const len = Math.hypot(dx, dy);
+    if (len > R) { dx = (dx / len) * R; dy = (dy / len) * R; }
+    const m = Math.min(1, len / R);
+    this.stickVec = m < 0.1 ? [0, 0] : [dx / R, -dy / R];
+    this.stickSprint = m > 0.88;
+    this.stickBase!.classList.toggle("sprint", this.stickSprint);
+    this.stickKnob!.style.transform = `translate(${dx}px,${dy}px)`;
+  }
+  private hideStick() { if (this.stickBase) { this.stickBase.style.display = "none"; this.stickKnob!.style.transform = ""; } if (this.stickIdle) this.stickIdle.style.display = ""; }
+  private syncButtons() {
+    this.lampBtn?.classList.toggle("on", this.lamp);
+    this.crouchBtn?.classList.toggle("on", this.crouchToggle);
+  }
+}

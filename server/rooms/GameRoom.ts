@@ -1,28 +1,638 @@
+import { randomUUID } from "node:crypto";
 import type { WebSocket } from "ws";
-import { TICK_MS, type ClientMsg, type ServerMsg } from "@stratum/shared";
+import {
+  CELL_SIZE, RECONNECT_GRACE_MS, TICK_MS, biomeForFloor, collapseMsForFloor, generateLevel, hasFreightElevator,
+  hasLineOfSight, ITEMS, pushMultiplier, solidAt, spawnWorldPos, stepPlayer, worldToCell,
+  type ClientMsg, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunPhase, type ServerMsg, type Vec3,
+  type ItemView, type Room,
+} from "@stratum/shared";
+import {
+  EMPTY_SLOT, carriedValue, createPlayer, packCapFor, resetPlayerForRun, round2,
+  type Barricade, type LightZone, type NoiseEvent, type Player, type SnapshotEntity, type SnapshotMsg, type WorldItem,
+} from "./state";
+import { sanitizeUpgrades } from "./state";
+import { EnemyManager } from "../systems/enemyAI";
+import { bankCarried, dropCrate, extractPayout, populateFloor, promptForItem, tryPickup, PICKUP_RANGE } from "../systems/loot";
+import { cancelChannel, handleAction, startHandRevive, updateStatus } from "../systems/combat";
 
-/** Skeleton authoritative room: 20 Hz tick loop, keepalive echo. Expanded in Phase 2. */
+export const MAX_PLAYERS = 4;
+const TICK_S = TICK_MS / 1000;
+const BLEED_OUT_MS = 45_000;
+const ITEM_VIEW_RANGE = 40;
+
+export interface JoinRequest { roomCode: string; name: string; character: Player["character"]; token?: string; upgrades: Record<string, number> }
+
+/**
+ * Authoritative game room. Public fields are intentionally accessible: systems (combat, loot, enemyAI and future
+ * split-reality/lucidity stages) operate directly on this state.
+ */
 export class GameRoom {
   tick = 0;
-  private sockets = new Set<WebSocket>();
+  phase: RunPhase = "hub";
+  hostId = "";
+  readonly players = new Map<string, Player>();
+
+  runSeed = 0;
+  floor = 1;
+  level!: Level;
+  readonly items = new Map<string, WorldItem>();
+  readonly barricades = new Map<number, Barricade>();
+  zones: LightZone[] = [];
+  /** Noise events for AI to consume. Pruned after NOISE_TTL_TICKS. */
+  noises: NoiseEvent[] = [];
+  readonly enemies = new EnemyManager();
+  collapseTotalMs = 0;
+  collapseMsLeft = 0;
+  elevatorOpen = false;
+  onEmpty: (() => void) | null = null;
+
+  private idCounter = 0;
   private timer: NodeJS.Timeout | null = null;
+  private lastTime = Date.now();
+  private acc = 0;
+  private elevatorDirty = true;
+  private disposed = false;
 
-  constructor(readonly code: string) {}
+  constructor(readonly code: string) {
+    this.timer = setInterval(() => this.loop(), TICK_MS / 2);
+  }
 
-  add(ws: WebSocket) {
-    this.sockets.add(ws);
-    ws.on("message", (raw) => {
-      let msg: ClientMsg;
-      try { msg = JSON.parse(raw.toString()) as ClientMsg; } catch { return; }
-      if (msg.t === "ping_keepalive") this.send(ws, { t: "pong_keepalive", ts: msg.ts });
+  // ───────────── Lifecycle ─────────────
+  private loop() {
+    const now = Date.now();
+    this.acc += Math.min(now - this.lastTime, 250);
+    this.lastTime = now;
+    let steps = 0;
+    while (this.acc >= TICK_MS && steps < 4) {
+      this.acc -= TICK_MS;
+      steps++;
+      try { this.step(); } catch (err) { console.error(`[room ${this.code}] tick error`, err); }
+    }
+    if (steps === 4) this.acc = 0;
+  }
+
+  dispose() {
+    this.disposed = true;
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
+
+  nextId(prefix: string): string { return `${prefix}${++this.idCounter}`; }
+  get isEmpty(): boolean { return this.players.size === 0; }
+
+  // ───────────── Join / leave ─────────────
+  /** Returns the Player on success; null if rejected (socket is told why and closed). */
+  join(ws: WebSocket, req: JoinRequest): Player | null {
+    // Reconnect by token
+    if (req.token) {
+      const existing = [...this.players.values()].find((p) => p.token === req.token);
+      if (existing) {
+        if (existing.ws && existing.ws !== ws) { try { existing.ws.close(4000, "replaced"); } catch { /* ignore */ } }
+        existing.ws = ws; existing.connected = true; existing.disconnectedAt = 0; existing.lastMsgAt = Date.now();
+        this.send(existing, { t: "joined", id: existing.id, token: existing.token, roomCode: this.code, hostId: this.hostId });
+        this.broadcastLobby();
+        if (this.phase === "run") this.sendFloorInit(existing);
+        return existing;
+      }
+    }
+    if (this.players.size >= MAX_PLAYERS) { this.reject(ws, "Room is full"); return null; }
+    if (this.phase !== "hub") { this.reject(ws, "Run in progress"); return null; }
+    const p = createPlayer({ name: req.name, character: req.character, token: randomUUID(), ws, upgrades: sanitizeUpgrades(req.upgrades) });
+    this.players.set(p.id, p);
+    if (!this.hostId || !this.players.has(this.hostId)) this.hostId = p.id;
+    this.send(p, { t: "joined", id: p.id, token: p.token, roomCode: this.code, hostId: this.hostId });
+    this.broadcastLobby();
+    return p;
+  }
+
+  private reject(ws: WebSocket, text: string) {
+    try {
+      if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ t: "notice", text } satisfies ServerMsg));
+      ws.close(1008, text);
+    } catch { /* ignore */ }
+  }
+
+  handleDisconnect(p: Player, ws: WebSocket) {
+    if (p.ws !== ws) return; // stale socket (already replaced by a reconnect)
+    p.ws = null; p.connected = false; p.disconnectedAt = Date.now();
+    p.inputQueue = []; p.sprint = false;
+    this.broadcastLobby();
+  }
+
+  /** Free a slot permanently (grace expired). */
+  private removePlayer(p: Player) {
+    if (this.phase === "run" && p.state !== "dead") {
+      p.state = "dead";
+      dropCrate(this, p);
+    }
+    this.players.delete(p.id);
+    if (this.hostId === p.id) this.reassignHost();
+    this.broadcastLobby();
+  }
+
+  private reassignHost() {
+    const next = [...this.players.values()].find((q) => q.connected) ?? [...this.players.values()][0];
+    this.hostId = next ? next.id : "";
+  }
+
+  // ───────────── Messaging ─────────────
+  send(p: Player, msg: ServerMsg) {
+    const ws = p.ws;
+    if (!ws || ws.readyState !== ws.OPEN) return;
+    if (ws.bufferedAmount > 512 * 1024 && msg.t === "snapshot") return; // drop snapshots for slow consumers
+    try { ws.send(JSON.stringify(msg)); } catch { /* ignore */ }
+  }
+
+  broadcast(msg: ServerMsg) { for (const p of this.players.values()) this.send(p, msg); }
+  notice(p: Player, text: string) { this.send(p, { t: "notice", text }); }
+  broadcastNotice(text: string) { this.broadcast({ t: "notice", text }); }
+
+  fx(p: Player, kind: FxKind, pos?: Vec3, value?: number, text?: string) { this.send(p, { t: "fx", kind, pos, value, text }); }
+  fxAll(kind: FxKind, pos?: Vec3, value?: number, text?: string) { this.broadcast({ t: "fx", kind, pos, value, text }); }
+
+  private lobbyPlayers(): LobbyPlayer[] {
+    return [...this.players.values()].map((p) => ({ id: p.id, name: p.name, character: p.character, connected: p.connected }));
+  }
+  broadcastLobby() { this.broadcast({ t: "lobby", phase: this.phase, hostId: this.hostId, players: this.lobbyPlayers() }); }
+
+  // ───────────── Client messages ─────────────
+  handleMessage(p: Player, msg: ClientMsg) {
+    p.lastMsgAt = Date.now();
+    switch (msg.t) {
+      case "ping_keepalive": this.send(p, { t: "pong_keepalive", ts: msg.ts }); return;
+      case "start": this.handleStart(p); return;
+      case "return_hub": this.handleReturnHub(); return;
+      case "input": this.handleInput(p, msg); return;
+      case "hotbar":
+        if (this.phase === "run" && p.state === "alive") {
+          if (p.sel !== msg.slot && p.channel?.kind === "medkit") cancelChannel(this, p, "Interrupted");
+          p.sel = msg.slot;
+        }
+        return;
+      case "action": this.handleActionMsg(p, msg); return;
+      case "elevator": this.handleElevator(p, msg.choice); return;
+      case "join": return; // already joined
+    }
+  }
+
+  private handleInput(p: Player, msg: Extract<ClientMsg, { t: "input" }>) {
+    if (this.phase !== "run") return;
+    if (msg.seq <= p.lastQueuedSeq) return;
+    p.lastQueuedSeq = msg.seq;
+    if (p.inputQueue.length >= 40) p.inputQueue.shift();
+    p.inputQueue.push({
+      seq: msg.seq, dt: msg.dt, move: msg.move, yaw: msg.yaw, pitch: msg.pitch,
+      headlamp: msg.headlamp, crouch: msg.crouch, sprint: msg.sprint,
     });
-    ws.on("close", () => this.sockets.delete(ws));
-    this.timer ??= setInterval(() => { this.tick++; }, TICK_MS);
   }
 
-  private send(ws: WebSocket, msg: ServerMsg) {
-    if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+  private handleStart(p: Player) {
+    if (p.id !== this.hostId) { this.notice(p, "Only the host can start the run"); return; }
+    if (this.phase !== "hub") return;
+    this.runSeed = (Math.random() * 0xffffffff) >>> 0;
+    this.floor = 1;
+    for (const q of this.players.values()) resetPlayerForRun(q);
+    this.phase = "run";
+    this.startFloor();
+    this.broadcastLobby();
   }
 
-  dispose() { if (this.timer) clearInterval(this.timer); }
+  private handleReturnHub() {
+    if (this.phase !== "ended") return;
+    this.phase = "hub";
+    this.items.clear(); this.barricades.clear(); this.zones = []; this.noises = [];
+    for (const q of [...this.players.values()]) {
+      resetPlayerForRun(q);
+      if (!q.connected) this.removePlayer(q);
+    }
+    this.broadcastLobby();
+  }
+
+  private handleActionMsg(p: Player, msg: Extract<ClientMsg, { t: "action" }>) {
+    if (this.phase !== "run" || p.state !== "alive") return;
+    switch (msg.kind) {
+      case "interact": this.handleInteract(p); return;
+      case "ping": {
+        const t = this.rayDistance(p.x, p.z, msg.dir[0] || 1e-6, msg.dir[2], 40, false);
+        const l = Math.hypot(msg.dir[0], msg.dir[2]) || 1;
+        this.fxAll("flash", [round2(p.x + (msg.dir[0] / l) * t), 1, round2(p.z + (msg.dir[2] / l) * t)], 0, `ping:${p.id}`);
+        return;
+      }
+      case "reality_check": this.handleRealityCheck(p, msg.dir); return;
+      default: handleAction(this, p, msg);
+    }
+  }
+
+  /** Hook for the split-reality stage. Default: the world is real; echo the ray's end point. */
+  protected handleRealityCheck(p: Player, dir: [number, number, number]) {
+    if (this.tick < p.nextActionTick) return;
+    p.nextActionTick = this.tick + 12;
+    const l = Math.hypot(dir[0], dir[2]) || 1;
+    const t = this.rayDistance(p.x, p.z, dir[0] / l, dir[2] / l, 12, false);
+    this.send(p, { t: "reality_result", targetPos: [round2(p.x + (dir[0] / l) * t), 1, round2(p.z + (dir[2] / l) * t)], outcome: "real" });
+  }
+
+  // ───────────── Floors ─────────────
+  private startFloor() {
+    this.level = generateLevel(this.runSeed, this.floor);
+    this.items.clear(); this.barricades.clear();
+    const content = populateFloor(this.level, this.runSeed, this.floor);
+    for (const it of content.items) this.items.set(it.id, it);
+    for (const b of content.barricades) this.barricades.set(b.cy * this.level.w + b.cx, b);
+    this.zones = []; this.noises = [];
+    this.enemies.spawnForFloor(this.level, this.floor);
+    this.collapseTotalMs = collapseMsForFloor(this.floor);
+    this.collapseMsLeft = this.collapseTotalMs;
+    this.elevatorOpen = false; this.elevatorDirty = true;
+
+    const [sx, , sz] = spawnWorldPos(this.level);
+    const offsets: Array<[number, number]> = [[-1.2, -1.2], [1.2, -1.2], [-1.2, 1.2], [1.2, 1.2]];
+    let i = 0;
+    for (const p of this.players.values()) {
+      const [ox, oz] = offsets[i++ % offsets.length]!;
+      p.x = sx + ox; p.z = sz + oz; p.yaw = 0; p.pitch = 0;
+      if (p.state === "down") { p.state = "alive"; p.hp = Math.min(p.maxHp, 25); p.bleedMs = 0; }
+      p.stamina = 100; p.exhausted = false; p.channel = null;
+      p.inputQueue = []; p.inElevator = false; p.moveBudget = 0.1;
+      this.sendFloorInit(p);
+    }
+  }
+
+  private sendFloorInit(p: Player) {
+    const [sx, sy, sz] = spawnWorldPos(this.level);
+    this.send(p, {
+      t: "floor_init", floor: this.floor, seed: this.runSeed, biome: biomeForFloor(this.floor),
+      gridW: this.level.w, gridH: this.level.h, spawn: [sx, sy, sz],
+      collapseTotalMs: this.collapseTotalMs, hasElevator: hasFreightElevator(this.floor),
+    });
+  }
+
+  private descend() {
+    this.floor++;
+    this.startFloor();
+    this.broadcastNotice(`Floor ${this.floor}`);
+  }
+
+  private endRun(reason: "extract" | "wipe") {
+    if (this.phase !== "run") return;
+    const mult = pushMultiplier(this.floor);
+    this.phase = "ended";
+    for (const p of this.players.values()) {
+      const carried = reason === "extract" && p.state !== "dead" ? carriedValue(p) : 0;
+      const earned = reason === "extract" ? extractPayout(p, mult) : p.banked;
+      this.send(p, { t: "run_end", reason, floor: this.floor, earned, banked: p.banked, carried });
+    }
+    this.enemies.spawnForFloor(this.level, this.floor);
+    this.broadcastLobby();
+  }
+
+  // ───────────── World helpers (used by systems) ─────────────
+  readonly blockFn = (cx: number, cy: number): boolean => this.barricades.has(cy * this.level.w + cx);
+
+  lineClear(ax: number, az: number, bx: number, bz: number, ignoreBarricades: boolean): boolean {
+    return hasLineOfSight(this.level, ax, az, bx, bz, ignoreBarricades ? undefined : this.blockFn);
+  }
+
+  /** Distance along a 2D ray until a wall/barricade (or `max`). */
+  rayDistance(ox: number, oz: number, dx: number, dz: number, max: number, ignoreBarricades: boolean): number {
+    const l = Math.hypot(dx, dz) || 1;
+    const ux = dx / l, uz = dz / l;
+    for (let t = 0.2; t <= max; t += 0.2) {
+      const [cx, cy] = worldToCell(ox + ux * t, oz + uz * t);
+      if (solidAt(this.level, cx, cy, ignoreBarricades ? undefined : this.blockFn)) return Math.max(0, t - 0.2);
+    }
+    return max;
+  }
+
+  emitNoise(x: number, z: number, radius: number, sourceId: string, kind: string) {
+    if (radius <= 0) return;
+    this.noises.push({ x, z, radius, tick: this.tick, sourceId, kind });
+    if (this.noises.length > 200) this.noises.splice(0, this.noises.length - 200);
+  }
+
+  addZone(x: number, z: number, radius: number, calmPerSec: number, ms: number, kind: LightZone["kind"]) {
+    this.zones.push({ id: this.nextId("z"), x, z, radius, calmPerSec, expiresTick: this.tick + Math.ceil(ms / TICK_MS), kind });
+  }
+
+  breakBarricadeAt(cx: number, cy: number, _byForeman: boolean) {
+    const key = cy * this.level.w + cx;
+    if (!this.barricades.has(key)) return;
+    this.barricades.delete(key);
+    this.fxAll("break_barricade", [(cx + 0.5) * CELL_SIZE, 1, (cy + 0.5) * CELL_SIZE]);
+    this.fxAll("dust_pop", [(cx + 0.5) * CELL_SIZE, 1, (cy + 0.5) * CELL_SIZE]);
+  }
+
+  // ───────────── Player health ─────────────
+  damagePlayer(p: Player, dmg: number, fromX: number, fromZ: number, knock = 0) {
+    if (p.state === "dead" || this.phase !== "run") return;
+    if (p.channel) cancelChannel(this, p, "Interrupted");
+    if (p.state === "down") { this.killPlayer(p); return; }
+    p.hp -= dmg;
+    this.fx(p, "hurt", [p.x, 1, p.z], dmg);
+    if (knock > 0) {
+      const dx = p.x - fromX, dz = p.z - fromZ;
+      const l = Math.hypot(dx, dz) || 1;
+      for (let i = 0; i < 4; i++) {
+        [p.x, p.z] = this.pushOut(p.x + (dx / l) * (knock / 4), p.z + (dz / l) * (knock / 4));
+      }
+    }
+    if (p.hp <= 0) this.downPlayer(p);
+  }
+
+  private pushOut(x: number, z: number): [number, number] {
+    // stepPlayer with zero movement runs collision resolution only.
+    return stepPlayer(this.level, x, z, { move: [0, 0], yaw: 0, sprint: false, crouch: false }, 0, 1, this.blockFn);
+  }
+
+  private downPlayer(p: Player) {
+    p.hp = 0; p.state = "down"; p.bleedMs = BLEED_OUT_MS; p.channel = null; p.pillsMs = 0;
+    p.inputQueue = [];
+    this.fxAll("down", [p.x, 0.5, p.z]);
+    this.broadcastNotice(`${p.name} is down!`);
+  }
+
+  killPlayer(p: Player) {
+    if (p.state === "dead") return;
+    p.state = "dead"; p.hp = 0; p.bleedMs = 0; p.channel = null; p.inputQueue = [];
+    dropCrate(this, p);
+    this.fxAll("down", [p.x, 0.5, p.z], 1);
+    this.broadcastNotice(`${p.name} has died.`);
+  }
+
+  reviveDowned(target: Player, hp: number, by: Player | null) {
+    if (target.state !== "down") return;
+    target.state = "alive"; target.hp = Math.max(1, hp); target.bleedMs = 0;
+    target.lucidity = Math.max(target.lucidity, 30);
+    this.fxAll("revive", [target.x, 1, target.z], hp);
+    if (by) this.broadcastNotice(`${by.name} stabilised ${target.name}.`);
+  }
+
+  // ───────────── Interaction / elevator ─────────────
+  private exitRoom(): Room { return this.level.rooms.find((r) => r.kind === "exit")!; }
+  private inExit(p: Player): boolean {
+    const r = this.exitRoom();
+    const [cx, cy] = worldToCell(p.x, p.z);
+    return cx >= r.x && cx < r.x + r.w && cy >= r.y && cy < r.y + r.h;
+  }
+
+  private findInteract(p: Player, dir?: [number, number, number]):
+    | { kind: "item"; item: WorldItem } | { kind: "revive"; target: Player } | { kind: "exit" } | null {
+    let best: WorldItem | null = null, bs = Infinity;
+    const fx = dir ? dir[0] : -Math.sin(p.yaw), fz = dir ? dir[2] : -Math.cos(p.yaw);
+    const fl = Math.hypot(fx, fz) || 1;
+    for (const it of this.items.values()) {
+      if (it.kind === "flare") continue;
+      const dx = it.x - p.x, dz = it.z - p.z;
+      const d = Math.hypot(dx, dz);
+      if (d > PICKUP_RANGE) continue;
+      const align = d > 0.01 ? (dx * fx + dz * fz) / (d * fl) : 1;
+      const score = d - 0.7 * align;
+      if (score < bs) { bs = score; best = it; }
+    }
+    if (best) return { kind: "item", item: best };
+    for (const o of this.players.values()) {
+      if (o !== p && o.state === "down" && Math.hypot(o.x - p.x, o.z - p.z) < 2.4) return { kind: "revive", target: o };
+    }
+    if (this.inExit(p)) return { kind: "exit" };
+    return null;
+  }
+
+  private promptFor(p: Player): string {
+    if (p.state !== "alive") return "";
+    if (p.channel) return p.channel.kind === "medkit" ? "Applying med kit..." : "Stabilising...";
+    const t = this.findInteract(p);
+    if (!t) return "";
+    if (t.kind === "item") return promptForItem(t.item);
+    if (t.kind === "revive") return `Revive ${t.target.name}`;
+    if (hasFreightElevator(this.floor)) return this.elevatorOpen ? "Use the Freight Elevator panel" : "Power the Freight Elevator";
+    return `Descend to floor ${this.floor + 1}`;
+  }
+
+  private handleInteract(p: Player) {
+    if (p.channel) return;
+    const t = this.findInteract(p);
+    if (!t) return;
+    if (t.kind === "item") { tryPickup(this, p, t.item); return; }
+    if (t.kind === "revive") {
+      if (!startHandRevive(this, p, t.target)) return;
+      this.notice(p, `Stabilising ${t.target.name}...`);
+      return;
+    }
+    if (hasFreightElevator(this.floor)) {
+      if (!this.elevatorOpen) {
+        this.elevatorOpen = true;
+        this.fxAll("flash", [p.x, 1.5, p.z], 0, "elevator_power");
+        this.broadcastNotice("Freight Elevator powered. Bank, push, or extract.");
+      }
+      this.elevatorDirty = true;
+    } else {
+      this.descend();
+    }
+  }
+
+  private handleElevator(p: Player, choice: "bank" | "push" | "extract") {
+    if (this.phase !== "run" || p.state !== "alive") return;
+    if (!hasFreightElevator(this.floor) || !this.elevatorOpen || !this.inExit(p)) return;
+    const mult = pushMultiplier(this.floor);
+    if (choice === "bank") {
+      let any = false;
+      for (const q of this.players.values()) {
+        if (q.state !== "alive" || !this.inExit(q) || q.pack.length === 0) continue;
+        const v = bankCarried(q, mult);
+        any = true;
+        this.fx(q, "banked", [q.x, 1, q.z], v, `+${v} banked`);
+      }
+      if (!any) this.notice(p, "Nothing to bank");
+      this.elevatorDirty = true;
+    } else if (choice === "push") {
+      this.descend();
+    } else {
+      this.endRun("extract");
+    }
+  }
+
+  private sendElevatorStates() {
+    if (!hasFreightElevator(this.floor)) return;
+    const periodic = this.tick % 10 === 0;
+    const mult = pushMultiplier(this.floor);
+    for (const p of this.players.values()) {
+      const inside = p.state === "alive" && this.inExit(p);
+      if (inside && (this.elevatorDirty || periodic || !p.inElevator)) {
+        this.send(p, { t: "elevator_state", open: this.elevatorOpen, floor: this.floor, banked: p.banked, carried: carriedValue(p), multiplier: mult });
+      } else if (!inside && p.inElevator) {
+        this.send(p, { t: "elevator_state", open: false, floor: this.floor, banked: p.banked, carried: carriedValue(p), multiplier: mult });
+      }
+      p.inElevator = inside;
+    }
+    this.elevatorDirty = false;
+  }
+
+  // ───────────── Simulation ─────────────
+  private step() {
+    this.tick++;
+    const now = Date.now();
+
+    for (const p of [...this.players.values()]) {
+      if (!p.connected && now - p.disconnectedAt > RECONNECT_GRACE_MS) this.removePlayer(p);
+      else if (p.connected && now - p.lastMsgAt > 75_000) { try { p.ws?.terminate(); } catch { /* ignore */ } }
+    }
+    if (this.players.size === 0) {
+      if (!this.disposed) { this.dispose(); this.onEmpty?.(); }
+      return;
+    }
+    if (this.hostId === "" || !this.players.has(this.hostId)) { this.reassignHost(); this.broadcastLobby(); }
+    if (this.phase !== "run") return;
+
+    for (const p of this.players.values()) {
+      this.processInputs(p);
+      updateStatus(this, p, TICK_S);
+      this.updateVitals(p);
+    }
+
+    this.zones = this.zones.filter((z) => z.expiresTick > this.tick);
+    this.noises = this.noises.filter((n) => this.tick - n.tick <= 40);
+
+    this.collapseMsLeft = Math.max(0, this.collapseMsLeft - TICK_MS);
+    if (this.collapseMsLeft <= 0 && !this.enemies.hasForeman) this.enemies.spawnForeman(this);
+    this.enemies.update(this, TICK_S);
+
+    this.sendElevatorStates();
+
+    // Wipe: everyone dead or down.
+    let anyAlive = false;
+    for (const p of this.players.values()) if (p.state === "alive") { anyAlive = true; break; }
+    if (!anyAlive) { this.endRun("wipe"); return; }
+
+    for (const p of this.players.values()) {
+      p.prompt = this.promptFor(p);
+      if (p.connected) this.send(p, this.buildSnapshot(p));
+    }
+  }
+
+  private processInputs(p: Player) {
+    p.moveBudget = Math.min(0.4, p.moveBudget + TICK_S * 1.3);
+    let processed = false, moved = false;
+    const mult = p.channel ? 0.35 : 1;
+    while (p.inputQueue.length) {
+      const inp = p.inputQueue.shift()!;
+      processed = true;
+      p.ackSeq = inp.seq;
+      p.yaw = inp.yaw; p.pitch = inp.pitch; p.headlamp = inp.headlamp;
+      if (p.state !== "alive") continue;
+      p.crouch = inp.crouch;
+      const dt = Math.min(inp.dt, p.moveBudget);
+      if (dt <= 0) continue;
+      p.moveBudget -= dt;
+      const wantsMove = Math.hypot(inp.move[0], inp.move[1]) > 0.1;
+      const sprint = inp.sprint && !inp.crouch && wantsMove && !p.exhausted && p.stamina > 0;
+      p.sprint = sprint;
+      if (sprint) {
+        p.stamina = Math.max(0, p.stamina - 22 * dt);
+        p.staminaDelayMs = 700;
+        if (p.stamina <= 0) p.exhausted = true;
+      } else this.regenStamina(p, dt);
+      const [nx, nz] = stepPlayer(this.level, p.x, p.z, { move: inp.move, yaw: inp.yaw, sprint, crouch: inp.crouch }, dt, mult, this.blockFn);
+      if (Math.hypot(nx - p.x, nz - p.z) > 1e-4) {
+        moved = true;
+        p.stepNoiseMs += dt * 1000;
+        if (!inp.crouch && p.stepNoiseMs >= 450) {
+          p.stepNoiseMs = 0;
+          let r = sprint ? 9 : 3.5;
+          r *= 1 - 0.18 * (p.upgrades.boots ?? 0);
+          if (p.character.trait === "quiet_step") r *= 0.6;
+          this.emitNoise(nx, nz, r, p.id, sprint ? "sprint" : "step");
+        }
+      }
+      p.x = nx; p.z = nz;
+    }
+    if (!processed && p.state === "alive") this.regenStamina(p, TICK_S);
+    p.moving = moved;
+  }
+
+  private regenStamina(p: Player, dt: number) {
+    if (p.staminaDelayMs > 0) { p.staminaDelayMs -= dt * 1000; return; }
+    p.stamina = Math.min(100, p.stamina + 15 * dt);
+    if (p.exhausted && p.stamina >= 25) p.exhausted = false;
+  }
+
+  /** Bleed-out, lucidity drains/recovery. */
+  private updateVitals(p: Player) {
+    if (p.state === "down") {
+      p.bleedMs -= TICK_MS;
+      if (p.bleedMs <= 0) this.killPlayer(p);
+      return;
+    }
+    if (p.state !== "alive") return;
+    // Obsidian eyes drain lucidity while carried.
+    for (const s of p.pack) {
+      const drain = ITEMS[s.itemId]?.lucidityDrain;
+      if (drain) p.lucidity -= drain * TICK_S;
+    }
+    // Calm zones: road flares, flare shots, the freight elevator. Recovery caps at 75 without meds.
+    let calm = 0;
+    for (const z of this.zones) {
+      if (Math.hypot(z.x - p.x, z.z - p.z) <= z.radius) calm = Math.max(calm, z.calmPerSec);
+    }
+    if (hasFreightElevator(this.floor) && this.inExit(p)) calm = Math.max(calm, 2.5);
+    if (calm > 0 && p.lucidity < 75) p.lucidity = Math.min(75, p.lucidity + calm * TICK_S);
+    p.lucidity = Math.max(0, Math.min(100, p.lucidity));
+  }
+
+  // ───────────── Snapshots (per-viewer) ─────────────
+  /**
+   * Hook for the split-reality stage: entities visible to this viewer. Must never include another player's
+   * private entities. Currently returns the shared set.
+   */
+  protected buildEntitiesFor(_viewer: Player): SnapshotEntity[] {
+    return this.enemies.getEntities(this.tick);
+  }
+
+  /** Hook for the split-reality stage: world items (loot, tools, crates, barricades, flares) this viewer sees. */
+  protected buildItemsFor(viewer: Player): ItemView[] {
+    const out: ItemView[] = [];
+    const near = (x: number, z: number) => Math.abs(x - viewer.x) < ITEM_VIEW_RANGE && Math.abs(z - viewer.z) < ITEM_VIEW_RANGE;
+    for (const it of this.items.values()) {
+      if (!near(it.x, it.z)) continue;
+      out.push({
+        id: it.id, itemId: it.itemId, kind: it.kind === "flare" ? "flare" : it.kind,
+        pos: [round2(it.x), round2(it.y), round2(it.z)], value: it.value,
+      });
+    }
+    for (const b of this.barricades.values()) {
+      const x = (b.cx + 0.5) * CELL_SIZE, z = (b.cy + 0.5) * CELL_SIZE;
+      if (near(x, z)) out.push({ id: b.id, itemId: "barricade", kind: "barricade", pos: [x, 0, z] });
+    }
+    for (const z of this.zones) {
+      if (near(z.x, z.z)) out.push({ id: z.id, itemId: z.kind === "road_flare" ? "road_flare" : "flare_gun", kind: "flare", pos: [round2(z.x), 0.2, round2(z.z)], value: Math.max(0, z.expiresTick - this.tick) });
+    }
+    return out;
+  }
+
+  private slots(list: InventorySlot[], len?: number): InventorySlot[] {
+    const out = list.map((s) => ({ itemId: s.itemId, count: s.count }));
+    while (len !== undefined && out.length < len) out.push(EMPTY_SLOT());
+    return out;
+  }
+
+  private buildSnapshot(p: Player): SnapshotMsg {
+    const self: SnapshotMsg["self"] = {
+      hp: Math.round(p.hp), maxHp: p.maxHp, stamina: Math.round(p.stamina), lucidity: round2(p.lucidity),
+      pos: [round2(p.x), 0, round2(p.z)], state: p.state, sel: p.sel,
+      hotbar: this.slots(p.hotbar, 4), pack: this.slots(p.pack), packCap: packCapFor(p),
+      carried: carriedValue(p), banked: p.banked,
+    };
+    if (p.state === "down") self.bleedMs = Math.round(p.bleedMs);
+    if (p.prompt) self.prompt = p.prompt;
+    if (p.blurMs > 0) self.blurMs = Math.round(p.blurMs);
+    const others: SnapshotMsg["players"] = [];
+    for (const o of this.players.values()) {
+      if (o === p) continue;
+      others.push({ id: o.id, pos: [round2(o.x), 0, round2(o.z)], yaw: round2(o.yaw), pitch: round2(o.pitch), headlamp: o.headlamp, crouch: o.crouch, state: o.state });
+    }
+    return {
+      t: "snapshot", tick: this.tick, ackSeq: p.ackSeq,
+      collapse: round2(this.collapseTotalMs > 0 ? this.collapseMsLeft / this.collapseTotalMs : 0),
+      self, players: others, entities: this.buildEntitiesFor(p), items: this.buildItemsFor(p),
+    };
+  }
 }

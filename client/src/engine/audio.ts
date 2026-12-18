@@ -1,0 +1,490 @@
+import type { Biome, FxKind, Vec3 } from "@stratum/shared";
+
+/**
+ * Fully procedural Web Audio engine (no files). HRTF positional sound, biome drones, footsteps, drips,
+ * weapons, heartbeat at low lucidity, hallucination audio and a master low-pass for the pill muffle.
+ *
+ *   const audio = new AudioEngine(); audio.attachUnlock();         // unlocks on first pointerdown/keydown/touchend
+ *   audio.setBiome("seepage");
+ *   // per frame:
+ *   audio.setListener(camera.position, yaw); audio.update(dt); audio.moveUpdate(dt, speed, crouch, sprint);
+ *   audio.playHallucination(msg.soundId, msg.offset, msg.pitch, msg.durationMs);
+ *   audio.playFx(msg.kind, msg.pos);  audio.weapon("rusty_revolver", "fire");
+ */
+type XYZ = readonly [number, number, number] | { x: number; y: number; z: number };
+const xyz = (p: XYZ): Vec3 => (Array.isArray(p) ? [p[0]!, p[1]!, p[2]!] : [(p as { x: number }).x, (p as { y: number }).y, (p as { z: number }).z]);
+const rr = (a: number, b: number) => a + Math.random() * (b - a); // audio-only randomness (never used for generation)
+
+export type WeaponSound = "swing" | "charge" | "fire" | "hit" | "use" | "equip" | "empty";
+
+export class AudioEngine {
+  ctx: AudioContext | null = null;
+  private bus!: GainNode; private master!: GainNode; private muffle!: BiquadFilterNode; private comp!: DynamicsCompressorNode;
+  private reverbIn!: GainNode; private reverbGain!: GainNode;
+  private white!: AudioBuffer; private brown!: AudioBuffer;
+  private drone: { nodes: AudioNode[]; oscs: OscillatorNode[]; gains: Record<string, GainNode>; lfo?: OscillatorNode; filters: Record<string, BiquadFilterNode> } | null = null;
+  private biome: Biome = "timber_shafts";
+  private lucidity = 100;
+  private lpos: Vec3 = [0, 0, 0];
+  private lyaw = 0;
+  private stepAcc = 0;
+  private hbT = 0;
+  private ringGain?: GainNode;
+  private timers = { creak: 5, drip: 2, thud: 18, zap: 9, whisper: 14 };
+  private voices = 0;
+  private tremor = 0;
+  private muffleAmt = 0;
+  private volume = 0.8;
+  private pendingBiome: Biome | null = null;
+  private unlocked = false;
+  private cleanup: Array<() => void> = [];
+
+  /** Install first-gesture listeners (pointerdown/keydown/touchend). Safe to call multiple times. */
+  attachUnlock(target: EventTarget = window) {
+    const h = () => { void this.unlock(); };
+    for (const ev of ["pointerdown", "keydown", "touchend", "click"]) { target.addEventListener(ev, h, { capture: true }); this.cleanup.push(() => target.removeEventListener(ev, h, { capture: true } as never)); }
+    const vis = () => { if (!document.hidden) void this.ctx?.resume(); };
+    document.addEventListener("visibilitychange", vis);
+    this.cleanup.push(() => document.removeEventListener("visibilitychange", vis));
+  }
+
+  get isUnlocked() { return this.unlocked && !!this.ctx && this.ctx.state === "running"; }
+
+  /** Create/resume the AudioContext. Must be called from (or after) a user gesture. */
+  async unlock(): Promise<void> {
+    if (!this.ctx) {
+      const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC({ latencyHint: "interactive" });
+      this.build();
+    }
+    if (this.ctx.state !== "running") { try { await this.ctx.resume(); } catch { /* ignored */ } }
+    if (!this.unlocked) {
+      // iOS: play a silent buffer inside the gesture
+      const b = this.ctx.createBuffer(1, 1, 22050); const s = this.ctx.createBufferSource(); s.buffer = b; s.connect(this.ctx.destination); s.start(0);
+      this.unlocked = true;
+      if (this.pendingBiome) this.setBiome(this.pendingBiome);
+    }
+  }
+
+  private build() {
+    const c = this.ctx!;
+    this.white = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
+    this.brown = c.createBuffer(1, c.sampleRate * 4, c.sampleRate);
+    const w = this.white.getChannelData(0), b = this.brown.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < w.length; i++) w[i] = Math.random() * 2 - 1;
+    for (let i = 0; i < b.length; i++) { const n = Math.random() * 2 - 1; last = (last + 0.02 * n) / 1.02; b[i] = last * 3.5; }
+    this.bus = c.createGain(); this.master = c.createGain(); this.master.gain.value = this.volume;
+    this.muffle = c.createBiquadFilter(); this.muffle.type = "lowpass"; this.muffle.frequency.value = 22000; this.muffle.Q.value = 0.4;
+    this.comp = c.createDynamicsCompressor(); this.comp.threshold.value = -16; this.comp.ratio.value = 5; this.comp.attack.value = 0.005; this.comp.release.value = 0.2;
+    this.bus.connect(this.muffle); this.muffle.connect(this.comp); this.comp.connect(this.master); this.master.connect(c.destination);
+    // reverb send
+    const conv = c.createConvolver();
+    const len = Math.floor(c.sampleRate * 1.9);
+    const ir = c.createBuffer(2, len, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
+    conv.buffer = ir;
+    this.reverbIn = c.createGain(); this.reverbGain = c.createGain(); this.reverbGain.gain.value = 0.5;
+    const rl = c.createBiquadFilter(); rl.type = "lowpass"; rl.frequency.value = 2600;
+    this.reverbIn.connect(rl); rl.connect(conv); conv.connect(this.reverbGain); this.reverbGain.connect(this.bus);
+    // high ringing tone (very low lucidity)
+    const ring = c.createOscillator(); ring.type = "sine"; ring.frequency.value = 6100;
+    this.ringGain = c.createGain(); this.ringGain.gain.value = 0; ring.connect(this.ringGain); this.ringGain.connect(this.bus); ring.start();
+    this.startDrone();
+    this.applyBiome();
+  }
+
+  // ───────── primitives ─────────
+  private noiseSrc(buf: AudioBuffer, loop = false): AudioBufferSourceNode {
+    const s = this.ctx!.createBufferSource(); s.buffer = buf; s.loop = loop;
+    if (loop) s.loopStart = Math.random() * (buf.duration - 0.1);
+    return s;
+  }
+  /** returns an output gain connected to bus (+reverb send) or to a panner at `pos`. */
+  private out(opts: { pos?: XYZ; rev?: number; gain?: number } = {}): GainNode {
+    const c = this.ctx!;
+    const g = c.createGain(); g.gain.value = opts.gain ?? 1;
+    let tail: AudioNode = g;
+    if (opts.pos) {
+      const p = this.makePanner(xyz(opts.pos));
+      g.connect(p); tail = p;
+    }
+    tail.connect(this.bus);
+    if (opts.rev) { const s = c.createGain(); s.gain.value = opts.rev; g.connect(s); s.connect(this.reverbIn); }
+    return g;
+  }
+  private makePanner(p: Vec3): PannerNode {
+    const c = this.ctx!;
+    const n = c.createPanner();
+    n.panningModel = "HRTF"; n.distanceModel = "inverse"; n.refDistance = 1.5; n.maxDistance = 60; n.rolloffFactor = 1.3;
+    if (n.positionX) { n.positionX.value = p[0]; n.positionY.value = p[1]; n.positionZ.value = p[2]; } else (n as unknown as { setPosition(x: number, y: number, z: number): void }).setPosition(p[0], p[1], p[2]);
+    return n;
+  }
+  private track(src: AudioScheduledSourceNode, dur: number) {
+    this.voices++;
+    const done = () => { this.voices--; };
+    src.addEventListener("ended", done, { once: true });
+    void dur;
+  }
+  private tone(freq: number, type: OscillatorType, t: number, dur: number, gain: number, dest: AudioNode, freqEnd?: number, attack = 0.005) {
+    const c = this.ctx!;
+    const o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (freqEnd) o.frequency.exponentialRampToValueAtTime(Math.max(1, freqEnd), t + dur);
+    const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.05); this.track(o, dur);
+    return o;
+  }
+  private burst(t: number, dur: number, dest: AudioNode, o: { type?: BiquadFilterType; f0: number; f1?: number; q?: number; gain: number; attack?: number; brown?: boolean }) {
+    const c = this.ctx!;
+    const s = this.noiseSrc(o.brown ? this.brown : this.white, false);
+    const f = c.createBiquadFilter(); f.type = o.type ?? "bandpass"; f.frequency.setValueAtTime(o.f0, t); f.Q.value = o.q ?? 1;
+    if (o.f1) f.frequency.exponentialRampToValueAtTime(Math.max(20, o.f1), t + dur);
+    const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(o.gain, t + (o.attack ?? 0.004)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(dest); s.start(t, Math.random() * 1.5, dur + 0.05); this.track(s, dur);
+  }
+  private ready(): boolean { return !!this.ctx && this.ctx.state === "running" && this.voices < 40; }
+
+  // ───────── listener / state ─────────
+  setListener(pos: XYZ, yaw: number) {
+    this.lpos = xyz(pos); this.lyaw = yaw;
+    const l = this.ctx?.listener; if (!l) return;
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    if (l.positionX) {
+      const t = this.ctx!.currentTime;
+      l.positionX.setValueAtTime(this.lpos[0], t); l.positionY.setValueAtTime(this.lpos[1], t); l.positionZ.setValueAtTime(this.lpos[2], t);
+      l.forwardX.setValueAtTime(fx, t); l.forwardY.setValueAtTime(0, t); l.forwardZ.setValueAtTime(fz, t);
+      l.upX.setValueAtTime(0, t); l.upY.setValueAtTime(1, t); l.upZ.setValueAtTime(0, t);
+    } else {
+      const ll = l as unknown as { setPosition(x: number, y: number, z: number): void; setOrientation(a: number, b: number, c: number, d: number, e: number, f: number): void };
+      ll.setPosition(this.lpos[0], this.lpos[1], this.lpos[2]); ll.setOrientation(fx, 0, fz, 0, 1, 0);
+    }
+  }
+  setMasterVolume(v: number) { this.volume = v; if (this.master) this.master.gain.value = v; }
+  /** 0..100 */
+  setLucidity(l: number) { this.lucidity = l; }
+  /** 0..1 muffle (rx_pills). */
+  setMuffle(a: number) {
+    this.muffleAmt = a;
+    if (!this.ctx) return;
+    const f = 22000 * Math.pow(500 / 22000, a);
+    this.muffle.frequency.setTargetAtTime(f, this.ctx.currentTime, 0.25);
+    this.master.gain.setTargetAtTime(this.volume * (1 - a * 0.25), this.ctx.currentTime, 0.25);
+  }
+  /** 0..1 floor-collapse tremor rumble. */
+  setTremor(a: number) { this.tremor = a; if (this.drone) this.drone.gains.rumble!.gain.setTargetAtTime(0.05 + a * 0.5, this.ctx!.currentTime, 0.4); }
+  setBiome(b: Biome) {
+    this.biome = b;
+    if (!this.ctx) { this.pendingBiome = b; return; }
+    this.applyBiome();
+  }
+
+  // ───────── drone ─────────
+  private startDrone() {
+    const c = this.ctx!;
+    const gains: Record<string, GainNode> = {}, filters: Record<string, BiquadFilterNode> = {};
+    const oscs: OscillatorNode[] = [], nodes: AudioNode[] = [];
+    const mk = (name: string, type: OscillatorType, f: number, lp: number) => {
+      const o = c.createOscillator(); o.type = type; o.frequency.value = f;
+      const fl = c.createBiquadFilter(); fl.type = "lowpass"; fl.frequency.value = lp; fl.Q.value = 2;
+      const g = c.createGain(); g.gain.value = 0;
+      o.connect(fl); fl.connect(g); g.connect(this.bus); o.start();
+      oscs.push(o); gains[name] = g; filters[name] = fl; nodes.push(o, fl, g);
+      return o;
+    };
+    mk("a", "sawtooth", 41, 150); mk("b", "sawtooth", 41.4, 130); mk("c", "sine", 55, 200); mk("hum", "square", 100, 600);
+    // rumble noise
+    const n = this.noiseSrc(this.brown, true); const nf = c.createBiquadFilter(); nf.type = "lowpass"; nf.frequency.value = 180;
+    const ng = c.createGain(); ng.gain.value = 0.05; n.connect(nf); nf.connect(ng); ng.connect(this.bus); n.start();
+    gains.rumble = ng; filters.rumble = nf; nodes.push(n, nf, ng);
+    // air / wind noise
+    const w = this.noiseSrc(this.white, true); const wf = c.createBiquadFilter(); wf.type = "bandpass"; wf.frequency.value = 600; wf.Q.value = 0.6;
+    const wg = c.createGain(); wg.gain.value = 0; w.connect(wf); wf.connect(wg); wg.connect(this.bus); w.start();
+    gains.air = wg; filters.air = wf; nodes.push(w, wf, wg);
+    // slow LFO modulating filters
+    const lfo = c.createOscillator(); lfo.frequency.value = 0.07; const lg = c.createGain(); lg.gain.value = 60;
+    lfo.connect(lg); lg.connect(filters.a!.frequency); lg.connect(filters.b!.frequency); lfo.start();
+    const lfo2 = c.createOscillator(); lfo2.frequency.value = 0.11; const lg2 = c.createGain(); lg2.gain.value = 250; lfo2.connect(lg2); lg2.connect(wf.frequency); lfo2.start();
+    nodes.push(lfo, lg, lfo2, lg2);
+    this.drone = { nodes, oscs, gains, filters, lfo };
+  }
+  private applyBiome() {
+    if (!this.drone || !this.ctx) return;
+    const t = this.ctx.currentTime, g = this.drone.gains, f = this.drone.filters, o = this.drone.oscs;
+    const set = (n: string, v: number) => g[n]!.gain.setTargetAtTime(v, t, 1.5);
+    switch (this.biome) {
+      case "timber_shafts": o[0]!.frequency.setTargetAtTime(41, t, 1); o[1]!.frequency.setTargetAtTime(41.4, t, 1); set("a", 0.07); set("b", 0.05); set("c", 0.04); set("hum", 0); set("air", 0.02); this.reverbGain.gain.setTargetAtTime(0.45, t, 1); break;
+      case "seepage": o[0]!.frequency.setTargetAtTime(36, t, 1); o[1]!.frequency.setTargetAtTime(36.5, t, 1); set("a", 0.05); set("b", 0.05); set("c", 0.06); set("hum", 0); set("air", 0.05); f.air!.frequency.setTargetAtTime(380, t, 1); this.reverbGain.gain.setTargetAtTime(0.8, t, 1); break;
+      case "sub_basalt": o[0]!.frequency.setTargetAtTime(48, t, 1); o[1]!.frequency.setTargetAtTime(48.3, t, 1); set("a", 0.05); set("b", 0.03); set("c", 0.03); set("hum", 0.012); o[3]!.frequency.setTargetAtTime(100, t, 0.5); set("air", 0.02); this.reverbGain.gain.setTargetAtTime(0.65, t, 1); break;
+      case "scribble_core": o[0]!.frequency.setTargetAtTime(40.7, t, 1); o[1]!.frequency.setTargetAtTime(57.6, t, 1); o[2]!.frequency.setTargetAtTime(86, t, 1); set("a", 0.06); set("b", 0.05); set("c", 0.04); set("hum", 0.006); o[3]!.frequency.setTargetAtTime(143, t, 0.5); set("air", 0.04); f.air!.frequency.setTargetAtTime(1600, t, 1); this.reverbGain.gain.setTargetAtTime(0.9, t, 1); break;
+    }
+    void f;
+  }
+
+  // ───────── per-frame ─────────
+  update(dt: number) {
+    if (!this.ready()) return;
+    const c = this.ctx!;
+    // ambient random events
+    const T = this.timers;
+    const ev = (k: keyof typeof T, lo: number, hi: number, fn: () => void) => { T[k] -= dt; if (T[k] <= 0) { T[k] = rr(lo, hi); fn(); } };
+    const around = (r0: number, r1: number): Vec3 => { const a = rr(0, 6.28), r = rr(r0, r1); return [this.lpos[0] + Math.cos(a) * r, this.lpos[1] + rr(-0.5, 1.5), this.lpos[2] + Math.sin(a) * r]; };
+    const b = this.biome;
+    ev("drip", b === "seepage" ? 0.9 : 6, b === "seepage" ? 3 : 18, () => this.drip(around(2, 14)));
+    if (b === "timber_shafts") ev("creak", 5, 14, () => this.creak(around(3, 12)));
+    ev("thud", 16, 40, () => this.distantThud(around(15, 30)));
+    if (b === "sub_basalt") ev("zap", 7, 22, () => this.zap(around(4, 12)));
+    if (b === "scribble_core" || this.lucidity < 45) ev("whisper", 12, 30, () => { if (this.lucidity < 60) this.playHallucination("whisper", [rr(-6, 6), 0.5, rr(-6, 6)], rr(0.8, 1.2), 1600); });
+    // heartbeat
+    const stress = Math.max(0, (50 - this.lucidity) / 50);
+    if (stress > 0) {
+      this.hbT -= dt;
+      if (this.hbT <= 0) {
+        this.hbT = 1.05 - stress * 0.62;
+        this.heartbeat(0.12 + stress * 0.55);
+      }
+    }
+    this.ringGain?.gain.setTargetAtTime(this.lucidity < 25 ? ((25 - this.lucidity) / 25) * 0.012 : 0, c.currentTime, 0.4);
+  }
+
+  /** Call each frame with horizontal speed (m/s); triggers footsteps by distance travelled. */
+  moveUpdate(dt: number, speed: number, crouch: boolean, sprint: boolean, quietFactor = 1) {
+    if (speed < 0.3) { this.stepAcc = 0.6; return; }
+    this.stepAcc += speed * dt;
+    const stride = crouch ? 1.15 : sprint ? 2.3 : 1.75;
+    if (this.stepAcc >= stride) { this.stepAcc -= stride; this.footstep(crouch, sprint, quietFactor); }
+  }
+
+  // ───────── sfx ─────────
+  footstep(crouch = false, sprint = false, quiet = 1) {
+    if (!this.ready()) return;
+    const c = this.ctx!, t = c.currentTime;
+    const vol = (crouch ? 0.3 : sprint ? 1.0 : 0.62) * quiet;
+    const o = this.out({ rev: this.biome === "sub_basalt" ? 0.5 : 0.25, gain: vol });
+    const v = rr(0.85, 1.15);
+    switch (this.biome) {
+      case "timber_shafts":
+        this.burst(t, 0.1, o, { f0: 900 * v, f1: 300, q: 0.8, gain: 0.5 }); this.tone(72 * v, "sine", t, 0.11, 0.35, o, 45); this.burst(t + 0.03, 0.05, o, { type: "highpass", f0: 3000, gain: 0.08 }); break;
+      case "seepage":
+        this.burst(t, 0.16, o, { f0: 1500 * v, f1: 500, q: 0.5, gain: 0.5 }); this.tone(380 * v, "sine", t + 0.02, 0.09, 0.14, o, 900 * v); this.tone(60, "sine", t, 0.1, 0.25, o, 40); break;
+      case "sub_basalt":
+        this.burst(t, 0.045, o, { type: "highpass", f0: 1800 * v, gain: 0.5 }); this.tone(95 * v, "sine", t, 0.09, 0.4, o, 60); this.burst(t + 0.01, 0.09, o, { f0: 600, q: 2, gain: 0.12 }); break;
+      case "scribble_core":
+        this.burst(t, 0.14, o, { f0: 3400 * v, f1: 1800, q: 1.4, gain: 0.35 }); this.burst(t + 0.05, 0.1, o, { f0: 5200, q: 3, gain: 0.12 }); this.tone(65, "sine", t, 0.1, 0.2, o, 40); break;
+    }
+  }
+  headlampClick(on: boolean) {
+    if (!this.ready()) return;
+    const t = this.ctx!.currentTime; const o = this.out({ gain: 0.55 });
+    this.burst(t, 0.012, o, { type: "highpass", f0: 2500, gain: 0.7, attack: 0.001 });
+    this.tone(on ? 1800 : 1300, "square", t, 0.03, 0.1, o, on ? 1000 : 700);
+    this.tone(on ? 220 : 160, "sine", t + 0.004, 0.05, 0.25, o, 100);
+    if (on) this.burst(t + 0.02, 0.18, o, { f0: 120, q: 8, gain: 0.04 });
+  }
+  weapon(itemId: string, kind: WeaponSound, pos?: XYZ) {
+    if (!this.ready()) return;
+    const c = this.ctx!, t = c.currentTime;
+    const o = this.out({ pos, rev: 0.35 });
+    const loud = itemId === "rusty_revolver";
+    if (kind === "equip") { this.burst(t, 0.05, o, { f0: 1400, q: 3, gain: 0.15 }); this.tone(900, "sine", t + 0.02, 0.04, 0.05, o); return; }
+    if (kind === "empty") { this.tone(1500, "square", t, 0.02, 0.1, o, 900); this.burst(t, 0.01, o, { type: "highpass", f0: 3000, gain: 0.3 }); return; }
+    switch (itemId) {
+      case "pickaxe": case "shovel":
+        if (kind === "swing" || kind === "charge") { this.burst(t, kind === "charge" ? 0.32 : 0.2, o, { f0: 300, f1: 1700, q: 0.9, gain: kind === "charge" ? 0.35 : 0.25, attack: 0.05 }); }
+        else if (kind === "hit") { this.tone(130, "sine", t, 0.14, 0.6, o, 50); this.burst(t, 0.07, o, { f0: 2400, q: 2, gain: 0.35 }); if (itemId === "pickaxe") this.tone(1900, "triangle", t, 0.25, 0.12, o, 1700); else this.tone(420, "square", t, 0.08, 0.12, o, 300); }
+        break;
+      case "rusty_revolver":
+        if (kind === "fire") {
+          this.burst(t, 0.45, o, { type: "lowpass", f0: 5000, f1: 250, q: 0.5, gain: 1.0, attack: 0.001 });
+          this.tone(110, "sine", t, 0.4, 0.9, o, 32); this.tone(2200, "sine", t, 0.5, 0.06, o, 2100);
+          this.burst(t + 0.02, 0.9, this.out({ rev: 1.4, gain: 0.4 }), { f0: 800, q: 0.4, gain: 0.5 });
+        }
+        break;
+      case "rivet_gun":
+        if (kind === "fire") { this.burst(t, 0.05, o, { type: "highpass", f0: 2000, gain: 0.7, attack: 0.001 }); this.tone(170, "square", t, 0.1, 0.4, o, 70); this.tone(2600, "sine", t + 0.02, 0.16, 0.12, o, 2300); this.burst(t + 0.09, 0.08, o, { f0: 900, q: 4, gain: 0.2 }); }
+        break;
+      case "flare_gun":
+        if (kind === "fire") { this.burst(t, 0.14, o, { type: "lowpass", f0: 3200, f1: 400, gain: 0.7, attack: 0.002 }); this.tone(220, "sine", t, 0.2, 0.5, o, 60); this.burst(t + 0.1, 0.7, o, { type: "highpass", f0: 4500, gain: 0.15, attack: 0.05 }); }
+        break;
+      case "road_flare":
+        if (kind === "use" || kind === "fire") { for (let i = 0; i < 4; i++) this.burst(t + i * 0.045, 0.05, o, { type: "highpass", f0: 3500, gain: 0.3 }); this.burst(t + 0.2, 1.1, o, { type: "highpass", f0: 5000, gain: 0.22, attack: 0.1 }); this.tone(300, "sawtooth", t + 0.2, 0.4, 0.05, o, 800); }
+        break;
+      case "rx_pills":
+        if (kind === "use") { for (let i = 0; i < 6; i++) this.burst(t + i * 0.05 + rr(0, 0.02), 0.025, o, { f0: rr(3000, 5000), q: 6, gain: 0.25 }); this.burst(t + 0.5, 0.25, o, { f0: 600, f1: 300, gain: 0.15 }); this.tone(130, "sine", t + 0.55, 0.15, 0.2, o, 90); }
+        break;
+      case "med_kit":
+        if (kind === "use") { this.burst(t, 0.5, o, { f0: 1800, f1: 3200, q: 0.7, gain: 0.25, attack: 0.1 }); this.tone(300, "square", t + 0.6, 0.05, 0.1, o); }
+        break;
+      case "pocket_watch":
+        if (kind === "use") { for (let i = 0; i < 4; i++) { this.tone(i % 2 ? 1700 : 2100, "sine", t + i * 0.37, 0.04, 0.2, o); this.burst(t + i * 0.37, 0.015, o, { type: "highpass", f0: 5000, gain: 0.2 }); } this.tone(3100, "sine", t + 1.5, 0.5, 0.04, this.out({ rev: 1 })); }
+        break;
+      default:
+        if (kind === "swing") this.burst(t, 0.18, o, { f0: 400, f1: 1200, gain: 0.2, attack: 0.04 });
+    }
+    void loud;
+  }
+  hurt(amount = 20) {
+    if (!this.ready()) return;
+    const t = this.ctx!.currentTime; const o = this.out({ gain: Math.min(1, 0.45 + amount / 50) });
+    this.tone(90, "sine", t, 0.25, 0.8, o, 35);
+    this.burst(t, 0.12, o, { f0: 700, f1: 200, q: 0.7, gain: 0.5 });
+    const g = this.ctx!.createBiquadFilter(); g.type = "bandpass"; g.frequency.value = 700; g.Q.value = 3; g.connect(o);
+    this.tone(150, "sawtooth", t + 0.02, 0.3, 0.35, g, 70);
+  }
+  heartbeat(vol = 0.3) {
+    if (!this.ready()) return;
+    const c = this.ctx!, t = c.currentTime;
+    const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 140; lp.connect(this.bus);
+    const o = c.createGain(); o.gain.value = vol; o.connect(lp);
+    this.tone(60, "sine", t, 0.14, 1, o, 42, 0.01);
+    this.tone(50, "sine", t + 0.17, 0.16, 0.75, o, 36, 0.01);
+  }
+  drip(pos: XYZ) {
+    if (!this.ready()) return;
+    const t = this.ctx!.currentTime; const o = this.out({ pos, rev: 0.9, gain: 0.5 });
+    const f = rr(900, 2200);
+    this.tone(f, "sine", t, 0.07, 0.45, o, f * 0.45); this.tone(f * 2.3, "sine", t, 0.04, 0.08, o, f);
+  }
+  private creak(pos: XYZ) {
+    const t = this.ctx!.currentTime; const o = this.out({ pos, rev: 0.7, gain: 0.35 });
+    const f = rr(90, 180), d = rr(0.6, 1.6);
+    const filt = this.ctx!.createBiquadFilter(); filt.type = "bandpass"; filt.Q.value = 9; filt.frequency.value = rr(500, 1100); filt.connect(o);
+    this.tone(f, "sawtooth", t, d, 0.5, filt, f * rr(0.7, 1.4), 0.15);
+  }
+  private distantThud(pos: XYZ) {
+    const t = this.ctx!.currentTime; const o = this.out({ pos, rev: 1.2, gain: 0.55 });
+    this.tone(60, "sine", t, 0.6, 0.9, o, 28); this.burst(t, 0.5, o, { type: "lowpass", f0: 600, f1: 90, gain: 0.7, brown: true });
+    if (Math.random() < 0.6) for (let i = 0; i < 6; i++) this.burst(t + 0.2 + i * rr(0.05, 0.14), 0.05, o, { f0: rr(400, 1500), q: 2, gain: 0.12 }); // gravel trickle
+  }
+  private zap(pos: XYZ) {
+    const t = this.ctx!.currentTime; const o = this.out({ pos, rev: 0.5, gain: 0.35 });
+    for (let i = 0; i < 5; i++) this.burst(t + i * 0.02, 0.02, o, { type: "highpass", f0: rr(2000, 5000), gain: 0.5 });
+    this.tone(100, "square", t, 0.4, 0.08, o, 100);
+  }
+
+  /** Generic positional sfx for server `fx` messages. */
+  playFx(kind: FxKind, pos?: XYZ) {
+    if (!this.ready()) return;
+    const c = this.ctx!, t = c.currentTime;
+    const o = this.out({ pos, rev: 0.5 });
+    switch (kind) {
+      case "hit": this.tone(120, "sine", t, 0.14, 0.6, o, 50); this.burst(t, 0.07, o, { f0: 2200, q: 2, gain: 0.3 }); break;
+      case "hurt": this.hurt(20); break;
+      case "shatter": case "dust_pop":
+        this.burst(t, 0.12, o, { f0: 2800, f1: 900, q: 0.6, gain: 0.6, attack: 0.001 });
+        for (let i = 0; i < 10; i++) this.burst(t + 0.03 + i * rr(0.01, 0.04), 0.03, o, { f0: rr(2500, 7000), q: 4, gain: 0.15 });
+        this.tone(1250, "triangle", t, 0.45, 0.07, o, 400); break;
+      case "static_shriek": {
+        const ws = c.createWaveShaper(); const curve = new Float32Array(256); for (let i = 0; i < 256; i++) { const x = i / 128 - 1; curve[i] = Math.tanh(x * 6); } ws.curve = curve; ws.connect(o);
+        this.burst(t, 0.7, ws, { type: "highpass", f0: 1500, q: 0.5, gain: 0.5 });
+        this.tone(2800, "sawtooth", t, 0.65, 0.12, ws, 4400);
+        this.tone(1900, "square", t, 0.65, 0.07, ws, 900);
+        break; }
+      case "flash": this.burst(t, 0.2, o, { type: "highpass", f0: 3000, gain: 0.3 }); break;
+      case "pickup": this.tone(660, "sine", t, 0.07, 0.2, o); this.tone(990, "sine", t + 0.06, 0.12, 0.2, o); this.burst(t, 0.03, o, { f0: 3500, q: 5, gain: 0.1 }); break;
+      case "banked": [523, 659, 784, 1047].forEach((f, i) => this.tone(f, "triangle", t + i * 0.08, 0.5, 0.2, o)); this.burst(t, 0.3, o, { f0: 5000, q: 6, gain: 0.08 }); break;
+      case "down": this.tone(55, "sine", t, 1.2, 0.8, o, 25); this.burst(t, 0.6, o, { type: "lowpass", f0: 800, f1: 80, gain: 0.5 }); break;
+      case "revive": [262, 330, 392].forEach((f, i) => this.tone(f, "sine", t + i * 0.12, 0.8, 0.18, o)); break;
+      case "gunshot": this.weapon("rusty_revolver", "fire", pos); break;
+      case "swing": this.weapon("pickaxe", "swing", pos); break;
+      case "flare_burst": this.weapon("road_flare", "use", pos); break;
+      case "break_barricade":
+        for (let i = 0; i < 4; i++) { this.burst(t + i * 0.06, 0.08, o, { f0: rr(300, 900), q: 3, gain: 0.5 }); this.tone(rr(110, 200), "square", t + i * 0.06, 0.1, 0.25, o, 60); }
+        this.burst(t + 0.25, 0.6, o, { type: "lowpass", f0: 2000, f1: 200, gain: 0.3 }); break;
+      case "foreman_roar": {
+        const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 500; lp.connect(o);
+        const lf = c.createOscillator(); lf.frequency.value = 9; const lg = c.createGain(); lg.gain.value = 300; lf.connect(lg); lg.connect(lp.frequency); lf.start(t); lf.stop(t + 2.6);
+        this.tone(58, "sawtooth", t, 2.4, 0.8, lp, 38, 0.3); this.tone(87, "sawtooth", t, 2.4, 0.5, lp, 52, 0.3);
+        for (let i = 0; i < 14; i++) this.tone(rr(1500, 4000), "triangle", t + rr(0.3, 2), 0.08, 0.06, o);
+        break; }
+    }
+  }
+  /** Positional world sfx: (x,y,z) in world space. */
+  playAt(pos: XYZ, kind: "drip" | "thud" | "creak" | "zap" | "footstep") {
+    if (!this.ready()) return;
+    if (kind === "drip") this.drip(pos); else if (kind === "thud") this.distantThud(pos); else if (kind === "creak") this.creak(pos); else if (kind === "zap") this.zap(pos);
+    else { const t = this.ctx!.currentTime; const o = this.out({ pos, rev: 0.4, gain: 0.7 }); this.burst(t, 0.1, o, { f0: 800, f1: 300, gain: 0.5 }); this.tone(75, "sine", t, 0.1, 0.4, o, 45); }
+  }
+
+  /**
+   * Hallucination audio from the server: soundId e.g. "whisper", "footsteps", "breath", "scratch", "reverse_voice", "knock", "chain", "static".
+   * offset is relative to the listener in world axes; pitch scales formants/tone; durationMs total length.
+   */
+  playHallucination(soundId: string, offset: XYZ, pitch = 1, durationMs = 1500) {
+    if (!this.ready()) return;
+    const c = this.ctx!, t = c.currentTime, dur = Math.max(0.2, durationMs / 1000);
+    const off = xyz(offset);
+    const start: Vec3 = [this.lpos[0] + off[0], this.lpos[1] + off[1], this.lpos[2] + off[2]];
+    const kinds = ["whisper", "footsteps", "breath", "scratch", "reverse_voice", "knock", "chain", "static"];
+    let id = soundId;
+    if (!kinds.includes(id)) {
+      if (id.startsWith("whisper")) id = "whisper"; else if (id.includes("foot") || id.includes("step")) id = "footsteps"; else if (id.includes("voice") || id.includes("mimic")) id = "reverse_voice";
+      else { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0; id = kinds[h % kinds.length]!; }
+    }
+    const g = c.createGain(); g.gain.value = 1;
+    const p = this.makePanner(start); g.connect(p); p.connect(this.bus);
+    const send = c.createGain(); send.gain.value = 0.7; g.connect(send); send.connect(this.reverbIn);
+    // drift the source slowly so it feels alive
+    if (p.positionX && id !== "footsteps") {
+      const end: Vec3 = [start[0] + rr(-1.5, 1.5), start[1], start[2] + rr(-1.5, 1.5)];
+      p.positionX.linearRampToValueAtTime(end[0], t + dur); p.positionZ.linearRampToValueAtTime(end[2], t + dur);
+    }
+    switch (id) {
+      case "whisper": {
+        const syl = Math.max(3, Math.floor(dur * 5));
+        for (let i = 0; i < syl; i++) {
+          const st = t + (i / syl) * dur, sd = (dur / syl) * rr(0.5, 0.95);
+          const f1 = rr(500, 1100) * pitch, f2 = rr(1700, 2800) * pitch;
+          this.burst(st, sd, g, { type: "bandpass", f0: f1, f1: f1 * rr(0.8, 1.2), q: 5, gain: rr(0.5, 0.9), attack: sd * 0.3 });
+          this.burst(st, sd, g, { type: "bandpass", f0: f2, f1: f2 * rr(0.8, 1.2), q: 7, gain: rr(0.2, 0.5), attack: sd * 0.3 });
+          this.burst(st, sd, g, { type: "highpass", f0: 5500, gain: 0.25, attack: sd * 0.2 });
+        }
+        break; }
+      case "footsteps": {
+        const n = Math.max(3, Math.floor(dur / 0.52));
+        for (let i = 0; i < n; i++) {
+          const st = t + i * (dur / n);
+          const k = 1 - i / n; // approach the listener
+          if (p.positionX) { p.positionX.linearRampToValueAtTime(this.lpos[0] + off[0] * k, st); p.positionZ.linearRampToValueAtTime(this.lpos[2] + off[2] * k, st); }
+          this.burst(st, 0.1, g, { f0: 800 * pitch, f1: 300, q: 0.8, gain: 0.6 }); this.tone(75 * pitch, "sine", st, 0.1, 0.5, g, 45);
+        }
+        break; }
+      case "breath": {
+        const cycles = Math.max(1, Math.floor(dur / 1.6));
+        for (let i = 0; i < cycles; i++) { const st = t + i * (dur / cycles); this.burst(st, 0.7, g, { type: "bandpass", f0: 900 * pitch, f1: 500 * pitch, q: 0.8, gain: 0.55, attack: 0.3 }); this.burst(st + 0.8, 0.7, g, { type: "bandpass", f0: 600 * pitch, f1: 1000 * pitch, q: 0.8, gain: 0.45, attack: 0.3 }); }
+        break; }
+      case "scratch": {
+        const n = Math.floor(dur * 14);
+        for (let i = 0; i < n; i++) this.burst(t + (i / n) * dur + rr(0, 0.03), rr(0.02, 0.07), g, { f0: rr(3000, 6500) * pitch, q: 4, gain: rr(0.2, 0.6) });
+        break; }
+      case "reverse_voice": {
+        const filt1 = c.createBiquadFilter(); filt1.type = "bandpass"; filt1.frequency.value = 700 * pitch; filt1.Q.value = 6;
+        const filt2 = c.createBiquadFilter(); filt2.type = "bandpass"; filt2.frequency.value = 1900 * pitch; filt2.Q.value = 8;
+        filt1.connect(g); filt2.connect(g);
+        const o = c.createOscillator(); o.type = "sawtooth"; o.frequency.setValueAtTime(110 * pitch, t); o.frequency.linearRampToValueAtTime(150 * pitch, t + dur * 0.8); o.frequency.linearRampToValueAtTime(90 * pitch, t + dur);
+        const env = c.createGain(); env.gain.setValueAtTime(0.0001, t); env.gain.exponentialRampToValueAtTime(0.8, t + dur * 0.85); env.gain.linearRampToValueAtTime(0, t + dur); // swell then cut = reversed
+        o.connect(env); env.connect(filt1); env.connect(filt2);
+        const fm = c.createOscillator(); fm.frequency.value = 4; const fg = c.createGain(); fg.gain.value = 500; fm.connect(fg); fg.connect(filt1.frequency); fm.start(t); fm.stop(t + dur + 0.1);
+        o.start(t); o.stop(t + dur + 0.1); this.track(o, dur);
+        break; }
+      case "knock": {
+        const n = 3;
+        for (let i = 0; i < n; i++) { const st = t + i * 0.28 * (dur > 1 ? 1 : 0.6); this.tone(95 * pitch, "sine", st, 0.18, 0.9, g, 55); this.burst(st, 0.05, g, { f0: 1500, q: 2, gain: 0.4 }); }
+        break; }
+      case "chain": {
+        const n = Math.floor(dur * 9);
+        for (let i = 0; i < n; i++) { const st = t + (i / n) * dur + rr(0, 0.05); this.tone(rr(1800, 3400) * pitch, "triangle", st, 0.12, 0.2, g, rr(1200, 2600)); this.burst(st, 0.03, g, { f0: rr(2500, 6000), q: 5, gain: 0.25 }); }
+        break; }
+      default: { // static
+        this.burst(t, dur, g, { type: "bandpass", f0: 2200 * pitch, f1: 1500 * pitch, q: 0.4, gain: 0.5, attack: 0.1 });
+        this.tone(60 * pitch, "square", t, dur, 0.12, g, 60);
+      }
+    }
+  }
+
+  dispose() {
+    this.cleanup.forEach((f) => f()); this.cleanup = [];
+    this.drone?.oscs.forEach((o) => { try { o.stop(); } catch { /* */ } });
+    void this.ctx?.close(); this.ctx = null;
+  }
+}

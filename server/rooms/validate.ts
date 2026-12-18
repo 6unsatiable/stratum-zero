@@ -1,0 +1,90 @@
+import { HOTBAR_SLOTS, type CharacterConfig, type ClientMsg, type ActionKind } from "@stratum/shared";
+import { sanitizeUpgrades } from "./state";
+
+const isObj = (o: unknown): o is Record<string, unknown> => typeof o === "object" && o !== null && !Array.isArray(o);
+const num = (v: unknown, d = 0): number => (typeof v === "number" && Number.isFinite(v) ? v : d);
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const int = (v: unknown, lo: number, hi: number, d: number): number => {
+  if (typeof v !== "number" || !Number.isFinite(v)) return d;
+  return clamp(Math.floor(v), lo, hi);
+};
+const hex = (v: unknown, d: string): string => (typeof v === "string" && /^#[0-9a-fA-F]{3,8}$/.test(v) ? v : d);
+const pick = <T extends string>(v: unknown, allowed: readonly T[], d: T): T => (allowed.includes(v as T) ? (v as T) : d);
+
+export const ACTION_KINDS: readonly ActionKind[] = ["primary", "secondary", "interact", "ping", "reality_check", "use"];
+
+export function sanitizeName(v: unknown): string {
+  const s = typeof v === "string" ? v.replace(/[^\p{L}\p{N} _.\-]/gu, "").trim().slice(0, 16) : "";
+  return s || "Miner";
+}
+
+export function sanitizeRoomCode(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const s = v.trim().toUpperCase();
+  return /^[A-Z0-9_-]{1,16}$/.test(s) ? s : null;
+}
+
+export function sanitizeCharacter(raw: unknown): CharacterConfig {
+  const r = isObj(raw) ? raw : {};
+  return {
+    bodyBuild: int(r.bodyBuild, 0, 2, 1) as CharacterConfig["bodyBuild"],
+    headStyle: int(r.headStyle, 0, 3, 0) as CharacterConfig["headStyle"],
+    hairStyle: int(r.hairStyle, 0, 4, 0) as CharacterConfig["hairStyle"],
+    skinTone: hex(r.skinTone, "#d9b99b"),
+    helmet: int(r.helmet, 0, 3, 0) as CharacterConfig["helmet"],
+    lampTint: pick(r.lampTint, ["#fff2cc", "#d8f0ff", "#ffd6a5"] as const, "#fff2cc"),
+    outerwear: int(r.outerwear, 0, 3, 0) as CharacterConfig["outerwear"],
+    coatColor: hex(r.coatColor, "#6b4f2a"),
+    gloveStyle: int(r.gloveStyle, 0, 2, 0) as CharacterConfig["gloveStyle"],
+    charm: int(r.charm, 0, 3, 0) as CharacterConfig["charm"],
+    trait: pick(r.trait, ["hypervigilant", "skeptic", "hauler", "quiet_step"] as const, "skeptic"),
+  };
+}
+
+/** Validate and normalise an untrusted client message. Returns null if unusable. */
+export function parseClientMsg(o: unknown): ClientMsg | null {
+  if (!isObj(o) || typeof o.t !== "string") return null;
+  switch (o.t) {
+    case "join": {
+      const roomCode = sanitizeRoomCode(o.roomCode);
+      if (!roomCode) return null;
+      return {
+        t: "join", roomCode, name: sanitizeName(o.name), character: sanitizeCharacter(o.character),
+        token: typeof o.token === "string" && o.token.length <= 64 ? o.token : undefined,
+        upgrades: sanitizeUpgrades(o.upgrades),
+      };
+    }
+    case "start": return { t: "start" };
+    case "return_hub": return { t: "return_hub" };
+    case "input": {
+      const mv = Array.isArray(o.move) ? o.move : [0, 0];
+      return {
+        t: "input",
+        seq: int(o.seq, 0, 2_000_000_000, 0),
+        dt: clamp(num(o.dt, 0), 0, 0.1),
+        move: [clamp(num(mv[0]), -1, 1), clamp(num(mv[1]), -1, 1)],
+        yaw: num(o.yaw) % (Math.PI * 200),
+        pitch: clamp(num(o.pitch), -1.55, 1.55),
+        headlamp: o.headlamp === true, crouch: o.crouch === true, sprint: o.sprint === true,
+      };
+    }
+    case "action": {
+      if (!ACTION_KINDS.includes(o.kind as ActionKind)) return null;
+      const d = Array.isArray(o.dir) ? o.dir : [0, 0, -1];
+      let dir: [number, number, number] = [num(d[0]), num(d[1]), num(d[2], -1)];
+      const l = Math.hypot(...dir);
+      dir = l > 1e-6 ? [dir[0] / l, dir[1] / l, dir[2] / l] : [0, 0, -1];
+      return {
+        t: "action", kind: o.kind as ActionKind, slot: int(o.slot, -1, HOTBAR_SLOTS - 1, -1), dir,
+        targetId: typeof o.targetId === "string" ? o.targetId.slice(0, 40) : undefined,
+      };
+    }
+    case "hotbar": return { t: "hotbar", slot: int(o.slot, 0, HOTBAR_SLOTS - 1, 0) };
+    case "elevator": {
+      const c = o.choice;
+      return c === "bank" || c === "push" || c === "extract" ? { t: "elevator", choice: c } : null;
+    }
+    case "ping_keepalive": return { t: "ping_keepalive", ts: num(o.ts) };
+    default: return null;
+  }
+}

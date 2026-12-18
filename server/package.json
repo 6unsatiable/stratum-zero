@@ -7,8 +7,16 @@
     "dev": "tsx watch index.ts",
     "start": "tsx index.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "build": "tsc -p tsconfig.json"
+    "build": "tsc -p tsconfig.json",
+    "test": "tsx test/bot.ts"
   },
-  "dependencies": { "@stratum/shared": "*", "ws": "^8.18.0" },
-  "devDependencies": { "@types/node": "^22.0.0", "@types/ws": "^8.5.12", "tsx": "^4.19.0" }
+  "dependencies": {
+    "@stratum/shared": "*",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/ws": "^8.5.12",
+    "tsx": "^4.19.0"
+  }
 }

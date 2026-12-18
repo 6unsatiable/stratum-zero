@@ -1,0 +1,783 @@
+import * as THREE from "three";
+import {
+  Cell, CELL_SIZE, CEILING_HEIGHT, hasFreightElevator, isWalkable, mulberry32, roomCenterWorld,
+  type Biome, type Level, type Rng, type Room, type Vec3,
+} from "@stratum/shared";
+import { applyPS1 } from "../engine/renderer";
+import { TextureSet, type TexKind } from "./textures";
+
+/**
+ * buildFloorMesh(level, biome) -> FloorMesh
+ *   - modular tunnel from the Level grid, merged per (material, 6x6-cell chunk)
+ *   - biome-specific props, special spawn lift / freight elevator / loot room decor
+ *   - floor.update(dt, time, camPos) animates flicker, water, graphite hatch, dust motes, and assigns the 2 pooled point lights
+ *   - floor.dispose() frees geometries, materials, textures
+ * World axes: x = cellX*4, z = cellY*4, y up (see shared/movement.ts).
+ */
+
+const H = CEILING_HEIGHT;
+const C = CELL_SIZE;
+const CHUNK = 6 * C;
+
+export interface LightSource {
+  pos: THREE.Vector3; color: THREE.Color; intensity: number; distance: number;
+  /** returns multiplier 0..1.2 for time t (seconds) */
+  flicker?: (t: number) => number;
+}
+export interface MirrorPlane {
+  kind: "water" | "elevator";
+  point: Vec3; normal: Vec3;
+  /** XZ region in which this plane is "active" (objects inside get a mirrored proxy) */
+  region: { minX: number; maxX: number; minZ: number; maxZ: number };
+}
+export interface LevelBounds { minX: number; minZ: number; maxX: number; maxZ: number; width: number; depth: number; center: [number, number] }
+
+export interface FloorMesh {
+  group: THREE.Group;
+  biome: Biome;
+  level: Level;
+  spawnPos: Vec3;
+  exitPos: Vec3;
+  exitIsFreight: boolean;
+  bounds: LevelBounds;
+  mirrors: MirrorPlane[];
+  lightSources: LightSource[];
+  /** Animate flicker/water/hatch/dust and pick the nearest light sources for the 2 pooled point lights. */
+  update(dt: number, time: number, camPos: THREE.Vector3): void;
+  stats(): { meshes: number; triangles: number };
+  dispose(): void;
+}
+
+export function getLevelBounds(level: Level): LevelBounds {
+  const maxX = level.w * C, maxZ = level.h * C;
+  return { minX: 0, minZ: 0, maxX, maxZ, width: maxX, depth: maxZ, center: [maxX / 2, maxZ / 2] };
+}
+
+// ───────────────────────── geometry builder ─────────────────────────
+
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
+const _v = new THREE.Vector3(), _n = new THREE.Vector3(), _nm = new THREE.Matrix3();
+
+class GeoBuilder {
+  p: number[] = []; n: number[] = []; t: number[] = []; i: number[] = [];
+  constructor(public smooth = false) {}
+  get empty() { return this.i.length === 0; }
+
+  /** Subdivided quad: origin + u*(i/su) + v*(j/sv); normal = u x v. Interior vertices may be displaced. */
+  grid(o: Vec3, u: Vec3, v: Vec3, su: number, sv: number, uvScale: number, amp = 0, uvOff: [number, number] = [0, 0], flipU = false) {
+    const un = _n.set(...u).cross(_v.set(...v)).normalize().clone();
+    const base = this.p.length / 3;
+    const ul = Math.hypot(...u), vl = Math.hypot(...v);
+    for (let j = 0; j <= sv; j++) for (let i = 0; i <= su; i++) {
+      let x = o[0] + (u[0] * i) / su + (v[0] * j) / sv, y = o[1] + (u[1] * i) / su + (v[1] * j) / sv, z = o[2] + (u[2] * i) / su + (v[2] * j) / sv;
+      if (amp && i > 0 && i < su && j > 0 && j < sv) {
+        const d = (hash3(x, y, z) - 0.5) * 2 * amp;
+        x += un.x * d; y += un.y * d; z += un.z * d;
+      }
+      this.p.push(x, y, z); this.n.push(un.x, un.y, un.z);
+      const uu = ((i / su) * ul) / uvScale, vv = ((j / sv) * vl) / uvScale;
+      this.t.push((flipU ? ul / uvScale - uu : uu) + uvOff[0], vv + uvOff[1]);
+    }
+    const w = su + 1;
+    for (let j = 0; j < sv; j++) for (let i = 0; i < su; i++) {
+      const a = base + j * w + i, b = a + 1, c = a + w + 1, d = a + w;
+      this.i.push(a, b, c, a, c, d);
+    }
+  }
+
+  /** Append a transformed copy of a primitive geometry with world-space triplanar-ish UVs. */
+  add(g: THREE.BufferGeometry, pos: Vec3, scale: Vec3, rot: Vec3 = [0, 0, 0], uvScale = 1.5) {
+    _q.setFromEuler(_e.set(rot[0], rot[1], rot[2], "YXZ"));
+    _m.compose(_p.set(...pos), _q, _s.set(...scale));
+    _nm.getNormalMatrix(_m);
+    const gp = g.attributes.position!, gn = g.attributes.normal!;
+    const base = this.p.length / 3;
+    for (let k = 0; k < gp.count; k++) {
+      _v.fromBufferAttribute(gp, k).applyMatrix4(_m);
+      _n.fromBufferAttribute(gn, k).applyMatrix3(_nm).normalize();
+      this.p.push(_v.x, _v.y, _v.z); this.n.push(_n.x, _n.y, _n.z);
+      const ax = Math.abs(_n.x), ay = Math.abs(_n.y), az = Math.abs(_n.z);
+      if (ay >= ax && ay >= az) this.t.push(_v.x / uvScale, _v.z / uvScale);
+      else if (ax >= az) this.t.push(_v.z / uvScale, _v.y / uvScale);
+      else this.t.push(_v.x / uvScale, _v.y / uvScale);
+    }
+    if (g.index) for (let k = 0; k < g.index.count; k++) this.i.push(base + g.index.getX(k));
+    else for (let k = 0; k < gp.count; k++) this.i.push(base + k);
+  }
+
+  build(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(this.p, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(this.n, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(this.t, 2));
+    g.setIndex(this.i);
+    if (this.smooth) g.computeVertexNormals();
+    g.computeBoundingSphere();
+    return g;
+  }
+}
+
+function hash3(x: number, y: number, z: number): number {
+  let h = Math.imul(Math.round(x * 8) | 0, 374761393) ^ Math.imul(Math.round(y * 8) | 0, 668265263) ^ Math.imul(Math.round(z * 8) | 0, 2147483647);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+// ───────────────────────── builder ─────────────────────────
+
+type MatKey =
+  | "wallA" | "wallB" | "floor" | "plate" | "ceil" | "timber" | "rust" | "concrete" | "coal" | "crate" | "dark" | "hazard"
+  | "copper" | "chalk" | "tarp" | "ore" | "screen" | "lampWarm" | "lampRed" | "pit";
+
+class MatLib {
+  private m = new Map<string, THREE.Material>();
+  readonly tex: TextureSet;
+  tubes: THREE.MeshBasicMaterial[] = [];
+  hatch: THREE.MeshBasicMaterial[] = [];
+  water?: THREE.MeshPhongMaterial;
+  mirror?: THREE.MeshPhongMaterial;
+  screen?: THREE.MeshBasicMaterial;
+  constructor(seed: number, private biome: Biome) { this.tex = new TextureSet(seed); }
+  all() { return [...this.m.values()]; }
+
+  private lam(tex: TexKind, color = 0xffffff, opts: Partial<THREE.MeshLambertMaterialParameters> = {}, breathe = true) {
+    const mat = new THREE.MeshLambertMaterial({ map: this.tex.get(tex), color, ...opts });
+    return applyPS1(mat, { breathe });
+  }
+  private solid(color: number, breathe = false) { return applyPS1(new THREE.MeshLambertMaterial({ color, emissive: new THREE.Color(color).multiplyScalar(0.05) }), { breathe }); }
+
+  get(k: MatKey): THREE.Material {
+    let mat = this.m.get(k);
+    if (mat) return mat;
+    const b = this.biome;
+    switch (k) {
+      case "wallA": mat = b === "sub_basalt" ? this.lam("concrete", 0xd8dde4) : this.lam("coal", 0xffffff); break;
+      case "wallB": mat = b === "timber_shafts" ? this.lam("timber", 0xcfcfcf) : b === "seepage" ? this.lam("copper") : b === "sub_basalt" ? this.lam("rust", 0xb8b8b8) : this.lam("concrete", 0x9a9a9a); break;
+      case "floor": mat = this.lam(b === "timber_shafts" ? "floor_dirt" : b === "seepage" ? "floor_mud" : b === "sub_basalt" ? "floor_concrete" : "floor_graphite"); break;
+      case "plate": mat = this.lam("floor_plate", 0xd0d6dc, {}, false); break;
+      case "ceil": mat = this.lam(b === "timber_shafts" ? "ceil_planks" : b === "sub_basalt" ? "ceil_concrete" : "ceil_rock"); break;
+      case "timber": mat = this.lam("timber", 0xd8c8b8, {}, false); break;
+      case "rust": mat = this.lam("rust", 0xd0c0b8, {}, false); break;
+      case "concrete": mat = this.lam("concrete", 0xcfd4da, {}, false); break;
+      case "coal": mat = this.lam("coal", 0xdddddd, {}, false); break;
+      case "crate": mat = this.lam("crate", 0xe8e0d8, {}, false); break;
+      case "copper": mat = this.lam("copper", 0xffffff, {}, false); break;
+      case "hazard": mat = this.lam("hazard", 0xdddddd, {}, false); break;
+      case "dark": mat = this.solid(0x34383e); break;
+      case "ore": mat = this.solid(0x2b2b30); break;
+      case "tarp": mat = this.solid(0x2c3a33); break;
+      case "pit": mat = new THREE.MeshBasicMaterial({ color: 0x000000 }); break;
+      case "lampWarm": mat = applyPS1(new THREE.MeshBasicMaterial({ color: 0xd9aa6a }), { breathe: false }); break;
+      case "lampRed": mat = applyPS1(new THREE.MeshBasicMaterial({ color: 0xff3a22 }), { breathe: false }); break;
+      case "screen": { const s = applyPS1(new THREE.MeshBasicMaterial({ color: 0x2fcf80 }), { breathe: false }); this.screen = s; mat = s; break; }
+      case "chalk": mat = applyPS1(new THREE.MeshBasicMaterial({
+        map: this.tex.get("chalk"), transparent: true, alphaTest: 0.35, depthWrite: false, color: 0xb0aca0,
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      }), { breathe: true }); break;
+    }
+    this.m.set(k, mat!);
+    return mat!;
+  }
+  getTube(i: number) {
+    let t = this.tubes[i];
+    if (!t) { t = applyPS1(new THREE.MeshBasicMaterial({ color: 0xdfeaff }), { breathe: false }); this.tubes[i] = t; this.m.set(`tube${i}`, t); }
+    return t;
+  }
+  getHatch(i: number) {
+    let t = this.hatch[i];
+    if (!t) {
+      const tx = new THREE.CanvasTexture((this.tex.get("hatch").image as HTMLCanvasElement));
+      tx.colorSpace = THREE.SRGBColorSpace; tx.magFilter = THREE.NearestFilter; tx.minFilter = THREE.NearestMipmapLinearFilter;
+      tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.generateMipmaps = true;
+      this.extraTex.push(tx);
+      t = applyPS1(new THREE.MeshLambertMaterial({
+        map: tx, transparent: true, depthWrite: false, color: i ? 0xa0a0a8 : 0xe0e0e8, alphaTest: 0.2, emissive: 0x151518,
+        polygonOffset: true, polygonOffsetFactor: -2 - i, polygonOffsetUnits: -2 - i,
+      }), { breathe: true }) as unknown as THREE.MeshBasicMaterial;
+      this.hatch[i] = t; this.m.set(`hatch${i}`, t);
+    }
+    return t;
+  }
+  extraTex: THREE.Texture[] = [];
+  getWater() {
+    if (!this.water) {
+      const bump = this.tex.get("water_noise");
+      this.water = applyPS1(new THREE.MeshPhongMaterial({
+        color: 0x0c1a1e, specular: 0xaad0d8, shininess: 70, transparent: true, opacity: 0.72, depthWrite: false,
+        bumpMap: bump, bumpScale: 2.2,
+      }), { breathe: false });
+      this.m.set("water", this.water);
+    }
+    return this.water;
+  }
+  getMirror() {
+    if (!this.mirror) {
+      this.mirror = applyPS1(new THREE.MeshPhongMaterial({
+        map: this.tex.get("mirror"), color: 0x6a747c, specular: 0x444a50, shininess: 90, transparent: true, opacity: 0.6, depthWrite: false,
+      }), { breathe: false });
+      this.m.set("mirror", this.mirror);
+    }
+    return this.mirror;
+  }
+}
+
+// shared unit primitives (module level, never disposed -> tiny, constant)
+const BOX = new THREE.BoxGeometry(1, 1, 1);
+const CYL6 = new THREE.CylinderGeometry(1, 1, 1, 6);
+const CYL8 = new THREE.CylinderGeometry(1, 1, 1, 8);
+const CONE5 = new THREE.ConeGeometry(1, 1, 5);
+const ROCK = new THREE.IcosahedronGeometry(1, 0);
+const PRISM = new THREE.CylinderGeometry(1, 1, 1, 3);
+
+export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
+  const rng: Rng = mulberry32((level.seed ^ 0x9e3779b9) >>> 0);
+  const rnd = (a = 0, b = 1) => a + rng() * (b - a);
+  const rint = (a: number, b: number) => a + Math.floor(rng() * (b - a + 1));
+  const cellRng = (cx: number, cy: number, salt: number) => mulberry32((level.seed + Math.imul(cx + 1, 73856093) + Math.imul(cy + 1, 19349663) + salt * 83492791) >>> 0);
+
+  const mats = new MatLib(level.seed, biome);
+  const builders = new Map<string, { b: GeoBuilder; key: MatKey | string; mat: THREE.Material; shadow: boolean; reflect: boolean; order: number }>();
+  const chunkOf = (x: number, z: number) => `${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;
+  function B(key: MatKey, x: number, z: number, opts: { smooth?: boolean; shadow?: boolean; reflect?: boolean; order?: number; mat?: THREE.Material; name?: string } = {}): GeoBuilder {
+    const k = `${opts.name ?? key}|${chunkOf(x, z)}`;
+    let e = builders.get(k);
+    if (!e) {
+      e = { b: new GeoBuilder(opts.smooth), key, mat: opts.mat ?? mats.get(key), shadow: opts.shadow ?? false, reflect: opts.reflect ?? true, order: opts.order ?? 0 };
+      builders.set(k, e);
+    }
+    return e.b;
+  }
+  const lightSources: LightSource[] = [];
+  const mirrors: MirrorPlane[] = [];
+  const cellAt = (cx: number, cy: number) => (cx < 0 || cy < 0 || cx >= level.w || cy >= level.h ? Cell.Wall : (level.cells[cy * level.w + cx] as Cell));
+  const walk = (cx: number, cy: number) => isWalkable(level, cx, cy);
+  const roomAt = (cx: number, cy: number): Room | undefined => level.rooms.find((r) => cx >= r.x && cx < r.x + r.w && cy >= r.y && cy < r.y + r.h);
+
+  const exitRoom = level.rooms.find((r) => r.kind === "exit")!;
+  const spawnRoom = level.rooms.find((r) => r.kind === "spawn")!;
+  const freight = hasFreightElevator(level.floor);
+  const [exX, exZ] = roomCenterWorld(exitRoom);
+  const [spX, spZ] = roomCenterWorld(spawnRoom);
+
+  const isWet = (cx: number, cy: number) => {
+    if (biome !== "seepage") return false;
+    const t = cellAt(cx, cy);
+    if (t === Cell.Wall || t === Cell.Spawn || t === Cell.Exit) return false;
+    return hash3(cx * 0.37, 1, cy * 0.41) > 0.2;
+  };
+
+  // pick the elevator mirror face (middle cell of an exit-room side that borders solid rock)
+  let mirrorFace: { cx: number; cy: number; side: number } | null = null;
+  if (freight) {
+    const mx = exitRoom.x + 1, my = exitRoom.y + 1;
+    const cands: { cx: number; cy: number; side: number }[] = [
+      { cx: mx, cy: exitRoom.y, side: 0 }, { cx: mx, cy: exitRoom.y + 2, side: 1 },
+      { cx: exitRoom.x, cy: my, side: 2 }, { cx: exitRoom.x + 2, cy: my, side: 3 },
+    ];
+    const dirs = [[0, -1], [0, 1], [-1, 0], [1, 0]] as const;
+    mirrorFace = cands.find((c) => !walk(c.cx + dirs[c.side]![0], c.cy + dirs[c.side]![1])) ?? null;
+  }
+
+  // ── tunnel shell ──
+  const wallSides = [
+    // side: 0=N 1=S 2=W 3=E ; origin offset, u axis, normal-inward
+    { dx: 0, dy: -1 }, { dx: 0, dy: 1 }, { dx: -1, dy: 0 }, { dx: 1, dy: 0 },
+  ];
+  const wallDecals: { cx: number; cy: number; side: number; r: Rng }[] = [];
+  const wallFaces: { cx: number; cy: number; side: number }[] = [];
+
+  for (let cy = 0; cy < level.h; cy++) for (let cx = 0; cx < level.w; cx++) {
+    if (!walk(cx, cy)) continue;
+    const t = cellAt(cx, cy);
+    const x0 = cx * C, z0 = cy * C, xm = x0 + C / 2, zm = z0 + C / 2;
+    const wet = isWet(cx, cy);
+    // floor
+    if (!wet) {
+      const special = t === Cell.Spawn || t === Cell.Exit;
+      const g = B(special ? "plate" : "floor", xm, zm, { smooth: false, reflect: false, shadow: false });
+      g.grid([x0, 0, z0], [0, 0, C], [C, 0, 0], 2, 2, 2.0, special ? 0 : biome === "timber_shafts" ? 0.025 : 0.012, [cx * 2, cy * 2]);
+    } else {
+      const g = B("floor", xm, zm, { name: "water", mat: mats.getWater(), reflect: false, order: 3 });
+      g.grid([x0, 0.01, z0], [0, 0, C], [C, 0, 0], 2, 2, 3.0, 0, [cx, cy]);
+    }
+    // ceiling
+    const cg = B("ceil", xm, zm, { smooth: true });
+    cg.grid([x0, H, z0], [C, 0, 0], [0, 0, C], 2, 2, 2.0, biome === "sub_basalt" ? 0.02 : 0.2, [cx * 2, cy * 2]);
+    // walls
+    for (let s = 0; s < 4; s++) {
+      const nx = cx + wallSides[s]!.dx, ny = cy + wallSides[s]!.dy;
+      if (walk(nx, ny)) continue;
+      if (mirrorFace && mirrorFace.cx === cx && mirrorFace.cy === cy && mirrorFace.side === s) continue; // replaced by mirror recess
+      const r = cellRng(cx, cy, 10 + s);
+      const accentThreshold = biome === "seepage" ? 0.24 : biome === "sub_basalt" ? 0.14 : biome === "timber_shafts" ? 0.22 : 0.18;
+      const useB = r() < accentThreshold && cellAt(cx, cy) !== Cell.Spawn && cellAt(cx, cy) !== Cell.Exit;
+      const key: MatKey = useB ? "wallB" : "wallA";
+      const rock = biome !== "sub_basalt" || key === "wallB" && false;
+      const g = B(key, xm, zm, { smooth: rock && key === "wallA", shadow: false });
+      const amp = biome === "sub_basalt" ? 0.012 : key === "wallB" && biome !== "seepage" ? 0.02 : 0.1;
+      let o: Vec3, u: Vec3;
+      const v: Vec3 = [0, H, 0];
+      if (s === 0) { o = [x0, 0, z0]; u = [C, 0, 0]; }
+      else if (s === 1) { o = [x0 + C, 0, z0 + C]; u = [-C, 0, 0]; }
+      else if (s === 2) { o = [x0, 0, z0 + C]; u = [0, 0, -C]; }
+      else { o = [x0 + C, 0, z0]; u = [0, 0, C]; }
+      g.grid(o, u, v, 4, 4, 2.0, amp, [cx * 0.37 + s * 0.3, cy * 0.21]);
+      wallFaces.push({ cx, cy, side: s });
+    }
+  }
+  const faceCenter = (f: { cx: number; cy: number; side: number }, inset = 0.03): { p: Vec3; n: Vec3; u: Vec3 } => {
+    const x0 = f.cx * C, z0 = f.cy * C;
+    switch (f.side) {
+      case 0: return { p: [x0 + C / 2, 0, z0 + inset], n: [0, 0, 1], u: [1, 0, 0] };
+      case 1: return { p: [x0 + C / 2, 0, z0 + C - inset], n: [0, 0, -1], u: [-1, 0, 0] };
+      case 2: return { p: [x0 + inset, 0, z0 + C / 2], n: [1, 0, 0], u: [0, 0, -1] };
+      default: return { p: [x0 + C - inset, 0, z0 + C / 2], n: [-1, 0, 0], u: [0, 0, 1] };
+    }
+  };
+  const faceYaw = (n: Vec3) => Math.atan2(n[0], n[2]); // rotates +Z to point along normal
+  const addBoxAt = (key: MatKey, pos: Vec3, size: Vec3, rot: Vec3 = [0, 0, 0], opts: { shadow?: boolean; order?: number } = {}) =>
+    B(key, pos[0], pos[2], { shadow: opts.shadow ?? true }).add(BOX, pos, size, rot, 1.5);
+  const addCyl = (key: MatKey, pos: Vec3, r: number, len: number, rot: Vec3 = [0, 0, 0], seg: 6 | 8 = 6, opts: { shadow?: boolean } = {}) =>
+    B(key, pos[0], pos[2], { shadow: opts.shadow ?? true }).add(seg === 6 ? CYL6 : CYL8, pos, [r, len, r], rot, 1.5);
+  const addRock = (key: MatKey, pos: Vec3, r: number) => {
+    B(key, pos[0], pos[2], { shadow: true }).add(ROCK, pos, [r * rnd(0.8, 1.4), r * rnd(0.5, 0.9), r * rnd(0.8, 1.3)], [rnd(0, 6), rnd(0, 6), rnd(0, 0.6)], 1.2);
+  };
+  const crate = (x: number, y: number, z: number, s = 0.8, yaw = 0) => {
+    addBoxAt("crate", [x, y + s / 2, z], [s, s, s], [0, yaw, 0]);
+    return y + s;
+  };
+  const barrel = (x: number, z: number, y = 0) => addCyl("rust", [x, y + 0.45, z], 0.34, 0.9, [0, 0, 0], 8);
+  const lamp = (pos: Vec3, color: number, intensity: number, distance: number, flick?: (t: number) => number) =>
+    lightSources.push({ pos: new THREE.Vector3(...pos), color: new THREE.Color(color), intensity, distance, flicker: flick });
+
+  // ── corridor / room analysis helpers ──
+  const isCorridorEW = (cx: number, cy: number) => cellAt(cx, cy) === Cell.Floor && walk(cx - 1, cy) && walk(cx + 1, cy) && !walk(cx, cy - 1) && !walk(cx, cy + 1);
+  const isCorridorNS = (cx: number, cy: number) => cellAt(cx, cy) === Cell.Floor && walk(cx, cy - 1) && walk(cx, cy + 1) && !walk(cx - 1, cy) && !walk(cx + 1, cy);
+
+  // ── biome props: structural ──
+  if (biome === "timber_shafts") {
+    for (let cy = 0; cy < level.h; cy++) for (let cx = 0; cx < level.w; cx++) {
+      const ew = isCorridorEW(cx, cy), ns = isCorridorNS(cx, cy);
+      if (!ew && !ns) continue;
+      const r = cellRng(cx, cy, 1);
+      if (!(((ew ? cx : cy) % 2 === 0) && r() < 0.8)) continue;
+      const x = cx * C + C / 2, z = cy * C + C / 2;
+      if (ew) {
+        for (const dz of [-1, 1]) addBoxAt("timber", [x, H / 2, z + dz * (C / 2 - 0.22)], [0.34, H, 0.34], [0, 0, dz * 0.03]);
+        addBoxAt("timber", [x, H - 0.22, z], [0.4, 0.4, C], [0, 0, 0]);
+        if (r() < 0.4) addBoxAt("timber", [x, H - 0.9, z - 0.8], [0.18, 1.4, 0.18], [0.9, 0, 0]);
+      } else {
+        for (const dx of [-1, 1]) addBoxAt("timber", [x + dx * (C / 2 - 0.22), H / 2, z], [0.34, H, 0.34], [0, 0, 0]);
+        addBoxAt("timber", [x, H - 0.22, z], [C, 0.4, 0.4], [0, 0, 0]);
+        if (r() < 0.4) addBoxAt("timber", [x - 0.8, H - 0.9, z], [0.18, 1.4, 0.18], [0, 0, 0.9]);
+      }
+      if (r() < 0.12) addBoxAt("timber", [x + rnd(-1, 1), 0.08, z + rnd(-1, 1)], [1.6, 0.1, 0.25], [0, rnd(0, 3), 0]); // fallen plank
+    }
+    // minecart rails along long straight corridor runs
+    const rails = (alongX: boolean) => {
+      const outer = alongX ? level.h : level.w, inner = alongX ? level.w : level.h;
+      for (let a = 0; a < outer; a++) {
+        let run = 0;
+        for (let b = 0; b <= inner; b++) {
+          const ok = b < inner && (alongX ? isCorridorEW(b, a) : isCorridorNS(a, b));
+          if (ok) { run++; continue; }
+          if (run >= 4 && cellRng(alongX ? b : a, alongX ? a : b, 2)() < 0.6) {
+            const b0 = b - run;
+            for (let k = 0; k < run * 4; k++) { // sleepers every 1m
+              const t = b0 * C + k * (C / 4) + 0.5;
+              const pos: Vec3 = alongX ? [t, 0.04, a * C + C / 2] : [a * C + C / 2, 0.04, t];
+              addBoxAt("timber", pos, alongX ? [0.22, 0.08, 1.5] : [1.5, 0.08, 0.22], [0, 0, 0], { shadow: false });
+            }
+            for (const off of [-0.6, 0.6]) {
+              const c0 = b0 * C, len = run * C;
+              const pos: Vec3 = alongX ? [c0 + len / 2, 0.1, a * C + C / 2 + off] : [a * C + C / 2 + off, 0.1, c0 + len / 2];
+              addBoxAt("rust", pos, alongX ? [len, 0.1, 0.08] : [0.08, 0.1, len], [0, 0, 0], { shadow: false });
+            }
+          }
+          run = 0;
+        }
+      }
+    };
+    rails(true); rails(false);
+  }
+
+  if (biome === "seepage") {
+    // overhead pipes along wall faces + copper-hung stalactites + dripping points
+    for (const f of wallFaces) {
+      const r = cellRng(f.cx, f.cy, 3);
+      const band = hash3(f.side < 2 ? Math.floor(f.cx / 3) : f.cx, f.side, f.side < 2 ? f.cy : Math.floor(f.cy / 3));
+      const fc = faceCenter(f, 0.2);
+      if (band > 0.72) {
+        const along = f.side < 2;
+        addCyl("rust", [fc.p[0], 2.9, fc.p[2]], 0.09, C, [along ? 0 : Math.PI / 2, 0, along ? Math.PI / 2 : Math.PI / 2], 8, { shadow: false });
+        if (r() < 0.5) addBoxAt("rust", [fc.p[0], 2.9, fc.p[2]], along ? [0.2, 0.28, 0.28] : [0.28, 0.28, 0.2], [0, 0, 0], { shadow: false });
+      }
+    }
+    for (let cy = 0; cy < level.h; cy++) for (let cx = 0; cx < level.w; cx++) {
+      if (!walk(cx, cy)) continue;
+      const r = cellRng(cx, cy, 4);
+      if (r() < 0.3) {
+        const n = rint(1, 3);
+        for (let k = 0; k < n; k++) {
+          const x = cx * C + rnd(0.6, C - 0.6), z = cy * C + rnd(0.6, C - 0.6), len = rnd(0.4, 1.0);
+          B("coal", x, z, { shadow: false }).add(CONE5, [x, H - len / 2, z], [0.09 + len * 0.07, -len, 0.09 + len * 0.07], [0, 0, 0], 1);
+        }
+      }
+    }
+  }
+
+  if (biome === "sub_basalt") {
+    let tubeIdx = 0;
+    for (let cy = 0; cy < level.h; cy++) for (let cx = 0; cx < level.w; cx++) {
+      if (!walk(cx, cy)) continue;
+      const r = cellRng(cx, cy, 5);
+      const t = cellAt(cx, cy);
+      const x = cx * C + C / 2, z = cy * C + C / 2;
+      // ceiling beams in rooms
+      if (t !== Cell.Floor && r() < 0.5) addBoxAt("concrete", [x, H - 0.18, z], [C, 0.36, 0.4], [0, 0, 0], { shadow: false });
+      if (r() < 0.3) { // fluorescent fixture
+        const along = isCorridorNS(cx, cy) ? 1 : 0;
+        const gi = tubeIdx++ % 3;
+        addBoxAt("dark", [x, H - 0.1, z], along ? [0.2, 0.1, 1.5] : [1.5, 0.1, 0.2], [0, 0, 0], { shadow: false });
+        B("lampWarm", x, z, { name: `tube${gi}`, mat: mats.getTube(gi), reflect: true }).add(BOX, [x, H - 0.17, z], along ? [0.1, 0.05, 1.35] : [1.35, 0.05, 0.1], [0, 0, 0], 1);
+        if (r() < 0.7) lamp([x, H - 0.5, z], 0xdfeaff, 14 + r() * 5, 11, (tt) => tubeFlicker(gi, tt));
+      }
+      if (r() < 0.06) { // pooled debris / conduit stub
+        addCyl("rust", [x + rnd(-1, 1), 0.2, z + rnd(-1, 1)], 0.13, 1.2, [0, 0, Math.PI / 2], 8);
+      }
+    }
+    // breaker boxes + conduits on wall faces
+    for (const f of wallFaces) {
+      const r = cellRng(f.cx, f.cy, 6);
+      const fc = faceCenter(f, 0.14);
+      const yaw = faceYaw(fc.n);
+      if (r() < 0.07 || (cellAt(f.cx, f.cy) === Cell.Alcove && r() < 0.8)) {
+        addBoxAt("dark", [fc.p[0], 1.5, fc.p[2]], [0.85, 1.1, 0.26], [0, yaw, 0], { shadow: false });
+        const lo: Vec3 = [fc.p[0] + fc.n[0] * 0.14, 1.75, fc.p[2] + fc.n[2] * 0.14];
+        B("lampRed", lo[0], lo[2], { name: "bkGreen", mat: mats.get("screen") }).add(BOX, lo, [0.1, 0.07, 0.06], [0, yaw, 0], 1);
+        B("lampRed", lo[0], lo[2], {}).add(BOX, [lo[0] + fc.u[0] * 0.2, lo[1], lo[2] + fc.u[2] * 0.2], [0.1, 0.07, 0.06], [0, yaw, 0], 1);
+        for (let k = 0; k < 3; k++) addBoxAt("rust", [fc.p[0] + fc.n[0] * 0.15 + fc.u[0] * (k - 1) * 0.22, 1.25, fc.p[2] + fc.n[2] * 0.15 + fc.u[2] * (k - 1) * 0.22], [0.06, 0.28, 0.06], [0, yaw, 0.4 * (k - 1)], { shadow: false });
+      } else if (r() < 0.2) { // horizontal conduit
+        const along = f.side < 2;
+        addCyl("dark", [fc.p[0] + fc.n[0] * 0.08, 2.7, fc.p[2] + fc.n[2] * 0.08], 0.06, C, [along ? 0 : Math.PI / 2, 0, Math.PI / 2], 6, { shadow: false });
+      }
+    }
+  }
+
+  if (biome === "scribble_core") {
+    for (let cy = 0; cy < level.h; cy++) for (let cx = 0; cx < level.w; cx++) {
+      if (!walk(cx, cy)) continue;
+      const r = cellRng(cx, cy, 7);
+      const x = cx * C + C / 2, z = cy * C + C / 2;
+      if (r() < 0.18) { // leaning coal slabs / shard stacks
+        const n = rint(2, 4);
+        for (let k = 0; k < n; k++) B("coal", x, z, { shadow: true }).add(PRISM, [x + rnd(-1.5, 1.5), 0.5 + rnd(0, 0.5), z + rnd(-1.5, 1.5)], [rnd(0.2, 0.4), rnd(0.8, 1.8), rnd(0.2, 0.4)], [rnd(-0.3, 0.3), rnd(0, 6), rnd(-0.4, 0.4)], 1.5);
+      }
+      if (r() < 0.12) for (let k = 0; k < 4; k++) addBoxAt("timber", [x + rnd(-1.3, 1.3), 0.1 + k * 0.06, z + rnd(-1.3, 1.3)], [rnd(1, 1.8), 0.06, 0.2], [0, rnd(0, 6), 0]);
+    }
+  }
+
+  // ── generic debris/crates (all biomes) ──
+  for (let cy = 0; cy < level.h; cy++) for (let cx = 0; cx < level.w; cx++) {
+    const t = cellAt(cx, cy);
+    if (t !== Cell.Floor) continue;
+    const r = cellRng(cx, cy, 8);
+    const x = cx * C, z = cy * C;
+    const roll = r();
+    if (roll < 0.1) { // rock pile along a wall
+      const n = rint(2, 4);
+      for (let k = 0; k < n; k++) addRock(biome === "sub_basalt" ? "concrete" : "coal", [x + rnd(0.5, 3.5), 0.15, z + rnd(0.5, 3.5)], rnd(0.2, 0.5));
+    } else if (roll < 0.15) {
+      const yy = crate(x + rnd(0.7, 3.3), 0, z + rnd(0.7, 3.3), 0.8, rnd(0, 3));
+      if (r() < 0.4) crate(x + rnd(0.7, 3.3), yy * 0, z + rnd(0.7, 3.3), 0.6, rnd(0, 3));
+    } else if (roll < 0.19) barrel(x + rnd(0.7, 3.3), z + rnd(0.7, 3.3));
+    else if (roll < 0.22 && biome === "timber_shafts") { // collapsed beam
+      addBoxAt("timber", [x + C / 2, 0.35, z + C / 2], [3.2, 0.3, 0.3], [0, rnd(0, 3), rnd(-0.2, 0.2)]);
+    }
+  }
+
+  // ── chalk graffiti + graphite hatch decals on wall faces ──
+  const chalkB = new GeoBuilder();
+  const chalkChunks = new Map<string, GeoBuilder>();
+  const hatchBuilders: Map<string, GeoBuilder>[] = [new Map(), new Map()];
+  for (const f of wallFaces) {
+    const r = cellRng(f.cx, f.cy, 9);
+    const fc = faceCenter(f, 0.045);
+    const chalkP = biome === "sub_basalt" ? 0.34 : biome === "timber_shafts" ? 0.1 : biome === "seepage" ? 0.06 : 0.1;
+    const tcell = cellAt(f.cx, f.cy);
+    if (r() < chalkP && tcell !== Cell.Spawn) {
+      const w = rnd(1.1, 1.8);
+      const cell = rint(0, 3);
+      const u0 = (cell % 2) * 0.5, v0 = 1 - Math.floor(cell / 2) * 0.5 - 0.5;
+      const cx0 = fc.p[0] + fc.u[0] * rnd(-1, 1), cz0 = fc.p[2] + fc.u[2] * rnd(-1, 1), cy0 = rnd(1.2, 2.1);
+      const g = B("chalk", cx0, cz0, { reflect: true, name: "chalk", order: 2 });
+      const base = g.p.length / 3;
+      const hw = w / 2;
+      const ux = fc.u[0], uz = fc.u[2];
+      const pts: Vec3[] = [[cx0 - ux * hw, cy0 - hw, cz0 - uz * hw], [cx0 + ux * hw, cy0 - hw, cz0 + uz * hw], [cx0 + ux * hw, cy0 + hw, cz0 + uz * hw], [cx0 - ux * hw, cy0 + hw, cz0 - uz * hw]];
+      const uvs = [[u0, v0], [u0 + 0.5, v0], [u0 + 0.5, v0 + 0.5], [u0, v0 + 0.5]];
+      pts.forEach((p, k) => { g.p.push(...p); g.n.push(...fc.n); g.t.push(uvs[k]![0]!, uvs[k]![1]!); });
+      g.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+    if (biome === "scribble_core" && r() < 0.7) {
+      for (let layer = 0; layer < 2; layer++) {
+        if (layer === 1 && r() < 0.4) continue;
+        const o = faceCenter(f, 0.03 + layer * 0.012);
+        const key = `${chunkOf(o.p[0], o.p[2])}`;
+        const map = hatchBuilders[layer]!;
+        let g = map.get(key);
+        if (!g) { g = new GeoBuilder(); map.set(key, g); }
+        const w = C, n = o.n;
+        g.grid([o.p[0] - o.u[0] * w / 2, 0, o.p[2] - o.u[2] * w / 2], [o.u[0] * w, 0, o.u[2] * w], [0, H, 0], 2, 2, 2.0, 0, [f.cx * 0.3 + layer * 0.5, f.cy * 0.3]);
+        void n;
+      }
+    }
+  }
+  void chalkB; void chalkChunks;
+
+  // ── special rooms ──
+  // spawn lift
+  {
+    const x = spX, z = spZ;
+    addBoxAt("plate", [x, 0.07, z], [3.8, 0.14, 3.8], [0, 0, 0], { shadow: false });
+    for (const [dx, dz, sx, sz] of [[0, -1.8, 3.8, 0.3], [0, 1.8, 3.8, 0.3], [-1.8, 0, 0.3, 3.8], [1.8, 0, 0.3, 3.8]] as const)
+      addBoxAt("hazard", [x + dx, 0.15, z + dz], [sx, 0.02, sz], [0, 0, 0], { shadow: false });
+    for (const [dx, dz] of [[-1.8, -1.8], [1.8, -1.8], [-1.8, 1.8], [1.8, 1.8]] as const) addBoxAt("dark", [x + dx, H / 2, z + dz], [0.16, H, 0.16]);
+    addBoxAt("dark", [x, H - 0.1, z - 1.8], [3.8, 0.14, 0.14]); addBoxAt("dark", [x, H - 0.1, z + 1.8], [3.8, 0.14, 0.14]);
+    addBoxAt("dark", [x - 1.8, H - 0.1, z], [0.14, 0.14, 3.8]); addBoxAt("dark", [x + 1.8, H - 0.1, z], [0.14, 0.14, 3.8]);
+    addBoxAt("dark", [x, H - 0.1, z], [0.1, 0.1, 3.8]);
+    addCyl("dark", [x, H - 0.5, z], 0.015, 0.8);
+    B("lampWarm", x, z, { name: "lampWarm" }).add(BOX, [x, H - 0.95, z], [0.22, 0.2, 0.22], [0, 0, 0], 1);
+    addBoxAt("dark", [x + 1.4, 0.55, z - 1.4], [0.5, 1.1, 0.4]);
+    B("screen", x, z, { name: "screen", mat: mats.get("screen") }).add(BOX, [x + 1.4, 0.9, z - 1.18], [0.22, 0.12, 0.04], [0, 0, 0], 1);
+    lamp([x, H - 1.6, z], 0xc9dcff, 20, 16, (t) => 0.9 + 0.1 * Math.sin(t * 17) * (Math.sin(t * 3.1) > 0.8 ? 1 : 0.2));
+  }
+  // exit lift / freight elevator
+  {
+    const x = exX, z = exZ;
+    const key: MatKey = freight ? "plate" : "rust";
+    B("pit", x, z, { name: "pit", reflect: false }).grid([x - 3.4, 0.012, z - 3.4], [0, 0, 6.8], [6.8, 0, 0], 1, 1, 1);
+    addBoxAt(key, [x, 0.1, z], [5.2, 0.2, 5.2], [0, 0, 0], { shadow: false });
+    for (const [dx, dz, sx, sz] of [[0, -2.4, 5.2, 0.4], [0, 2.4, 5.2, 0.4], [-2.4, 0, 0.4, 5.2], [2.4, 0, 0.4, 5.2]] as const)
+      addBoxAt("hazard", [x + dx, 0.205, z + dz], [sx, 0.012, sz], [0, 0, 0], { shadow: false });
+    for (const [dx, dz] of [[-2.45, -2.45], [2.45, -2.45], [-2.45, 2.45], [2.45, 2.45]] as const) {
+      addBoxAt("dark", [x + dx, H / 2, z + dz], [0.2, H, 0.2]);
+      addBoxAt("dark", [x + dx, 1.0, z + dz * 0.96], [0.1, 0.1, 0.1]);
+    }
+    for (const sgn of [-1, 1]) {
+      addBoxAt("dark", [x, H - 0.12, z + sgn * 2.45], [5.1, 0.2, 0.2]);
+      addBoxAt("dark", [x + sgn * 2.45, H - 0.12, z], [0.2, 0.2, 5.1]);
+      addBoxAt("dark", [x, 1.05, z + sgn * 2.45], [4.7, 0.06, 0.06]); // cage rails
+      addBoxAt("dark", [x + sgn * 2.45, 1.05, z], [0.06, 0.06, 4.7]);
+    }
+    if (freight) {
+      addBoxAt("dark", [x + 3.2, 0.8, z + 1.2], [0.7, 1.6, 0.6]);
+      B("screen", x, z, { name: "screen", mat: mats.get("screen") }).add(BOX, [x + 2.87, 1.25, z + 1.2], [0.04, 0.4, 0.4], [0, 0, 0], 1);
+      B("lampRed", x, z, { name: "lampRed", mat: mats.get("lampRed") }).add(BOX, [x + 2.87, 0.8, z + 1.0], [0.05, 0.1, 0.1], [0, 0, 0], 1);
+      B("lampWarm", x, z, { name: "lampWarm" }).add(BOX, [x, H - 0.3, z], [0.28, 0.12, 0.28], [0, 0, 0], 1);
+      addCyl("dark", [x, H - 0.1, z], 0.02, 0.4);
+      lamp([x, H - 0.6, z], 0xffb15a, 34, 18, (t) => 0.92 + 0.08 * Math.sin(t * 5.3));
+      lamp([x + 2.8, 1.8, z + 1.2], 0x3dff9a, 5, 6, (t) => 0.85 + 0.15 * Math.sin(t * 3));
+    } else {
+      B("lampRed", x, z, { name: "lampRed", mat: mats.get("lampRed") }).add(BOX, [x, H - 0.4, z], [0.22, 0.14, 0.22], [0, 0, 0], 1);
+      addCyl("dark", [x, H - 0.1, z], 0.02, 0.5);
+      lamp([x, H - 0.8, z], 0xff5a3a, 22, 14, (t) => 0.8 + 0.2 * Math.sin(t * 2.4) * Math.sin(t * 2.4));
+    }
+    // chains hanging
+    for (let k = 0; k < 2; k++) addCyl("dark", [x - 1.5 + k * 3, H - 0.8, z - 2.3], 0.03, 1.6, [0, 0, 0.05 * (k ? 1 : -1)]);
+    if (mirrorFace) {
+      const f = mirrorFace;
+      const fc = faceCenter(f, 0.0);
+      const x0 = f.cx * C, z0 = f.cy * C;
+      let o: Vec3, u: Vec3;
+      if (f.side === 0) { o = [x0, 0.0, z0]; u = [C, 0, 0]; }
+      else if (f.side === 1) { o = [x0 + C, 0, z0 + C]; u = [-C, 0, 0]; }
+      else if (f.side === 2) { o = [x0, 0, z0 + C]; u = [0, 0, -C]; }
+      else { o = [x0 + C, 0, z0]; u = [0, 0, C]; }
+      const glass = new GeoBuilder();
+      glass.grid([o[0] + u[0] * 0.08, 0.35, o[2] + u[2] * 0.08], [u[0] * 0.84, 0, u[2] * 0.84], [0, 2.7, 0], 1, 1, 2.2);
+      builders.set(`mirror|${chunkOf(x0, z0)}`, { b: glass, key: "dark", mat: mats.getMirror(), shadow: false, reflect: false, order: 4 });
+      // frame
+      const nn = fc.n;
+      const fpos = (t: number, y: number): Vec3 => [o[0] + u[0] * t + nn[0] * 0.05, y, o[2] + u[2] * t + nn[2] * 0.05];
+      const along = f.side < 2;
+      for (const y of [0.3, 3.08]) addBoxAt("dark", fpos(0.5, y), along ? [3.5, 0.12, 0.12] : [0.12, 0.12, 3.5], [0, 0, 0], { shadow: false });
+      for (const t of [0.07, 0.93]) addBoxAt("dark", fpos(t, 1.7), along ? [0.12, 2.9, 0.12] : [0.12, 2.9, 0.12], [0, 0, 0], { shadow: false });
+      // dark backing recess so it reads as a deep mirror
+      const dummyU = u;
+      mirrors.push({
+        kind: "elevator",
+        point: [o[0] + u[0] * 0.5 - nn[0] * 0.01 + 0, 0, o[2] + u[2] * 0.5 - nn[2] * 0.01],
+        normal: [nn[0], 0, nn[2]],
+        region: { minX: exitRoom.x * C - 0.5, maxX: (exitRoom.x + exitRoom.w) * C + 0.5, minZ: exitRoom.y * C - 0.5, maxZ: (exitRoom.y + exitRoom.h) * C + 0.5 },
+      });
+      void dummyU;
+    }
+  }
+  // water mirror plane
+  if (biome === "seepage") {
+    mirrors.push({ kind: "water", point: [0, 0.01, 0], normal: [0, 1, 0], region: { minX: -1, maxX: level.w * C + 1, minZ: -1, maxZ: level.h * C + 1 } });
+  }
+
+  // loot rooms and alcoves decor
+  for (const room of level.rooms) {
+    if (room.kind !== "loot" && room.kind !== "alcove") continue;
+    const rx = room.x * C, rz = room.y * C, rw = room.w * C, rh = room.h * C;
+    if (room.kind === "loot") {
+      const n = rint(2, 4);
+      for (let k = 0; k < n; k++) {
+        const corner = rint(0, 3);
+        const px = rx + (corner % 2 ? rw - 0.8 - rnd(0, 0.5) : 0.8 + rnd(0, 0.5));
+        const pz = rz + (corner < 2 ? 0.8 + rnd(0, 0.5) : rh - 0.8 - rnd(0, 0.5));
+        const top = crate(px, 0, pz, rnd(0.7, 1.0), rnd(0, 3));
+        if (rng() < 0.5) crate(px + rnd(-0.1, 0.1), top, pz + rnd(-0.1, 0.1), 0.6, rnd(0, 3));
+        if (rng() < 0.4) barrel(px + (corner % 2 ? -0.9 : 0.9), pz);
+      }
+      for (let k = 0; k < 3; k++) addRock("ore", [rx + rnd(0.6, rw - 0.6), 0.12, rz + rnd(0.6, rh - 0.6)], rnd(0.15, 0.35)); // ore chunks
+      const lx = rx + rw / 2, lz = rz + rh / 2;
+      addCyl("dark", [lx, H - 0.35, lz], 0.012, 0.7);
+      B("lampWarm", lx, lz, { name: "lampWarm" }).add(BOX, [lx, H - 0.8, lz], [0.2, 0.26, 0.2], [0, 0, 0], 1);
+      lamp([lx, H - 0.9, lz], 0xffc07a, 15, 12, (t) => 0.85 + 0.15 * Math.sin(t * 9.7 + lx) * Math.sin(t * 2.3));
+    } else {
+      addBoxAt("timber", [rx + rw / 2, 0.5, rz + rh / 2], [0.9, 1.0, 1.4], [0, rnd(0, 3), 0]);
+      if (rng() < 0.5) barrel(rx + rw / 2 + 1.2, rz + rh / 2);
+    }
+  }
+
+  // ── assemble meshes ──
+  const group = new THREE.Group();
+  group.name = `floor${level.floor}:${biome}`;
+  const meshes: THREE.Mesh[] = [];
+  const mirrorGroup = new THREE.Group();
+  const mirrorY = 0.01;
+  const waterMirror = mirrors.some((m) => m.kind === "water");
+  let triangles = 0;
+  for (const e of builders.values()) {
+    if (e.b.empty) continue;
+    const geo = e.b.build();
+    const mesh = new THREE.Mesh(geo, e.mat);
+    mesh.castShadow = e.shadow; mesh.receiveShadow = true;
+    mesh.renderOrder = e.order;
+    mesh.matrixAutoUpdate = false;
+    group.add(mesh); meshes.push(mesh);
+    triangles += e.b.i.length / 3;
+    if (waterMirror && e.reflect && e.order < 3 && e.key !== "plate" && e.key !== "floor") {
+      const mm = new THREE.Mesh(geo, e.mat);
+      mm.position.y = mirrorY * 2; mm.scale.y = -1; mm.updateMatrix(); mm.matrixAutoUpdate = false; mm.renderOrder = -1;
+      mirrorGroup.add(mm);
+    }
+  }
+  if (waterMirror) group.add(mirrorGroup);
+  // hatch overlays
+  const hatchMeshes: THREE.Mesh[] = [];
+  hatchBuilders.forEach((map, layer) => {
+    for (const gb of map.values()) {
+      if (gb.empty) continue;
+      const m = new THREE.Mesh(gb.build(), mats.getHatch(layer));
+      m.renderOrder = 2; m.matrixAutoUpdate = false; group.add(m); hatchMeshes.push(m);
+      triangles += gb.i.length / 3;
+    }
+  });
+
+  // pooled point lights (constant count of 2 so shader programs never recompile)
+  const slots = [0, 1].map(() => {
+    const l = new THREE.PointLight(0xffffff, 0, 12, 2);
+    group.add(l);
+    return { light: l, src: null as LightSource | null, k: 0 };
+  });
+
+  // dust motes
+  const DUST = 70;
+  const dustPos = new Float32Array(DUST * 3);
+  const dustSeed = new Float32Array(DUST * 3);
+  for (let i = 0; i < DUST * 3; i++) dustSeed[i] = rng();
+  const dustGeo = new THREE.BufferGeometry();
+  dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
+  const dustMat = new THREE.PointsMaterial({ size: 0.006, color: biome === "sub_basalt" ? 0xaab4c0 : 0xb8a890, transparent: true, opacity: 0.55, depthWrite: false });
+  const dust = new THREE.Points(dustGeo, dustMat);
+  dust.frustumCulled = false;
+  group.add(dust);
+
+  function tubeFlicker(i: number, t: number): number {
+    const slot = Math.floor(t * (6 + i * 3));
+    const h = hash3(slot * 0.31, i, 7);
+    if (h > 0.93) return 0.15;
+    if (h > 0.86) return 0.55 + 0.4 * Math.sin(t * 90);
+    return 1;
+  }
+
+  let hatchT = 0;
+  const hatchLcg = { s: 12345 };
+  const lcg = () => ((hatchLcg.s = (Math.imul(hatchLcg.s, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const tmp = new THREE.Vector3();
+  const tubeBase = [0xdfeaff, 0xd4e4ff, 0xe6efff];
+
+  const floor: FloorMesh = {
+    group, biome, level,
+    spawnPos: [spX, 0, spZ], exitPos: [exX, 0, exZ], exitIsFreight: freight,
+    bounds: getLevelBounds(level), mirrors, lightSources,
+    update(dt, time, cam) {
+      // tubes
+      mats.tubes.forEach((m, i) => { if (m) { const f = tubeFlicker(i, time); m.color.setHex(tubeBase[i % 3]!).multiplyScalar(0.4 + 0.6 * f); } });
+      if (mats.screen) mats.screen.color.setHex(Math.sin(time * 2.2) > -0.7 ? 0x2fcf80 : 0x10553a);
+      // water ripples
+      if (mats.water?.bumpMap) { mats.water.bumpMap.offset.set(time * 0.02, time * 0.013); }
+      // hatch jitter (stepped ~6fps)
+      hatchT += dt;
+      if (hatchT > 0.17 && mats.hatch.length) {
+        hatchT = 0;
+        mats.hatch.forEach((m, i) => { if (m?.map) { m.map.offset.set(Math.floor(lcg() * 8) / 8 + i * 0.3, Math.floor(lcg() * 8) / 8); m.map.needsUpdate = false; } });
+      }
+      // pooled lights: choose 2 nearest relevant sources, fade between assignments
+      const cand = lightSources
+        .map((s) => ({ s, d: s.pos.distanceToSquared(cam) }))
+        .filter((c) => c.d < (c.s.distance + 8) ** 2)
+        .sort((a, b) => a.d - b.d);
+      const wanted = cand.slice(0, 2).map((c) => c.s);
+      for (const slot of slots) {
+        if (slot.src && !wanted.includes(slot.src)) { slot.k = Math.max(0, slot.k - dt * 3); if (slot.k === 0) slot.src = null; }
+      }
+      for (const w of wanted) {
+        if (slots.some((s) => s.src === w)) continue;
+        const free = slots.find((s) => !s.src);
+        if (free) { free.src = w; free.k = 0; }
+      }
+      for (const slot of slots) {
+        if (slot.src) {
+          if (wanted.includes(slot.src)) slot.k = Math.min(1, slot.k + dt * 3);
+          const s = slot.src;
+          slot.light.position.copy(s.pos);
+          slot.light.color.copy(s.color);
+          slot.light.distance = s.distance;
+          slot.light.intensity = s.intensity * 3 * slot.k * (s.flicker ? s.flicker(time) : 1);
+        } else slot.light.intensity = 0;
+      }
+      // dust
+      const arr = dustGeo.attributes.position!.array as Float32Array;
+      for (let i = 0; i < DUST; i++) {
+        const sx = dustSeed[i * 3]!, sy = dustSeed[i * 3 + 1]!, sz = dustSeed[i * 3 + 2]!;
+        const R = 9;
+        const wx = ((((sx * 2 * R + time * (0.05 + sy * 0.08) * 1 - cam.x) % (2 * R)) + 2 * R) % (2 * R)) - R;
+        const wz = ((((sz * 2 * R + Math.sin(time * 0.2 + i) * 0.4 - cam.z) % (2 * R)) + 2 * R) % (2 * R)) - R;
+        const wy = ((((sy * 4 - time * 0.04 * (1 + sx)) % 4) + 4) % 4);
+        arr[i * 3] = cam.x + wx; arr[i * 3 + 1] = wy; arr[i * 3 + 2] = cam.z + wz;
+      }
+      dustGeo.attributes.position!.needsUpdate = true;
+      void tmp;
+    },
+    stats: () => ({ meshes: meshes.length + hatchMeshes.length + (waterMirror ? mirrorGroup.children.length : 0), triangles }),
+    dispose() {
+      const geos = new Set<THREE.BufferGeometry>();
+      group.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) geos.add(m.geometry); });
+      geos.forEach((g) => g.dispose());
+      mats.all().forEach((m) => m.dispose());
+      mats.extraTex.forEach((t) => t.dispose());
+      mats.tex.dispose();
+      dustGeo.dispose(); dustMat.dispose();
+      slots.forEach((s) => s.light.dispose());
+      group.removeFromParent();
+      group.clear();
+    },
+  };
+  return floor;
+}

@@ -1,0 +1,231 @@
+import { CELL_SIZE, ITEMS, TICK_MS, MAX_LUCIDITY, type ActionKind, type Vec3 } from "@stratum/shared";
+import type { GameRoom } from "../rooms/GameRoom";
+import { EMPTY_SLOT, type Player } from "../rooms/state";
+import type { Enemy } from "./enemyAI";
+
+export interface ActionMsg { kind: ActionKind; slot: number; dir: [number, number, number]; targetId?: string }
+
+const msToTicks = (ms: number) => Math.max(1, Math.ceil(ms / TICK_MS));
+export const MEDKIT_MS = 3000;
+export const HAND_REVIVE_MS = 6000;
+export const ROAD_FLARE_MS = 20_000;
+export const FLARE_SHOT_MS = 8000;
+export const ZONE_RADIUS = 8;
+
+function aimXZ(p: Player, dir: [number, number, number]): [number, number] {
+  const l = Math.hypot(dir[0], dir[2]);
+  if (l < 0.05) return [-Math.sin(p.yaw), -Math.cos(p.yaw)];
+  return [dir[0] / l, dir[2] / l];
+}
+
+function consume(p: Player, slot: number): void {
+  const s = p.hotbar[slot];
+  if (!s || !s.itemId) return;
+  s.count -= 1;
+  if (s.count <= 0) p.hotbar[slot] = EMPTY_SLOT();
+}
+
+/** Entry point for primary / secondary / use actions. interact + ping + reality_check are handled by the room. */
+export function handleAction(room: GameRoom, p: Player, msg: ActionMsg): void {
+  if (p.state !== "alive") return;
+  const slot = Number.isInteger(msg.slot) && msg.slot >= 0 && msg.slot < p.hotbar.length ? msg.slot : p.sel;
+  const stack = p.hotbar[slot];
+  if (!stack || !stack.itemId) return;
+  if (room.tick < p.nextActionTick) return;
+  const def = ITEMS[stack.itemId];
+  if (!def) return;
+  const aim = aimXZ(p, msg.dir);
+
+  if (msg.kind === "secondary") {
+    if (stack.itemId === "pickaxe") return melee(room, p, "pickaxe", aim, def.chargedDamage ?? 45, 1.6, 80, 1100, true);
+    if (stack.itemId === "pocket_watch") {
+      p.watchUntilTick = room.tick + msToTicks(700);
+      return;
+    }
+    return;
+  }
+
+  // primary and "use" behave the same for consumables
+  const isUse = msg.kind === "use";
+  switch (stack.itemId) {
+    case "pickaxe": if (!isUse) melee(room, p, "pickaxe", aim, def.damage ?? 28, 0.9, 65, 600, false); return;
+    case "shovel": if (!isUse) melee(room, p, "shovel", aim, def.damage ?? 20, 2.4, 65, 450, false); return;
+    case "flare_gun": if (!isUse) shoot(room, p, stack, slot, aim, "flare_gun"); return;
+    case "rivet_gun": if (!isUse) shoot(room, p, stack, slot, aim, "rivet_gun"); return;
+    case "rusty_revolver": if (!isUse) shoot(room, p, stack, slot, aim, "rusty_revolver"); return;
+    case "road_flare": dropRoadFlare(room, p, slot, aim); return;
+    case "rx_pills": takePills(room, p, slot); return;
+    case "med_kit": startMedKit(room, p, slot); return;
+    default: return;
+  }
+}
+
+// ───────────── Melee ─────────────
+function melee(room: GameRoom, p: Player, stackId: string, aim: [number, number], damage: number, knock: number, arcDeg: number, cdMs: number, heavy: boolean): void {
+  const def = ITEMS[stackId]!;
+  p.nextActionTick = room.tick + msToTicks(cdMs);
+  const range = def.range ?? 2.4;
+  const cosLimit = Math.cos((arcDeg * Math.PI) / 180);
+  room.emitNoise(p.x, p.z, def.noise * (heavy ? 1.3 : 1), p.id, "melee");
+  room.fxAll("swing", [p.x + aim[0] * 0.8, 1.2, p.z + aim[1] * 0.8], heavy ? 1 : 0);
+
+  for (const e of room.enemies.getHittable()) {
+    const dx = e.x - p.x, dz = e.z - p.z;
+    const d = Math.hypot(dx, dz);
+    if (d - e.radius > range) continue;
+    if (d > 0.01 && (dx * aim[0] + dz * aim[1]) / d < cosLimit) continue;
+    if (!room.lineClear(p.x, p.z, e.x, e.z, false)) continue;
+    const killed = e.takeDamage(damage, p.x, p.z, knock, room);
+    room.fxAll("hit", [e.x, 1.2, e.z], damage);
+    if (killed) room.fxAll("shatter", [e.x, 1.2, e.z]);
+  }
+
+  // Pickaxe opens barricaded rooms.
+  if (stackId === "pickaxe") {
+    for (const b of [...room.barricades.values()]) {
+      const minX = b.cx * CELL_SIZE, minZ = b.cy * CELL_SIZE;
+      const nx = Math.max(minX, Math.min(p.x, minX + CELL_SIZE)), nz = Math.max(minZ, Math.min(p.z, minZ + CELL_SIZE));
+      const dx = nx - p.x, dz = nz - p.z;
+      const d = Math.hypot(dx, dz);
+      if (d > range + 0.3) continue;
+      if (d > 0.01 && (dx * aim[0] + dz * aim[1]) / d < cosLimit) continue;
+        b.hp -= damage;
+      room.fxAll("hit", [nx, 1.2, nz], damage, "barricade");
+      if (b.hp <= 0) room.breakBarricadeAt(b.cx, b.cy, false);
+    }
+  }
+}
+
+// ───────────── Ranged ─────────────
+function shoot(room: GameRoom, p: Player, stack: { itemId: string; count: number }, slot: number, aim: [number, number], id: string): void {
+  const def = ITEMS[id]!;
+  const cd = id === "rusty_revolver" ? 900 : id === "rivet_gun" ? 550 : 800;
+  if (stack.count <= 0) {
+    p.nextActionTick = room.tick + msToTicks(300);
+    room.notice(p, "Click. Empty.");
+    return;
+  }
+  p.nextActionTick = room.tick + msToTicks(cd);
+  stack.count -= 1;
+  void slot;
+  if (def.lucidityCost) p.lucidity = Math.max(0, p.lucidity - def.lucidityCost);
+  room.emitNoise(p.x, p.z, def.noise, p.id, "gunshot");
+  const range = def.range ?? 20;
+  const wallT = room.rayDistance(p.x, p.z, aim[0], aim[1], range, false);
+  let best: Enemy | null = null, bestT = wallT, crit = false;
+  for (const e of room.enemies.getHittable()) {
+    const rx = e.x - p.x, rz = e.z - p.z;
+    const proj = rx * aim[0] + rz * aim[1];
+    if (proj < 0 || proj > wallT + e.radius) continue;
+    const perp = Math.abs(rx * aim[1] - rz * aim[0]);
+    if (perp > e.radius) continue;
+    const t = Math.max(0, proj - Math.sqrt(e.radius * e.radius - perp * perp));
+    if (t <= bestT) { bestT = t; best = e; crit = perp < e.radius * 0.3; }
+  }
+  const ex = p.x + aim[0] * bestT, ez = p.z + aim[1] * bestT;
+  room.fxAll("gunshot", [p.x, 1.4, p.z], def.noise, id);
+  if (best) {
+    const dmg = id === "rusty_revolver" && crit ? (def.crit ?? def.damage ?? 0) : (def.damage ?? 0);
+    const knock = id === "rivet_gun" ? 1.4 : id === "rusty_revolver" ? 0.8 : 0.2;
+    const killed = best.takeDamage(dmg, p.x, p.z, knock, room);
+    if (id === "rivet_gun") best.stagger(1200);
+    if (id === "flare_gun") best.stagger(3000);
+    room.fxAll("hit", [best.x, 1.2, best.z], dmg, crit ? "crit" : undefined);
+    if (killed) room.fxAll("shatter", [best.x, 1.2, best.z]);
+  }
+  if (id === "flare_gun") {
+    const px = best ? best.x : ex - aim[0] * 0.3, pz = best ? best.z : ez - aim[1] * 0.3;
+    room.addZone(px, pz, ZONE_RADIUS, 1.5, FLARE_SHOT_MS, "flare_shot");
+    room.fxAll("flare_burst", [px, 1, pz], FLARE_SHOT_MS);
+  }
+}
+
+// ───────────── Utility / consumables ─────────────
+function dropRoadFlare(room: GameRoom, p: Player, slot: number, aim: [number, number]): void {
+  p.nextActionTick = room.tick + msToTicks(800);
+  consume(p, slot);
+  const t = Math.min(1.8, room.rayDistance(p.x, p.z, aim[0], aim[1], 1.8, false) - 0.3);
+  const fx = p.x + aim[0] * Math.max(0, t), fz = p.z + aim[1] * Math.max(0, t);
+  room.addZone(fx, fz, ZONE_RADIUS, 2.5, ROAD_FLARE_MS, "road_flare");
+  room.emitNoise(fx, fz, ITEMS.road_flare!.noise, p.id, "flare");
+  room.fxAll("flare_burst", [fx, 0.3, fz], ROAD_FLARE_MS);
+}
+
+function takePills(room: GameRoom, p: Player, slot: number): void {
+  p.nextActionTick = room.tick + msToTicks(1000);
+  consume(p, slot);
+  p.pillsMs += 10_000;
+  p.blurMs = 2500;
+  room.fx(p, "flash", [p.x, 1.5, p.z], 0, "pills");
+}
+
+function startMedKit(room: GameRoom, p: Player, slot: number): void {
+  if (p.channel) return;
+  let target: Player | null = null, bd = 2.6;
+  for (const o of room.players.values()) {
+    if (o === p || o.state !== "down") continue;
+    const d = Math.hypot(o.x - p.x, o.z - p.z);
+    if (d < bd) { bd = d; target = o; }
+  }
+  if (!target && p.hp >= p.maxHp) { room.notice(p, "Already in good health"); return; }
+  p.nextActionTick = room.tick + msToTicks(300);
+  p.channel = {
+    kind: "medkit", targetId: target ? target.id : p.id, totalMs: MEDKIT_MS, remainingMs: MEDKIT_MS, itemSlot: slot,
+  };
+  room.emitNoise(p.x, p.z, ITEMS.med_kit!.noise, p.id, "medkit");
+}
+
+/** Start a bare-handed stabilise of the nearest downed teammate (interact). Returns true if started. */
+export function startHandRevive(room: GameRoom, p: Player, target: Player): boolean {
+  if (p.channel || target.state !== "down") return false;
+  p.channel = { kind: "revive", targetId: target.id, totalMs: HAND_REVIVE_MS, remainingMs: HAND_REVIVE_MS, itemSlot: -1 };
+  return true;
+}
+
+export function cancelChannel(room: GameRoom, p: Player, why?: string): void {
+  if (!p.channel) return;
+  p.channel = null;
+  if (why) room.notice(p, why);
+}
+
+/** Per-tick: med kit/revive channels, rx_pills over time, blur decay. */
+export function updateStatus(room: GameRoom, p: Player, dt: number): void {
+  const dtMs = dt * 1000;
+  if (p.blurMs > 0) p.blurMs = Math.max(0, p.blurMs - dtMs);
+  if (p.state === "alive" && p.pillsMs > 0) {
+    const used = Math.min(p.pillsMs, dtMs);
+    p.pillsMs -= used;
+    p.lucidity = Math.min(MAX_LUCIDITY, p.lucidity + 35 * (used / 10_000));
+  }
+  const c = p.channel;
+  if (!c) return;
+  if (p.state !== "alive") { p.channel = null; return; }
+  const target = c.targetId === p.id ? p : room.players.get(c.targetId);
+  if (!target) { p.channel = null; return; }
+  if (target !== p) {
+    if (target.state !== "down" || Math.hypot(target.x - p.x, target.z - p.z) > 3.6) {
+      cancelChannel(room, p, "Lost contact");
+      return;
+    }
+  }
+  if (c.kind === "medkit" && p.hotbar[c.itemSlot]?.itemId !== "med_kit") { p.channel = null; return; }
+  c.remainingMs -= dtMs;
+  if (c.remainingMs > 0) return;
+  p.channel = null;
+  if (c.kind === "medkit") {
+    consume(p, c.itemSlot);
+    if (target === p) {
+      p.hp = Math.min(p.maxHp, p.hp + 55);
+      room.fx(p, "revive", [p.x, 1, p.z], 55, "healed");
+    } else {
+      room.reviveDowned(target, Math.min(target.maxHp, 55), p);
+    }
+  } else {
+    room.reviveDowned(target, Math.min(target.maxHp, 30), p);
+  }
+}
+
+export function aimFromYaw(yaw: number, pitch = 0): Vec3 {
+  const cp = Math.cos(pitch);
+  return [-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp];
+}
