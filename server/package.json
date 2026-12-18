@@ -8,7 +8,8 @@
     "start": "tsx index.ts",
     "typecheck": "tsc -p tsconfig.json",
     "build": "tsc -p tsconfig.json",
-    "test": "tsx test/bot.ts"
+    "test": "tsx test/bot.ts",
+    "test:leak": "tsx test/leak.ts"
   },
   "dependencies": {
     "@stratum/shared": "*",

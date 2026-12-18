@@ -1,14 +1,19 @@
+import { randomBytes } from "node:crypto";
 import {
-  CELL_SIZE, ENEMY_STATS, resolveCollision, worldToCell, isWalkable, bfs,
-  type EnemyId, type Level, type Vec3,
+  CELL_SIZE, ENEMY_STATS, ITEMS, LOOT_WEIGHTS, bfs, biomeForFloor, isWalkable, mulberry32, resolveCollision, rngShuffle,
+  worldToCell, type EnemyId, type Level, type Vec3,
 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
-import { round2, type Player, type SnapshotEntity } from "../rooms/state";
-import { cellCenter, floodFrom, pathFromField } from "./pathing";
+import { round2, type Player, type SnapshotEntity, type WorldItem } from "../rooms/state";
+import { cellCenter, findPath, floodFrom, pathFromField } from "./pathing";
+import {
+  DEG, gazeAngle, isLookingAt, isolationOf, litBy, loudestNoise, nearestOf, senseRange,
+} from "./perception";
 
 /**
- * Enemy simulation contract. Future archetypes subclass `Enemy` (or add new classes) and are registered in
- * `EnemyManager.spawnForFloor`. Only `Foreman` is implemented right now.
+ * Enemy simulation. Every archetype is a subclass of `Enemy`; `EnemyManager` owns the list, spawns floor tables,
+ * ticks them and drops loot on death. Shared enemies are hittable and damage players; private ones (hallucinations)
+ * live in the same list but are only ever serialized to their `ownerId` (see systems/splitReality.ts).
  */
 export abstract class Enemy {
   x = 0; z = 0; yaw = 0;
@@ -17,14 +22,27 @@ export abstract class Enemy {
   radius = 0.5;
   staggerMs = 0;
   anim = "idle";
-  /** Scope of visibility. Only "shared" entities exist in this stage; "private" is for the split-reality stage. */
   scope: "shared" | "private" = "shared";
   /** Player id that owns a private entity (never sent to anyone else). */
   ownerId = "";
-  constructor(readonly id: string, readonly archetype: EnemyId) {
+  /** Marked for removal by the manager. */
+  removed = false;
+  /** Contagious hallucinations can jump to low-lucidity teammates. */
+  contagious = false;
+  /** Test hook: AI frozen in place. */
+  inert = false;
+  dmgScale = 1;
+  /** Reality-check marks: player id -> tick of their last check against this entity. */
+  readonly checks = new Map<string, number>();
+  /** Teammates already infected by passive contagion. */
+  readonly infected = new Set<string>();
+  /** How wide a reality-check ray must pass to count as aimed at it. */
+  checkRadius = 0.9;
+
+  constructor(readonly id: string, readonly archetype: EnemyId, hpScale = 1) {
     const s = ENEMY_STATS[archetype];
-    this.hp = s.hp;
-    this.maxHp = s.hp;
+    this.hp = Number.isFinite(s.hp) ? s.hp * hpScale : s.hp;
+    this.maxHp = this.hp;
   }
   get killable(): boolean { return Number.isFinite(this.maxHp) && this.maxHp > 0; }
   /** Weapon/melee damage. Returns true if the enemy died. */
@@ -34,24 +52,617 @@ export abstract class Enemy {
     if (knockback > 0) {
       const dx = this.x - fromX, dz = this.z - fromZ;
       const l = Math.hypot(dx, dz) || 1;
-      [this.x, this.z] = resolveCollision(room.level, this.x + (dx / l) * knockback, this.z + (dz / l) * knockback, this.radius);
+      [this.x, this.z] = resolveCollision(room.level, this.x + (dx / l) * knockback, this.z + (dz / l) * knockback, this.radius, room.blockFn);
     }
     return this.hp <= 0;
   }
   stagger(ms: number): void { if (this.killable) this.staggerMs = Math.max(this.staggerMs, ms); }
   abstract update(room: GameRoom, dt: number): void;
+  /** World point a reality check must aim at. */
+  markPos(): [number, number] { return [this.x, this.z]; }
+  protected decorate(_e: SnapshotEntity): void { /* subclass hook */ }
   toEntity(tick: number): SnapshotEntity {
     const e: SnapshotEntity = {
       id: this.id, archetype: this.archetype, scope: this.scope,
       pos: [round2(this.x), 0, round2(this.z)] as Vec3, yaw: round2(this.yaw),
       anim: this.anim, frame: Math.floor(tick / 3) % 1000,
     };
-    if (this.killable) { e.hp = Math.max(0, Math.round(this.hp)); e.maxHp = this.maxHp; }
+    if (this.killable && this.scope === "shared") { e.hp = Math.max(0, Math.round(this.hp)); e.maxHp = Math.round(this.maxHp); }
     if (this.staggerMs > 0) e.staggered = true;
+    this.decorate(e);
     return e;
   }
 }
 
+// ───────────────────────────── Walker base (path following, wandering, melee) ─────────────────────────────
+abstract class Walker extends Enemy {
+  protected path: Array<[number, number]> = [];
+  protected pathFailed = false;
+  private repathMs = 0;
+  private stuckMs = 0;
+  private goal: [number, number] | null = null;
+  private restMs = 0;
+  protected atkCd = 0;
+  protected atkWind = 0;
+
+  protected resetPath(): void { this.path = []; this.repathMs = 0; }
+
+  /** Move toward a world point along an A* path (throttled). Returns the remaining straight distance. */
+  protected walkTo(room: GameRoom, gx: number, gz: number, speed: number, dt: number): number {
+    const total = Math.hypot(gx - this.x, gz - this.z);
+    if (total < 0.12) return total;
+    let tx = gx, tz = gz;
+    if (total < CELL_SIZE * 2.5 && room.lineClear(this.x, this.z, gx, gz, false)) {
+      this.path = []; this.repathMs = 0; this.pathFailed = false;
+    } else {
+      this.repathMs -= dt * 1000;
+      if (this.repathMs <= 0) {
+        this.repathMs = 420 + Math.random() * 220;
+        const [sx, sy] = worldToCell(this.x, this.z), [ex, ey] = worldToCell(gx, gz);
+        this.path = findPath(room.level, sx, sy, ex, ey, room.blockFn);
+        this.pathFailed = this.path.length === 0;
+        if (this.path.length > 1) this.path.shift();
+      }
+      while (this.path.length > 1) {
+        const [wx, wz] = cellCenter(...this.path[0]!);
+        if (Math.hypot(wx - this.x, wz - this.z) < 0.7) this.path.shift(); else break;
+      }
+      if (this.path.length === 0) return total;
+      if (this.path.length > 1) [tx, tz] = cellCenter(...this.path[0]!);
+    }
+    const dx = tx - this.x, dz = tz - this.z;
+    const l = Math.hypot(dx, dz);
+    if (l > 0.02) {
+      const step = Math.min(l, speed * dt);
+      const ox = this.x, oz = this.z;
+      [this.x, this.z] = resolveCollision(room.level, ox + (dx / l) * step, oz + (dz / l) * step, this.radius, room.blockFn);
+      this.yaw = Math.atan2(-dx, -dz);
+      if (Math.hypot(this.x - ox, this.z - oz) < step * 0.25) {
+        this.stuckMs += dt * 1000;
+        if (this.stuckMs > 500) { this.repathMs = 0; this.stuckMs = 0; }
+      } else this.stuckMs = 0;
+    }
+    return Math.hypot(gx - this.x, gz - this.z);
+  }
+
+  /** Aimless patrol between random nearby cells with rests. */
+  protected wander(room: GameRoom, speed: number, dt: number, rangeCells = 8): void {
+    if (this.restMs > 0) { this.restMs -= dt * 1000; this.anim = "idle"; return; }
+    if (!this.goal || this.pathFailed) {
+      this.goal = null; this.pathFailed = false;
+      const [cx, cy] = worldToCell(this.x, this.z);
+      for (let i = 0; i < 14; i++) {
+        const nx = cx + Math.round((Math.random() * 2 - 1) * rangeCells), ny = cy + Math.round((Math.random() * 2 - 1) * rangeCells);
+        if (!isWalkable(room.level, nx, ny) || room.blockFn(nx, ny)) continue;
+        this.goal = cellCenter(nx, ny);
+        this.resetPath();
+        break;
+      }
+      if (!this.goal) { this.restMs = 1000; return; }
+    }
+    this.anim = "walk";
+    if (this.walkTo(room, this.goal[0], this.goal[1], speed, dt) < 0.9) { this.goal = null; this.restMs = 800 + Math.random() * 2200; }
+  }
+
+  protected stunned(): boolean {
+    if (this.staggerMs <= 0) return false;
+    this.anim = "stagger"; this.atkWind = 0;
+    return true;
+  }
+
+  /**
+   * Wind-up melee against one target. Returns true while attacking (caller should not move).
+   * `onHit` runs after damage lands.
+   */
+  protected melee(
+    room: GameRoom, t: Player, dt: number,
+    o: { reach: number; windMs: number; cdMs: number; dmg: number; knock: number; lucidity?: number; onHit?: (t: Player) => void },
+  ): boolean {
+    const dtMs = dt * 1000;
+    this.atkCd = Math.max(0, this.atkCd - dtMs);
+    const d = Math.hypot(t.x - this.x, t.z - this.z);
+    if (this.atkWind > 0) {
+      this.atkWind -= dtMs; this.anim = "attack";
+      this.yaw = Math.atan2(-(t.x - this.x), -(t.z - this.z));
+      if (this.atkWind <= 0) {
+        this.atkCd = o.cdMs;
+        if (t.state === "alive" && Math.hypot(t.x - this.x, t.z - this.z) <= o.reach + 0.55 && room.lineClear(this.x, this.z, t.x, t.z, false)) {
+          room.damagePlayer(t, o.dmg * this.dmgScale, this.x, this.z, o.knock);
+          if (o.lucidity) room.lucidity.drain(t, o.lucidity);
+          o.onHit?.(t);
+        }
+      }
+      return true;
+    }
+    if (this.atkCd <= 0 && d <= o.reach && t.state === "alive") { this.atkWind = o.windMs; return true; }
+    return false;
+  }
+}
+
+const LUNGE_SPEED = 5.2;
+const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+
+// ───────────────────────────── Private hallucinations ─────────────────────────────
+export abstract class Hallucination extends Walker {
+  protected lifeMs: number;
+  constructor(id: string, arch: EnemyId, ownerId: string, lifeMs: number, hpScale = 1) {
+    super(id, arch, hpScale);
+    this.scope = "private"; this.ownerId = ownerId; this.lifeMs = lifeMs;
+  }
+  protected owner(room: GameRoom): Player | null {
+    const o = room.players.get(this.ownerId);
+    return o && o.state === "alive" ? o : null;
+  }
+  /** Remove with a chalk-dust pop shown only to the owner. */
+  fade(room: GameRoom, loud = false): void {
+    if (this.removed) return;
+    this.removed = true;
+    const o = room.players.get(this.ownerId);
+    if (o) room.fx(o, loud ? "shatter" : "dust_pop", [round2(this.x), 1.2, round2(this.z)]);
+  }
+  /** Returns the owner while the hallucination is still alive; handles expiry. */
+  protected tickLife(room: GameRoom, dt: number): Player | null {
+    const o = this.owner(room);
+    this.lifeMs -= dt * 1000;
+    if (!o || this.lifeMs <= 0) { this.fade(room); return null; }
+    return o;
+  }
+}
+
+/** Shadow Person: shared (real, 60hp) or private. Staring with the lamp on builds anger; then it lunges. */
+export class ShadowTall extends Hallucination {
+  anger = 0;
+  private mode: "stalk" | "lunge" | "retreat" = "stalk";
+  private modeMs = 0;
+  private passBy: [number, number] | null = null;
+
+  constructor(id: string, scope: "shared" | "private", ownerId = "", hpScale = 1) {
+    super(id, "shadow_tall", ownerId, scope === "private" ? rnd(34_000, 50_000) : Infinity, hpScale);
+    this.scope = scope; this.radius = 0.45; this.checkRadius = 0.8;
+  }
+
+  override update(room: GameRoom, dt: number): void {
+    const dtMs = dt * 1000;
+    let targets: Player[];
+    if (this.scope === "private") {
+      const o = this.tickLife(room, dt);
+      if (!o) return;
+      targets = [o];
+    } else targets = room.enemies.alive;
+    if (this.stunned()) return;
+    const t = nearestOf(targets, this.x, this.z);
+    if (!t) { this.anim = "idle"; return; }
+    const d = Math.hypot(t.x - this.x, t.z - this.z);
+
+    // Anger: a watcher with a lit headlamp makes it furious; darkness calms it.
+    let stared = false;
+    for (const p of targets) if (p.headlamp && isLookingAt(room, p, this.x, this.z, 25, 24)) { stared = true; break; }
+    if (this.mode === "stalk") {
+      if (stared) this.anger = Math.min(1, this.anger + dt / 2.5);
+      else this.anger = Math.max(0, this.anger - dt / (t.headlamp ? 6 : 1.8));
+      if (this.anger >= 1) { this.mode = "lunge"; this.modeMs = 3200; this.resetPath(); }
+    }
+
+    if (this.mode === "lunge") {
+      this.modeMs -= dtMs;
+      this.walkTo(room, t.x, t.z, LUNGE_SPEED, dt);
+      this.anim = "lunge";
+      if (Math.hypot(t.x - this.x, t.z - this.z) < this.radius + 0.9) { this.strike(room, t); return; }
+      if (this.modeMs <= 0) { this.mode = "stalk"; this.anger = 0.3; }
+      return;
+    }
+    if (this.mode === "retreat") {
+      this.modeMs -= dtMs;
+      const dx = this.x - t.x, dz = this.z - t.z, l = Math.hypot(dx, dz) || 1;
+      this.walkTo(room, this.x + (dx / l) * 6, this.z + (dz / l) * 6, 3.0, dt);
+      this.anim = "walk";
+      if (this.modeMs <= 0) this.mode = "stalk";
+      return;
+    }
+
+    // stalk: lamp off -> it drifts past without interest; lamp on -> it closes to ~4m and looms.
+    const lampsOn = targets.some((p) => p.headlamp);
+    if (!lampsOn && this.anger < 0.2) {
+      if (!this.passBy || Math.hypot(this.passBy[0] - this.x, this.passBy[1] - this.z) < 1) this.passBy = this.farGoal(room, t);
+      this.walkTo(room, this.passBy[0], this.passBy[1], ENEMY_STATS.shadow_tall.speed, dt);
+      this.anim = "walk";
+      return;
+    }
+    this.passBy = null;
+    this.yaw = Math.atan2(-(t.x - this.x), -(t.z - this.z));
+    if (d > 4.2) {
+      const speed = ENEMY_STATS.shadow_tall.speed + (LUNGE_SPEED - ENEMY_STATS.shadow_tall.speed) * this.anger * this.anger;
+      this.walkTo(room, t.x, t.z, speed, dt);
+      this.anim = "walk";
+    } else this.anim = this.anger > 0.5 ? "twitch" : "idle";
+  }
+
+  private farGoal(room: GameRoom, t: Player): [number, number] {
+    const f = floodFrom(room.level, ...worldToCell(this.x, this.z), room.blockFn);
+    let best: [number, number] | null = null, bs = -1;
+    for (let i = 0; i < 10; i++) {
+      const idx = Math.floor(Math.random() * f.dist.length);
+      const dist = f.dist[idx] ?? -1;
+      if (dist < 4 || dist > 10) continue;
+      const [cx, cz] = cellCenter(idx % room.level.w, (idx / room.level.w) | 0);
+      const s = Math.hypot(cx - t.x, cz - t.z) + Math.random() * 3;
+      if (s > bs) { bs = s; best = [cx, cz]; }
+    }
+    return best ?? [this.x, this.z];
+  }
+
+  private strike(room: GameRoom, t: Player): void {
+    if (this.scope === "private") {
+      room.lucidity.drain(t, 18);
+      room.fx(t, "hurt", [round2(t.x), 1, round2(t.z)], 0, "phantom");
+      room.split.audio(t, "static", [0, 1.4, 0], 1, 900);
+      t.blurMs = Math.max(t.blurMs, 1200);
+      this.fade(room, true);
+      return;
+    }
+    room.damagePlayer(t, ENEMY_STATS.shadow_tall.dmg * this.dmgScale, this.x, this.z, 1.4);
+    room.lucidity.drain(t, 6);
+    this.anger = 0; this.mode = "retreat"; this.modeMs = 5000;
+  }
+
+  protected override decorate(e: SnapshotEntity): void { e.alert = round2(this.mode === "lunge" ? 1 : this.anger); }
+}
+
+/** Wall Watcher: immobile private mass of eyes. Drain is applied by systems/lucidity.ts while its cone has LOS. */
+export class EyeCluster extends Hallucination {
+  constructor(id: string, ownerId: string, x: number, z: number, yaw: number) {
+    super(id, "eye_cluster", ownerId, rnd(26_000, 42_000));
+    this.x = x; this.z = z; this.yaw = yaw; this.contagious = true; this.checkRadius = 1.5; this.anim = "stare";
+  }
+  /** True if (px,pz) is inside the cluster's 10m vision cone (half-angle 55deg). */
+  sees(px: number, pz: number): boolean {
+    const dx = px - this.x, dz = pz - this.z;
+    const d = Math.hypot(dx, dz);
+    if (d > 10 || d < 0.3) return d < 0.3;
+    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+    return (dx * fx + dz * fz) / d >= Math.cos(55 * DEG);
+  }
+  override update(room: GameRoom, dt: number): void {
+    const o = this.tickLife(room, dt);
+    if (!o) return;
+    // Slowly "turns" its stare toward the owner so hiding behind a corner is a real choice.
+    const want = Math.atan2(-(o.x - this.x), -(o.z - this.z));
+    let diff = want - this.yaw;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    this.yaw += Math.max(-0.35 * dt, Math.min(0.35 * dt, diff));
+  }
+}
+
+const WHISPER_RADIUS = 9;
+/** Tunnel Whisperer: invisible except chalk scratches; keep moving or it locks on and ambushes. */
+export class Whisperer extends Hallucination {
+  lock = 0;
+  private whisperMs = 600;
+  private moveGrace = 0;
+  constructor(id: string, ownerId: string, x: number, z: number) {
+    super(id, "whisperer", ownerId, 18_000);
+    this.x = x; this.z = z; this.contagious = true; this.checkRadius = 2.2; this.radius = 0.3;
+  }
+  override update(room: GameRoom, dt: number): void {
+    const o = this.tickLife(room, dt);
+    if (!o) return;
+    const d = Math.hypot(o.x - this.x, o.z - this.z);
+    this.moveGrace = o.moving ? 300 : Math.max(0, this.moveGrace - dt * 1000);
+    const still = this.moveGrace <= 0;
+    // Shadow the owner at 3-5m, pacing around them.
+    if (d > 4.6) { this.walkTo(room, o.x, o.z, still ? 2.6 : 4.2, dt); this.anim = "chase"; } else this.anim = "lurk";
+
+    // Standing still inside its radius locks on. Pocket watch stretches the lock-on window.
+    const watch = room.tick < o.watchUntilTick;
+    const need = watch ? 7 : 4;
+    if (d <= WHISPER_RADIUS && still) this.lock = Math.min(need, this.lock + dt);
+    else this.lock = Math.max(0, this.lock - dt * 1.5);
+
+    this.whisperMs -= dt * 1000;
+    if (this.whisperMs <= 0) {
+      const urgent = this.lock / need;
+      this.whisperMs = rnd(1800, 3200) * (1 - 0.6 * urgent);
+      room.split.audio(o, "whisper", [round2(this.x - o.x), 0.6, round2(this.z - o.z)], rnd(0.8, 1.15), 1600);
+      if (urgent > 0.4) room.split.audio(o, "scratch", [round2(this.x - o.x), 1.0, round2(this.z - o.z)], rnd(0.9, 1.2), 900);
+    }
+    if (this.lock >= need) {
+      room.lucidity.drain(o, 14);
+      room.fx(o, "static_shriek", [round2(o.x), 1.4, round2(o.z)], 0, "ambush");
+      room.split.audio(o, "static", [0, 1.6, 0], 1, 1100);
+      o.blurMs = Math.max(o.blurMs, 1500);
+      this.fade(room, true);
+    }
+  }
+  protected override decorate(e: SnapshotEntity): void {
+    const need = 4;
+    e.alert = round2(Math.min(1, this.lock / need));
+  }
+}
+
+// ───────────────────────────── Shared monsters ─────────────────────────────
+type HuskMode = "wander" | "hunt" | "investigate" | "search" | "recoil";
+
+/** Static Husk: slow relentless stalker. Flares stagger it for 3s. */
+export class StaticHusk extends Walker {
+  private mode: HuskMode = "wander";
+  private target: Player | null = null;
+  private lastSeen: [number, number] = [0, 0];
+  private modeMs = 0;
+  private noiseTick = 0;
+  private zoneCd = 0;
+  constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "static_husk", hpScale); this.radius = 0.55; this.dmgScale = dmgScale; }
+
+  override update(room: GameRoom, dt: number): void {
+    const dtMs = dt * 1000;
+    this.zoneCd = Math.max(0, this.zoneCd - dtMs);
+    const lit = litBy(room, this.x, this.z, 0.5);
+    if (lit && this.zoneCd <= 0) {
+      this.stagger(3000); this.zoneCd = 8000; this.mode = "recoil"; this.modeMs = 3000 + 2200;
+      this.lastSeen = [lit.x, lit.z]; this.resetPath();
+    }
+    if (this.stunned()) return;
+
+    const players = room.enemies.alive;
+    const seen = this.spotTarget(room, players, 15);
+    if (seen && this.mode !== "recoil") {
+      this.target = seen; this.lastSeen = [seen.x, seen.z]; this.modeMs = 5000;
+      if (this.mode !== "hunt") { this.mode = "hunt"; this.resetPath(); }
+    }
+    const n = loudestNoise(room, this.x, this.z, this.noiseTick, 1);
+    if (n) {
+      this.noiseTick = n.tick;
+      if (this.mode !== "hunt" && this.mode !== "recoil") { this.mode = "investigate"; this.lastSeen = [n.x, n.z]; this.modeMs = 7000; this.resetPath(); }
+    }
+
+    switch (this.mode) {
+      case "recoil": {
+        this.modeMs -= dtMs;
+        const dx = this.x - this.lastSeen[0], dz = this.z - this.lastSeen[1], l = Math.hypot(dx, dz) || 1;
+        if (this.modeMs < 2200) { this.walkTo(room, this.x + (dx / l) * 5, this.z + (dz / l) * 5, 2.0, dt); this.anim = "walk"; }
+        if (this.modeMs <= 0) this.mode = "wander";
+        return;
+      }
+      case "hunt": {
+        const t = this.target;
+        if (!t || t.state !== "alive") { this.mode = "search"; this.modeMs = 3500; return; }
+        if (!seen) { this.modeMs -= dtMs; if (this.modeMs <= 0) { this.mode = "search"; this.modeMs = 3500; return; } }
+        const [gx, gz] = seen ? [t.x, t.z] : this.lastSeen;
+        if (this.melee(room, t, dt, { reach: this.radius + 0.9, windMs: 450, cdMs: 1800, dmg: ENEMY_STATS.static_husk.dmg, knock: 1.8, lucidity: 3 })) return;
+        this.anim = "walk";
+        this.walkTo(room, gx, gz, ENEMY_STATS.static_husk.speed, dt);
+        return;
+      }
+      case "investigate": {
+        this.modeMs -= dtMs; this.anim = "walk";
+        if (this.walkTo(room, this.lastSeen[0], this.lastSeen[1], ENEMY_STATS.static_husk.speed * 0.85, dt) < 1.2 || this.modeMs <= 0 || this.pathFailed) { this.mode = "search"; this.modeMs = 3000; }
+        return;
+      }
+      case "search": {
+        this.modeMs -= dtMs; this.anim = "idle"; this.yaw += dt * 1.1;
+        if (this.modeMs <= 0) this.mode = "wander";
+        return;
+      }
+      default: this.wander(room, 1.4, dt, 7);
+    }
+  }
+
+  private spotTarget(room: GameRoom, players: Player[], base: number): Player | null {
+    let best: Player | null = null, bd = Infinity;
+    for (const p of players) {
+      const d = Math.hypot(p.x - this.x, p.z - this.z);
+      if (d > senseRange(base, p) || d >= bd) continue;
+      if (!room.lineClear(this.x, this.z, p.x, p.z, false)) continue;
+      bd = d; best = p;
+    }
+    return best;
+  }
+  protected override decorate(e: SnapshotEntity): void { e.alert = this.mode === "hunt" ? 1 : this.mode === "investigate" ? 0.5 : 0; }
+}
+
+/** Doppelganger: wears a teammate's face, shadows the squad and strikes whoever wanders off alone. */
+export class Mimic extends Walker {
+  disguise: string | null = null;
+  private victimId = "";
+  private spider = false;
+  private noiseTick = 0;
+  constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "mimic", hpScale); this.radius = 0.45; this.dmgScale = dmgScale; }
+
+  get isDisguised(): boolean { return !this.spider; }
+  breakDisguise(room: GameRoom): void {
+    if (this.spider) return;
+    this.spider = true; this.disguise = null;
+    room.fxAll("flash", [round2(this.x), 1.2, round2(this.z)], 0, "mimic_unmask");
+  }
+  override takeDamage(amount: number, fromX: number, fromZ: number, knockback: number, room: GameRoom): boolean {
+    this.breakDisguise(room);
+    return super.takeDamage(amount, fromX, fromZ, knockback, room);
+  }
+
+  override update(room: GameRoom, dt: number): void {
+    const alive = room.enemies.alive;
+    if (litBy(room, this.x, this.z, 0.3) && !this.spider) { this.breakDisguise(room); this.stagger(1500); }
+    if (this.stunned()) return;
+    if (alive.length === 0) { this.anim = "idle"; return; }
+
+    // Choose the disguise: someone who is still alive and is not the current victim.
+    if (!this.spider && (!this.disguise || !alive.some((p) => p.id === this.disguise) || this.disguise === this.victimId)) {
+      const pool = alive.filter((p) => p.id !== this.victimId);
+      const pick = pool.length ? pool[Math.floor(Math.random() * pool.length)]! : null;
+      if (pick) this.disguise = pick.id; else this.breakDisguise(room);
+    }
+
+    // Victim: the most isolated player (a lone survivor counts as isolated).
+    let victim: Player | null = null, vi = -1;
+    for (const p of alive) {
+      const iso = isolationOf(p, alive);
+      if ((iso > 11 || alive.length === 1) && iso > vi) { vi = iso; victim = p; }
+    }
+    this.victimId = victim ? victim.id : "";
+
+    if (this.spider) {
+      const t = victim ?? nearestOf(alive, this.x, this.z);
+      this.hunt(room, t, dt, 4.0);
+      return;
+    }
+    const n = loudestNoise(room, this.x, this.z, this.noiseTick, 0.5);
+    if (n) this.noiseTick = n.tick;
+    if (victim && Math.hypot(victim.x - this.x, victim.z - this.z) < 26) {
+      // Closing in as a "friend": nobody else is watching.
+      const d = Math.hypot(victim.x - this.x, victim.z - this.z);
+      if (d < 2.0 && this.melee(room, victim, dt, { reach: 2.0, windMs: 350, cdMs: 1300, dmg: ENEMY_STATS.mimic.dmg, knock: 1.2, lucidity: 5 })) { this.breakDisguise(room); return; }
+      if (d < 4.5) this.breakDisguise(room);
+      this.anim = "mimic_walk";
+      this.walkTo(room, victim.x, victim.z, ENEMY_STATS.mimic.speed * (d < 8 ? 0.75 : 1), dt);
+      return;
+    }
+    // Blend in: tag along with the group at ~7m, loitering like a teammate.
+    const near = nearestOf(alive, this.x, this.z)!;
+    const d = Math.hypot(near.x - this.x, near.z - this.z);
+    if (d > 8) { this.anim = "mimic_walk"; this.walkTo(room, near.x, near.z, 3.4, dt); }
+    else if (d < 5.5) { const dx = this.x - near.x, dz = this.z - near.z, l = Math.hypot(dx, dz) || 1; this.walkTo(room, this.x + (dx / l) * 3, this.z + (dz / l) * 3, 2.4, dt); this.anim = "mimic_walk"; }
+    else { this.anim = "idle"; this.yaw = Math.atan2(-(near.x - this.x), -(near.z - this.z)); }
+  }
+
+  private hunt(room: GameRoom, t: Player | null, dt: number, speed: number): void {
+    if (!t) { this.anim = "idle"; return; }
+    if (this.melee(room, t, dt, { reach: this.radius + 1.0, windMs: 300, cdMs: 1100, dmg: ENEMY_STATS.mimic.dmg, knock: 1.0, lucidity: 4 })) return;
+    this.anim = "spider"; this.walkTo(room, t.x, t.z, speed, dt);
+  }
+  protected override decorate(e: SnapshotEntity): void {
+    if (this.disguise && !this.spider) e.disguise = this.disguise;
+    if (this.spider) e.anim = "spider";
+  }
+}
+
+/** The Grinner: flees light and groups, stalks the isolated, charges when unwatched. */
+export class GrinningMan extends Walker {
+  private fleeMs = 0;
+  private fleeFrom: [number, number] = [0, 0];
+  private statue = false;
+  constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "grinning_man", hpScale); this.radius = 0.5; this.dmgScale = dmgScale; }
+
+  override update(room: GameRoom, dt: number): void {
+    const dtMs = dt * 1000;
+    if (this.stunned()) return;
+    const alive = room.enemies.alive;
+    if (alive.length === 0) { this.anim = "idle"; return; }
+
+    // Light check: a flare/road flare, or 2+ headlamps shining on it.
+    const zone = litBy(room, this.x, this.z, 3);
+    let beams = 0, cx = 0, cz = 0;
+    for (const p of alive) {
+      if (p.headlamp && isLookingAt(room, p, this.x, this.z, 35, 16)) { beams++; cx += p.x; cz += p.z; }
+    }
+    if (zone || beams >= 2) {
+      this.fleeMs = 3500;
+      this.fleeFrom = zone ? [zone.x, zone.z] : [cx / beams, cz / beams];
+      this.resetPath();
+    }
+    if (this.fleeMs > 0) {
+      this.fleeMs -= dtMs;
+      const dx = this.x - this.fleeFrom[0], dz = this.z - this.fleeFrom[1], l = Math.hypot(dx, dz) || 1;
+      this.anim = "flee";
+      this.walkTo(room, this.x + (dx / l) * 8, this.z + (dz / l) * 8, ENEMY_STATS.grinning_man.speed * 1.35, dt);
+      return;
+    }
+
+    // Prey: lone players. When everyone is together it keeps its distance.
+    let prey: Player | null = null, pd = Infinity;
+    for (const p of alive) {
+      const iso = isolationOf(p, alive);
+      const d = Math.hypot(p.x - this.x, p.z - this.z);
+      if ((iso > 13 || alive.length === 1) && d < pd) { pd = d; prey = p; }
+    }
+    if (!prey) {
+      const c = nearestOf(alive, this.x, this.z)!;
+      const d = Math.hypot(c.x - this.x, c.z - this.z);
+      if (d < 16) { const dx = this.x - c.x, dz = this.z - c.z, l = Math.hypot(dx, dz) || 1; this.walkTo(room, this.x + (dx / l) * 6, this.z + (dz / l) * 6, 2.4, dt); this.anim = "walk"; }
+      else this.wander(room, 1.8, dt, 8);
+      return;
+    }
+    const watched = prey.headlamp && isLookingAt(room, prey, this.x, this.z, 30, 14);
+    const turnedAway = gazeAngle(prey, this.x, this.z) > 70 * DEG || !prey.headlamp;
+    this.statue = watched && pd < 9;
+    if (this.statue) { this.anim = "grin"; this.yaw = Math.atan2(-(prey.x - this.x), -(prey.z - this.z)); return; }
+    if (pd < 7 && turnedAway) {
+      if (this.melee(room, prey, dt, { reach: this.radius + 1.0, windMs: 500, cdMs: 2000, dmg: ENEMY_STATS.grinning_man.dmg, knock: 1.6, lucidity: 8 })) return;
+      this.anim = "rush"; this.walkTo(room, prey.x, prey.z, ENEMY_STATS.grinning_man.speed * 1.5, dt);
+      return;
+    }
+    this.anim = "walk";
+    this.walkTo(room, prey.x, prey.z, ENEMY_STATS.grinning_man.speed, dt);
+  }
+  protected override decorate(e: SnapshotEntity): void { e.alert = this.statue ? 1 : this.fleeMs > 0 ? 0.2 : 0; }
+}
+
+/** Spiral Crawler: noise-driven, fast, bleeds. Crouch-walking slips past it. */
+export class SpiralHound extends Walker {
+  private mode: "patrol" | "investigate" | "hunt" | "search" = "patrol";
+  private modeMs = 0;
+  private target: Player | null = null;
+  private lastSeen: [number, number] = [0, 0];
+  private noiseTick = 0;
+  constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "spiral_hound", hpScale); this.radius = 0.4; this.dmgScale = dmgScale; }
+
+  override update(room: GameRoom, dt: number): void {
+    const dtMs = dt * 1000;
+    if (this.stunned()) return;
+    const alive = room.enemies.alive;
+    if (litBy(room, this.x, this.z, 0)) { // skitters away from flare light
+      const z = litBy(room, this.x, this.z, 0)!;
+      const dx = this.x - z.x, dz = this.z - z.z, l = Math.hypot(dx, dz) || 1;
+      this.walkTo(room, this.x + (dx / l) * 6, this.z + (dz / l) * 6, ENEMY_STATS.spiral_hound.speed, dt); this.anim = "skitter";
+      return;
+    }
+
+    // Hearing: gunshots, sprinting, melee. Crouch-walking is silent (GameRoom emits no step noise).
+    const n = loudestNoise(room, this.x, this.z, this.noiseTick, 1.15);
+    if (n) {
+      this.noiseTick = n.tick;
+      if (this.mode !== "hunt") { this.mode = "investigate"; this.lastSeen = [n.x, n.z]; this.modeMs = 8000; this.resetPath(); }
+    }
+    // Sight: tiny when crouched, small in the dark.
+    let seen: Player | null = null, sd = Infinity;
+    for (const p of alive) {
+      const d = Math.hypot(p.x - this.x, p.z - this.z);
+      const range = p.crouch ? 2.5 : senseRange(9, p);
+      if (d > range || d >= sd || !room.lineClear(this.x, this.z, p.x, p.z, false)) continue;
+      sd = d; seen = p;
+    }
+    if (seen) { this.target = seen; this.lastSeen = [seen.x, seen.z]; this.modeMs = 4000; if (this.mode !== "hunt") { this.mode = "hunt"; this.resetPath(); } }
+
+    switch (this.mode) {
+      case "hunt": {
+        const t = this.target;
+        if (!t || t.state !== "alive") { this.mode = "search"; this.modeMs = 3000; return; }
+        if (!seen) { this.modeMs -= dtMs; if (this.modeMs <= 0) { this.mode = "search"; this.modeMs = 3000; return; } }
+        const [gx, gz] = seen ? [t.x, t.z] : this.lastSeen;
+        if (this.melee(room, t, dt, {
+          reach: this.radius + 0.8, windMs: 160, cdMs: 1100, dmg: ENEMY_STATS.spiral_hound.dmg, knock: 0.6, lucidity: 2,
+          onHit: (p) => { p.bleedDotMs = 5000; room.notice(p, "You are bleeding"); },
+        })) return;
+        this.anim = "skitter";
+        this.walkTo(room, gx, gz, ENEMY_STATS.spiral_hound.speed, dt);
+        return;
+      }
+      case "investigate": {
+        this.modeMs -= dtMs; this.anim = "skitter";
+        if (this.walkTo(room, this.lastSeen[0], this.lastSeen[1], ENEMY_STATS.spiral_hound.speed * 0.9, dt) < 1.4 || this.modeMs <= 0 || this.pathFailed) { this.mode = "search"; this.modeMs = 3200; }
+        return;
+      }
+      case "search": {
+        this.modeMs -= dtMs; this.anim = "sniff"; this.yaw += dt * 2.4;
+        if (this.modeMs <= 0) this.mode = "patrol";
+        return;
+      }
+      default: this.wander(room, 2.4, dt, 9);
+    }
+  }
+  protected override decorate(e: SnapshotEntity): void { e.alert = this.mode === "hunt" ? 1 : this.mode === "investigate" ? 0.5 : 0; }
+}
+
+// ───────────────────────────── The Foreman ─────────────────────────────
 export class Foreman extends Enemy {
   private repathMs = 0;
   private path: Array<[number, number]> = [];
@@ -79,17 +690,16 @@ export class Foreman extends Enemy {
         if (d >= 0 && d < bestD - (p.state === "down" ? 3 : 0)) { bestD = d; best = p; }
       }
       this.path = best ? pathFromField(room.level, field, ...worldToCell(best.x, best.z)) : [];
-      if (this.path.length > 1) this.path.shift(); // drop the cell we're standing in
+      if (this.path.length > 1) this.path.shift();
     }
 
     const speed = ENEMY_STATS.foreman.speed;
     let tx = 0, tz = 0, haveTarget = false;
-    // Drop waypoints already reached.
     while (this.path.length > 1) {
       const [wx, wy] = cellCenter(...this.path[0]!);
       if (Math.hypot(wx - this.x, wy - this.z) < 0.6) this.path.shift(); else break;
     }
-    const nearest = nearestPlayer(targets, this.x, this.z);
+    const nearest = nearestOf(targets, this.x, this.z);
     if (nearest && Math.hypot(nearest.x - this.x, nearest.z - this.z) < CELL_SIZE * 1.4 && room.lineClear(this.x, this.z, nearest.x, nearest.z, true)) {
       tx = nearest.x; tz = nearest.z; haveTarget = true;
     } else if (this.path.length > 0) {
@@ -115,30 +725,78 @@ export class Foreman extends Enemy {
         this.hitCooldownMs = 1400;
         this.anim = "attack";
         room.damagePlayer(nearest, ENEMY_STATS.foreman.dmg, this.x, this.z, 2.2);
+        room.lucidity.drain(nearest, 8);
       }
     }
   }
 }
 
-function nearestPlayer(players: Player[], x: number, z: number): Player | null {
-  let best: Player | null = null, bd = Infinity;
-  for (const p of players) {
-    const d = Math.hypot(p.x - x, p.z - z);
-    if (d < bd) { bd = d; best = p; }
-  }
-  return best;
+// ───────────────────────────── Manager / spawn tables ─────────────────────────────
+interface SpawnPlan { arch: "static_husk" | "spiral_hound" | "mimic" | "grinning_man" | "shadow_tall"; count: number }
+
+/** Floor spawn table: scales with depth, flavoured by biome. */
+export function spawnPlan(floor: number, playerCount: number): SpawnPlan[] {
+  const biome = biomeForFloor(floor);
+  const plan: SpawnPlan[] = [];
+  let husk = Math.min(4, 1 + Math.floor(floor / 3));
+  if (biome === "sub_basalt") husk++;
+  plan.push({ arch: "static_husk", count: Math.min(5, husk) });
+  if (floor >= 2) plan.push({ arch: "spiral_hound", count: Math.min(4, 1 + Math.floor((floor - 2) / 3) + (biome === "seepage" ? 1 : 0)) });
+  if (floor >= 3 && playerCount >= 2) plan.push({ arch: "mimic", count: floor >= 7 ? 2 : 1 });
+  if (floor >= 4) plan.push({ arch: "grinning_man", count: floor >= 8 ? 2 : 1 });
+  if (floor >= 3) plan.push({ arch: "shadow_tall", count: (floor >= 6 ? 2 : 1) + (biome === "scribble_core" ? 1 : 0) });
+  return plan;
 }
+
+const MAX_SHARED = 14;
+const newId = () => "e" + randomBytes(5).toString("hex");
 
 export class EnemyManager {
   readonly enemies: Enemy[] = [];
-  private counter = 0;
+  /** Living players, refreshed each update; AI reads this instead of re-filtering. */
+  alive: Player[] = [];
   private foremanSpawned = false;
 
-  /** Reset for a new floor. Archetype placement for non-foreman enemies is added by later stages here. */
-  spawnForFloor(_level: Level, _floor: number): void {
-    this.enemies.length = 0;
-    this.foremanSpawned = false;
+  /** Opaque, shape-identical ids for every entity so ids never reveal reality. */
+  newId(): string { return newId(); }
+
+  clear(): void { this.enemies.length = 0; this.foremanSpawned = false; this.alive = []; }
+
+  /** Reset for a new floor and populate it from the spawn table. */
+  spawnForFloor(level: Level, floor: number, playerCount = 1): void {
+    this.clear();
+    const rng = mulberry32(((level.seed ^ Math.imul(floor, 0x9e3779b1)) >>> 0) ^ 0xa5a5a5);
+    const dist = bfs(level, level.spawn.x, level.spawn.y);
+    const cells: Array<[number, number]> = [];
+    for (let y = 0; y < level.h; y++) for (let x = 0; x < level.w; x++) if ((dist[y * level.w + x] ?? -1) >= 7) cells.push([x, y]);
+    rngShuffle(rng, cells);
+    const taken: Array<[number, number]> = [];
+    const hpScale = 1 + 0.05 * (floor - 1), dmgScale = 1 + 0.03 * (floor - 1);
+    for (const { arch, count } of spawnPlan(floor, playerCount)) {
+      for (let k = 0; k < count && this.enemies.length < MAX_SHARED; k++) {
+        const c = cells.find(([x, y]) => taken.every(([tx, ty]) => Math.abs(tx - x) + Math.abs(ty - y) >= 5));
+        if (!c) break;
+        taken.push(c);
+        const e = this.make(arch, hpScale, dmgScale);
+        [e.x, e.z] = cellCenter(c[0], c[1]);
+        this.enemies.push(e);
+      }
+    }
   }
+
+  private make(arch: SpawnPlan["arch"], hpScale: number, dmgScale: number): Enemy {
+    const id = newId();
+    switch (arch) {
+      case "static_husk": return new StaticHusk(id, hpScale, dmgScale);
+      case "spiral_hound": return new SpiralHound(id, hpScale, dmgScale);
+      case "mimic": return new Mimic(id, hpScale, dmgScale);
+      case "grinning_man": return new GrinningMan(id, hpScale, dmgScale);
+      default: { const s = new ShadowTall(id, "shared", "", hpScale); s.dmgScale = dmgScale; return s; }
+    }
+  }
+
+  /** Test helper / split-reality: add an arbitrary prebuilt enemy. */
+  add(e: Enemy): void { this.enemies.push(e); }
 
   get hasForeman(): boolean { return this.foremanSpawned; }
 
@@ -149,7 +807,6 @@ export class EnemyManager {
     const level = room.level;
     const alive = [...room.players.values()].filter((p) => p.state !== "dead");
     let best = [level.spawn.x, level.spawn.y] as [number, number], bestScore = -1;
-    // Candidate cells: every walkable cell; pick the one maximising min distance to players.
     const spawnDist = bfs(level, level.spawn.x, level.spawn.y);
     for (let y = 0; y < level.h; y++) for (let x = 0; x < level.w; x++) {
       if (!isWalkable(level, x, y) || spawnDist[y * level.w + x]! < 0) continue;
@@ -159,7 +816,7 @@ export class EnemyManager {
       if (!Number.isFinite(m)) m = 0;
       if (m > bestScore) { bestScore = m; best = [x, y]; }
     }
-    const f = new Foreman(`e${++this.counter}`);
+    const f = new Foreman(newId());
     [f.x, f.z] = cellCenter(best[0], best[1]);
     this.enemies.push(f);
     room.fxAll("foreman_roar", [f.x, 0, f.z]);
@@ -167,18 +824,69 @@ export class EnemyManager {
   }
 
   update(room: GameRoom, dt: number): void {
+    this.alive = [];
+    for (const p of room.players.values()) if (p.state === "alive") this.alive.push(p);
+    const dtMs = dt * 1000;
     for (const e of this.enemies) {
-      e.staggerMs = Math.max(0, e.staggerMs - dt * 1000);
+      if (e.removed || e.inert) continue;
+      e.staggerMs = Math.max(0, e.staggerMs - dtMs);
       e.update(room, dt);
     }
-    for (let i = this.enemies.length - 1; i >= 0; i--) if (this.enemies[i]!.killable && this.enemies[i]!.hp <= 0) this.enemies.splice(i, 1);
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i]!;
+      const dead = e.scope === "shared" && e.killable && e.hp <= 0;
+      if (!dead && !e.removed) continue;
+      this.enemies.splice(i, 1);
+      if (dead) this.onDeath(room, e);
+    }
+    this.tickBleed(room, dt);
   }
 
-  /** All entities for the "shared" reality. Per-viewer filtering is done by GameRoom.buildEntitiesFor. */
-  getEntities(tick = 0): SnapshotEntity[] {
-    return this.enemies.map((e) => e.toEntity(tick));
+  private tickBleed(room: GameRoom, dt: number): void {
+    for (const p of this.alive) {
+      if (p.bleedDotMs <= 0) continue;
+      p.bleedDotMs = Math.max(0, p.bleedDotMs - dt * 1000);
+      p.bleedAcc += dt;
+      if (p.bleedAcc < 1) continue;
+      p.bleedAcc -= 1;
+      p.hp -= 2;
+      room.fx(p, "hurt", [round2(p.x), 1, round2(p.z)], 2, "bleed");
+      if (p.hp <= 0) room.damagePlayer(p, 0, p.x, p.z, 0);
+    }
   }
 
-  /** Enemies visible/hittable to combat code. */
-  getHittable(): Enemy[] { return this.enemies.filter((e) => e.scope === "shared"); }
+  /** Loot drops for killed monsters. */
+  private onDeath(room: GameRoom, e: Enemy): void {
+    const drop = (itemId: string, kind: "tool" | "loot", count = 1) => {
+      const def = ITEMS[itemId];
+      if (!def) return;
+      const a = Math.random() * Math.PI * 2, r = Math.random() * 0.6;
+      const [x, z] = resolveCollision(room.level, e.x + Math.cos(a) * r, e.z + Math.sin(a) * r, 0.3, room.blockFn);
+      const it: WorldItem = { id: room.nextId(kind === "loot" ? "l" : "t"), itemId, kind, x, y: 0.35, z };
+      if (kind === "loot") it.value = def.value; else it.count = count;
+      room.items.set(it.id, it);
+    };
+    const lootRoll = () => {
+      let tot = 0;
+      const ids = ["scrap_copper", "quartz_cluster", "survey_compass", "mine_log"];
+      for (const i of ids) tot += LOOT_WEIGHTS[i] ?? 1;
+      let r = Math.random() * tot;
+      for (const i of ids) { r -= LOOT_WEIGHTS[i] ?? 1; if (r <= 0) return i; }
+      return "scrap_copper";
+    };
+    switch (e.archetype) {
+      case "static_husk": if (Math.random() < 0.4) { if (Math.random() < 0.6) drop("road_flare", "tool", 1 + Math.floor(Math.random() * 2)); else drop("rivet_gun", "tool", 3); } break;
+      case "spiral_hound": if (Math.random() < 0.2) drop("rx_pills", "tool"); break;
+      case "grinning_man": drop(lootRoll(), "loot"); if (Math.random() < 0.35) drop("med_kit", "tool"); break;
+      case "mimic": if (Math.random() < 0.5) drop(lootRoll(), "loot"); break;
+      case "shadow_tall": if (Math.random() < 0.25) drop("rx_pills", "tool"); break;
+      default: break;
+    }
+    room.fxAll("dust_pop", [round2(e.x), 1, round2(e.z)]);
+  }
+
+  /** Enemies visible/hittable to combat code (shared reality only). */
+  getHittable(): Enemy[] { return this.enemies.filter((e) => e.scope === "shared" && !e.removed); }
+
+  privateOf(ownerId: string): Enemy[] { return this.enemies.filter((e) => e.scope === "private" && e.ownerId === ownerId && !e.removed); }
 }

@@ -3,6 +3,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { GameRoom } from "./rooms/GameRoom";
 import { parseClientMsg } from "./rooms/validate";
 import type { Player } from "./rooms/state";
+import { handleTestRequest } from "./rooms/testHooks";
 
 const PORT = Number(process.env.PORT ?? 8080);
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN;
@@ -10,7 +11,10 @@ const MAX_ROOMS = 200;
 const MAX_CONNECTIONS = 800;
 const MSGS_PER_SEC = 200;
 
+const TEST_MODE = process.env.STRATUM_TEST === "1";
+
 const http = createServer((req, res) => {
+  if (TEST_MODE && handleTestRequest(rooms, req, res)) return;
   if (req.url === "/health") { res.writeHead(200, { "content-type": "text/plain" }); res.end("ok"); return; }
   res.writeHead(404); res.end();
 });

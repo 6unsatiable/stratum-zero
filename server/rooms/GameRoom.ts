@@ -14,6 +14,8 @@ import { sanitizeUpgrades } from "./state";
 import { EnemyManager } from "../systems/enemyAI";
 import { bankCarried, dropCrate, extractPayout, populateFloor, promptForItem, tryPickup, PICKUP_RANGE } from "../systems/loot";
 import { cancelChannel, handleAction, startHandRevive, updateStatus } from "../systems/combat";
+import { LucidityManager } from "../systems/lucidity";
+import { SplitReality } from "../systems/splitReality";
 
 export const MAX_PLAYERS = 4;
 const TICK_S = TICK_MS / 1000;
@@ -41,6 +43,8 @@ export class GameRoom {
   /** Noise events for AI to consume. Pruned after NOISE_TTL_TICKS. */
   noises: NoiseEvent[] = [];
   readonly enemies = new EnemyManager();
+  readonly lucidity = new LucidityManager(this);
+  readonly split = new SplitReality(this);
   collapseTotalMs = 0;
   collapseMsLeft = 0;
   elevatorOpen = false;
@@ -201,6 +205,7 @@ export class GameRoom {
     if (this.phase !== "ended") return;
     this.phase = "hub";
     this.items.clear(); this.barricades.clear(); this.zones = []; this.noises = [];
+    this.enemies.clear(); this.split.reset(); this.lucidity.reset();
     for (const q of [...this.players.values()]) {
       resetPlayerForRun(q);
       if (!q.connected) this.removePlayer(q);
@@ -223,13 +228,9 @@ export class GameRoom {
     }
   }
 
-  /** Hook for the split-reality stage. Default: the world is real; echo the ray's end point. */
+  /** 12m reality-check ray; resolution (real / dissolved / spread) lives in systems/splitReality.ts. */
   protected handleRealityCheck(p: Player, dir: [number, number, number]) {
-    if (this.tick < p.nextActionTick) return;
-    p.nextActionTick = this.tick + 12;
-    const l = Math.hypot(dir[0], dir[2]) || 1;
-    const t = this.rayDistance(p.x, p.z, dir[0] / l, dir[2] / l, 12, false);
-    this.send(p, { t: "reality_result", targetPos: [round2(p.x + (dir[0] / l) * t), 1, round2(p.z + (dir[2] / l) * t)], outcome: "real" });
+    this.split.realityCheck(p, dir);
   }
 
   // ───────────── Floors ─────────────
@@ -240,7 +241,8 @@ export class GameRoom {
     for (const it of content.items) this.items.set(it.id, it);
     for (const b of content.barricades) this.barricades.set(b.cy * this.level.w + b.cx, b);
     this.zones = []; this.noises = [];
-    this.enemies.spawnForFloor(this.level, this.floor);
+    this.enemies.spawnForFloor(this.level, this.floor, this.players.size);
+    this.split.reset(); this.lucidity.reset();
     this.collapseTotalMs = collapseMsForFloor(this.floor);
     this.collapseMsLeft = this.collapseTotalMs;
     this.elevatorOpen = false; this.elevatorDirty = true;
@@ -282,7 +284,7 @@ export class GameRoom {
       const earned = reason === "extract" ? extractPayout(p, mult) : p.banked;
       this.send(p, { t: "run_end", reason, floor: this.floor, earned, banked: p.banked, carried });
     }
-    this.enemies.spawnForFloor(this.level, this.floor);
+    this.enemies.clear(); this.split.reset();
     this.broadcastLobby();
   }
 
@@ -369,7 +371,7 @@ export class GameRoom {
 
   // ───────────── Interaction / elevator ─────────────
   private exitRoom(): Room { return this.level.rooms.find((r) => r.kind === "exit")!; }
-  private inExit(p: Player): boolean {
+  inExit(p: Player): boolean {
     const r = this.exitRoom();
     const [cx, cy] = worldToCell(p.x, p.z);
     return cx >= r.x && cx < r.x + r.w && cy >= r.y && cy < r.y + r.h;
@@ -382,6 +384,14 @@ export class GameRoom {
     const fl = Math.hypot(fx, fz) || 1;
     for (const it of this.items.values()) {
       if (it.kind === "flare") continue;
+      const dx = it.x - p.x, dz = it.z - p.z;
+      const d = Math.hypot(dx, dz);
+      if (d > PICKUP_RANGE) continue;
+      const align = d > 0.01 ? (dx * fx + dz * fz) / (d * fl) : 1;
+      const score = d - 0.7 * align;
+      if (score < bs) { bs = score; best = it; }
+    }
+    for (const it of this.split.fakeItemsFor(p)) {
       const dx = it.x - p.x, dz = it.z - p.z;
       const d = Math.hypot(dx, dz);
       if (d > PICKUP_RANGE) continue;
@@ -412,7 +422,11 @@ export class GameRoom {
     if (p.channel) return;
     const t = this.findInteract(p);
     if (!t) return;
-    if (t.kind === "item") { tryPickup(this, p, t.item); return; }
+    if (t.kind === "item") {
+      if (this.split.tryOpenFake(p, t.item)) return;
+      tryPickup(this, p, t.item);
+      return;
+    }
     if (t.kind === "revive") {
       if (!startHandRevive(this, p, t.target)) return;
       this.notice(p, `Stabilising ${t.target.name}...`);
@@ -495,6 +509,8 @@ export class GameRoom {
     this.collapseMsLeft = Math.max(0, this.collapseMsLeft - TICK_MS);
     if (this.collapseMsLeft <= 0 && !this.enemies.hasForeman) this.enemies.spawnForeman(this);
     this.enemies.update(this, TICK_S);
+    this.lucidity.update(TICK_S);
+    this.split.update();
 
     this.sendElevatorStates();
 
@@ -563,19 +579,7 @@ export class GameRoom {
       return;
     }
     if (p.state !== "alive") return;
-    // Obsidian eyes drain lucidity while carried.
-    for (const s of p.pack) {
-      const drain = ITEMS[s.itemId]?.lucidityDrain;
-      if (drain) p.lucidity -= drain * TICK_S;
-    }
-    // Calm zones: road flares, flare shots, the freight elevator. Recovery caps at 75 without meds.
-    let calm = 0;
-    for (const z of this.zones) {
-      if (Math.hypot(z.x - p.x, z.z - p.z) <= z.radius) calm = Math.max(calm, z.calmPerSec);
-    }
-    if (hasFreightElevator(this.floor) && this.inExit(p)) calm = Math.max(calm, 2.5);
-    if (calm > 0 && p.lucidity < 75) p.lucidity = Math.min(75, p.lucidity + calm * TICK_S);
-    p.lucidity = Math.max(0, Math.min(100, p.lucidity));
+    // Lucidity drain/recovery, hallucinations and lies run in systems/lucidity.ts (after enemy updates).
   }
 
   // ───────────── Snapshots (per-viewer) ─────────────
@@ -583,8 +587,8 @@ export class GameRoom {
    * Hook for the split-reality stage: entities visible to this viewer. Must never include another player's
    * private entities. Currently returns the shared set.
    */
-  protected buildEntitiesFor(_viewer: Player): SnapshotEntity[] {
-    return this.enemies.getEntities(this.tick);
+  protected buildEntitiesFor(viewer: Player): SnapshotEntity[] {
+    return this.split.entitiesFor(viewer);
   }
 
   /** Hook for the split-reality stage: world items (loot, tools, crates, barricades, flares) this viewer sees. */
@@ -605,6 +609,7 @@ export class GameRoom {
     for (const z of this.zones) {
       if (near(z.x, z.z)) out.push({ id: z.id, itemId: z.kind === "road_flare" ? "road_flare" : "flare_gun", kind: "flare", pos: [round2(z.x), 0.2, round2(z.z)], value: Math.max(0, z.expiresTick - this.tick) });
     }
+    for (const v of this.split.itemsFor(viewer)) out.push(v);
     return out;
   }
 
@@ -627,12 +632,18 @@ export class GameRoom {
     const others: SnapshotMsg["players"] = [];
     for (const o of this.players.values()) {
       if (o === p) continue;
-      others.push({ id: o.id, pos: [round2(o.x), 0, round2(o.z)], yaw: round2(o.yaw), pitch: round2(o.pitch), headlamp: o.headlamp, crouch: o.crouch, state: o.state });
+      const pl: SnapshotMsg["players"][number] = { id: o.id, pos: [round2(o.x), 0, round2(o.z)], yaw: round2(o.yaw), pitch: round2(o.pitch), headlamp: o.headlamp, crouch: o.crouch, state: o.state };
+      const dist = this.lucidity.distortionFor(p, o);
+      if (dist !== undefined) pl.distortion = dist;
+      others.push(pl);
     }
-    return {
+    const snap: SnapshotMsg = {
       t: "snapshot", tick: this.tick, ackSeq: p.ackSeq,
       collapse: round2(this.collapseTotalMs > 0 ? this.collapseMsLeft / this.collapseTotalMs : 0),
       self, players: others, entities: this.buildEntitiesFor(p), items: this.buildItemsFor(p),
     };
+    const hud = this.lucidity.hudOverrideFor(p);
+    if (hud) snap.hudOverride = hud;
+    return snap;
   }
 }

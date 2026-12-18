@@ -1,0 +1,238 @@
+/**
+ * Split-reality leak test. Boots the server with STRATUM_TEST=1, connects two clients and proves:
+ *  - Player B's raw WebSocket frames never contain A's private entity ids, fake crate ids or hallucination audio.
+ *  - Fake crates only carry `fake:true` while the owner's pocket watch is active; opening one shrieks, costs 12 lucidity.
+ *  - Reality check: teammate with lucidity >= 50 dissolves (+8 to owner); < 50 spreads a copy into the verifier's stream.
+ *  - A lone non-owner check reveals nothing about the hidden entity's position.
+ *   npx tsx server/test/leak.ts      (or: npm run test:leak -w server)
+ */
+import { spawn, type ChildProcess } from "node:child_process";
+import { WebSocket } from "ws";
+import type { CharacterConfig, ClientMsg, ServerMsg } from "@stratum/shared";
+
+type Snap = Extract<ServerMsg, { t: "snapshot" }>;
+type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+const PORT = 19000 + Math.floor(Math.random() * 900);
+const HTTP = `http://127.0.0.1:${PORT}`;
+const CHAR: CharacterConfig = {
+  bodyBuild: 1, headStyle: 0, hairStyle: 0, skinTone: "#d9b99b", helmet: 0, lampTint: "#fff2cc",
+  outerwear: 0, coatColor: "#6b4f2a", gloveStyle: 0, charm: 0, trait: "skeptic",
+};
+const ROOM = "LEAKTEST";
+
+let server: ChildProcess | null = null;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const fail = (msg: string): never => { console.error("FAIL: " + msg); server?.kill(); process.exit(1); };
+const check = (cond: unknown, msg: string) => { if (!cond) fail(msg); else console.log("  ok  " + msg); };
+
+class Bot {
+  ws!: WebSocket;
+  id = "";
+  raw: string[] = [];
+  snap: Snap | null = null;
+  fx: Array<{ kind: string; text?: string }> = [];
+  results: Array<{ outcome: string; targetPos: number[] }> = [];
+  audio = 0;
+  seq = 0;
+  constructor(readonly name: string) {}
+  connect(): Promise<void> {
+    return new Promise((resolve, reject) => {
+      this.ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
+      this.ws.on("message", (d) => {
+        const txt = d.toString();
+        this.raw.push(txt);
+        const m = JSON.parse(txt) as ServerMsg;
+        if (m.t === "joined") this.id = m.id;
+        else if (m.t === "snapshot") this.snap = m;
+        else if (m.t === "fx") this.fx.push({ kind: m.kind, text: m.text });
+        else if (m.t === "reality_result") this.results.push({ outcome: m.outcome, targetPos: m.targetPos });
+        else if (m.t === "hallucination_audio") this.audio++;
+      });
+      this.ws.on("error", reject);
+      this.ws.on("open", () => {
+        this.send({ t: "join", roomCode: ROOM, name: this.name, character: CHAR, upgrades: {} });
+        const t = setInterval(() => { if (this.id) { clearInterval(t); resolve(); } }, 20);
+        setTimeout(() => { clearInterval(t); reject(new Error("join timeout")); }, 4000);
+      });
+    });
+  }
+  send(m: ClientMsg) { this.ws.send(JSON.stringify(m)); }
+  /** Keep the server fed with idle input so the player is "present" and not moving. */
+  idle(yaw = 0) { this.send({ t: "input", seq: ++this.seq, dt: 0.05, move: [0, 0], yaw, pitch: 0, headlamp: true, crouch: false, sprint: false }); }
+  rawText() { return this.raw.join("\n"); }
+}
+
+async function api(cmd: string, params: Record<string, string | number>): Promise<Json> {
+  const q = new URLSearchParams({ room: ROOM, ...Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)])) });
+  const r = await fetch(`${HTTP}/__test/${cmd}?${q}`);
+  return r.json();
+}
+
+async function waitFor(cond: () => boolean, ms: number, what: string) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { if (cond()) return; await sleep(25); }
+  fail("timeout waiting for " + what);
+}
+
+async function main() {
+  server = spawn(process.execPath, ["--import", "tsx", "index.ts"], {
+    cwd: new URL("..", import.meta.url).pathname, env: { ...process.env, PORT: String(PORT), STRATUM_TEST: "1" }, stdio: ["ignore", "pipe", "inherit"],
+  });
+  let up = false;
+  server.stdout!.on("data", (d) => { if (String(d).includes("server on")) up = true; });
+  await waitFor(() => up, 15000, "server start");
+
+  const a = new Bot("Alice"), b = new Bot("Bob");
+  await a.connect(); await b.connect();
+  a.send({ t: "start" });
+  await waitFor(() => !!a.snap && !!b.snap, 4000, "snapshots");
+  const keep = setInterval(() => { a.idle(); b.idle(); }, 50);
+
+  let st = await api("state", {});
+  const pa = st.players.find((p: Json) => p.id === a.id), pb = st.players.find((p: Json) => p.id === b.id);
+  const cx = (pa.x + pb.x) / 2, cz = (pa.z + pb.z) / 2 + 3.2; // 2m past the room centre, with 2m of floor behind it (so the ray end differs from the entity)
+  const dirTo = (p: Json, x: number, z: number): [number, number, number] => { const l = Math.hypot(x - p.x, z - p.z); return [(x - p.x) / l, 0, (z - p.z) / l]; };
+
+  // ───────── Phase 1: forced private world for A, B pinned clear ─────────
+  console.log("Phase 1: forced hallucinations on A");
+  await api("lucidity", { player: a.id, value: 20, pin: 1 });
+  await api("lucidity", { player: b.id, value: 100, pin: 1 });
+  const aIds = new Set<string>();
+  const shadow = await api("spawn", { owner: a.id, arch: "shadow_tall", x: cx, z: cz, inert: 1 });
+  const eye = await api("spawn", { owner: a.id, arch: "eye_cluster", x: cx + 2.5, z: cz, inert: 1 });
+  const whisp = await api("spawn", { owner: a.id, arch: "whisperer", x: cx - 2.5, z: cz, inert: 1 });
+  const crate = await api("fakecrate", { owner: a.id, x: pa.x + 0.8, z: pa.z + 0.8 });
+  for (const j of [shadow, eye, whisp, crate]) { check(typeof j.id === "string", "test hook produced an id"); aIds.add(j.id); }
+  await api("audio", { owner: a.id });
+
+  const t0 = (await api("state", {})).tick as number;
+  await waitFor(() => a.snap!.entities.length >= 3 && a.snap!.items.some((i) => i.id === crate.id), 3000, "A sees private world");
+  check(a.snap!.entities.some((e) => e.id === shadow.id && e.scope === "private"), "A sees its private shadow");
+  const crateView = a.snap!.items.find((i) => i.id === crate.id)!;
+  check(crateView.kind === "crate" && crateView.fake === undefined, "fake crate looks identical to a real one (no fake flag without watch)");
+  await api("watch", { player: a.id, ticks: 60 });
+  await waitFor(() => a.snap!.items.find((i) => i.id === crate.id)?.fake === true, 2000, "fake flag while watch active");
+  console.log("  ok  fake:true is sent only while the pocket watch is active");
+  await waitFor(() => a.audio > 0, 2000, "A receives hallucination audio");
+  check(a.audio > 0, "A received hallucination_audio");
+
+  // Run hundreds of ticks.
+  await waitFor(() => (a.snap!.tick - t0) >= 160, 20000, "160 ticks");
+  check(b.snap!.entities.every((e) => e.scope === "shared") && !b.snap!.items.some((i) => i.id === crate.id), "B's snapshots contain none of A's hallucinations");
+  check(b.audio === 0, "B received zero hallucination_audio");
+
+  // Open the fake crate: shriek, -12 lucidity, vanishes.
+  const before = (await api("state", {})).players.find((p: Json) => p.id === a.id).lucidity as number;
+  a.send({ t: "action", kind: "interact", slot: 0, dir: [0, 0, -1] });
+  await waitFor(() => a.fx.some((f) => f.kind === "static_shriek"), 2000, "static_shriek on fake crate");
+  st = await api("state", {});
+  const after = st.players.find((p: Json) => p.id === a.id).lucidity as number;
+  check(Math.abs(before - after - 12) < 0.01, `opening a fake crate costs 12 lucidity (${before} -> ${after})`);
+  check(!st.fakes[a.id].includes(crate.id), "fake crate vanished");
+  check(!b.fx.some((f) => f.kind === "static_shriek"), "B did not hear the shriek fx");
+
+  // ───────── Phase 2: natural psychosis on A ─────────
+  console.log("Phase 2: natural hallucinations (A at 10 lucidity, unpinned)");
+  await api("lucidity", { player: a.id, value: 10, pin: 0 });
+  const tStart = (await api("state", {})).tick as number;
+  let sawHud = false;
+  const endTick = tStart + 440;
+  while ((a.snap?.tick ?? 0) < endTick) {
+    st = await api("state", {});
+    for (const e of st.priv[a.id] ?? []) aIds.add(e.id);
+    for (const f of st.fakes[a.id] ?? []) aIds.add(f);
+    if (a.snap?.hudOverride?.breathingWallIntensity) sawHud = true;
+    await sleep(250);
+    if (st.players.find((p: Json) => p.id === a.id).lucidity > 25) await api("lucidity", { player: a.id, value: 10, pin: 0 });
+  }
+  check(sawHud, "A received hudOverride (breathing walls) in psychosis");
+  console.log(`  info A's private ids observed: ${aIds.size - 4}`);
+  check(!b.snap!.hudOverride, "B received no hudOverride");
+
+  // ───────── Phase 3: reality check ─────────
+  console.log("Phase 3: reality check");
+  await api("lucidity", { player: a.id, value: 20, pin: 1 });
+  await api("lucidity", { player: b.id, value: 80, pin: 1 });
+  await api("clear", {});
+  await sleep(100);
+  st = await api("state", {});
+  const pa2 = st.players.find((p: Json) => p.id === a.id), pb2 = st.players.find((p: Json) => p.id === b.id);
+
+  // 3a. B alone checks A's hidden entity: nothing revealed.
+  const s1 = await api("spawn", { owner: a.id, arch: "shadow_tall", x: cx, z: cz, inert: 1 });
+  aIds.add(s1.id);
+  const nRes = b.results.length;
+  b.send({ t: "action", kind: "reality_check", slot: 0, dir: dirTo(pb2, cx, cz) });
+  await waitFor(() => b.results.length > nRes, 2000, "B reality_result");
+  const r0 = b.results[b.results.length - 1]!;
+  check(r0.outcome === "real", "lone non-owner check reports 'real'");
+  check(Math.hypot(r0.targetPos[0]! - cx, r0.targetPos[2]! - cz) > 0.5, "...and reveals nothing about the hidden entity's position");
+  await sleep(4300); // let that mark expire
+
+  // 3b. A then B within 4s, B lucidity 80 -> dissolved.
+  const lucBefore = (await api("state", {})).players.find((p: Json) => p.id === a.id).lucidity as number;
+  const nA = a.results.length, nB = b.results.length;
+  a.send({ t: "action", kind: "reality_check", slot: 0, dir: dirTo(pa2, cx, cz) });
+  await waitFor(() => a.results.length > nA, 2000, "A reality_result");
+  check(a.results[a.results.length - 1]!.outcome === "real", "owner's lone check is inconclusive ('real')");
+  await sleep(300);
+  b.send({ t: "action", kind: "reality_check", slot: 0, dir: dirTo(pb2, cx, cz) });
+  await waitFor(() => b.results.length > nB && a.results.length > nA + 1, 2000, "dissolve results");
+  check(b.results[b.results.length - 1]!.outcome === "dissolved", "teammate (lucidity>=50) dissolves the hallucination");
+  check(a.results[a.results.length - 1]!.outcome === "dissolved", "owner also receives 'dissolved'");
+  st = await api("state", {});
+  const lucAfter = st.players.find((p: Json) => p.id === a.id).lucidity as number;
+  check(Math.abs(lucAfter - lucBefore - 8) < 0.01, `owner restored +8 lucidity (${lucBefore} -> ${lucAfter})`);
+  check(!(st.priv[a.id] ?? []).some((e: Json) => e.id === s1.id), "hallucination removed from A's stream");
+  await sleep(700);
+
+  // 3c. B shaky (<50) verifies -> spread copy in B's own stream.
+  await api("lucidity", { player: b.id, value: 30, pin: 1 });
+  const s2 = await api("spawn", { owner: a.id, arch: "eye_cluster", x: cx, z: cz, inert: 1 });
+  aIds.add(s2.id);
+  const nA2 = a.results.length, nB2 = b.results.length;
+  a.send({ t: "action", kind: "reality_check", slot: 0, dir: dirTo(pa2, cx, cz) });
+  await waitFor(() => a.results.length > nA2, 2000, "A check 2");
+  await sleep(300);
+  b.send({ t: "action", kind: "reality_check", slot: 0, dir: dirTo(pb2, cx, cz) });
+  await waitFor(() => b.results.length > nB2, 2000, "B spread result");
+  check(b.results[b.results.length - 1]!.outcome === "spread", "teammate (lucidity<50) triggers 'spread'");
+  st = await api("state", {});
+  const bPriv: Json[] = st.priv[b.id] ?? [];
+  check(bPriv.length === 1 && bPriv[0].archetype === "eye_cluster" && bPriv[0].id !== s2.id, "a copy with a NEW opaque id exists only in B's private stream");
+  await waitFor(() => b.snap!.entities.some((e) => e.id === bPriv[0].id && e.scope === "private"), 2000, "B sees its copy");
+  const bIds = new Set<string>(bPriv.map((e: Json) => e.id));
+  check(!a.snap!.entities.some((e) => bIds.has(e.id)), "A does not see B's copy");
+
+  // Let everything run a bit longer, then audit raw frames.
+  await waitFor(() => (a.snap!.tick - t0) >= 700, 30000, "700 ticks total");
+  clearInterval(keep);
+
+  // ───────── Audit raw frames ─────────
+  console.log("Audit: raw frames");
+  const braw = b.rawText(), araw = a.rawText();
+  // Harvest every private id A was ever sent (including hallucinations that came and went between polls).
+  for (const r of a.raw) {
+    if (!r.startsWith('{"t":"snapshot"')) continue;
+    for (const e of (JSON.parse(r) as Snap).entities) if (e.scope === "private") aIds.add(e.id);
+  }
+  let leaked = 0;
+  for (const id of aIds) if (braw.includes(id)) { leaked++; console.error("   B frames contain A id " + id); }
+  check(leaked === 0, `B's ${b.raw.length} raw frames contain none of A's ${aIds.size} private/fake ids`);
+  let leakedBack = 0;
+  for (const id of bIds) if (araw.includes(id)) leakedBack++;
+  check(leakedBack === 0, "A's raw frames contain none of B's copy ids");
+  check(!braw.includes('"hallucination_audio"'), "B's raw frames contain no hallucination_audio");
+  check(!braw.includes('"fake":true') && !braw.includes('"fake_crate"'), "B's raw frames contain no fake-crate markers");
+  const bPrivFrames = b.raw.filter((r) => r.includes('"scope":"private"')).length;
+  check(bPrivFrames > 0, "B does see its OWN private copy (sanity)");
+  check(araw.includes('"fake":true'), "A saw fake:true while its watch was active");
+
+  console.log("PASS (split-reality leak test)");
+  a.ws.close(); b.ws.close();
+  server.kill();
+  process.exit(0);
+}
+
+main().catch((e) => fail(String(e?.stack ?? e)));

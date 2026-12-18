@@ -1,0 +1,343 @@
+import { ITEMS, type InventorySlot } from "@stratum/shared";
+import { h, money, clear } from "./dom";
+import { itemIcon } from "./icons";
+import { isMobileDevice } from "../engine/device";
+
+export interface TagView { id: string; name: string; x: number; y: number; state: "alive" | "down" | "dead"; fakeHp?: number; dist: number }
+export interface MarkerView { id: string; label: string; x: number; y: number; onScreen: boolean; kind: "ping" | "reality" }
+export interface HudState {
+  hp: number; maxHp: number; stamina: number; lucidity: number;
+  state: "alive" | "down" | "dead"; bleedMs: number;
+  hotbar: InventorySlot[]; sel: number; pack: InventorySlot[]; packCap: number; carried: number; banked: number;
+  prompt: string; collapse: number; floor: number; biomeName: string;
+  fakeAmmo?: number; fakeTeammateHp?: Record<string, number>;
+  roster: Array<{ id: string; name: string; state: "alive" | "down" | "dead"; fakeHp?: number; connected: boolean }>;
+  tags: TagView[]; markers: MarkerView[];
+  rtt: number; fps: number; showStats: boolean;
+  checking: boolean; spectating?: string; offline: boolean; hasElevator: boolean;
+  fireSlotCooldown?: boolean;
+}
+
+const BIOME_NAMES: Record<string, string> = { timber_shafts: "Timber Shafts", seepage: "Seepage Levels", sub_basalt: "Sub-Basalt Bore", scribble_core: "The Scribble Core" };
+export const biomeName = (b: string) => BIOME_NAMES[b] ?? b;
+
+const SUBS: Record<string, string> = {
+  whisper: "whispering", footsteps: "footsteps", breath: "breathing", scratch: "scratching", reverse_voice: "a voice, played backwards",
+  knock: "knocking", chain: "chain dragging", static: "static hiss",
+};
+export function subtitleFor(soundId: string): string {
+  if (SUBS[soundId]) return SUBS[soundId]!;
+  if (soundId.startsWith("whisper")) return SUBS.whisper!;
+  if (soundId.includes("step") || soundId.includes("foot")) return SUBS.footsteps!;
+  if (soundId.includes("voice") || soundId.includes("mimic")) return SUBS.reverse_voice!;
+  return soundId.replace(/_/g, " ");
+}
+
+const SEGS = 12;
+
+/** DOM HUD: diegetic-minimal, pixel styled. All writes are change-detected. */
+export class Hud {
+  readonly el = h("div", { class: "hud hidden" });
+  private mobile = isMobileDevice;
+  // vitals
+  private eye = h("canvas", { class: "eye", width: 28, height: 28 });
+  private eyeCtx = this.eye.getContext("2d")!;
+  private hpSegs: HTMLElement[] = []; private lucSegs: HTMLElement[] = [];
+  private hpNum = h("span", { class: "num" }); private lucNum = h("span", { class: "num" });
+  private stFill = h("div", { class: "stfill" });
+  private vitals = h("div", { class: "vitals" });
+  // hotbar
+  private hotbar = h("div", { class: "hotbar" });
+  private slotEls: Array<{ root: HTMLElement; icon: HTMLElement; cnt: HTMLElement; key: HTMLElement }> = [];
+  private itemName = h("div", { class: "itemname" });
+  private slotKey: string[] = [];
+  // pack
+  private packEl = h("div", { class: "pack" });
+  private packGrid = h("div", { class: "packgrid" });
+  private cashRow = h("div", { class: "cashrow" });
+  private packKey = "";
+  // top
+  private floorEl = h("div", { class: "floorinfo" });
+  private collapseEl = h("div", { class: "collapse" });
+  private collapseFill = h("div", { class: "cfill" });
+  private collapseTxt = h("div", { class: "ctxt" });
+  private roster = h("div", { class: "roster" });
+  private net = h("div", { class: "netstat" });
+  private conn = h("div", { class: "conn hidden" });
+  // center
+  private cross = h("div", { class: "cross" });
+  private promptEl = h("div", { class: "prompt hidden" });
+  private subs = h("div", { class: "subs" });
+  private toasts = h("div", { class: "toasts" });
+  private vignette = h("div", { class: "vig" });
+  private lowvig = h("div", { class: "lowvig" });
+  private flashEl = h("div", { class: "hudflash" });
+  private downEl = h("div", { class: "down hidden" });
+  private downBar = h("div", { class: "dfill" });
+  private downTitle = h("div", { class: "dt" });
+  private downSub = h("div", { class: "ds" });
+  private card = h("div", { class: "floorcard" });
+  private realityEl = h("div", { class: "reality hidden" });
+  private tagsEl = h("div", { class: "tags" });
+  private markersEl = h("div", { class: "markers" });
+  private tagPool = new Map<string, HTMLElement>();
+  private markPool = new Map<string, HTMLElement>();
+  private cache = new Map<string, unknown>();
+  private hurtT = 0; private t = 0; private eyeT = 0; private lastLuc = 100;
+  private nameT = 0; private lastSel = -1; private dtLast = 0.016;
+
+  constructor() {
+    this.el.classList.toggle("mobile", this.mobile);
+    // vitals
+    const bar = (segs: HTMLElement[], cls: string) => {
+      const row = h("div", { class: `segs ${cls}` });
+      for (let i = 0; i < SEGS; i++) { const s = h("i"); segs.push(s); row.append(s); }
+      return row;
+    };
+    this.vitals.append(
+      h("div", { class: "eyewrap", title: "Lucidity" }, this.eye),
+      h("div", { class: "bars" },
+        h("div", { class: "brow" }, h("span", { class: "lbl" }, "HP"), bar(this.hpSegs, "hp"), this.hpNum),
+        h("div", { class: "brow sta" }, h("span", { class: "lbl" }, "STA"), h("div", { class: "stbar" }, this.stFill)),
+        h("div", { class: "brow" }, h("span", { class: "lbl" }, "LUC"), bar(this.lucSegs, "luc"), this.lucNum)));
+    // hotbar
+    for (let i = 0; i < 4; i++) {
+      const icon = h("div", { class: "sicon" }), cnt = h("b"), key = h("i", null, String(i + 1));
+      const root = h("div", { class: "slot" }, key, icon, cnt);
+      this.hotbar.append(root); this.slotEls.push({ root, icon, cnt, key });
+    }
+    this.hotbar.append(this.itemName);
+    this.packEl.append(h("div", { class: "packh" }, h("span", { class: "k" }, "PACK"), h("span", { class: "pcount" })), this.packGrid, this.cashRow);
+    this.collapseEl.append(h("div", { class: "cbar" }, this.collapseFill), this.collapseTxt);
+    this.promptEl.append(h("span", { class: "pk" }, "E"), h("span", { class: "pt" }));
+    this.downEl.append(this.downTitle, h("div", { class: "dbar" }, this.downBar), this.downSub);
+    this.el.append(this.vignette, this.lowvig, this.flashEl, this.tagsEl, this.markersEl, this.cross, this.promptEl, this.realityEl, this.subs,
+      this.floorEl, this.collapseEl, this.roster, this.net, this.toasts, this.card, this.downEl, this.conn, this.vitals, this.hotbar, this.packEl);
+  }
+  mount(parent: HTMLElement) { parent.append(this.el); }
+  show(v: boolean) { this.el.classList.toggle("hidden", !v); if (!v) { this.subs.textContent = ""; this.toasts.textContent = ""; } }
+
+  private setText(key: string, el: HTMLElement, v: string) { if (this.cache.get(key) !== v) { this.cache.set(key, v); el.textContent = v; } }
+  private setStyle(key: string, el: HTMLElement, prop: string, v: string) { const k = key + prop; if (this.cache.get(k) !== v) { this.cache.set(k, v); el.style.setProperty(prop, v); } }
+  private setClass(key: string, el: HTMLElement, cls: string, on: boolean) { const k = key + cls; if (this.cache.get(k) !== on) { this.cache.set(k, on); el.classList.toggle(cls, on); } }
+
+  // ───────── transient events ─────────
+  hurt(amount: number) { this.hurtT = Math.min(1, 0.35 + amount / 40); this.vignette.style.opacity = String(this.hurtT); }
+  flash(color: string, ms = 160) { this.flashEl.style.transition = "none"; this.flashEl.style.background = color; this.flashEl.style.opacity = "0.55"; requestAnimationFrame(() => { this.flashEl.style.transition = `opacity ${ms}ms linear`; this.flashEl.style.opacity = "0"; }); }
+  subtitle(text: string) {
+    const d = h("div", { class: "sub" }, `[${text}]`);
+    this.subs.append(d);
+    while (this.subs.children.length > 3) this.subs.firstChild?.remove();
+    setTimeout(() => d.classList.add("out"), 1800); setTimeout(() => d.remove(), 2400);
+  }
+  notice(text: string, kind: "info" | "warn" | "good" = "info") {
+    const d = h("div", { class: `toast ${kind}` }, text);
+    this.toasts.append(d);
+    while (this.toasts.children.length > 4) this.toasts.firstChild?.remove();
+    setTimeout(() => d.classList.add("out"), 4200); setTimeout(() => d.remove(), 4900);
+  }
+  floorCard(floor: number, biome: string, hint: string) {
+    clear(this.card);
+    this.card.append(h("div", { class: "fc1" }, `FLOOR ${floor}`), h("div", { class: "fc2" }, biomeName(biome)), h("div", { class: "fc3" }, hint));
+    this.card.classList.remove("show"); void this.card.offsetWidth; this.card.classList.add("show");
+  }
+  realityResult(outcome: "real" | "dissolved" | "spread") {
+    const txt = outcome === "real" ? "REAL" : outcome === "dissolved" ? "IT WAS NOT THERE" : "IT SPREADS";
+    this.realityEl.textContent = txt; this.realityEl.className = `reality ${outcome}`; void this.realityEl.offsetWidth; this.realityEl.classList.add("go");
+  }
+  hitMarker() { this.cross.classList.remove("hit"); void this.cross.offsetWidth; this.cross.classList.add("hit"); }
+  setConnection(msg: string | null) { this.conn.classList.toggle("hidden", !msg); if (msg) this.conn.textContent = msg; }
+
+  // ───────── per-frame ─────────
+  update(dt: number, s: HudState) {
+    this.dtLast = dt; this.t += dt; this.hurtT = Math.max(0, this.hurtT - dt * 1.6);
+    this.vignette.style.opacity = String(this.hurtT);
+    const hpF = s.maxHp > 0 ? s.hp / s.maxHp : 0;
+    this.lowvig.style.opacity = s.state === "alive" && hpF < 0.3 ? String(0.25 + Math.sin(this.t * (4 + (0.3 - hpF) * 14)) * 0.15 + (0.3 - hpF)) : "0";
+
+    // lucidity glitch: segments drop out, digits scramble
+    const luc = s.lucidity, ins = Math.max(0, (60 - luc) / 60);
+    this.setClass("hud", this.el, "glitch", luc < 30);
+    this.setClass("hud", this.el, "shaky", luc < 15);
+    const lucSegsOn = Math.round((luc / 100) * SEGS);
+    for (let i = 0; i < SEGS; i++) {
+      let on = i < lucSegsOn;
+      if (ins > 0.3 && Math.random() < ins * 0.04) on = !on; // flickering segments
+      this.lucSegs[i]!.className = on ? "on" : "";
+      if (luc < 40) this.lucSegs[i]!.classList.toggle("bad", true);
+    }
+    const hpOn = Math.ceil(hpF * SEGS);
+    for (let i = 0; i < SEGS; i++) this.setClass(`hp${i}`, this.hpSegs[i]!, "on", i < hpOn);
+    this.setText("hpn", this.hpNum, String(Math.max(0, Math.round(s.hp))));
+    let lt = String(Math.round(luc));
+    if (luc < 25 && Math.random() < 0.08 + ins * 0.1) lt = String(Math.floor(Math.random() * 100));
+    this.lucNum.textContent = lt;
+    this.setStyle("st", this.stFill, "width", `${Math.max(0, Math.min(100, s.stamina))}%`);
+    this.setClass("st", this.stFill, "low", s.stamina < 25);
+    this.eyeT += dt; if (this.eyeT > 0.09 || Math.abs(luc - this.lastLuc) > 0.5) { this.eyeT = 0; this.lastLuc = luc; this.drawEye(luc); }
+
+    this.updateHotbar(s);
+    this.updatePack(s);
+
+    // top
+    this.setText("floor", this.floorEl, `FLOOR ${s.floor}  ${s.biomeName}`);
+    const cf = Math.max(0, Math.min(1, s.collapse));
+    this.setStyle("cf", this.collapseFill, "width", `${cf * 100}%`);
+    this.setClass("cf", this.collapseEl, "warn", cf < 0.25 && cf > 0);
+    this.setClass("cf", this.collapseEl, "dead", cf <= 0);
+    const mins = Math.floor((cf * 9 * 60) / 60); void mins;
+    this.setText("ct", this.collapseTxt, cf <= 0 ? "COLLAPSE - THE FOREMAN IS COMING" : cf < 0.25 ? "STRUCTURE FAILING" : "STRUCTURAL INTEGRITY");
+    this.setClass("hud", this.el, "collapsing", cf <= 0);
+
+    // prompt / crosshair
+    const p = s.prompt;
+    const showP = !!p && s.state === "alive";
+    this.setClass("pr", this.promptEl, "hidden", !showP || this.mobile);
+    if (showP) {
+      const progress = /^(Applying|Stabilising)/.test(p);
+      this.setText("pt", this.promptEl.querySelector(".pt") as HTMLElement, p);
+      this.setClass("pk", this.promptEl, "progress", progress);
+    }
+    this.setClass("cr", this.cross, "active", showP);
+    this.setClass("cr", this.cross, "check", s.checking);
+    this.setClass("cr", this.cross, "gone", s.state !== "alive");
+
+    // roster
+    this.updateRoster(s);
+    this.net.classList.toggle("hidden", !(s.showStats || s.rtt > 150));
+    if (s.showStats || s.rtt > 150) this.setText("net", this.net, `${s.rtt}ms  ${Math.round(s.fps)}fps`);
+    this.setClass("net", this.net, "bad", s.rtt > 150);
+
+    // down / dead overlay
+    const down = s.state === "down", dead = s.state === "dead";
+    this.setClass("dn", this.downEl, "hidden", !(down || dead));
+    if (down) {
+      this.setText("dt", this.downTitle, "YOU ARE DOWN");
+      this.setStyle("db", this.downBar, "width", `${Math.max(0, Math.min(100, (s.bleedMs / 45000) * 100))}%`);
+      this.setText("ds", this.downSub, `Bleeding out in ${Math.ceil(s.bleedMs / 1000)}s. A teammate can stabilise you.`);
+      this.downEl.classList.remove("dead");
+    } else if (dead) {
+      this.setText("dt", this.downTitle, "YOU DIED");
+      this.setStyle("db", this.downBar, "width", "0%");
+      this.setText("ds", this.downSub, s.spectating ? `Spectating ${s.spectating}  ${this.mobile ? "(tap interact)" : "[E] next"}` : "Waiting for the squad...");
+      this.downEl.classList.add("dead");
+    }
+
+    this.updateTags(s);
+    this.updateMarkers(s);
+  }
+
+  private drawEye(luc: number) {
+    const g = this.eyeCtx, W = 28, H = 28;
+    const ins = Math.max(0, (100 - luc) / 100);
+    g.clearRect(0, 0, W, H);
+    const px = (x: number, y: number, w: number, hh: number, c: string) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, hh); };
+    const jit = luc < 35 ? (Math.random() < 0.3 ? Math.round((Math.random() - 0.5) * 3) : 0) : 0;
+    // almond outline
+    const rows = [[9, 19], [6, 22], [3, 25], [2, 26], [3, 25], [6, 22], [9, 19]];
+    const wcol = luc > 60 ? "#e8e0c8" : luc > 30 ? "#d8c9a8" : "#c9a79a";
+    rows.forEach(([a, b], i) => { px(a! + jit, 7 + i * 2, b! - a!, 2, wcol); });
+    // veins
+    const veins = Math.floor(ins * ins * 14);
+    for (let i = 0; i < veins; i++) { const vy = 7 + ((i * 7) % 14), vx = (i % 2 ? 4 : 20) + ((i * 5) % 4); px(vx + jit, vy, 3, 1, "#b3402e"); }
+    // iris + pupil
+    const ir = luc > 60 ? "#6fb7c2" : luc > 30 ? "#a8985a" : "#b3402e";
+    px(10 + jit, 8, 8, 12, ir); px(9 + jit, 10, 10, 8, ir);
+    const pw = 3 + Math.round(ins * 4);
+    const lookX = luc < 40 ? Math.round(Math.sin(this.t * 3) * 2) : 0;
+    px(14 - Math.floor(pw / 2) + lookX + jit, 11, pw, 6, "#050403");
+    px(11 + jit, 10, 2, 2, "#fff"); // glint
+    if (luc < 18) { px(14 + jit + 3, 8, 1, 12, "#050403"); px(5, 14, 18, 1, "#050403"); } // cracked
+    // outline
+    g.strokeStyle = "#050403"; g.lineWidth = 1;
+    rows.forEach(([a, b], i) => { px(a! - 1 + jit, 7 + i * 2, 1, 2, "#050403"); px(b! + jit, 7 + i * 2, 1, 2, "#050403"); });
+    px(9, 6, 10, 1, "#050403"); px(9, 21, 10, 1, "#050403");
+  }
+
+  private updateHotbar(s: HudState) {
+    for (let i = 0; i < 4; i++) {
+      const sl = s.hotbar[i]; const e = this.slotEls[i]!;
+      const id = sl?.itemId ?? "";
+      let count = sl?.count ?? 0;
+      const ranged = ITEMS[id]?.category === "ranged";
+      if (i === s.sel && ranged && s.fakeAmmo !== undefined) count = s.fakeAmmo;
+      const key = `${id}|${count}`;
+      if (this.slotKey[i] !== key) {
+        this.slotKey[i] = key;
+        clear(e.icon); if (id) e.icon.append(itemIcon(id));
+        e.cnt.textContent = id && (count > 1 || ranged) ? String(count) : "";
+      }
+      e.root.classList.toggle("sel", i === s.sel);
+      e.root.classList.toggle("empty", !id);
+    }
+    if (s.sel !== this.lastSel) {
+      this.lastSel = s.sel; this.nameT = 1.6;
+    }
+    const cur = s.hotbar[s.sel];
+    this.nameT = Math.max(0, this.nameT - this.dtLast);
+    this.setText("iname", this.itemName, cur?.itemId ? (ITEMS[cur.itemId]?.name ?? cur.itemId) : "");
+    this.itemName.style.opacity = this.nameT > 0 ? "1" : "0";
+  }
+
+  private updatePack(s: HudState) {
+    const key = s.pack.map((p) => p.itemId).join(",") + `|${s.packCap}`;
+    if (key !== this.packKey) {
+      this.packKey = key;
+      clear(this.packGrid);
+      for (let i = 0; i < s.packCap; i++) {
+        const sl = s.pack[i];
+        const c = h("div", { class: `pc${sl?.itemId ? " full" : ""}`, title: sl?.itemId ? ITEMS[sl.itemId]?.name : "empty" });
+        if (sl?.itemId) c.append(itemIcon(sl.itemId));
+        this.packGrid.append(c);
+      }
+      (this.packEl.querySelector(".pcount") as HTMLElement).textContent = `${s.pack.length}/${s.packCap}`;
+    }
+    const ck = `${s.carried}|${s.banked}`;
+    if (this.cache.get("cash") !== ck) {
+      this.cache.set("cash", ck);
+      clear(this.cashRow);
+      this.cashRow.append(h("div", null, h("span", { class: "k" }, "CARRIED"), h("b", { class: "carried" }, money(s.carried))), h("div", null, h("span", { class: "k" }, "BANKED"), h("b", { class: "banked" }, money(s.banked))));
+    }
+  }
+
+  private updateRoster(s: HudState) {
+    const key = s.roster.map((r) => `${r.id}${r.state}${r.fakeHp ?? ""}${r.connected}`).join("|");
+    if (this.cache.get("roster") === key) return;
+    this.cache.set("roster", key);
+    clear(this.roster);
+    for (const r of s.roster) {
+      this.roster.append(h("div", { class: `rm ${r.state}${r.connected ? "" : " away"}` },
+        h("span", { class: "dot" }), h("b", null, r.name),
+        r.state === "down" ? h("em", null, "DOWN") : r.state === "dead" ? h("em", null, "LOST") : !r.connected ? h("em", null, "...") : r.fakeHp !== undefined ? h("em", { class: "hp" }, `HP ${Math.round(r.fakeHp)}`) : null));
+    }
+  }
+
+  private updateTags(s: HudState) {
+    const seen = new Set<string>();
+    for (const t of s.tags) {
+      seen.add(t.id);
+      let el = this.tagPool.get(t.id);
+      if (!el) { el = h("div", { class: "tag" }); this.tagsEl.append(el); this.tagPool.set(t.id, el); }
+      const txt = t.name + (t.state === "down" ? " (down)" : t.fakeHp !== undefined ? `  HP ${Math.round(t.fakeHp)}` : "");
+      if (el.textContent !== txt) el.textContent = txt;
+      el.style.transform = `translate(${t.x.toFixed(0)}px,${t.y.toFixed(0)}px) translate(-50%,-100%)`;
+      el.style.opacity = String(Math.max(0.25, Math.min(1, 1.4 - t.dist / 12)));
+      el.classList.toggle("down", t.state === "down");
+      el.classList.toggle("lie", t.fakeHp !== undefined);
+    }
+    for (const [id, el] of [...this.tagPool]) if (!seen.has(id)) { el.remove(); this.tagPool.delete(id); }
+  }
+
+  private updateMarkers(s: HudState) {
+    const seen = new Set<string>();
+    for (const m of s.markers) {
+      seen.add(m.id);
+      let el = this.markPool.get(m.id);
+      if (!el) { el = h("div", { class: `marker ${m.kind}` }, h("i"), h("span")); this.markersEl.append(el); this.markPool.set(m.id, el); }
+      (el.lastChild as HTMLElement).textContent = m.label;
+      el.style.transform = `translate(${m.x.toFixed(0)}px,${m.y.toFixed(0)}px)`;
+      el.style.display = m.onScreen ? "" : "none";
+    }
+    for (const [id, el] of [...this.markPool]) if (!seen.has(id)) { el.remove(); this.markPool.delete(id); }
+  }
+}

@@ -93,6 +93,9 @@ export interface Player {
   pillsMs: number;
   blurMs: number;
   watchUntilTick: number;
+  /** Remaining bleed damage-over-time (spiral hound bite), ms. */
+  bleedDotMs: number;
+  bleedAcc: number;
   stepNoiseMs: number;
   inElevator: boolean;
   prompt: string;
@@ -143,7 +146,7 @@ export function resetPlayerForRun(p: Player): void {
   p.sel = 0;
   p.pack = [];
   p.banked = 0;
-  p.channel = null; p.pillsMs = 0; p.blurMs = 0; p.watchUntilTick = 0;
+  p.channel = null; p.pillsMs = 0; p.blurMs = 0; p.watchUntilTick = 0; p.bleedDotMs = 0; p.bleedAcc = 0;
   p.inputQueue = []; p.moveBudget = 0.1;
   p.inElevator = false; p.prompt = "";
 }
@@ -162,7 +165,7 @@ export function createPlayer(init: {
     hotbar: [], sel: 0, pack: [], banked: 0,
     headlamp: true, crouch: false, sprint: false, moving: false,
     ackSeq: 0, lastQueuedSeq: 0, inputQueue: [], moveBudget: 0.1,
-    nextActionTick: 0, channel: null, pillsMs: 0, blurMs: 0, watchUntilTick: 0,
+    nextActionTick: 0, channel: null, pillsMs: 0, blurMs: 0, watchUntilTick: 0, bleedDotMs: 0, bleedAcc: 0,
     stepNoiseMs: 0, inElevator: false, prompt: "", lastMsgAt: Date.now(),
   };
   resetPlayerForRun(p);

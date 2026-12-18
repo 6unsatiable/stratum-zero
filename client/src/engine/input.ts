@@ -60,6 +60,9 @@ const ICONS: Record<string, string[]> = {
   hit: ["#......#", ".#....#.", "..#..#..", "...##...", "...##...", "..#..#..", ".#....#.", "#......#"],
   hand: ["...#....", "..###.#.", "..###.#.", ".#####..", "#######.", "#######.", ".######.", "..####.."],
 };
+/** Optional resolver so the host app can draw real item icons in the mobile hotbar (returns inner HTML or undefined). */
+let itemIconResolver: ((itemId: string) => string | undefined) | null = null;
+export function setItemIconResolver(fn: ((itemId: string) => string | undefined) | null) { itemIconResolver = fn; }
 function pixIcon(name: string, color = "#e8e0c8"): string {
   const rows = ICONS[name]!;
   let rects = "";
@@ -149,7 +152,12 @@ export class Input {
   private fireGesture() { if (this.gestured) return; this.gestured = true; this.gestureCbs.splice(0).forEach((c) => c()); }
 
   get pointerLocked() { return this.locked; }
-  requestPointerLock() { if (!this.isMobile) (this.element as HTMLElement).requestPointerLock?.(); }
+  requestPointerLock() {
+    if (this.isMobile) return;
+    // modern Chrome returns a promise that rejects without a user gesture; swallow it
+    const r = (this.element as HTMLElement).requestPointerLock?.() as unknown as Promise<void> | undefined;
+    r?.catch?.(() => {});
+  }
   exitPointerLock() { if (document.pointerLockElement) document.exitPointerLock(); }
 
   /** Disable gameplay input (menus). Clears held state. */
@@ -177,7 +185,7 @@ export class Input {
     this.slotEls.forEach((el, i) => {
       const s = slots[i];
       el.className = "sz-slot" + (i === selected ? " sel" : "");
-      const abbr = s?.itemId ? (ITEM_ABBR[s.itemId] ?? s.itemId.slice(0, 4).toUpperCase()) : "";
+      const abbr = s?.itemId ? (itemIconResolver?.(s.itemId) ?? ITEM_ABBR[s.itemId] ?? s.itemId.slice(0, 4).toUpperCase()) : "";
       el.innerHTML = `<i>${i + 1}</i>${abbr}${s?.count && s.count > 1 ? `<b>${s.count}</b>` : ""}`;
     });
   }

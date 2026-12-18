@@ -1,12 +1,204 @@
-import { KEEPALIVE_MS, type ClientMsg, type ServerMsg } from "@stratum/shared";
+import { KEEPALIVE_MS, RECONNECT_GRACE_MS, type CharacterConfig, type ClientMsg, type ServerMsg } from "@stratum/shared";
 
-export function connect(onMsg: (m: ServerMsg) => void = () => {}) {
-  const proto = location.protocol === "https:" ? "wss" : "ws";
-  const ws = new WebSocket(`${proto}://${location.host}/ws`);
-  const send = (m: ClientMsg) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(m));
-  let timer: number | undefined;
-  ws.onopen = () => { timer = window.setInterval(() => send({ t: "ping_keepalive", ts: Date.now() }), KEEPALIVE_MS); };
-  ws.onmessage = (e) => onMsg(JSON.parse(e.data as string) as ServerMsg);
-  ws.onclose = () => clearInterval(timer);
-  return { ws, send };
+/**
+ * Typed, reconnecting WebSocket client.
+ *  - join(): remembers { roomCode, token } in sessionStorage so reloads and dropped sockets resume the same slot (30s server grace).
+ *  - exponential backoff reconnect, gives up once the server grace window has certainly expired.
+ *  - 25s keepalive + 5s RTT probe, clean reconnect on visibility/orientation/online changes, stale-socket watchdog.
+ */
+export type NetStatus = "idle" | "connecting" | "open" | "reconnecting" | "lost";
+
+export interface JoinParams { roomCode: string; name: string; character: CharacterConfig; upgrades: Record<string, number> }
+interface Session { roomCode: string; token: string; lastSeen: number }
+const SESSION_KEY = "stratum-zero/session";
+
+export function loadSession(): Session | null {
+  try {
+    const s = JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "null") as Session | null;
+    if (s && typeof s.roomCode === "string" && typeof s.token === "string" && Date.now() - s.lastSeen < RECONNECT_GRACE_MS - 2000) return s;
+  } catch { /* ignore */ }
+  return null;
+}
+export function clearSession() { try { sessionStorage.removeItem(SESSION_KEY); } catch { /* ignore */ } }
+
+type Listener = (m: ServerMsg) => void;
+
+export class WsClient {
+  status: NetStatus = "idle";
+  rtt = 0;
+  /** last notice received before a close (rejection reason: "Room is full", ...) */
+  lastNotice = "";
+  onMessage: Listener = () => {};
+  onStatus: (s: NetStatus, info?: string) => void = () => {};
+
+  private ws: WebSocket | null = null;
+  private params: JoinParams | null = null;
+  private token = "";
+  private attempt = 0;
+  private retryTimer = 0;
+  private keepTimer = 0;
+  private rttTimer = 0;
+  private watchTimer = 0;
+  private wantOpen = false;
+  private lostSince = 0;
+  private lastMsgAt = 0;
+  private lastPongAt = 0;
+  private hiddenAt = 0;
+  private cleanups: Array<() => void> = [];
+  private suppressRetry = false;
+
+  constructor() {
+    const on = (t: EventTarget, ev: string, f: () => void) => { t.addEventListener(ev, f); this.cleanups.push(() => t.removeEventListener(ev, f)); };
+    on(document, "visibilitychange", () => {
+      if (document.hidden) { this.hiddenAt = Date.now(); return; }
+      const away = this.hiddenAt ? Date.now() - this.hiddenAt : 0;
+      this.hiddenAt = 0;
+      this.checkHealth(away > 4000);
+    });
+    on(window, "pageshow", () => this.checkHealth(true));
+    on(window, "online", () => this.checkHealth(true));
+    on(window, "orientationchange", () => this.probe(1500));
+    if (screen.orientation) on(screen.orientation, "change", () => this.probe(1500));
+  }
+
+  get connected() { return this.status === "open"; }
+  get hasToken() { return !!this.token; }
+
+  /** Start (or resume) a session in a room. */
+  join(p: JoinParams, resumeToken?: string) {
+    this.params = p; this.token = resumeToken ?? ""; this.wantOpen = true; this.attempt = 0; this.lostSince = 0; this.lastNotice = "";
+    this.suppressRetry = false;
+    this.open("connecting");
+  }
+
+  send(m: ClientMsg) {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) { this.ws.send(JSON.stringify(m)); return true; }
+    return false;
+  }
+
+  /** Intentionally leave the room (no reconnect). */
+  leave() {
+    this.wantOpen = false; this.params = null; this.token = ""; clearSession();
+    this.teardown(1000);
+    this.setStatus("idle");
+  }
+
+  dispose() { this.leave(); this.cleanups.forEach((c) => c()); this.cleanups = []; }
+
+  private open(initial: NetStatus) {
+    this.teardown();
+    if (!this.params) return;
+    this.setStatus(initial);
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    let ws: WebSocket;
+    try { ws = new WebSocket(`${proto}://${location.host}/ws`); } catch { this.scheduleRetry(); return; }
+    this.ws = ws;
+    ws.onopen = () => {
+      if (this.ws !== ws || !this.params) return;
+      const p = this.params;
+      ws.send(JSON.stringify({ t: "join", roomCode: p.roomCode, name: p.name, character: p.character, token: this.token || undefined, upgrades: p.upgrades } satisfies ClientMsg));
+      this.lastMsgAt = this.lastPongAt = Date.now();
+      this.startTimers();
+    };
+    ws.onmessage = (e) => {
+      if (this.ws !== ws) return;
+      this.lastMsgAt = Date.now();
+      let m: ServerMsg;
+      try { m = JSON.parse(e.data as string) as ServerMsg; } catch { return; }
+      if (m.t === "pong_keepalive") { this.lastPongAt = Date.now(); this.rtt = Math.max(0, Math.round(Date.now() - m.ts)); return; }
+      if (m.t === "joined") {
+        this.token = m.token; this.attempt = 0; this.lostSince = 0;
+        this.params = this.params ? { ...this.params, roomCode: m.roomCode } : this.params;
+        this.saveSession(m.roomCode);
+        this.setStatus("open");
+      } else if (m.t === "notice") this.lastNotice = m.text;
+      this.onMessage(m);
+    };
+    ws.onclose = (ev) => {
+      if (this.ws !== ws) return;
+      this.ws = null; this.stopTimers();
+      if (!this.wantOpen) return;
+      // 1008/1013: server rejected us (room full, run in progress, rate limit): do not hammer it.
+      if (ev.code === 1008 || ev.code === 1013 || this.suppressRetry) {
+        this.wantOpen = false; clearSession();
+        this.setStatus("lost", this.lastNotice || ev.reason || "Connection refused");
+        return;
+      }
+      this.scheduleRetry();
+    };
+    ws.onerror = () => { /* followed by close */ };
+  }
+
+  private saveSession(roomCode: string) {
+    try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ roomCode, token: this.token, lastSeen: Date.now() } satisfies Session)); } catch { /* ignore */ }
+  }
+
+  private scheduleRetry() {
+    if (!this.wantOpen) return;
+    if (!this.lostSince) this.lostSince = Date.now();
+    if (Date.now() - this.lostSince > RECONNECT_GRACE_MS - 1500) {
+      this.wantOpen = false; clearSession();
+      this.setStatus("lost", "Connection lost - the slot was released");
+      return;
+    }
+    this.setStatus("reconnecting");
+    const delay = Math.min(3000, 250 * 2 ** this.attempt) * (0.8 + Math.random() * 0.4);
+    this.attempt++;
+    clearTimeout(this.retryTimer);
+    this.retryTimer = window.setTimeout(() => this.open("reconnecting"), delay);
+  }
+
+  private startTimers() {
+    this.stopTimers();
+    this.keepTimer = window.setInterval(() => this.send({ t: "ping_keepalive", ts: Date.now() }), KEEPALIVE_MS);
+    this.rttTimer = window.setInterval(() => {
+      this.send({ t: "ping_keepalive", ts: Date.now() });
+      if (this.token && this.params) this.saveSession(this.params.roomCode);
+    }, 5000);
+    // watchdog: the server snapshots at 20Hz in a run and pongs every 5s; 12s of silence = zombie socket
+    this.watchTimer = window.setInterval(() => {
+      if (this.status === "open" && Date.now() - this.lastMsgAt > 12_000) this.forceReconnect();
+    }, 3000);
+  }
+  private stopTimers() { clearInterval(this.keepTimer); clearInterval(this.rttTimer); clearInterval(this.watchTimer); }
+
+  private teardown(code?: number) {
+    clearTimeout(this.retryTimer); this.stopTimers();
+    const ws = this.ws; this.ws = null;
+    if (ws) {
+      ws.onmessage = ws.onclose = ws.onerror = null;
+      if (ws.readyState === WebSocket.CONNECTING) ws.onopen = () => { try { ws.close(1000); } catch { /* ignore */ } }; // avoid "closed before established" noise
+      else { ws.onopen = null; try { ws.close(code ?? 1000); } catch { /* ignore */ } }
+    }
+  }
+
+  /** Drop the current socket and reconnect with our token (slot is held for 30s server side). */
+  forceReconnect() {
+    if (!this.wantOpen || !this.params) return;
+    this.teardown(); this.attempt = 0;
+    this.lostSince = this.lostSince || Date.now();
+    this.open("reconnecting");
+  }
+
+  /** Ping and reconnect if no pong arrives within `ms`. */
+  probe(ms: number) {
+    if (!this.wantOpen) return;
+    if (this.status !== "open") { this.forceReconnect(); return; }
+    const before = this.lastPongAt;
+    this.send({ t: "ping_keepalive", ts: Date.now() });
+    window.setTimeout(() => { if (this.wantOpen && this.lastPongAt === before) this.forceReconnect(); }, ms);
+  }
+
+  private checkHealth(force: boolean) {
+    if (!this.wantOpen) return;
+    if (this.status !== "open" || force) { if (this.status === "open") this.probe(1200); else this.forceReconnect(); }
+    else this.probe(1500);
+  }
+
+  private setStatus(s: NetStatus, info?: string) {
+    const changed = this.status !== s;
+    this.status = s;
+    if (s === "open") this.lostSince = 0;
+    if (changed || info) this.onStatus(s, info);
+  }
 }

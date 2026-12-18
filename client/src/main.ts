@@ -1,6 +1,6 @@
-import { generateLevel } from "@stratum/shared";
-import { connect } from "./net/wsClient";
+import "./ui/ui.css";
+import { Game } from "./game/game";
 
-const level = generateLevel(1, 1);
-console.log(`floor 1 generated: ${level.w}x${level.h}`);
-connect();
+const canvas = document.getElementById("game") as HTMLCanvasElement;
+const root = document.getElementById("ui") as HTMLElement;
+new Game(canvas, root);

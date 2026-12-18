@@ -268,6 +268,8 @@ export class Renderer {
   private gradeLevels = 26;
   width = 1; height = 1;
   rtWidth = 1; rtHeight = 1;
+  /** Internal render-target width as a fraction of the viewport (settings: low-res scale). */
+  resScale = 0.42;
 
   constructor(canvas: HTMLCanvasElement, opts: RendererOptions = {}) {
     this.canvas = canvas;
@@ -311,13 +313,16 @@ export class Renderer {
     this.gl.setPixelRatio(dpr);
     this.gl.setSize(cssW, cssH, false);
     this.width = cssW; this.height = cssH;
-    const rtW = Math.min(640, Math.max(Math.round(cssW * 0.42), Math.min(cssW, 320)));
+    const rtW = Math.min(640, Math.max(Math.round(cssW * this.resScale), Math.min(cssW, 320)));
     const rtH = Math.max(2, Math.round(rtW * (cssH / cssW)));
     this.rtWidth = rtW; this.rtHeight = rtH;
     this.rt.setSize(rtW, rtH);
     this.blitMat.uniforms.uRes!.value.set(rtW, rtH);
     ps1Uniforms.uSnap.value.set(rtW * 0.5, rtH * 0.5);
   }
+
+  /** Change the low-res scale (0.25..0.7) and re-fit the render target. */
+  setResolutionScale(s: number) { this.resScale = THREE.MathUtils.clamp(s, 0.25, 0.7); this.resize(this.width, this.height); }
 
   /** Lucidity 0..100. Drives chromatic aberration, vignette, grain, fog tightening and breathing walls. */
   setLucidity(l: number) { this.lucidity = THREE.MathUtils.clamp(l, 0, 100); }

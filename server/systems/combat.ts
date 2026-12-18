@@ -108,7 +108,7 @@ function shoot(room: GameRoom, p: Player, stack: { itemId: string; count: number
   p.nextActionTick = room.tick + msToTicks(cd);
   stack.count -= 1;
   void slot;
-  if (def.lucidityCost) p.lucidity = Math.max(0, p.lucidity - def.lucidityCost);
+  if (def.lucidityCost) room.lucidity.drain(p, def.lucidityCost);
   room.emitNoise(p.x, p.z, def.noise, p.id, "gunshot");
   const range = def.range ?? 20;
   const wallT = room.rayDistance(p.x, p.z, aim[0], aim[1], range, false);
@@ -216,6 +216,7 @@ export function updateStatus(room: GameRoom, p: Player, dt: number): void {
     consume(p, c.itemSlot);
     if (target === p) {
       p.hp = Math.min(p.maxHp, p.hp + 55);
+      p.bleedDotMs = 0;
       room.fx(p, "revive", [p.x, 1, p.z], 55, "healed");
     } else {
       room.reviveDowned(target, Math.min(target.maxHp, 55), p);

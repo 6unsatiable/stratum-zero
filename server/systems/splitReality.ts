@@ -1,0 +1,292 @@
+import {
+  CELL_SIZE, ITEMS, isWalkable, LOOT_IDS, REALITY_CHECK_RANGE, REALITY_VERIFY_LUCIDITY, REALITY_VERIFY_WINDOW_MS, TICK_MS, worldToCell,
+  type ItemView, type Vec3,
+} from "@stratum/shared";
+import type { GameRoom } from "../rooms/GameRoom";
+import { round2, type Player, type SnapshotEntity, type WorldItem } from "../rooms/state";
+import { EyeCluster, ShadowTall, Whisperer, type Enemy } from "./enemyAI";
+import { floodFrom } from "./pathing";
+import { DEG, gazeAngle } from "./perception";
+
+/**
+ * Split reality: the per-viewer visibility filter and everything that only one player is allowed to perceive.
+ *
+ * Invariant (docs/AGENTS.md #1): private entities, fake crates and hallucination audio are serialized ONLY to the
+ * socket of their owner. Every private-world write in the server goes through this class (`entitiesFor`,
+ * `itemsFor`, `audio`) or through `room.fx(owner, ...)` / `room.notice(owner, ...)`; nothing here calls broadcast.
+ * Ids are opaque (random hex for entities, shared counter for crates) so their shape never reveals reality.
+ */
+export interface FakeCrate {
+  id: string; ownerId: string; x: number; z: number; value: number; ownerHint: string; expireTick: number;
+}
+
+export type PrivateArchetype = "shadow_tall" | "eye_cluster" | "whisperer";
+
+const VERIFY_TICKS = Math.ceil(REALITY_VERIFY_WINDOW_MS / TICK_MS);
+const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+
+export class SplitReality {
+  private fakes = new Map<string, FakeCrate>();
+  private contagionTick = 0;
+
+  constructor(private readonly room: GameRoom) {}
+
+  reset(): void { this.fakes.clear(); this.contagionTick = 0; }
+
+  // ───────────── Outbound private channel ─────────────
+  /** Hallucination audio: the one and only emitter; sent to a single player. */
+  audio(p: Player, soundId: string, offset: Vec3, pitch: number, durationMs: number): void {
+    this.room.send(p, { t: "hallucination_audio", soundId, offset, pitch, durationMs });
+  }
+
+  // ───────────── Per-viewer snapshot filters ─────────────
+  entitiesFor(viewer: Player): SnapshotEntity[] {
+    const out: SnapshotEntity[] = [];
+    const tick = this.room.tick;
+    for (const e of this.room.enemies.enemies) {
+      if (e.removed) continue;
+      if (e.scope === "private" && e.ownerId !== viewer.id) continue;
+      out.push(e.toEntity(tick));
+    }
+    return out;
+  }
+
+  /** Fake crates for a viewer. `fake` is only flagged while the pocket watch is active. */
+  itemsFor(viewer: Player): ItemView[] {
+    const out: ItemView[] = [];
+    const watch = this.room.tick < viewer.watchUntilTick;
+    for (const f of this.fakes.values()) {
+      if (f.ownerId !== viewer.id) continue;
+      const v: ItemView = { id: f.id, itemId: "crate", kind: "crate", pos: [round2(f.x), 0.3, round2(f.z)], value: f.value };
+      if (watch) v.fake = true;
+      out.push(v);
+    }
+    return out;
+  }
+
+  // ───────────── Fake crates ─────────────
+  fakeCount(owner: Player): number {
+    let n = 0;
+    for (const f of this.fakes.values()) if (f.ownerId === owner.id) n++;
+    return n;
+  }
+
+  /** Interactable pseudo-items for the owner; shaped exactly like a real dropped-pack WorldItem. */
+  fakeItemsFor(p: Player): WorldItem[] {
+    const out: WorldItem[] = [];
+    for (const f of this.fakes.values()) {
+      if (f.ownerId === p.id) out.push({ id: f.id, itemId: "crate", kind: "crate", x: f.x, y: 0.3, z: f.z, value: f.value, ownerHint: f.ownerHint });
+    }
+    return out;
+  }
+
+  addFakeCrate(owner: Player, at?: [number, number]): FakeCrate | null {
+    const room = this.room;
+    let x = 0, z = 0;
+    if (at) [x, z] = at;
+    else {
+      const [cx, cy] = worldToCell(owner.x, owner.z);
+      const f = floodFrom(room.level, cx, cy, room.blockFn);
+      const cands: number[] = [];
+      for (let i = 0; i < f.dist.length; i++) { const d = f.dist[i]!; if (d >= 2 && d <= 6) cands.push(i); }
+      if (!cands.length) return null;
+      const i = cands[Math.floor(Math.random() * cands.length)]!;
+      x = ((i % room.level.w) + 0.2 + Math.random() * 0.6) * CELL_SIZE;
+      z = (((i / room.level.w) | 0) + 0.2 + Math.random() * 0.6) * CELL_SIZE;
+    }
+    const mates = [...room.players.values()].filter((q) => q !== owner);
+    const hint = mates.length ? mates[Math.floor(Math.random() * mates.length)]!.name : "Lost";
+    let value = 0;
+    for (let k = 0, n = 1 + Math.floor(Math.random() * 3); k < n; k++) value += ITEMS[LOOT_IDS[Math.floor(Math.random() * 3)]!]!.value ?? 0;
+    const crate: FakeCrate = { id: room.nextId("c"), ownerId: owner.id, x, z, value, ownerHint: hint, expireTick: room.tick + Math.round(45_000 / TICK_MS) };
+    this.fakes.set(crate.id, crate);
+    return crate;
+  }
+
+  /** If `item` is one of this player's fake crates, trigger the shriek and consume it. */
+  tryOpenFake(p: Player, item: { id: string }): boolean {
+    const f = this.fakes.get(item.id);
+    if (!f || f.ownerId !== p.id) return false;
+    this.fakes.delete(f.id);
+    const room = this.room;
+    room.fx(p, "static_shriek", [round2(f.x), 0.6, round2(f.z)], 0, "fake_crate");
+    room.fx(p, "dust_pop", [round2(f.x), 0.5, round2(f.z)], 0, "graphite");
+    this.audio(p, "static", [0, 1.2, 0], 0.9, 1200);
+    room.lucidity.drain(p, 12);
+    room.notice(p, "It crumbles into graphite dust. There was never anything there.");
+    return true;
+  }
+
+  // ───────────── Private entity creation ─────────────
+  privateCount(owner: Player): number { return this.room.enemies.privateOf(owner.id).length; }
+
+  spawnPrivate(owner: Player, arch: PrivateArchetype, at?: { x: number; z: number; yaw?: number }): Enemy | null {
+    const room = this.room;
+    const id = room.enemies.newId();
+    let e: Enemy;
+    if (at) {
+      e = this.build(arch, id, owner.id, at.x, at.z, at.yaw ?? 0);
+    } else {
+      const spot = this.pickSpot(owner, arch);
+      if (!spot) return null;
+      e = this.build(arch, id, owner.id, spot.x, spot.z, spot.yaw);
+    }
+    room.enemies.add(e);
+    return e;
+  }
+
+  private build(arch: PrivateArchetype, id: string, ownerId: string, x: number, z: number, yaw: number): Enemy {
+    switch (arch) {
+      case "eye_cluster": return new EyeCluster(id, ownerId, x, z, yaw);
+      case "whisperer": return new Whisperer(id, ownerId, x, z);
+      default: { const s = new ShadowTall(id, "private", ownerId); s.x = x; s.z = z; s.yaw = yaw; return s; }
+    }
+  }
+
+  private pickSpot(owner: Player, arch: PrivateArchetype): { x: number; z: number; yaw: number } | null {
+    const level = this.room.level;
+    const [cx, cy] = worldToCell(owner.x, owner.z);
+    const f = floodFrom(level, cx, cy, this.room.blockFn);
+    const [lo, hi] = arch === "shadow_tall" ? [4, 9] : arch === "whisperer" ? [2, 4] : [1, 5];
+    const cands: Array<[number, number, number]> = []; // x,y,score
+    for (let i = 0; i < f.dist.length; i++) {
+      const d = f.dist[i]!;
+      if (d < lo || d > hi) continue;
+      const x = i % level.w, y = (i / level.w) | 0;
+      const wx = (x + 0.5) * CELL_SIZE, wz = (y + 0.5) * CELL_SIZE;
+      // Prefer spawning just outside the owner's view so it is noticed in peripheral vision.
+      const ang = gazeAngle(owner, wx, wz) / DEG;
+      cands.push([x, y, arch === "eye_cluster" ? -Math.abs(ang - 35) : arch === "shadow_tall" ? Math.min(ang, 110) + Math.random() * 40 : Math.random()]);
+    }
+    if (!cands.length) return null;
+    if (arch !== "eye_cluster") {
+      cands.sort((a, b) => b[2] - a[2]);
+      const [x, y] = cands[Math.floor(Math.random() * Math.min(5, cands.length))]!;
+      return { x: (x + 0.5) * CELL_SIZE, z: (y + 0.5) * CELL_SIZE, yaw: 0 };
+    }
+    // Eye cluster: scratched onto a wall face that has a view of the owner.
+    cands.sort((a, b) => b[2] - a[2]);
+    for (const [x, y] of cands.slice(0, 24)) {
+      const wx = (x + 0.5) * CELL_SIZE, wz = (y + 0.5) * CELL_SIZE;
+      if (!this.room.lineClear(wx, wz, owner.x, owner.z, false)) continue;
+      const dirs: Array<[number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      for (const [dx, dz] of dirs.sort(() => Math.random() - 0.5)) {
+        const nx = x + dx, ny = y + dz;
+        if (isWalkable(level, nx, ny)) continue;
+        // On the wall face: yaw looks away from the wall (forward = -dir).
+        const px = wx + dx * (CELL_SIZE / 2 - 0.12), pz = wz + dz * (CELL_SIZE / 2 - 0.12);
+        return { x: px, z: pz, yaw: Math.atan2(dx, dz) };
+      }
+    }
+    return null;
+  }
+
+  /** Copy a hallucination into another player's private stream (contagion). */
+  private clonePrivate(src: Enemy, to: Player): Enemy | null {
+    src.infected.add(to.id);
+    const arch = src.archetype as PrivateArchetype;
+    // Wall-bound eyes keep their wall; roaming ones re-materialise at a fresh spot around the verifier.
+    return this.spawnPrivate(to, arch, arch === "eye_cluster" ? { x: src.x, z: src.z, yaw: src.yaw } : undefined);
+  }
+
+  // ───────────── Reality check ─────────────
+  realityCheck(p: Player, dir: [number, number, number]): void {
+    const room = this.room;
+    if (room.tick < p.nextActionTick) return;
+    p.nextActionTick = room.tick + 12;
+    let dx = dir[0], dz = dir[2];
+    let l = Math.hypot(dx, dz);
+    if (l < 0.05) { dx = -Math.sin(p.yaw); dz = -Math.cos(p.yaw); l = 1; }
+    const ux = dx / l, uz = dz / l;
+    const wallT = room.rayDistance(p.x, p.z, ux, uz, REALITY_CHECK_RANGE, false);
+    const rayEnd: Vec3 = [round2(p.x + ux * wallT), 1, round2(p.z + uz * wallT)];
+
+    let hit: Enemy | null = null, ht = Infinity;
+    for (const e of room.enemies.enemies) {
+      if (e.removed) continue;
+      const [mx, mz] = e.markPos();
+      const rx = mx - p.x, rz = mz - p.z;
+      const proj = rx * ux + rz * uz;
+      if (proj < 0 || proj > wallT + e.radius + 0.5) continue;
+      if (Math.abs(rx * uz - rz * ux) > e.checkRadius) continue;
+      if (proj < ht) { ht = proj; hit = e; }
+    }
+    const result = (to: Player, pos: Vec3, outcome: "real" | "dissolved" | "spread") => room.send(to, { t: "reality_result", targetPos: pos, outcome });
+
+    if (!hit) return result(p, rayEnd, "real");
+    const [hx, hz] = hit.markPos();
+    const hitPos: Vec3 = [round2(hx), 1, round2(hz)];
+    if (hit.scope === "shared") return result(p, hitPos, "real"); // physically there (even a mimic in costume)
+
+    // Private target. Whoever checked first leaves a mark; a different player checking within 4s resolves it.
+    const now = room.tick;
+    for (const [pid, t] of hit.checks) if (now - t > VERIFY_TICKS) hit.checks.delete(pid);
+    let other: Player | null = null;
+    for (const [pid] of hit.checks) {
+      const q = room.players.get(pid);
+      if (pid !== p.id && q && q.state === "alive") { other = q; break; }
+    }
+    hit.checks.set(p.id, now);
+    const owner = room.players.get(hit.ownerId) ?? null;
+    const isOwner = p.id === hit.ownerId;
+
+    const alone = isOwner && ![...room.players.values()].some((q) => q !== p && q.state === "alive");
+    if (!other && !(alone && p.lucidity >= REALITY_VERIFY_LUCIDITY)) {
+      // A lone check cannot prove anything. To a non-owner this is indistinguishable from empty air: reveal no position.
+      return result(p, isOwner ? hitPos : rayEnd, "real");
+    }
+
+    hit.checks.clear();
+    const verifier = other ? (isOwner ? other : p) : p;
+    if (verifier.lucidity >= REALITY_VERIFY_LUCIDITY) {
+      hit.removed = true;
+      const who = new Set<Player>([p, verifier]);
+      if (owner) who.add(owner);
+      if (other) who.add(other);
+      for (const q of who) {
+        result(q, hitPos, "dissolved");
+        room.fx(q, "dust_pop", hitPos, 0, "dissolve");
+        room.fx(q, "shatter", hitPos);
+      }
+      if (owner) {
+        room.lucidity.restore(owner, 8);
+        if (owner !== p) room.notice(owner, `${p.name} confirms it: nothing is there.`);
+      }
+    } else {
+      // Verifier is too shaken: the delusion catches on and a copy appears in their private stream.
+      if (owner && verifier !== owner) this.clonePrivate(hit, verifier);
+      result(p, hitPos, "spread");
+      room.fx(verifier, "static_shriek", hitPos, 0, "spread");
+      room.notice(verifier, "Your grip slips. You see it too.");
+    }
+  }
+
+  // ───────────── Per-tick upkeep ─────────────
+  update(): void {
+    const room = this.room;
+    for (const f of [...this.fakes.values()]) {
+      const o = room.players.get(f.ownerId);
+      if (!o || o.state !== "alive" || room.tick >= f.expireTick || o.lucidity >= 70) this.fakes.delete(f.id);
+    }
+    // Private entities whose owner is gone/down vanish.
+    for (const e of room.enemies.enemies) {
+      if (e.scope !== "private" || e.removed) continue;
+      const o = room.players.get(e.ownerId);
+      if (!o || o.state !== "alive") e.removed = true;
+    }
+    // Passive contagion: eye clusters and whisperers can catch on in the minds of shaky teammates nearby.
+    if (room.tick - this.contagionTick >= 20) {
+      this.contagionTick = room.tick;
+      for (const e of room.enemies.enemies) {
+        if (!e.contagious || e.removed || e.scope !== "private") continue;
+        const [mx, mz] = e.markPos();
+        for (const q of room.enemies.alive) {
+          if (q.id === e.ownerId || e.infected.has(q.id) || q.lucidity >= 45) continue;
+          if (Math.hypot(q.x - mx, q.z - mz) > 7 || !room.lineClear(mx, mz, q.x, q.z, false)) continue;
+          if (this.privateCount(q) >= 4 || Math.random() > 0.12) continue;
+          this.clonePrivate(e, q);
+        }
+      }
+    }
+  }
+}

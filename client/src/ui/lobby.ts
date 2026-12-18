@@ -1,0 +1,271 @@
+import { UPGRADES, ITEMS, type CharacterConfig, type LobbyPlayer } from "@stratum/shared";
+import { meta } from "../game/meta";
+import type { HubScene, StageEntry } from "../game/hubScene";
+import { Creator } from "./creator";
+import { h, clear, money } from "./dom";
+import { itemIcon } from "./icons";
+import { isMobileDevice } from "../engine/device";
+
+export interface RoomView { code: string; hostId: string; selfId: string; players: LobbyPlayer[] }
+export interface LobbyCallbacks {
+  solo(): void; create(): void; join(code: string): void; start(): void; leave(): void;
+  openSettings(): void; openHelp(): void; gesture(): void;
+}
+
+type Tab = "play" | "character" | "shop";
+
+const UPGRADE_FX: Record<string, string[]> = {
+  headlamp: ["Beam reaches +3m and burns brighter", "Beam reaches +6m", "Beam reaches +10m", "Beam reaches +13m, full brightness"],
+  backpack: ["Pack grows 6 -> 8 slots", "Pack grows 8 -> 10 slots"],
+  grounding_kit: ["Start every run with Rx Pills", "...and an extra Road Flare"],
+  boots: ["Sprint footsteps carry 18% less far", "Sprint footsteps carry 36% less far"],
+  cosmetics: ["Unlocks Cloth Cap, Gas-Mask Hood, Trench Coat, Canvas Vest, Brass Cross and Key"],
+};
+
+const SOLO_NAMES = ["Ash", "Pike", "Moss", "Flint", "Wren", "Cobb", "Rook", "Tarn", "Jory", "Vale"];
+
+/** Mini pixel portrait (avatar preview chip). */
+export function portrait(cfg: CharacterConfig, size = 48): HTMLCanvasElement {
+  const c = document.createElement("canvas"); c.width = c.height = 16; c.className = "portrait";
+  c.style.width = c.style.height = `${size}px`;
+  const g = c.getContext("2d")!;
+  const px = (x: number, y: number, w: number, hh: number, col: string) => { g.fillStyle = col; g.fillRect(x, y, w, hh); };
+  const dark = (col: string, k: number) => { const n = parseInt(col.slice(1), 16); const r = Math.round(((n >> 16) & 255) * k), gg = Math.round(((n >> 8) & 255) * k), b = Math.round((n & 255) * k); return `rgb(${r},${gg},${b})`; };
+  px(0, 0, 16, 16, "#14120e");
+  // shoulders / coat
+  const coat = cfg.outerwear === 3 ? "#2e3036" : cfg.coatColor;
+  px(1, 12, 14, 4, coat); px(0, 14, 16, 2, dark(coat, 0.8));
+  if (cfg.outerwear === 1) for (let x = 1; x < 15; x += 2) px(x, 12, 1, 4, dark(coat, 0.7));
+  if (cfg.outerwear === 2) { px(5, 12, 1, 4, "#111"); px(10, 12, 1, 4, "#111"); }
+  // head
+  const w = cfg.headStyle === 3 ? 8 : cfg.headStyle === 1 ? 6 : 7;
+  const x0 = 8 - Math.floor(w / 2);
+  px(x0, 5, w, 7, cfg.skinTone); px(7, 11, 2, 2, dark(cfg.skinTone, 0.85));
+  // hair
+  const hairCols = ["#1d1511", "#3a2618", "#6d4a2a", "#a58a55", "#c9c2b4", "#5a1f18"];
+  const hc = hairCols[(cfg.headStyle * 3 + cfg.hairStyle) % hairCols.length]!;
+  if (cfg.helmet === 2 || cfg.helmet === 1 || cfg.helmet === 0) { /* hair hidden under hard shells */ }
+  if (cfg.helmet === 2) {
+    if (cfg.hairStyle === 1) px(x0, 4, w, 1, hc);
+    if (cfg.hairStyle === 2) { px(x0 - 1, 4, w + 2, 2, hc); px(x0 - 1, 6, 1, 4, hc); px(x0 + w, 6, 1, 4, hc); }
+    if (cfg.hairStyle === 3) { px(x0, 4, w, 1, hc); px(x0 + w - 1, 6, 2, 5, hc); }
+  }
+  // helmets
+  let lampY = 3;
+  switch (cfg.helmet) {
+    case 0: px(x0 - 1, 4, w + 2, 1, "#8a7f66"); px(x0 + 1, 2, w - 2, 2, "#8a7f66"); break;
+    case 1: px(x0 - 1, 4, w + 2, 1, "#d4a017"); px(x0, 2, w, 2, "#d4a017"); px(7, 1, 2, 1, "#b58612"); break;
+    case 2: px(x0, 3, w, 2, "#3b4038"); px(x0, 5, w, 1, "#2e332c"); lampY = 3; break;
+    default: px(x0 - 1, 3, w + 2, 9, "#232a22"); px(6, 9, 4, 3, "#6c7078"); px(x0 + 1, 7, 2, 2, "#10161a"); px(x0 + w - 3, 7, 2, 2, "#10161a"); break;
+  }
+  if (cfg.helmet !== 3) { px(x0 + 1, 7, 1, 1, "#050505"); px(x0 + w - 2, 7, 1, 1, "#050505"); }
+  px(7, lampY, 2, 1, cfg.lampTint);
+  g.globalAlpha = 0.25; px(0, 0, 16, 16, cfg.lampTint); g.globalAlpha = 1;
+  return c;
+}
+
+/** Surface Hub: tabs for lobby / character creator / shop+stash, wrapped around the 3D stage. */
+export class Lobby {
+  readonly el = h("div", { class: "hub" });
+  readonly stageEl = h("div", { class: "hub-stage" });
+  private plates = h("div", { class: "plates" });
+  private panel = h("section", { class: "hub-panel px" });
+  private body = h("div", { class: "hub-content" });
+  private tabsEl = h("nav", { class: "tabs" });
+  private cashEl = h("div", { class: "stash" });
+  private errEl = h("div", { class: "hub-err" });
+  private tab: Tab = "play";
+  private room: RoomView | null = null;
+  private busy: string | null = null;
+  private nameIn!: HTMLInputElement;
+  private codeIn!: HTMLInputElement;
+  readonly creator: Creator;
+  private ro: ResizeObserver;
+  private plateEls = new Map<string, HTMLElement>();
+
+  constructor(private hub: HubScene, private cb: LobbyCallbacks) {
+    if (!meta.data.name) meta.setName(`${SOLO_NAMES[Math.floor(Math.random() * SOLO_NAMES.length)]}${Math.floor(Math.random() * 90 + 10)}`);
+    this.creator = new Creator(meta.data.character, () => meta.data.upgrades, (c) => { meta.setCharacter(c); this.refreshStage(); this.renderStash(); }, () => this.setTab("shop"));
+    const qroom = new URLSearchParams(location.search).get("room");
+    this.nameIn = h("input", { class: "inp", id: "name-in", type: "text", maxLength: 16, placeholder: "Miner name", value: meta.data.name, autocomplete: "off", spellcheck: false });
+    this.nameIn.addEventListener("input", () => meta.setName(this.nameIn.value.replace(/[^\p{L}\p{N} _.\-]/gu, "")));
+    this.codeIn = h("input", { class: "inp code", id: "code-in", type: "text", maxLength: 8, placeholder: "CODE", autocomplete: "off", spellcheck: false, value: (qroom ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "") });
+    this.codeIn.addEventListener("input", () => { this.codeIn.value = this.codeIn.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); });
+    this.codeIn.addEventListener("keydown", (e) => { if (e.key === "Enter") this.doJoin(); });
+
+    const top = h("header", { class: "hub-top" },
+      h("div", { class: "logo" }, h("span", { class: "l1" }, "STRATUM"), h("span", { class: "l2" }, "ZERO")),
+      this.cashEl,
+      h("div", { class: "top-btns" },
+        h("button", { class: "btn small", type: "button", on: { click: () => this.cb.openHelp() } }, "Controls"),
+        h("button", { class: "btn small", type: "button", on: { click: () => this.cb.openSettings() } }, "Settings")));
+    this.panel.append(this.tabsEl, this.body);
+    this.el.append(top, h("div", { class: "hub-main" }, this.panel, h("div", { class: "hub-right" }, this.stageEl, this.errEl)));
+    this.stageEl.append(this.plates);
+    // drag to spin
+    let dragging = false, lastX = 0;
+    this.stageEl.addEventListener("pointerdown", (e) => { dragging = true; lastX = e.clientX; this.hub.autoSpin = false; this.stageEl.setPointerCapture(e.pointerId); });
+    this.stageEl.addEventListener("pointermove", (e) => { if (dragging) { this.hub.addSpin((e.clientX - lastX) * 0.012); lastX = e.clientX; } });
+    const up = () => { dragging = false; };
+    this.stageEl.addEventListener("pointerup", up); this.stageEl.addEventListener("pointercancel", up);
+    this.stageEl.addEventListener("dblclick", () => { this.hub.autoSpin = true; });
+    this.ro = new ResizeObserver(() => this.syncRect());
+    this.ro.observe(this.stageEl);
+    meta.subscribe(() => this.renderStash());
+    this.renderTabs(); this.renderBody(); this.renderStash(); this.refreshStage();
+  }
+
+  private syncRect() {
+    const r = this.stageEl.getBoundingClientRect();
+    if (r.width > 0) this.hub.setStageRect({ x: r.left, y: r.top, w: r.width, h: r.height });
+  }
+  mount(parent: HTMLElement) { parent.append(this.el); requestAnimationFrame(() => this.syncRect()); }
+  show() { this.el.classList.remove("hidden"); this.syncRect(); this.refreshStage(); }
+  hide() { this.el.classList.add("hidden"); }
+  get name() { return (this.nameIn.value.trim() || meta.data.name || "Miner").slice(0, 16); }
+  get roomView() { return this.room; }
+
+  setRoom(r: RoomView | null) {
+    const changed = (!!r) !== (!!this.room);
+    this.room = r;
+    this.creator.setLocked(!!r, "You are in a room. Leave the room to change your character.");
+    if (changed && r) this.tab = "play";
+    this.renderTabs(); this.renderBody(); this.refreshStage();
+  }
+  setBusy(msg: string | null) { this.busy = msg; this.renderBody(); }
+  setError(msg: string) { this.errEl.textContent = msg; this.errEl.classList.toggle("show", !!msg); if (msg) { clearTimeout((this.errEl as unknown as { _t?: number })._t); (this.errEl as unknown as { _t?: number })._t = window.setTimeout(() => this.errEl.classList.remove("show"), 6000); } }
+  setTab(t: Tab) { this.tab = t; this.renderTabs(); this.renderBody(); }
+
+  private doJoin() {
+    const code = this.codeIn.value.trim();
+    if (code.length < 3) { this.setError("Enter a room code (3-8 letters or digits)"); this.codeIn.focus(); return; }
+    this.cb.gesture(); this.cb.join(code);
+  }
+
+  private refreshStage() {
+    const list: StageEntry[] = [];
+    if (this.room) for (const p of this.room.players) list.push({ id: p.id, cfg: p.character, self: p.id === this.room.selfId, connected: p.connected });
+    else list.push({ id: "me", cfg: meta.data.character, self: true });
+    this.hub.setEntries(list);
+    // name plates
+    const keep = new Set(list.map((l) => l.id));
+    for (const [id, el] of [...this.plateEls]) if (!keep.has(id)) { el.remove(); this.plateEls.delete(id); }
+    list.forEach((l) => {
+      let el = this.plateEls.get(l.id);
+      if (!el) { el = h("div", { class: "plate" }); this.plates.append(el); this.plateEls.set(l.id, el); }
+      const nm = this.room ? this.room.players.find((p) => p.id === l.id)?.name ?? "" : this.name;
+      const host = this.room && this.room.hostId === l.id;
+      el.className = `plate${l.self ? " self" : ""}${l.connected === false ? " away" : ""}`;
+      el.textContent = (host ? "* " : "") + nm;
+    });
+  }
+  /** project avatar slots to screen (called by the game loop) */
+  updatePlates(project: (index: number, count: number) => [number, number] | null) {
+    const n = this.plateEls.size; let i = 0;
+    const r = this.stageEl.getBoundingClientRect();
+    for (const el of this.plateEls.values()) {
+      const p = project(i++, n);
+      if (!p) { el.style.visibility = "hidden"; continue; }
+      el.style.visibility = "visible"; el.style.left = `${p[0] - r.left}px`; el.style.top = `${p[1] - r.top}px`;
+    }
+  }
+
+  // ───────── rendering ─────────
+  private renderTabs() {
+    clear(this.tabsEl);
+    const mk = (id: Tab, label: string) => h("button", { class: `tab${this.tab === id ? " on" : ""}`, type: "button", on: { click: () => { this.cb.gesture(); this.setTab(id); } } }, label);
+    this.tabsEl.append(mk("play", this.room ? "Squad" : "Descend"), mk("character", "Character"), mk("shop", "Shop"));
+  }
+
+  private renderStash() {
+    clear(this.cashEl);
+    this.cashEl.append(h("span", { class: "k" }, "STASH"), h("span", { class: "cash" }, money(meta.data.cash)));
+    if (this.tab === "shop") this.renderBody();
+  }
+
+  private renderBody() {
+    const keepScroll = this.body.scrollTop;
+    clear(this.body);
+    if (this.tab === "play") this.body.append(this.room ? this.renderRoom() : this.renderOffline());
+    else if (this.tab === "character") { this.creator.refresh(); this.body.append(this.creator.el); }
+    else this.body.append(this.renderShop());
+    this.body.scrollTop = keepScroll;
+  }
+
+  private renderOffline() {
+    const s = meta.data.stats;
+    const busy = this.busy;
+    return h("div", { class: "play" },
+      h("label", { class: "field" }, h("span", null, "Miner name"), this.nameIn),
+      h("div", { class: "blurb" }, "Seven minutes of rock above your head. Something wrong in the dark beside you. Bank what you can carry and trust your squad - not your eyes."),
+      busy ? h("div", { class: "busy" }, h("span", { class: "spin" }), busy) : null,
+      h("button", { class: "btn primary big", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.solo(); } } }, "Solo Descent"),
+      h("div", { class: "split" },
+        h("button", { class: "btn", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.create(); } } }, "Create Room")),
+      h("div", { class: "joinrow" }, this.codeIn, h("button", { class: "btn", type: "button", disabled: !!busy, on: { click: () => this.doJoin() } }, "Join Room")),
+      h("div", { class: "stats" },
+        h("div", null, h("b", null, String(s.runs)), "runs"), h("div", null, h("b", null, String(s.extracts)), "extracted"),
+        h("div", null, h("b", null, String(s.deepest)), "deepest floor"), h("div", null, h("b", null, money(s.totalEarned)), "lifetime")),
+      h("div", { class: "kit" }, h("span", { class: "k" }, "STARTING KIT"), ...this.kitIcons()),
+    );
+  }
+
+  private kitIcons() {
+    const g = meta.upgradeLevel("grounding_kit");
+    const ids = ["pickaxe", ...(g >= 1 ? ["rx_pills"] : []), ...(g >= 2 ? ["road_flare"] : [])];
+    return ids.map((id) => h("span", { class: "kititem", title: ITEMS[id]?.name }, itemIcon(id), h("em", null, ITEMS[id]?.name ?? id)));
+  }
+
+  private renderRoom() {
+    const r = this.room!;
+    const isHost = r.hostId === r.selfId;
+    const url = `${location.origin}${location.pathname}?room=${r.code}`;
+    const copy = async (txt: string, btn: HTMLButtonElement) => {
+      try { await navigator.clipboard.writeText(txt); } catch {
+        const t = h("textarea", { value: txt, style: { position: "fixed", opacity: "0" } }); document.body.append(t); t.select(); try { document.execCommand("copy"); } catch { /* ignore */ } t.remove();
+      }
+      const old = btn.textContent; btn.textContent = "Copied"; setTimeout(() => (btn.textContent = old), 1200);
+    };
+    let cb1!: HTMLButtonElement, cb2!: HTMLButtonElement;
+    return h("div", { class: "play room" },
+      h("div", { class: "roomcode" },
+        h("span", { class: "k" }, "ROOM CODE"), h("div", { class: "code-big", id: "room-code" }, r.code),
+        h("div", { class: "row" },
+          (cb1 = h("button", { class: "btn small", type: "button", on: { click: () => copy(r.code, cb1) } }, "Copy Code")),
+          (cb2 = h("button", { class: "btn small", type: "button", on: { click: () => copy(url, cb2) } }, "Copy Link"))),
+        h("div", { class: "hint" }, "Share the code. Up to 4 miners.")),
+      h("div", { class: "plist-h" }, h("span", { class: "k" }, "SQUAD"), h("span", { class: "cnt" }, `${r.players.length}/4`)),
+      h("ul", { class: "plist" }, ...r.players.map((p) => h("li", { class: `pl${p.id === r.selfId ? " self" : ""}${p.connected ? "" : " away"}` },
+        portrait(p.character, 44),
+        h("div", { class: "pn" }, h("b", null, p.name || "Miner"), h("span", null, `${p.id === r.selfId ? "you" : p.connected ? "ready" : "reconnecting..."}`)),
+        p.id === r.hostId ? h("span", { class: "host" }, "HOST") : null))),
+      isHost
+        ? h("button", { class: "btn primary big", id: "start-btn", type: "button", on: { click: () => { this.cb.gesture(); this.cb.start(); } } }, r.players.length > 1 ? "Start Descent" : "Start Solo Descent")
+        : h("div", { class: "waiting" }, h("span", { class: "spin" }), "Waiting for the host to start..."),
+      h("button", { class: "btn small ghost", type: "button", on: { click: () => this.cb.leave() } }, "Leave Room"),
+    );
+  }
+
+  private renderShop() {
+    const inRoom = !!this.room;
+    return h("div", { class: "shop" },
+      h("div", { class: "shop-h" }, h("span", { class: "k" }, "SURFACE SUPPLY"), h("span", { class: "cash" }, money(meta.data.cash))),
+      inRoom ? h("div", { class: "cnote" }, "Upgrades load when you join a room. ", h("button", { class: "btn small", type: "button", on: { click: () => this.cb.leave() } }, "Leave room to shop")) : null,
+      ...UPGRADES.map((u) => {
+        const lv = meta.upgradeLevel(u.id), max = u.costs.length;
+        const cost = meta.nextCost(u.id);
+        const can = cost !== null && meta.data.cash >= cost && !inRoom;
+        const fx = UPGRADE_FX[u.id]?.[lv] ?? "";
+        return h("div", { class: `up${cost === null ? " maxed" : ""}` },
+          h("div", { class: "up-t" }, h("b", null, u.name), h("span", { class: "pips" }, ...Array.from({ length: max }, (_, i) => h("i", { class: i < lv ? "on" : "" })))),
+          h("div", { class: "up-d" }, u.desc),
+          fx && cost !== null ? h("div", { class: "up-fx" }, "Next: " + fx) : null,
+          h("button", {
+            class: `btn small buy${can ? " primary" : ""}`, type: "button", disabled: !can,
+            on: { click: () => { if (meta.buy(u.id)) { this.cb.gesture(); this.creator.refresh(); } } },
+          }, cost === null ? "Maxed" : money(cost)));
+      }),
+      h("div", { class: "hint" }, "Cash is only earned by extracting at a Freight Elevator. Banked loot survives a wipe."),
+    );
+  }
+}
