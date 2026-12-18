@@ -79,7 +79,7 @@ export function populateFloor(level: Level, runSeed: number, floor: number): Flo
 
   level.rooms.forEach((r, ri) => {
     if (r.kind !== "loot") return;
-    const count = rngInt(rng, 2, 4) + (sealedRooms.has(ri) ? 3 : 0);
+    const count = rngInt(rng, 1, 3) + (sealedRooms.has(ri) ? 2 : 0);
     for (let k = 0; k < count; k++) {
       let id = weightedPick(rng, lootEntries);
       if (sealedRooms.has(ri) && k === 0 && rng() < 0.5) id = rng() < 0.5 ? "survey_compass" : "mine_log";
@@ -98,7 +98,7 @@ export function populateFloor(level: Level, runSeed: number, floor: number): Flo
       x: (cx + 0.3 + rng() * 0.4) * CELL_SIZE, y: 0.35, z: (cy + 0.3 + rng() * 0.4) * CELL_SIZE,
     });
   };
-  for (const r of level.rooms) if (r.kind === "alcove") placeTool(r.x, r.y + rngInt(rng, 0, r.h - 1));
+  for (const r of level.rooms) if (r.kind === "alcove" && rng() < 0.55) placeTool(r.x, r.y + rngInt(rng, 0, r.h - 1));
 
   // Scatter a few extra tools in corridors, away from spawn.
   const dist = bfs(level, level.spawn.x, level.spawn.y);
@@ -108,7 +108,7 @@ export function populateFloor(level: Level, runSeed: number, floor: number): Flo
     if (level.cells[i] === Cell.Floor && dist[i]! >= 4) corridor.push([x, y]);
   }
   rngShuffle(rng, corridor);
-  const extra = rngInt(rng, 2, 3);
+  const extra = rngInt(rng, 1, 2);
   for (let k = 0; k < extra && k < corridor.length; k++) placeTool(corridor[k]![0], corridor[k]![1]);
 
   return { items, barricades };

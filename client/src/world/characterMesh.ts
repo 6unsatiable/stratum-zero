@@ -497,6 +497,9 @@ const ease = (x: number) => x * x * (3 - 2 * x);
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const pulse = (u: number, a: number, b: number) => ease(clamp01(u / a)) * (1 - ease(clamp01((u - (1 - b)) / b))); // rise over a, hold, fall over b (fractions of 1)
 
+/** Viewmodel sits a bit smaller and further from the lens so held items don't crowd the screen. */
+const VM_SCALE = 0.84, VM_PUSH_Z = -0.17;
+
 export class ViewModel {
   readonly group = new THREE.Group();
   private kit = new Kit(true);
@@ -548,6 +551,7 @@ export class ViewModel {
     this.rightHand = buildArm(this.rightRoot, 1); this.leftHand = buildArm(this.leftRoot, -1);
     this.rightHand.add(this.hand); this.hand.add(this.itemHolder);
     this.group.add(this.leftRoot, this.rightRoot);
+    this.group.scale.setScalar(VM_SCALE);
     // charm
     const cm = k.mat("#d6b24a", { emissive: 0.4 });
     switch (cfg.charm) {
@@ -608,7 +612,7 @@ export class ViewModel {
     this.swayV.y += (-(u.pitchDelta ?? 0) * 6 - this.sway.y * 120 * dt) * 1.0 - this.swayV.y * 9 * dt;
     this.sway.x += this.swayV.x * dt; this.sway.y += this.swayV.y * dt;
     this.sway.clampScalar(-0.07, 0.07);
-    this.group.position.set(this.sway.x * 0.5 + Math.cos(this.bob * 0.5) * 0.012 * bobAmt, this.sway.y * 0.5 + Math.abs(Math.sin(this.bob * 0.5)) * 0.016 * bobAmt - 0.03 * this.crouchK + Math.sin(this.t * 1.3) * 0.002, 0);
+    this.group.position.set(this.sway.x * 0.5 + Math.cos(this.bob * 0.5) * 0.012 * bobAmt, this.sway.y * 0.5 + Math.abs(Math.sin(this.bob * 0.5)) * 0.016 * bobAmt - 0.03 * this.crouchK + Math.sin(this.t * 1.3) * 0.002, VM_PUSH_Z);
     this.group.rotation.set(-this.sway.y * 0.5 + this.sprintK * 0.25, this.sway.x * 0.6, this.sprintK * -0.15 + this.sway.x * 0.3);
 
     // ── hand rig: every offset below drives the RIGHT ARM ROOT (glove + sleeve + item together); the left arm follows or grabs ──
