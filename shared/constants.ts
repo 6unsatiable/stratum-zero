@@ -9,6 +9,8 @@ export const REALITY_CHECK_RANGE = 12;
 export const REALITY_VERIFY_WINDOW_MS = 4000;
 export const REALITY_VERIFY_LUCIDITY = 50;
 export const MAX_LUCIDITY = 100;
+export const collapseMsForFloor = (f: number) => Math.max(7, 9 - (f - 1) * 0.25) * 60_000;
+export const pushMultiplier = (floor: number) => 1 + 0.2 * Math.floor(floor / 2);
 
 export const BIOMES = ["timber_shafts", "seepage", "sub_basalt", "scribble_core"] as const;
 export type Biome = (typeof BIOMES)[number];
