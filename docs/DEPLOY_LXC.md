@@ -1,0 +1,91 @@
+# DEPLOY HANDOFF — STRATUM ZERO on a Proxmox LXC
+
+**Audience:** the agent on the Proxmox node. **Goal:** run the game (Node WebSocket server + static Vite client) in one unprivileged LXC, reachable via the existing Zoraxy reverse proxy at `https://stratum.noahs.world`, with Cloudflare in front.
+
+Repo: `6unsatiable/stratum-zero`, branch `claude/optimistic-mayer-e4vozq` (use `main` once merged). No Docker needed; run natively.
+
+## 0. Ask the user first
+- LXC VMID, storage, bridge, and static IP (or DHCP reservation). Record it as `LXC_IP`.
+- Does the node have GitHub access to the repo (deploy key / token)? Is the repo private?
+
+## 1. Create the container
+- Template: Debian 12, **unprivileged**, nesting not required.
+- 2 vCPU, 1024–2048 MB RAM, 512 MB swap, 8 GB disk, `onboot=1`.
+- Static IP on the LAN bridge; DNS reachable; outbound HTTPS allowed.
+
+## 2. Install runtime (inside the LXC, as root)
+```bash
+apt update && apt install -y curl git nginx ca-certificates
+curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+apt install -y nodejs
+useradd -r -m -d /opt/stratum-zero -s /usr/sbin/nologin stratum
+```
+
+## 3. Fetch and build
+```bash
+git clone --branch claude/optimistic-mayer-e4vozq https://github.com/6unsatiable/stratum-zero /opt/stratum-zero/app
+cd /opt/stratum-zero/app && npm ci && npm run typecheck && npm run build
+chown -R stratum:stratum /opt/stratum-zero
+```
+Client output: `client/dist`. Server runs from source via `tsx` (`npm start -w server`).
+
+## 4. systemd service for the server
+`/etc/systemd/system/stratum.service`:
+```ini
+[Unit]
+Description=Stratum Zero game server
+After=network.target
+[Service]
+User=stratum
+WorkingDirectory=/opt/stratum-zero/app
+Environment=PORT=8080 NODE_ENV=production ALLOWED_ORIGIN=https://stratum.noahs.world
+ExecStart=/usr/bin/npm start -w server
+Restart=always
+RestartSec=2
+[Install]
+WantedBy=multi-user.target
+```
+`systemctl daemon-reload && systemctl enable --now stratum`
+
+## 5. nginx for the static client (port 80)
+`/etc/nginx/sites-available/stratum` (symlink into `sites-enabled`, remove `default`):
+```nginx
+server {
+  listen 80 default_server;
+  root /opt/stratum-zero/app/client/dist;
+  index index.html;
+  gzip on; gzip_types text/css application/javascript application/json image/svg+xml;
+  location /assets/ { expires 1y; add_header Cache-Control "public, immutable"; }
+  location / { try_files $uri /index.html; }
+}
+```
+`nginx -t && systemctl reload nginx`
+
+## 6. Zoraxy rules (on the proxy host)
+| Path | Target | Notes |
+|---|---|---|
+| `/ws` | `ws://LXC_IP:8080` | WebSocket upgrade ON (`Upgrade`, `Connection: Upgrade`); read/send timeout >= 180s |
+| `/health` | `http://LXC_IP:8080/health` | uptime check |
+| `/` | `http://LXC_IP:80` | enable gzip/brotli |
+
+Domain `stratum.noahs.world`, TLS via Cloudflare (proxied/orange cloud). The client sends a keepalive every 25s, under Cloudflare's ~100s idle limit.
+
+## 7. Verify (report results back)
+```bash
+systemctl is-active stratum nginx
+curl -fs http://127.0.0.1:8080/health          # -> ok
+curl -fsI http://127.0.0.1/ | head -1          # -> 200
+curl -fs https://stratum.noahs.world/health    # via Zoraxy + Cloudflare
+```
+WebSocket check from any machine: `npx wscat -c wss://stratum.noahs.world/ws` should stay open past 2 minutes with no drops. Then open the site on desktop and a phone and join the same room code.
+
+## 8. Update procedure
+```bash
+cd /opt/stratum-zero/app && git pull && npm ci && npm run build && systemctl restart stratum
+```
+Optional: a Proxmox snapshot before each update; `journalctl -u stratum -f` for logs.
+
+## Troubleshooting
+- WS closes quickly: Zoraxy upgrade headers or timeouts, or `ALLOWED_ORIGIN` not matching the browser origin exactly.
+- 502 on `/ws`: service down, or Zoraxy points at the wrong IP or port.
+- Blank page: `client/dist` missing, so the build failed. Check `npm run build` output.
