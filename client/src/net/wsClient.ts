@@ -8,7 +8,7 @@ import { ItemMirror, KEEPALIVE_MS, RECONNECT_GRACE_MS, type CharacterConfig, typ
  */
 export type NetStatus = "idle" | "connecting" | "open" | "reconnecting" | "lost";
 
-export interface JoinParams { roomCode: string; name: string; character: CharacterConfig; sessionToken?: string; public?: boolean }
+export interface JoinParams { roomCode: string; name: string; character: CharacterConfig; sessionToken?: string; public?: boolean; newbie?: boolean }
 interface Session { roomCode: string; token: string; lastSeen: number }
 const SESSION_KEY = "stratum-zero/session";
 
@@ -85,6 +85,8 @@ export class WsClient {
   kick(id: string) { return this.send({ t: "kick", id }); }
   mute(id: string, muted: boolean) { return this.send({ t: "mute", id, muted }); }
   setRoomPublic(isPublic: boolean) { return this.send({ t: "room_opts", public: isPublic }); }
+  voteCard(id: string) { return this.send({ t: "card_vote", id }); }
+  recall(targetId?: string) { return this.send({ t: "elevator", choice: "recall", targetId }); }
 
   /** Intentionally leave the room (no reconnect). */
   leave() {
@@ -107,7 +109,7 @@ export class WsClient {
       if (this.ws !== ws || !this.params) return;
       this.items.reset();
       const p = this.params;
-      ws.send(JSON.stringify({ t: "join", roomCode: p.roomCode, name: p.name, character: p.character, token: this.token || undefined, sessionToken: p.sessionToken, public: p.public || undefined } satisfies ClientMsg));
+      ws.send(JSON.stringify({ t: "join", roomCode: p.roomCode, name: p.name, character: p.character, token: this.token || undefined, sessionToken: p.sessionToken, public: p.public || undefined, newbie: p.newbie || undefined } satisfies ClientMsg));
       this.lastMsgAt = this.lastPongAt = Date.now();
       this.startTimers();
     };

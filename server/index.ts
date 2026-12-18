@@ -99,7 +99,7 @@ wss.on("connection", (ws: WebSocket, req) => {
       if (isKicked(r, ip) && !msg.token) { ws.send(JSON.stringify({ t: "notice", text: "You were removed from this room" })); ws.close(1008, "removed"); return; }
       const fresh = r.players.size === 0;
       let p: Player | null = null;
-      try { p = r.join(ws, { roomCode: msg.roomCode, name: msg.name, character: msg.character, token: msg.token, sessionToken: msg.sessionToken }); }
+      try { p = r.join(ws, { roomCode: msg.roomCode, name: msg.name, character: msg.character, token: msg.token, sessionToken: msg.sessionToken, newbie: msg.newbie }); }
       catch (err) { counters.handlerErrors++; logger.error("join failed", { room: msg.roomCode, err }); ws.close(1011, "join failed"); return; }
       if (!p) return;
       setPlayerIp(p, ip);

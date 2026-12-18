@@ -29,7 +29,7 @@ const ITEM_VIEW_RANGE = 40;
 /** Benchmark/escape hatch: STRATUM_FULL_ITEMS=1 sends the whole item list every snapshot (the pre-delta behaviour). */
 const FULL_ITEMS = process.env.STRATUM_FULL_ITEMS === "1";
 
-export interface JoinRequest { roomCode: string; name: string; character: Player["character"]; token?: string; sessionToken?: string }
+export interface JoinRequest { roomCode: string; name: string; character: Player["character"]; token?: string; sessionToken?: string; newbie?: boolean }
 
 /**
  * Authoritative game room. Public fields are intentionally accessible: systems (combat, loot, enemyAI and future
@@ -128,6 +128,7 @@ export class GameRoom {
     if (this.players.size >= MAX_PLAYERS) { this.reject(ws, "Room is full"); return null; }
     if (this.phase !== "hub") { this.reject(ws, "Run in progress"); return null; }
     const p = createPlayer({ name: req.name, character: req.character, token: randomUUID(), ws, upgrades: {} });
+    p.newbie = req.newbie === true;
     const bound = bindJoin(this, p, req.sessionToken);
     if (!bound.ok) { this.reject(ws, bound.reason); return null; }
     this.players.set(p.id, p);
@@ -216,7 +217,8 @@ export class GameRoom {
         }
         return;
       case "action": this.handleActionMsg(p, msg); return;
-      case "elevator": this.handleElevator(p, msg.choice); return;
+      case "elevator": this.handleElevator(p, msg.choice, msg.targetId); return;
+      case "card_vote": this.handleCardVote(p, msg.id); return;
       case "join": return; // already joined
     }
   }
@@ -537,8 +539,12 @@ export class GameRoom {
     }
   }
 
-  private handleElevator(p: Player, choice: "bank" | "push" | "extract") {
+  /** Dread Card draft vote (D1). Stub until the draft lands. */
+  private handleCardVote(_p: Player, _id: string) { /* implemented with D1 */ }
+
+  private handleElevator(p: Player, choice: "bank" | "push" | "extract" | "recall", _targetId?: string) {
     if (this.phase !== "run" || p.state !== "alive") return;
+    if (choice === "recall") { this.notice(p, "Recall is not available yet"); return; }
     if (!hasFreightElevator(this.floor) || !this.elevatorOpen || !this.inExit(p)) return;
     const mult = pushMultiplier(this.floor);
     if (choice === "bank") {

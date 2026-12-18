@@ -116,6 +116,14 @@ export interface Player {
   /** transient environment flags, refreshed every tick by FloorState.update */
   inGas: boolean; inFlood: boolean; inWard: boolean; inSmoke: boolean; status: StatusTag[];
   gasAcc: number;
+  /** current noise radius this tick (A's combat.noteNoise writes it), decays; drives snapshot self.noise */
+  noiseNow: number;
+  /** epoch ms until which this player is a clasp-verified mate (mimics can't imitate them) */
+  verifiedUntil: number;
+  /** headlamp battery 0..1 */
+  lamp: number;
+  /** client hint from the join message: first run */
+  newbie: boolean;
 }
 
 export function sanitizeUpgrades(raw: unknown): Record<string, number> {
@@ -187,6 +195,7 @@ export function resetPlayerForRun(p: Player): void {
   p.inputQueue = []; p.moveBudget = 0.1;
   p.inElevator = false; p.prompt = "";
   p.lampMs = 0; p.inGas = p.inFlood = p.inWard = p.inSmoke = false; p.status = []; p.gasAcc = 0;
+  p.noiseNow = 0; p.verifiedUntil = 0; p.lamp = 1;
   p.seenArch = new Set(); p.killedArch = new Set(); p.achieved = new Set();
 }
 
@@ -214,6 +223,7 @@ export function createPlayer(init: {
     stepNoiseMs: 0, inElevator: false, prompt: "", lastMsgAt: Date.now(),
     itemEnc: new ItemDeltaEncoder(), stats: emptyRunStats(), achieved: new Set(), seenArch: new Set(), killedArch: new Set(),
     lampMs: 0, inGas: false, inFlood: false, inWard: false, inSmoke: false, status: [], gasAcc: 0,
+    noiseNow: 0, verifiedUntil: 0, lamp: 1, newbie: false,
   };
   resetPlayerForRun(p);
   return p;
