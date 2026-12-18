@@ -9,6 +9,8 @@ DATA_DIR=${DATA_DIR:-/var/lib/stratum}
 mkdir -p "$DATA_DIR"; chown "$USER_:$USER_" "$DATA_DIR" 2>/dev/null || true
 run() { runuser -u "$USER_" -- "$@"; }
 cd "$APP"
+# Root-run git (manual fixes) can leave root-owned files in .git; heal that so the stratum user can always fetch.
+chown -R "$USER_:$USER_" "$APP/.git" 2>/dev/null || true
 install -d -o "$USER_" -g "$USER_" -m 700 "$DATA_DIR"
 exec 9>/run/stratum-update.lock; flock -n 9 || exit 0
 
@@ -38,7 +40,11 @@ deploy() {
   done
   return 1
 }
-if deploy "$NEW"; then echo "deployed $NEW"
+selfupdate() {  # keep the installed copies of the deploy scripts in sync with the repo
+  [ -f "$APP/deploy/auto-update.sh" ] && install -m 755 "$APP/deploy/auto-update.sh" /usr/local/bin/stratum-update.new && mv /usr/local/bin/stratum-update.new /usr/local/bin/stratum-update
+  command -v stratum-backup >/dev/null || { [ -f "$APP/deploy/install-backup.sh" ] && APP="$APP" bash "$APP/deploy/install-backup.sh" || true; }
+}
+if deploy "$NEW"; then echo "deployed $NEW"; selfupdate
 else
   echo "FAILED, rolling back to $OLD" >&2
   deploy "$OLD" || echo "rollback failed" >&2
