@@ -86,7 +86,7 @@ async function main() {
 
   // Health check
   const health = await fetch(WS_URL.replace(/^ws/, "http").replace(/\/ws$/, "/health"));
-  if ((await health.text()) !== "ok") fail("/health");
+  if ((await health.json() as { status?: string }).status !== "ok") fail("/health");
 
   const a = new Bot("Alice"), b = new Bot("Bob");
   await a.connect();

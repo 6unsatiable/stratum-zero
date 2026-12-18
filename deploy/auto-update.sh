@@ -5,6 +5,8 @@ set -euo pipefail
 APP=${APP:-/opt/stratum-zero/app}
 BRANCH=${BRANCH:-claude/optimistic-mayer-e4vozq}
 USER_=${APP_USER:-stratum}
+DATA_DIR=${DATA_DIR:-/var/lib/stratum}
+mkdir -p "$DATA_DIR"; chown "$USER_:$USER_" "$DATA_DIR" 2>/dev/null || true
 run() { runuser -u "$USER_" -- "$@"; }
 cd "$APP"
 exec 9>/run/stratum-update.lock; flock -n 9 || exit 0
@@ -12,17 +14,26 @@ exec 9>/run/stratum-update.lock; flock -n 9 || exit 0
 run git fetch -q origin "$BRANCH"
 OLD=$(run git rev-parse HEAD); NEW=$(run git rev-parse "origin/$BRANCH")
 [ "$OLD" = "$NEW" ] && exit 0
-[ -f /var/lib/stratum-bad-commit ] && [ "$(cat /var/lib/stratum-bad-commit)" = "$NEW" ] && exit 0
+BAD=/var/lib/stratum-bad-commit   # stays outside DATA_DIR so restores/backups never carry it
+[ -f "$BAD" ] && [ "$(cat "$BAD")" = "$NEW" ] && exit 0
 echo "[$(date -Is)] updating $OLD -> $NEW"
+# safety net: snapshot player data before replacing code (best effort; /usr/local/bin/stratum-backup from install-backup.sh)
+command -v stratum-backup >/dev/null && DATA_DIR="$DATA_DIR" stratum-backup pre-update || true
+
+write_version() {
+  printf '{"commit":"%s","branch":"%s","deployedAt":"%s"}\n' "$1" "$BRANCH" "$(date -Is)" > "$DATA_DIR/deployed-version.tmp"
+  mv "$DATA_DIR/deployed-version.tmp" "$DATA_DIR/deployed-version"; chown "$USER_:$USER_" "$DATA_DIR/deployed-version" 2>/dev/null || true
+}
 
 deploy() {
   run git reset -q --hard "$1"
   run npm ci --no-audit --no-fund
   run npm run typecheck
   run npm run build
-  systemctl restart stratum
+  write_version "$1"
+  systemctl restart stratum   # SIGTERM -> graceful shutdown flushes saves and tells clients
   for _ in $(seq 1 20); do
-    curl -fs http://127.0.0.1:8080/health >/dev/null && return 0; sleep 1
+    curl -fs http://127.0.0.1:${PORT:-8080}/health >/dev/null && return 0; sleep 1
   done
   return 1
 }
@@ -31,6 +42,6 @@ else
   echo "FAILED, rolling back to $OLD" >&2
   deploy "$OLD" || echo "rollback failed" >&2
   # remember the bad commit so we don't retry it every minute
-  echo "$NEW" > /var/lib/stratum-bad-commit
+  echo "$NEW" > "$BAD"
   exit 1
 fi

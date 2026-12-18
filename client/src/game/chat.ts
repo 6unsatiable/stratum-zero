@@ -1,23 +1,13 @@
+import { QUICK_CHAT } from "@stratum/shared";
+
 /**
- * Quick-chat adapter. The wheel UI talks only to this module, so wiring real server chat later is a one-liner:
- *
- *   chat.transport = { send: (p) => net.send({ t: "chat", phrase: p.id } as ClientMsg) };
- *
- * until then phrases are shown locally and, for the ones that point at something, sent as the existing "ping" action so
- * teammates still get a world marker. Incoming `{ t: "chat", from, phrase | text }` messages (once the server has them)
- * are accepted structurally in `onServerMsg`.
+ * Quick-chat adapter. The wheel UI talks only to this module; `transport` is wired to the real server chat
+ * (`{ t: "chat", preset }`, relayed back to everyone in the room including the sender). Phrases that point at something
+ * also fire the existing "ping" action so teammates get a world marker. Without a transport (not connected) lines are echoed locally.
  */
-export interface Phrase { id: string; text: string; /** also drop a world ping where the player is looking */ ping: boolean }
-export const PHRASES: Phrase[] = [
-  { id: "see", text: "Do you see that?", ping: true },
-  { id: "check", text: "Check this", ping: true },
-  { id: "elevator", text: "Elevator!", ping: true },
-  { id: "danger", text: "Danger!", ping: true },
-  { id: "help", text: "Need help!", ping: false },
-  { id: "follow", text: "Follow me", ping: false },
-  { id: "wait", text: "Wait for me", ping: false },
-  { id: "clear", text: "Looks clear", ping: false },
-];
+export interface Phrase { id: string; text: string; /** index into the shared QUICK_CHAT list = wire preset */ preset: number; /** also drop a world ping where the player is looking */ ping: boolean }
+const WHEEL: Array<[string, boolean]> = [["see", true], ["check", true], ["elevator", true], ["danger", true], ["help", false], ["follow", false], ["wait", false], ["clear", false]];
+export const PHRASES: Phrase[] = WHEEL.map(([id, ping], i) => ({ id, text: QUICK_CHAT[i]!, preset: i, ping }));
 export const PHRASE_BY_ID = new Map(PHRASES.map((p) => [p.id, p]));
 
 export interface ChatLine { who: string; text: string; self: boolean; at: number }
@@ -32,19 +22,16 @@ class ChatAdapter {
   private emit(l: ChatLine) { this.subs.forEach((f) => f(l)); }
 
   send(p: Phrase, selfName: string) {
-    this.emit({ who: selfName, text: p.text, self: true, at: performance.now() });
     if (p.ping) this.onPing?.();
-    try { this.transport?.send(p); } catch { /* server may not support chat yet */ }
+    if (!this.transport) { this.emit({ who: selfName, text: p.text, self: true, at: performance.now() }); return; }
+    try { this.transport.send(p); } catch { /* socket closing */ }
   }
-  /** Accepts `{ t: "chat", from?: string (name), phrase?: id, text?: string }`. Never throws. */
-  onServerMsg(m: unknown, nameOf: (idOrName: string) => string) {
+  /** Server `{ t: "chat", from (player id), name, text }` relay (the sender gets its own line back). Never throws. */
+  onServerMsg(m: unknown, selfId: string) {
     if (!m || typeof m !== "object") return;
     const o = m as Record<string, unknown>;
-    if (o.t !== "chat") return;
-    const phrase = typeof o.phrase === "string" ? PHRASE_BY_ID.get(o.phrase) : undefined;
-    const text = phrase?.text ?? (typeof o.text === "string" ? o.text.slice(0, 80) : "");
-    if (!text) return;
-    this.emit({ who: nameOf(typeof o.from === "string" ? o.from : "Miner"), text, self: false, at: performance.now() });
+    if (o.t !== "chat" || typeof o.text !== "string" || !o.text) return;
+    this.emit({ who: typeof o.name === "string" && o.name ? o.name : "Miner", text: o.text.slice(0, 120), self: o.from === selfId, at: performance.now() });
   }
 }
 export const chat = new ChatAdapter();

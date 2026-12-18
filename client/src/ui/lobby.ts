@@ -6,11 +6,13 @@ import { Creator } from "./creator";
 import { h, clear, money } from "./dom";
 import { itemIcon } from "./icons";
 import { isMobileDevice } from "../engine/device";
+import { Social } from "./social";
 
-export interface RoomView { code: string; hostId: string; selfId: string; players: LobbyPlayer[] }
+export interface RoomView { code: string; hostId: string; selfId: string; players: LobbyPlayer[]; public?: boolean }
 export interface LobbyCallbacks {
   solo(): void; create(): void; join(code: string): void; start(): void; leave(): void;
   openSettings(): void; openHelp(): void; openMenu?(): void; training?(): void; gesture(): void;
+  social: Social; ready(ready: boolean): void; kick(id: string): void; setPublic(isPublic: boolean): void;
 }
 
 type Tab = "play" | "character" | "shop";
@@ -206,6 +208,7 @@ export class Lobby {
         h("button", { class: "btn", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.create(); } } }, "Create Room"),
         this.cb.training ? h("button", { class: "btn small", id: "hub-training", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.training?.(); } } }, "Training (guided first floor)") : null),
       h("div", { class: "joinrow" }, this.codeIn, h("button", { class: "btn", type: "button", disabled: !!busy, on: { click: () => this.doJoin() } }, "Join Room")),
+      busy ? null : this.cb.social.browser(),
       h("div", { class: "stats" },
         h("div", null, h("b", null, String(s.runs)), "runs"), h("div", null, h("b", null, String(s.extracts)), "extracted"),
         h("div", null, h("b", null, String(s.deepest)), "deepest floor"), h("div", null, h("b", null, money(s.totalEarned)), "lifetime")),
@@ -222,7 +225,9 @@ export class Lobby {
   private renderRoom() {
     const r = this.room!;
     const isHost = r.hostId === r.selfId;
-    const url = `${location.origin}${location.pathname}?room=${r.code}`;
+    const url = Social.inviteUrl(r.code);
+    const me = r.players.find((p) => p.id === r.selfId);
+    const waiting = r.players.filter((p) => p.id !== r.hostId && p.connected && !p.ready).length;
     const copy = async (txt: string, btn: HTMLButtonElement) => {
       try { await navigator.clipboard.writeText(txt); } catch {
         const t = h("textarea", { value: txt, style: { position: "fixed", opacity: "0" } }); document.body.append(t); t.select(); try { document.execCommand("copy"); } catch { /* ignore */ } t.remove();
@@ -235,17 +240,21 @@ export class Lobby {
         h("span", { class: "k" }, "ROOM CODE"), h("div", { class: "code-big", id: "room-code" }, r.code),
         h("div", { class: "row" },
           (cb1 = h("button", { class: "btn small", type: "button", on: { click: () => copy(r.code, cb1) } }, "Copy Code")),
-          (cb2 = h("button", { class: "btn small", type: "button", on: { click: () => copy(url, cb2) } }, "Copy Link"))),
+          (cb2 = h("button", { class: "btn small", type: "button", on: { click: () => copy(url, cb2) } }, "Copy Invite Link"))),
         h("div", { class: "hint" }, "Share the code. Up to 4 miners.")),
       h("div", { class: "plist-h" }, h("span", { class: "k" }, "SQUAD"), h("span", { class: "cnt" }, `${r.players.length}/4`)),
       h("ul", { class: "plist" }, ...r.players.map((p) => h("li", { class: `pl${p.id === r.selfId ? " self" : ""}${p.connected ? "" : " away"}` },
         portrait(p.character, 44),
-        h("div", { class: "pn" }, h("b", null, p.name || "Miner"), h("span", null, `${p.id === r.selfId ? "you" : p.connected ? "ready" : "reconnecting..."}`)),
-        p.id === r.hostId ? h("span", { class: "host" }, "HOST") : null))),
+        h("div", { class: "pn" }, h("b", null, p.name || "Miner"), h("span", null, `${p.id === r.selfId ? "you" : p.connected ? "here" : "reconnecting..."}`)),
+        p.id === r.hostId ? h("span", { class: "host" }, "HOST") : h("span", { class: `rdy${p.ready ? "" : " no"}` }, p.ready ? "READY" : "not ready"),
+        isHost && p.id !== r.selfId ? h("button", { class: "btn small kickb", type: "button", title: "Remove from room", on: { click: () => this.cb.kick(p.id) } }, "Kick") : null))),
       isHost ? modeSelectEl() : null,
+      isHost ? h("label", { class: "soc-pub" }, h("input", { type: "checkbox", checked: !!r.public, on: { change: (e) => this.cb.setPublic((e.target as HTMLInputElement).checked) } }), "List room in the public browser") : null,
+      !isHost && me ? h("button", { class: `btn ${me.ready ? "" : "primary"}`, id: "ready-btn", type: "button", on: { click: () => this.cb.ready(!me.ready) } }, me.ready ? "Not Ready" : "Ready Up") : null,
       isHost
-        ? h("button", { class: "btn primary big", id: "start-btn", type: "button", on: { click: () => { this.cb.gesture(); this.cb.start(); } } }, r.players.length > 1 ? "Start Descent" : "Start Solo Descent")
+        ? h("button", { class: "btn primary big", id: "start-btn", type: "button", on: { click: () => { this.cb.gesture(); this.cb.start(); } } }, r.players.length > 1 ? (waiting ? `Start Descent (${waiting} not ready)` : "Start Descent") : "Start Solo Descent")
         : h("div", { class: "waiting" }, h("span", { class: "spin" }), "Waiting for the host to start..."),
+      this.cb.social.chatPanel(),
       h("button", { class: "btn small ghost", type: "button", on: { click: () => this.cb.leave() } }, "Leave Room"),
     );
   }

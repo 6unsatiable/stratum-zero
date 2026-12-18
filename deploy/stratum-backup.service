@@ -1,0 +1,8 @@
+[Unit]
+Description=Stratum Zero data backup
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/default/stratum
+ExecStart=/usr/local/bin/stratum-backup
+Nice=10
+IOSchedulingClass=idle

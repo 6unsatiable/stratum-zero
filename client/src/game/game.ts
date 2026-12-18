@@ -18,8 +18,10 @@ import { WsClient, clearSession, loadSession, type NetStatus } from "../net/wsCl
 import { Hud, biomeName, subtitleFor, type HudState, type MarkerView, type TagView } from "../ui/hud";
 import { Lobby, type RoomView } from "../ui/lobby";
 import { ElevatorPanel, Modal, PausePanel, type ElevatorData } from "../ui/overlays";
+import { Social } from "../ui/social";
 import { itemIconHtml } from "../ui/icons";
 import { h, money } from "../ui/dom";
+import { chat } from "./chat";
 import { HubScene } from "./hubScene";
 import { FeatureLayer } from "./featureLayer";
 import { selectedMode } from "../ui/modeSelect";
@@ -59,6 +61,7 @@ export class Game {
   // hub
   private hubScene = new HubScene();
   private lobby: Lobby;
+  private social: Social;
   // ui
   private root: HTMLElement;
   private hud = new Hud();
@@ -105,6 +108,7 @@ export class Game {
   mode: View = "hub";
   private selfId = "";
   roomCode = "";
+  private roomPublic = false;
   private hostId = "";
   private lobbyPlayers: LobbyPlayer[] = [];
   private lobbyPhase: RunPhase = "hub";
@@ -163,9 +167,15 @@ export class Game {
     this.view3d = new ViewModel(this.myCfg);
     this.camera.add(this.view3d.group);
 
+    this.social = new Social({
+      net: this.net, getMode: () => this.mode, selfId: () => this.selfId, players: () => this.lobbyPlayers,
+      join: (code) => this.startRoom(code, false), create: (pub) => this.startRoom(randCode(5), false, pub),
+    });
     this.lobby = new Lobby(this.hubScene, {
+      social: this.social,
+      ready: (r) => this.net.setReady(r), kick: (id) => this.net.kick(id), setPublic: (p) => this.net.setRoomPublic(p),
       solo: () => this.startRoom(randCode(6, "S"), true),
-      create: () => this.startRoom(randCode(5), false),
+      create: () => this.startRoom(randCode(5), false, this.social.createPublic),
       join: (code) => this.startRoom(code, false),
       start: () => this.net.send({ t: "start", mode: selectedMode() }),
       leave: () => this.leaveRoom(),
@@ -176,6 +186,7 @@ export class Game {
       gesture: () => { void this.audio.ctx?.resume(); },
     });
     this.shell = new Shell(this.shellHost());
+    chat.transport = { send: (p) => this.net.sendQuickChat(p.preset) };
     this.input.padSource = () => this.shell.pad.frame();
     prefs.subscribe(() => this.applySettings());
     this.lobby.mount(root);
@@ -208,6 +219,9 @@ export class Game {
     }
     // drop the static boot splash from index.html once the first frame is up
     requestAnimationFrame(() => { const sp = document.getElementById("splash"); sp?.classList.add("out"); setTimeout(() => sp?.remove(), 500); });
+    // invite link: ?join=CODE auto-joins that room
+    const invite = this.social.consumeDeepLink();
+    if (invite && !s) this.startRoom(invite, false);
     (window as unknown as { __game: Game }).__game = this;
   }
 
@@ -292,6 +306,7 @@ export class Game {
       sendPing: () => this.net.send({ t: "action", kind: "ping", slot: this.snap?.self.sel ?? 0, dir: this.forward() }),
       names: () => new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string])),
       selfName: () => this.lobby.name,
+      selfId: () => this.selfId,
       yaw: () => this.yaw,
       leaveRoom: () => this.leaveRoom(),
       retryJoin: () => { if (this.lastRoomCode) this.startRoom(this.lastRoomCode, false); },
@@ -322,18 +337,18 @@ export class Game {
 
   private roomView(): RoomView | null {
     if (!this.selfId || !this.roomCode) return null;
-    return { code: this.roomCode, hostId: this.hostId, selfId: this.selfId, players: this.lobbyPlayers };
+    return { code: this.roomCode, hostId: this.hostId, selfId: this.selfId, players: this.lobbyPlayers, public: this.roomPublic };
   }
 
   // ───────────────────────── session control ─────────────────────────
-  private startRoom(code: string, solo: boolean) {
+  private startRoom(code: string, solo: boolean, isPublic = false) {
     if (this.joining) return;
     this.joining = true; this.autoStart = solo; this.lastRoomCode = code;
     this.lobby.setBusy(solo ? "Entering the mine..." : "Joining room...");
     void this.shell.screens.cover({ title: solo ? "DESCENDING" : "JOINING", sub: solo ? (this.forceTutorial ? "Training descent" : "Solo descent") : `Room ${code}`, progress: true }, 380);
     this.shell.screens.setProgress(0.25);
     this.myCfg = sanitizeCharacter(meta.data.character, meta.data.upgrades);
-    this.net.join({ roomCode: code, name: this.lobby.name, character: this.myCfg, upgrades: { ...meta.data.upgrades } });
+    this.net.join({ roomCode: code, name: this.lobby.name, character: this.myCfg, upgrades: { ...meta.data.upgrades }, public: isPublic });
   }
 
   private leaveRoom() {
@@ -343,7 +358,7 @@ export class Game {
 
   private toHubOffline(err: string) {
     this.selfId = ""; this.roomCode = ""; this.hostId = ""; this.lobbyPlayers = []; this.lobbyPhase = "hub"; this.autoStart = false; this.joining = false;
-    this.runEnd.hide(); this.pause.show(false); this.elevator.update(null); this.hud.show(false); this.input.exitPointerLock();
+    this.social.reset(); this.runEnd.hide(); this.pause.show(false); this.elevator.update(null); this.hud.show(false); this.input.exitPointerLock();
     this.shell.tutorial.stop(); this.shell.resetRun(); this.shell.endScreen.hide(); this.shell.confirm.dismiss(); this.deathCard = false;
     if (this.shell.screens.isActive) void this.shell.screens.reveal(300);
     this.clearRun();
@@ -376,7 +391,7 @@ export class Game {
   }
 
   private enterRunView() {
-    this.mode = "run";
+    this.mode = "run"; 
     this.scene.add(this.camera); this.scene.add(this.renderer.ambient);
     this.camera.clearViewOffset(); this.camera.fov = prefs.data.fov; this.camera.aspect = this.renderer.width / this.renderer.height; this.camera.updateProjectionMatrix();
     this.view3d.group.visible = true;
@@ -427,6 +442,7 @@ export class Game {
         if (!this.autoStart && this.shell.screens.isActive) setTimeout(() => void this.shell.screens.reveal(420), Math.max(250, 700 - this.shell.screens.coveredFor));
         break;
       case "lobby": this.onLobby(m); break;
+      case "chat": this.social.onMsg(m); break;
       case "floor_init": this.onFloorInit(m); break;
       case "snapshot": this.onSnapshot(m); break;
       case "fx": this.onFx(m); break;
@@ -447,7 +463,7 @@ export class Game {
   }
 
   private onLobby(m: Extract<ServerMsg, { t: "lobby" }>) {
-    this.hostId = m.hostId; this.lobbyPlayers = m.players; this.lobbyPhase = m.phase;
+    this.hostId = m.hostId; this.lobbyPlayers = m.players; this.lobbyPhase = m.phase; this.roomPublic = !!m.public;
     this.tracker.setNames(new Map(m.players.map((p) => [p.id, p.name] as [string, string])));
     this.shell.screens.setProgress(0.8);
     const me = m.players.find((p) => p.id === this.selfId);
@@ -480,7 +496,7 @@ export class Game {
       this.shell.resetRun(); this.deathCard = false; this.shell.endScreen.hide();
       journal.award("c_first_descent");
     }
-    this.mode = "run";
+    this.mode = "run"; 
     this.autoStart = false;
     if (this.fm && this.floorSeed === m.seed && this.floor === m.floor) { this.updateBlocking(); return; } // reconnect re-send
     this.tracker.onFloor(m.floor);

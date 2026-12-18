@@ -4,6 +4,16 @@ import { GameRoom } from "./rooms/GameRoom";
 import { parseClientMsg } from "./rooms/validate";
 import type { Player } from "./rooms/state";
 import { handleTestRequest } from "./rooms/testHooks";
+import { logger, patchConsole } from "./ops/log";
+import { attachSource, counters, startSampler } from "./ops/metrics";
+import { handleOpsRequest } from "./ops/http";
+import { startWatchdog } from "./ops/watchdog";
+import { installGracefulShutdown, installProcessGuards } from "./ops/lifecycle";
+import { getVersion } from "./ops/version";
+import { isKicked, setPlayerIp, setPublic } from "./social/rooms";
+
+patchConsole();
+installProcessGuards();
 
 const PORT = Number(process.env.PORT ?? 8080);
 /** Comma-separated list of allowed browser origins (the PUBLIC origin, as the browser sends it, also behind a proxy). */
@@ -21,7 +31,7 @@ const TEST_MODE = process.env.STRATUM_TEST === "1";
 
 const http = createServer((req, res) => {
   if (TEST_MODE && handleTestRequest(rooms, req, res)) return;
-  if (req.url === "/health") { res.writeHead(200, { "content-type": "text/plain" }); res.end("ok"); return; }
+  if (handleOpsRequest(req, res, rooms)) return;
   res.writeHead(404); res.end();
 });
 
@@ -46,7 +56,8 @@ function getOrCreateRoom(code: string): GameRoom | null {
 }
 
 wss.on("connection", (ws: WebSocket, req) => {
-  if (wss.clients.size > MAX_CONNECTIONS) { ws.close(1013, "Server busy"); return; }
+  counters.connections++;
+  if (wss.clients.size > MAX_CONNECTIONS) { counters.rejections++; ws.close(1013, "Server busy"); return; }
   const fwd = TRUST_PROXY ? String(req.headers["x-forwarded-for"] ?? "").split(",")[0]?.trim() : "";
   const ip = fwd || req.socket.remoteAddress || "?";
   if (MAX_CONN_PER_IP > 0) {
@@ -70,7 +81,7 @@ wss.on("connection", (ws: WebSocket, req) => {
       windowStart = now; windowCount = 0;
       if (strikes >= 5) { ws.close(1008, "rate limit"); return; }
     }
-    if (++windowCount > MSGS_PER_SEC) return;
+    if (++windowCount > MSGS_PER_SEC) { counters.rateLimited++; return; }
 
     let parsed: unknown;
     try { parsed = JSON.parse(raw.toString()); } catch { return; }
@@ -82,13 +93,19 @@ wss.on("connection", (ws: WebSocket, req) => {
       if (msg.t !== "join") return;
       const r = getOrCreateRoom(msg.roomCode);
       if (!r) { ws.close(1013, "Server busy"); return; }
-      const p = r.join(ws, { roomCode: msg.roomCode, name: msg.name, character: msg.character, token: msg.token, upgrades: msg.upgrades });
+      if (isKicked(r, ip) && !msg.token) { ws.send(JSON.stringify({ t: "notice", text: "You were removed from this room" })); ws.close(1008, "removed"); return; }
+      const fresh = r.players.size === 0;
+      let p: Player | null = null;
+      try { p = r.join(ws, { roomCode: msg.roomCode, name: msg.name, character: msg.character, token: msg.token, upgrades: msg.upgrades }); }
+      catch (err) { counters.handlerErrors++; logger.error("join failed", { room: msg.roomCode, err }); ws.close(1011, "join failed"); return; }
       if (!p) return;
+      setPlayerIp(p, ip);
+      if (fresh && msg.public) setPublic(r, true);
       room = r; player = p;
       clearTimeout(joinTimer);
       return;
     }
-    try { room?.handleMessage(player, msg); } catch (err) { console.error("handler error", err); }
+    try { room?.handleMessage(player, msg); } catch (err) { counters.handlerErrors++; logger.error("handler error", { room: room?.code, msgType: msg.t, err }); }
   });
 
   ws.on("close", (code) => {
@@ -100,13 +117,8 @@ wss.on("connection", (ws: WebSocket, req) => {
   ws.on("error", () => { /* socket errors are followed by close */ });
 });
 
-http.listen(PORT, () => console.log(`stratum-zero server on :${PORT}`));
+attachSource({ rooms: () => rooms.values(), clients: () => wss.clients.size });
+const stopTimers = [startSampler(), startWatchdog((r) => { if (rooms.get(r.code) === r) rooms.delete(r.code); })];
+installGracefulShutdown({ http, wss, rooms: () => rooms.values(), stopTimers });
 
-function shutdown() {
-  for (const r of rooms.values()) r.dispose();
-  wss.close();
-  http.close();
-  process.exit(0);
-}
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+http.listen(PORT, () => logger.info(`stratum-zero server on :${PORT}`, { port: PORT, ...getVersion() }));

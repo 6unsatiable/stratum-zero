@@ -41,6 +41,7 @@ export interface ShellHost {
   sendPing(): void;
   names(): Map<string, string>;
   selfName(): string;
+  selfId(): string;
   yaw(): number;
   leaveRoom(): void;
   retryJoin(): void;
@@ -265,7 +266,7 @@ export class Shell {
   /** server pushes (achievement / bestiary / chat) are accepted structurally */
   onServerMsg(m: ServerMsg) {
     journal.onServerMsg(m);
-    chat.onServerMsg(m, (id) => this.host.names().get(id) ?? id);
+    chat.onServerMsg(m, this.host.selfId());
   }
 }
 export { PHRASES };
