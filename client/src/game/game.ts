@@ -1,3 +1,4 @@
+import { PointerLock } from "../engine/pointerLock";
 import * as THREE from "three";
 import {
   ACHIEVEMENTS as SERVER_ACHS, CELL_SIZE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, stackMax, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, pushMultiplier, themeFor, worldToCell,
@@ -134,7 +135,7 @@ export class Game {
   private deathCard = false;
   private modalReturn: HTMLElement | null = null;
   private specLatch = 0;
-  private lockHint = h("div", { class: "lockhint hidden" }, h("b", null, "CLICK TO CAPTURE MOUSE"), h("span", null, "Esc to release - F to toggle headlamp"));
+  private lockHint = h("div", { class: "lockhint hidden" }, h("b", null, "Click to look around"));
   private connBanner = h("div", { class: "connbanner hidden" });
   private pauseBtn = h("button", { class: "pausebtn hidden", type: "button", "aria-label": "Pause" }, "II");
   private dust = h("div", { class: "dustfog" });
@@ -215,6 +216,7 @@ export class Game {
   private fps = 60; private lastFrame = performance.now();
   private tAbs = 0;
   private lockWanted = false;
+  private plock!: PointerLock;
   private auto: { path: Array<[number, number]>; i: number } | null = null;
   private autoMode: "exit" | null = null;
   private frameCount = 0;
@@ -231,6 +233,8 @@ export class Game {
     this.renderer = new Renderer(canvas);
     this.camera = this.renderer.createCamera();
     this.input = new Input({ element: canvas });
+    this.plock = new PointerLock(canvas, this.input, () => this.wantsLock(), (show) => this.lockHint.classList.toggle("hidden", !show), !isMobileDevice);
+    (window as unknown as { __plock?: PointerLock }).__plock = this.plock;
     this.audio.attachUnlock();
     installFullscreen(() => this.mode !== "hub" || this.joining || !!this.roomCode);
     setItemIconResolver(itemIconHtml);
@@ -744,7 +748,7 @@ export class Game {
     this.hud.floorCard(m.floor, biome, (m.mode === "daily" ? `DAILY ${m.dailyId} - ` : m.mode === "endless" ? "ENDLESS - " : m.final ? "THE BOTTOM - " : "") + (m.breaker ? (m.hasElevator ? "Restore the elevator breaker" : "Restore the breaker to unlock the lift") : m.hasElevator ? "Find the Freight Elevator" : "Find the Descent Lift"));
     if (!first) this.hud.notice(`Floor ${m.floor}`, "info");
     this.hud.evolution(m.evo?.tier ?? m.tier ?? 0); // one-line flavour per tier change (carries no spawn info)
-    if (!isMobileDevice) { try { this.input.requestPointerLock(); } catch { /* needs a gesture */ } }
+    if (!isMobileDevice) { try { this.plock.acquire(); } catch { /* needs a gesture */ } }
     this.updateBlocking();
     if (first) this.finishLoading(m.floor);
   }
@@ -917,6 +921,11 @@ export class Game {
     }
   }
 
+  /** True when nothing intentionally holds the mouse: in a run with no panel/modal/overlay/pause open. */
+  private wantsLock() {
+    return this.mode === "run" && !this.uiBlock && !this.inv.isOpen && !this.shell.screens.isCovered && !this.elevatorOpen && !this.tradeOpen && !this.trade.noteOpen && !this.shell.wheel.open && !this.deathCard && this.net.status !== "reconnecting";
+  }
+
   private updateBlocking() {
     const blocked = this.mode !== "run" || this.pause.visible || this.modal.isOpen || this.runEnd.visible || !!this.shell?.blocking;
     this.uiBlock = blocked;
@@ -942,7 +951,7 @@ export class Game {
     if (this.roomPause || this.pauseReq) this.net.pause(false); // any player can resume; the server answers with a 3-2-1 countdown and then `paused` off
     this.modal.close();
     if (!this.roomPause) { this.pause.show(false); this.updateBlocking(); } // room paused: the overlay stays (countdown) until the server releases the world
-    if (!isMobileDevice) { this.lockWanted = true; try { this.input.requestPointerLock(); } catch { /* ignore */ } } // this click/key is the user gesture the browser wants for re-capturing the mouse
+    if (!isMobileDevice) { this.lockWanted = true; try { this.plock.acquire(); } catch { /* ignore */ } } // this click/key is the user gesture the browser wants for re-capturing the mouse
   }
 
   private invSnap(): { hotbar: InventorySlot[]; pack: InventorySlot[]; packCap: number; carried: number; sel: number } | null {
@@ -960,7 +969,7 @@ export class Game {
   private closeInventory(relock = true) {
     if (!this.inv.isOpen) return;
     this.inv.close();
-    if (relock && !isMobileDevice && this.mode === "run" && !this.uiBlock) { this.lockWanted = true; try { this.input.requestPointerLock(); } catch { /* needs a gesture */ } }
+    if (relock && !isMobileDevice && this.mode === "run" && !this.uiBlock) { this.lockWanted = true; try { this.plock.acquire(); } catch { /* needs a gesture */ } }
   }
   /** Z / Shift+Z while the inventory is open: drop the SELECTED slot (one unit of a stack; Shift = the whole stack). */
   private dropSelected(whole: boolean) {
@@ -1190,8 +1199,7 @@ export class Game {
       if (this.uiBlock || this.tradeOpen || state !== "alive" || !self) this.closeInventory(false); // a trader panel opening takes over the screen
       else { const is = this.invSnap(); if (is) this.inv.update(is); }
     }
-    const showHint = !isMobileDevice && !this.uiBlock && !this.inv.isOpen && document.pointerLockElement !== this.canvas && !this.elevatorOpen && !this.tradeOpen && this.mode === "run" && !this.shell.wheel.open;
-    this.lockHint.classList.toggle("hidden", !showHint);
+    this.plock.tick(); // re-acquires the lock the moment no panel wants the mouse, and shows the hint if the browser refused
     if (this.net.status === "reconnecting" && this.reconnectAt && performance.now() - this.reconnectAt > 1200 && !this.shell.reconnect.visible) { this.shell.reconnect.show(); this.input.exitPointerLock(); this.updateBlocking(); }
     if (state === "dead" && !this.deathCard && !this.runEnd.visible && self) {
       this.deathCard = true; this.input.exitPointerLock();

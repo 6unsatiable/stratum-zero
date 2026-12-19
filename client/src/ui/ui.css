@@ -273,8 +273,7 @@ body { margin: 0; -webkit-tap-highlight-color: transparent; }
 .rgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6em; } .rgrid div, .rearn, .rstash { background: #100e0b; border: 2px solid #2a2620; padding: .6em; display: flex; flex-direction: column; } .rgrid b { font-size: 1.3em; }
 .rearn b.big { font-size: 2.4em; color: var(--amber); text-shadow: 3px 3px 0 #000; } .rstash b { font-size: 1.3em; color: var(--bone); }
 .rbtns, .pausebox { gap: .7em; } .rbtns { display: flex; flex-direction: column; }
-.lockhint { position: fixed; left: 50%; top: 66%; transform: translateX(-50%); z-index: 22; text-align: center; background: var(--ink); border: 2px solid var(--amber); padding: .6em 1.4em; display: flex; flex-direction: column; gap: .2em; pointer-events: none; animation: pulse 1.6s steps(2) infinite; }
-.lockhint span { color: var(--dim); font-size: .75em; font-weight: normal; }
+.lockhint { position: fixed; left: 50%; bottom: 7%; transform: translateX(-50%); z-index: 22; text-align: center; background: rgba(0,0,0,.55); border: 1px solid var(--amber); padding: .25em .9em; font-size: .8em; pointer-events: none; }
 .connbanner { position: fixed; left: 0; right: 0; top: 0; z-index: 70; background: #3a0f0a; border-bottom: 2px solid var(--blood); text-align: center; padding: .5em; letter-spacing: .12em; animation: pulse 1s steps(2) infinite; }
 .pausebtn { position: fixed; z-index: 45; right: calc(var(--u) * 17); top: calc(var(--u) * 3 + env(safe-area-inset-top, 0px)); width: calc(var(--u) * 9); height: calc(var(--u) * 9); min-width: 34px; min-height: 34px; pointer-events: auto; cursor: pointer;
   background: rgba(18, 16, 12, .5); border: 2px solid #8d8670; color: #e8e0c8; font-size: 1em; box-shadow: 2px 2px 0 #000; }
