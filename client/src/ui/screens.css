@@ -277,7 +277,13 @@ body.mobile .hub-top { padding-left: calc(56px + env(safe-area-inset-left, 0px))
 body.mobile .soc-pub { display: flex; align-items: center; gap: .6em; }
 /* in a run the fullscreen button would sit on the vitals / floor card (auto-fullscreen and F11 still work; the pause menu is the touch path) */
 body:has(.in-run) #fs-btn { display: none !important; }
-body:has(.pause:not(.hidden)) .unlocks, body:has(.modal:not(.hidden)) .unlocks { visibility: hidden; }
+body:has(.pause:not(.hidden)) .unlocks, body:has(.modal:not(.hidden)) .unlocks, body:has(#trade-panel:not(.hidden)) .unlocks, body:has(#note-card:not(.hidden)) .unlocks { visibility: hidden; }
 body.mobile .segbtn { min-width: 48px; }
 /* the full-screen reconnect card already says it: no second banner over the HUD */
 body:has(#reconnect-screen:not(.hidden)) .hud .conn { display: none; }
+/* journal: wall notes list */
+.notelist { list-style: none; margin: .4em 0 0; padding: 0; display: flex; flex-direction: column; gap: .6em; }
+.wnote { padding: .5em .7em; border-left: 3px solid var(--amber); background: rgba(255, 255, 255, .03); }
+.wnote b { display: block; color: var(--amber); letter-spacing: .06em; }
+.wnote .k { display: block; font-size: .78em; color: var(--dim); text-transform: uppercase; letter-spacing: .1em; }
+.wnote p { margin: .35em 0 0; font-weight: normal; line-height: 1.5; color: #cfc8b0; }

@@ -273,7 +273,7 @@ export class Shell {
   // ───────── notices ─────────
   private onNotice(n: UnlockNotice) {
     this.toasts.drop = () => this.recap.visible || this.endScreen.visible;
-    this.toasts.hold = () => this.screens.isActive || !!document.querySelector(".pause:not(.hidden), .modal:not(.hidden)") /* never float over the pause menu or a dialog */
+    this.toasts.hold = () => this.screens.isActive || !!document.querySelector(".pause:not(.hidden), .modal:not(.hidden), #trade-panel:not(.hidden), #note-card:not(.hidden)") /* a trade / bench / altar panel or note card owns the screen: queue marks until it closes; */ /* never float over the pause menu or a dialog */
     this.toasts.show(n);
   }
   /** server pushes (achievement / bestiary / chat) are accepted structurally */

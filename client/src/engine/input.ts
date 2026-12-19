@@ -98,7 +98,7 @@ const CSS = `
 .sz-primary{width:calc(var(--u)*20);height:calc(var(--u)*20);right:calc(var(--u)*4 + env(safe-area-inset-right,0px));bottom:calc(var(--u)*17 + env(safe-area-inset-bottom,0px))}
 .sz-eye{width:calc(var(--u)*13);height:calc(var(--u)*13);right:calc(var(--u)*8 + env(safe-area-inset-right,0px));bottom:calc(var(--u)*40 + env(safe-area-inset-bottom,0px))}
 .sz-interact{width:calc(var(--u)*17);height:calc(var(--u)*17);right:calc(var(--u)*26 + env(safe-area-inset-right,0px));bottom:calc(var(--u)*34 + env(safe-area-inset-bottom,0px));flex-direction:column;border-color:#e8d070;background:rgba(60,50,10,.6);display:none}
-.sz-interact span{font-size:calc(var(--u)*2.5);max-width:calc(var(--u)*16);text-align:center;line-height:1.1;overflow:hidden;max-height:calc(var(--u)*7)}
+.sz-interact span{font-size:calc(var(--u)*2.5);max-width:calc(var(--u)*15.5);text-align:center;line-height:1.1;overflow:hidden;overflow-wrap:anywhere;max-height:calc(var(--u)*7.4);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;letter-spacing:0}
 .sz-lamp{width:calc(var(--u)*11);height:calc(var(--u)*11);right:calc(var(--u)*3 + env(safe-area-inset-right,0px));top:calc(var(--u)*3 + env(safe-area-inset-top,0px))}
 .sz-crouch{width:calc(var(--u)*13);height:calc(var(--u)*13);right:calc(var(--u)*26 + env(safe-area-inset-right,0px));bottom:calc(var(--u)*17 + env(safe-area-inset-bottom,0px))}
 .sz-drop{width:calc(var(--u)*9.5);height:calc(var(--u)*9.5);left:calc(50% + var(--u)*31);bottom:calc(var(--u)*2.4 + env(safe-area-inset-bottom,0px));font-size:calc(var(--u)*2.2);color:#d8c9a0}
@@ -222,7 +222,14 @@ export class Input {
     if (!this.interactBtn) return;
     if (text === null || text === "") { this.interactBtn.style.display = "none"; return; }
     this.interactBtn.style.display = "flex";
-    if (this.interactLabel!.textContent !== text) this.interactLabel!.textContent = text;
+    const label = text.replace(/^Trade with .*/i, "Trade").replace(/\b(the|a|an) /gi, "").replace(/\s+/g, " ").trim(); // the trader prompt is just "Trade"
+    if (this.interactLabel!.textContent !== label) {
+      this.interactLabel!.textContent = label;
+      // auto-fit: the longest word must fit the 16u label box (uppercase bold monospace is ~0.8u wide per char per unit of font size), and long labels shrink a bit more
+      const longest = Math.max(...label.split(" ").map((w) => w.length), 1);
+      const size = Math.max(1.4, Math.min(2.5, 15.5 / (0.8 * longest), label.length > 18 ? 2.1 : 2.5));
+      this.interactLabel!.style.fontSize = `calc(var(--u)*${size.toFixed(2)})`;
+    }
   }
   /** Update mobile hotbar visuals; also lets scroll-wheel know the current slot. */
   setHotbar(slots: HotbarSlotView[], selected: number) {
