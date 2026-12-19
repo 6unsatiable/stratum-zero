@@ -167,14 +167,21 @@ export class HubScene {
     this.frame(camera, W, H);
   }
 
-  /** Screen position (CSS px) under avatar slot `i` of `n`, for name plates. Call after the camera matrices are current. */
+  /** Screen position (CSS px) under avatar slot `i` of `n`, for name plates. Clamped inside the stage rect so plates never overlap the hub tabs at 390px. */
   project(i: number, n: number, camera: THREE.PerspectiveCamera, W: number, H: number): [number, number] | null {
     const spacing = n <= 1 ? 0 : 1.25;
     const x = (i - (n - 1) / 2) * spacing;
     const z = n <= 1 ? 0 : -0.35 * Math.abs(i - (n - 1) / 2);
     const v = new THREE.Vector3(x, -0.12, z).project(camera);
     if (v.z > 1) return null;
-    return [(v.x * 0.5 + 0.5) * W, (-v.y * 0.5 + 0.5) * H];
+    let px = (v.x * 0.5 + 0.5) * W;
+    let py = (-v.y * 0.5 + 0.5) * H;
+    if (this.rect && this.rect.w > 40 && this.rect.h > 40) {
+      const padX = Math.min(36, this.rect.w * 0.25);
+      px = Math.max(this.rect.x + padX, Math.min(this.rect.x + this.rect.w - padX, px));
+      py = Math.max(this.rect.y + 18, Math.min(this.rect.y + this.rect.h - 28, py));
+    }
+    return [px, py];
   }
 
   /** Park the camera so the line-up fills the stage rect. */

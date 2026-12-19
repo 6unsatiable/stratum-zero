@@ -5,6 +5,17 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- 60-rank unlock track modal (`60 Ranks` button on the hub rank chip) showing all earned and locked rank unlocks with a 44 px close button, backdrop tap, and Esc dismissal (B22).
+
+### Fixed
+- Hub avatar name plates now clamp cleanly inside the 3D stage rectangle so they never overlap the `CHARACTER` tab at `390px` portrait (B22).
+
+### Changed
+- Run recap now leads with killer/outcome, one actionable survival tip, haul/loss, and a prominent `DESCEND AGAIN` button above the fold, moving detailed stat tiles into a collapsible `Run breakdown` section (B24).
+
 ## [0.6.0] - 2026-12-19
 
 ### Fixed
