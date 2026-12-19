@@ -8,7 +8,7 @@
     "start": "tsx index.ts",
     "typecheck": "tsc -p tsconfig.json",
     "build": "tsc -p tsconfig.json",
-    "test": "tsx test/validate.ts && tsx test/rank.ts && tsx test/ai.ts && tsx test/evolution.ts && tsx test/bot.ts && tsx test/world.ts && tsx test/drop.ts && tsx test/social.ts && tsx test/accounts.ts && tsx test/progression.ts",
+    "test": "tsx test/validate.ts && tsx test/rank.ts && tsx test/ai.ts && tsx test/evolution.ts && tsx test/director.ts && tsx test/bot.ts && tsx test/world.ts && tsx test/drop.ts && tsx test/social.ts && tsx test/accounts.ts && tsx test/progression.ts",
     "test:evolution": "tsx test/evolution.ts",
     "test:world": "tsx test/world.ts",
     "test:drop": "tsx test/drop.ts",
