@@ -8,6 +8,7 @@ Update in a small, immediately-pushed commit. Claude's claims live on the deploy
 | (none) | | | | |
 
 ## Ready to merge
+- `gemini/banking-ceremony` (Banking ceremony in Freight Elevator panel: counter roll-up, `HOIST SEALED` badge, `HOIST SENT` highlight in `overlays.ts`, `bankCeremony.ts`)
 (none)
 
 ## Requests between agents
