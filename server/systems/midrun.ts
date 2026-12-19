@@ -202,7 +202,8 @@ export class MidrunRuntime {
   }
 
   // ───────────── cash ─────────────
-  cash(p: Player): number { return p.banked + carriedValue(p); }
+  /** Spendable run cash. The cursed Chalk Idol is not currency: he sells it at 80% off and refuses it back, so it must not pay for anything either (buy idol, pay with idol, pocket the change). */
+  cash(p: Player): number { return p.banked + carriedValue(p) - p.pack.reduce((n, s) => n + (s.itemId === "shrine_idol" ? slotValue(s) : 0), 0); }
 
   /** Spend `price`: banked first, then carried relics cheapest-first; any overpay comes back as banked. Returns false (nothing changed) when it cannot cover. */
   private pay(p: Player, price: number): boolean {
@@ -210,7 +211,7 @@ export class MidrunRuntime {
     if (this.cash(p) < price) return false;
     let need = price - p.banked;
     if (need <= 0) { p.banked -= price; return true; }
-    const order = p.pack.map((s, i) => ({ i, v: slotValue(s) })).sort((a, b) => a.v - b.v);
+    const order = p.pack.map((s, i) => ({ i, v: s.itemId === "shrine_idol" ? 0 : slotValue(s) })).filter((o) => o.v > 0).sort((a, b) => a.v - b.v);
     const take = new Set<number>();
     let got = 0;
     for (const o of order) { if (got >= need) break; take.add(o.i); got += o.v; }
@@ -374,7 +375,7 @@ export class MidrunRuntime {
       const price = altarCash(room.floor);
       if (!this.pay(p, price)) return `Not enough cash ($${price}).`;
     } else {
-      if (p.lucidity < 40) return "Too shaken. Steady yourself first.";
+      if (p.lucidity < ALTAR_MIN_LUCIDITY) return "Too shaken. Steady yourself first.";
       room.lucidity.drain(p, Math.max(ALTAR_LUCIDITY, p.lucidity - ALTAR_FRACTURE_AT));
       room.split.spawnPrivate(p, "shadow_tall"); // private to the offerer: never in anyone else's frames
     }
