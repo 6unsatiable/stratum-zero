@@ -1,3 +1,4 @@
+import { testEnv } from "./seed.js";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -77,7 +78,7 @@ async function waitFor(cond: () => boolean, ms: number, what: string) {
 async function startServer() {
   if (process.env.BOT_URL) return;
   server = spawn(process.execPath, ["--import", "tsx", "index.ts"], {
-    cwd: new URL("..", import.meta.url).pathname, env: { ...process.env, PORT: String(PORT), DATA_DIR: mkdtempSync(join(tmpdir(), "sz-bot-")) }, stdio: ["ignore", "pipe", "inherit"],
+    cwd: new URL("..", import.meta.url).pathname, env: { ...process.env, ...testEnv(), PORT: String(PORT), DATA_DIR: mkdtempSync(join(tmpdir(), "sz-bot-")) }, stdio: ["ignore", "pipe", "inherit"],
   });
   let up = false;
   server.stdout!.on("data", (d) => { if (String(d).includes("server on")) up = true; });

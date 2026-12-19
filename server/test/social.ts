@@ -1,3 +1,4 @@
+import { testEnv } from "./seed.js";
 /**
  * Social + ops integration test: public room browser, chat (presets, filter, rate limit, mute), ready-up, kick,
  * chat privacy, /health /metrics /api/rooms and the ADMIN_TOKEN endpoints.   npm run test:social -w server
@@ -68,7 +69,7 @@ function unit() {
 async function main() {
   unit();
   server = spawn(process.execPath, ["--import", "tsx", "index.ts"], {
-    cwd: new URL("..", import.meta.url).pathname, env: { ...process.env, PORT: String(PORT), ADMIN_TOKEN: TOKEN, LOG_LEVEL: "warn", DATA_DIR: "/nonexistent" }, stdio: ["ignore", "pipe", "inherit"],
+    cwd: new URL("..", import.meta.url).pathname, env: { ...process.env, ...testEnv(), PORT: String(PORT), ADMIN_TOKEN: TOKEN, LOG_LEVEL: "warn", DATA_DIR: "/nonexistent" }, stdio: ["ignore", "pipe", "inherit"],
   });
   for (let i = 0; i < 100; i++) { try { if ((await fetch(HTTP + "/health")).ok) break; } catch { /* wait */ } await sleep(100); }
 

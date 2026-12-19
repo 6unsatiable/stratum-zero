@@ -1,3 +1,4 @@
+import { testEnv } from "./seed.js";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -38,7 +39,7 @@ class Bot {
 
 async function main() {
   server = spawn(process.execPath, ["--import", "tsx", "index.ts"], {
-    cwd: new URL("..", import.meta.url).pathname, env: { ...process.env, PORT: String(PORT), STRATUM_TEST: "1", DATA_DIR: mkdtempSync(join(tmpdir(), "sz-prog-")) }, stdio: ["ignore", "pipe", "inherit"],
+    cwd: new URL("..", import.meta.url).pathname, env: { ...process.env, PORT: String(PORT), ...testEnv(), DATA_DIR: mkdtempSync(join(tmpdir(), "sz-prog-")) }, stdio: ["ignore", "pipe", "inherit"],
   });
   let up = false;
   server.stdout!.on("data", (d) => { if (String(d).includes("server on")) up = true; });

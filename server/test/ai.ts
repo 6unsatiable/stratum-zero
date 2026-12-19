@@ -1,3 +1,4 @@
+import "./seed.js"; // prints the seed + rerun command on failure
 /**
  * Workstream A AI tests (in-process, stub room, no network):
  *  - Foreman speed ramp never exceeds the cap (< sprint) outside bursts, burst bounded

@@ -1,3 +1,4 @@
+import "./seed.js"; // prints the seed + rerun command on failure
 /**
  * Accounts test (in-process): register / login / key-login / rate limit / persistence / server-validated purchases / run resume.
  * Run: npm run test:accounts -w server

@@ -12,3 +12,6 @@
 4. Verification Before Finishing Any Ticket:
    - Run `npm run typecheck` and `npm run build` across `shared`, `server`, and `client`.
    - Never modify `shared/protocol.ts` without updating both `server/` handlers and `client/src/net/wsClient.ts`.
+## Stable test seeds / flake checks
+- Every server test (`server/test/*.ts`) and e2e (`e2e/lib.mjs` `startStack`) runs the server with `STRATUM_TEST=1 STRATUM_SEED=424242` (override with `STRATUM_SEED=n`). On a non-zero exit each prints `[seed] ... run seed N` and a rerun command.
+- `scripts/flake-check.sh N <suite> [args]` runs a suite N times sequentially and reports the pass rate (suites: leak world drop progression social accounts bot ai, e2e [scenarios], features, juice, e2e-drop, cmd:<shell>). Logs go to `e2e/out/flake/`.
