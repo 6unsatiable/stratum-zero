@@ -59,8 +59,8 @@ try {
   const dx = v.x - v.px, dz = v.z - v.pz, l = Math.hypot(dx, dz);
   await tp(v.px - (dx / l) * 0.3, v.pz - (dz / l) * 0.3);
   await G(page, `(g.yaw = ${Math.atan2(-dx, -dz)}, 0)`);
-  await sleep(700);
-  check("ore vein visible in the snapshot", await G(page, `g.snap.items.some((i)=>i.id==='${v.id}')`));
+  // poll, do not sleep: under load the teleport ack + the next interest-managed item snapshot can take well over a fixed 700 ms
+  check("ore vein visible in the snapshot", await waitFor(page, `g.snap.items.some((i)=>i.id==='${v.id}')`, 10000, "ore vein in snapshot"));
   await shot(page, "f6-ore");
   for (let i = 0; i < 5; i++) {
     await page.mouse.click(640, 360, { button: "left" });

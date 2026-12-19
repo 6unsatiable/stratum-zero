@@ -28,6 +28,8 @@
     "test:e2e:drop": "node e2e/drop.mjs",
     "test:e2e:touch-ui": "node e2e/touch-ui.mjs",
     "test:e2e:touch-hotbar": "node e2e/touch-hotbar.mjs",
+    "test:e2e:day2": "node e2e/day2.mjs",
+    "test:balance": "npm run test:balance -w server",
     "start": "npm start -w server",
     "test:audio": "node scripts/audio-test.mjs",
     "changelog": "node scripts/gen-changelog.mjs",

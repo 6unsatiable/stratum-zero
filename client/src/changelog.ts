@@ -7,6 +7,23 @@ export const CHANGELOG: ChangelogRelease[] = [
     "date": "",
     "sections": [
       {
+        "title": "Fixed",
+        "items": [
+          "Abandon then Resume is no longer a free escape: a saved run now remembers how much of the floor's collapse timer was left, and Resume continues from there (never below a 30 s grace, so a chase in progress is paused rather than skipped; creatures and loot on the floor are still regenerated).",
+          "The collapse timer holds still during the 20 s Dread Card draft.",
+          "PUSH, EXTRACT and the descent lift drag the whole squad, including miners who are away from the exit or downed. With teammates in the run the first press now only arms a 6 s warning shown to everyone (who pressed, what it does, who is not aboard, a countdown); a second press from the same miner or another miner in the exit confirms. Solo miners are never asked.",
+          "Phones: mark / journal toasts show one at a time (a burst folds into \"+N more\"), sit above the centre prompt so they can no longer bury the break hint, and hold shorter.",
+          "Settings dialog was see-through over the pause menu; bestiary list rows no longer clip long names (\"Doppelganger\") against their badge.",
+          "Flaky checks: the touch hotbar long-press timer can no longer turn a tap into a drop when the page stalls (the release and slide-off are now judged by their own timestamps / a grace window); music_scribble_core bass floor failed on about 3 in 10 composition seeds (swells and fragments now sit on a soft sub-root); the features ore-vein check polls instead of sleeping a fixed 700 ms."
+        ]
+      },
+      {
+        "title": "Changed",
+        "items": [
+          "Squad balance: creature counts grow 35% (was 20%) and creature hp 15% per extra miner. The new test:balance sim (floors 6-8, squads of 1-4, scripted bots on the real server/AI) showed a pair losing about half the hp per head a solo does."
+        ]
+      },
+      {
         "title": "Added",
         "items": [
           "Mid-run trader (P17). The Lamplighter keeps a stall on trader floors (2, 5, 8, 9 and every even endless floor) in a quiet side room: no hostile spawns within 14 m, no Occupant jolt, no den props in the room. Seeded stock (med kit, battery, flares always, plus two seeded extras; blast charge and revolver on tier-2 floors for rank 10+). Prices scale with depth (+5% per floor). Purchases spend banked cash first, then carried relics cheapest-first (change goes back to banked); relics sell at 60% straight into your bank, so carry-versus-spend is a real choice and buy/sell loops always lose money. Server checks distance (3.2 m), funds, hotbar room, stock and a 12-transaction cap per visit; he leaves when the collapse passes 80% (under 20% left).",
@@ -19,7 +36,12 @@ export const CHANGELOG: ChangelogRelease[] = [
           "Apex monsters are live: floors 7+ can roll an apex (guaranteed on floor 12 and every 5th endless floor) that replaces the floor's mini-boss. Matron Static (husk: slag + howler + lampwise) winds up a visible 1.6 s static pulse that drains lucidity and blurs vision for anyone within 9 m in line of sight, never hp; Alpha Spiral (hound: howler + flanker + sniffer) brings two 20 hp pups and calls them the moment it hunts. Apex purse: two gem geodes at double value, med kit, rx pills; a floor notice announces them.",
           "Mutations 3, 6, 8, 10 and 11 are live (they were reserved ids): Lampwise (husk, grinner: after two lamp recoils it stops backing off, flare stagger capped at 1.2 s, and it routes around lit cells), Ashen (hound: darker, 1.12x speed, always a 2 s growl before it commits), Ceilingborn (mimic: crawls the ceiling with a skitter, hangs overhead for 1.2 s, then drops; not hittable on the ceiling, light brings it down), Gaunt (shadow: only hunts players with the lamp off or crouched, 1.2 s lean-in before a lunge that cannot out-run a sprint), Fluent (mimic: a fake teammate ping sent privately to its victim, 40 s cooldown, harmless).",
           "Occupant variants 2 (doorway: stands in the doorway cell, fires on approach or when someone who walked past turns back, 6 m reach) and 3 (dead end turnaround: fires when a player at the end turns to leave), from floors 5 and 6; no jolt while an apex is alive.",
-          "e2e/apex.mjs (screenshots of every new monster at 1280x720 and 390x844, wire and draw-call checks) and server tests for all of the above."
+          "e2e/apex.mjs (screenshots of every new monster at 1280x720 and 390x844, wire and draw-call checks) and server tests for all of the above.",
+          "server/test/balance.ts (npm run test:balance): squad balance simulation with acceptance bands (2-4 squads: wipe <= 35%, not a walkover).",
+          "e2e/day2.mjs (npm run test:e2e:day2): squad leave warning, phone toast queue vs break hint, Scares setting (and its server sync), journal screens, mutator picker with a rank-unlocked account, with screenshots in e2e/out/day2/.",
+          "audio-test.mjs --seed N pins the music composition seed (and AUDIO_LOG=1 --only ... prints the event log) to reproduce a seeded flake.",
+          "Test hooks /__test/xp and /__test/nearbarricade.",
+          "Protocol: server message leave_pending (kind, by, byId, ms, away; ms 0 clears)."
         ]
       },
       {
