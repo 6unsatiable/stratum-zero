@@ -353,7 +353,7 @@ export class MusicEngine {
     const root = fl.root + this.trans + this.pick<number>([[0, 5], [12, 2]]) + this.semi(fl.scale, d), hold = this.rr(2, 5), a = this.rr(3.5, 6), rel = this.rr(5, 8);
     const dyad = this.pick<number>([[7, 40], [12, 25], [3, 15], [4, 8], [1, 6]]), vol = this.rr(0.12, 0.17);
     if (id === "sub_basalt") { this.sub(id, t, mf(root - 12), hold + 2, vol * 0.9, a, rel); this.sub(id, t + 0.3, mf(root) * 0.998, hold, vol * 0.5, a, rel); }
-    else { this.bow(id, t, mf(root), hold, vol, a, rel, this.rr(-0.3, 0.3)); this.bow(id, t + this.rr(0.5, 2), mf(root + dyad), hold, vol * 0.6, a, rel, this.rr(-0.5, 0.5)); }
+    else { this.bow(id, t, mf(root), hold, vol, a, rel, this.rr(-0.3, 0.3)); this.bow(id, t + this.rr(0.5, 2), mf(root + dyad), hold, vol * 0.6, a, rel, this.rr(-0.5, 0.5)); this.sub(id, t, mf(root - 12), hold + 2, vol * 0.95, a, rel); /* sub root: the swell is the biome's low end (a window with one swell and noise textures flaked the bass floor) */ }
     if (id === "scribble_core" && this.r() < 0.5) this.bow(id, t + 1, mf(root + 1), 0.5, vol * 0.4, a * 0.6, rel * 0.6, this.rr(-0.6, 0.6));
     this.record(t, id, "swell", [root, root + dyad]); return a + hold;
   }
@@ -362,6 +362,8 @@ export class MusicEngine {
     const n = this.pick<number>([[1, 3], [2, 4], [3, 4], [4, 2]]), beat = this.rr(1.6, 3.2); let d = this.pick(fl.deg), x = t; const out: number[] = [];
     const base = fl.root + this.trans + 24 + this.pick<number>([[0, 6], [12, 2], [-12, 1]]), scale = this.lucDeep() > 0.5 ? CLUSTER : fl.scale;
     for (let i = 0; i < n; i++) { if (i > 0 && this.r() < 0.18) { x += beat; continue; } const m = base + this.semi(scale, d); this.note(id, fl.fragTimbre, x, m, 5, this.rr(0.18, 0.26), this.rr(-0.6, 0.6)); out.push(m); x += beat * this.rr(0.8, 1.4); d += this.pick<number>([[-1, 26], [1, 20], [-2, 14], [2, 10], [3, 6], [-3, 8], [0, 3]]); }
+    // a soft sub-root under every fragment: a sparse window of bells alone has no low end at all (the audio test's bass floor flaked on those seeds)
+    this.sub(id, t, mf(fl.root + this.trans - 12), Math.max(4, x - t + 2), 0.15, 1.2, 4);
     this.record(t, id, "frag" + n, out); return x - t;
   }
   private texture(id: SceneId, E: EvReg) {

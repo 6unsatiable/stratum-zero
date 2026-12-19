@@ -20,7 +20,7 @@ import { WsClient, clearSession, loadSession, type NetStatus } from "../net/wsCl
 import { Hud, biomeName, subtitleFor, type HudState, type MarkerView, type TagView, type TargetView } from "../ui/hud";
 import { Lobby, type RoomView } from "../ui/lobby";
 import { CardDraft } from "../ui/cards";
-import { ElevatorPanel, Modal, PausePanel, type ElevatorData } from "../ui/overlays";
+import { ElevatorPanel, LeaveWarn, Modal, PausePanel, type ElevatorData } from "../ui/overlays";
 import { Social } from "../ui/social";
 import { itemIconHtml } from "../ui/icons";
 import { h, money } from "../ui/dom";
@@ -79,6 +79,7 @@ export class Game {
   private root: HTMLElement;
   private hud = new Hud();
   private elevator = new ElevatorPanel();
+  private leaveWarn = new LeaveWarn();
   private cardDraft = new CardDraft();
   private pause = new PausePanel();
   private modal = new Modal();
@@ -231,7 +232,7 @@ export class Game {
     this.objective.onComplete = () => { this.audio.playFx("banked"); this.hud.flash("#ffe08a", 320); this.shake = Math.max(this.shake, 0.15); };
     window.addEventListener("keydown", () => this.hud.dismissFloorCard()); canvas.addEventListener("pointerdown", () => this.hud.dismissFloorCard());
     this.feat = new FeatureLayer(this.featureHost(), root);
-    root.append(this.dust, this.elevator.el, this.cardDraft.el, this.pause.el, this.modal.el, this.lockHint, this.connBanner, this.pauseBtn, this.boot);
+    root.append(this.dust, this.elevator.el, this.leaveWarn.el, this.cardDraft.el, this.pause.el, this.modal.el, this.lockHint, this.connBanner, this.pauseBtn, this.boot);
     root.append(...this.shell.elements);
     this.boot.classList.add("hidden");
 
@@ -466,7 +467,7 @@ export class Game {
 
   private toHubOffline(err: string) {
     this.selfId = ""; this.roomCode = ""; this.hostId = ""; this.lobbyPlayers = []; this.lobbyMutators = undefined; this.lobbyPhase = "hub"; this.autoStart = false; this.autoResume = false; this.joining = false;
-    this.social.reset(); this.runEnd.hide(); this.pause.show(false); this.elevator.update(null); this.hud.show(false); this.input.exitPointerLock();
+    this.social.reset(); this.runEnd.hide(); this.pause.show(false); this.elevator.update(null); this.leaveWarn.set(null, ""); this.hud.show(false); this.input.exitPointerLock();
     this.shell.tutorial.stop(); this.shell.resetRun(); this.shell.endScreen.hide(); this.shell.confirm.dismiss(); this.deathCard = false;
     if (this.shell.screens.isActive) void this.shell.screens.reveal(300);
     this.clearRun();
@@ -563,6 +564,7 @@ export class Game {
         if (m.open && !this.elevData?.open) this.shell.hintElevator();
         this.elevData = { open: m.open, floor: m.floor, banked: m.banked, carried: m.carried, multiplier: m.multiplier, final: this.floorFinal }; this.elevAt = performance.now();
         break;
+      case "leave_pending": this.leaveWarn.set(m.ms > 0 ? { kind: m.kind, by: m.by, byId: m.byId, away: m.away, until: performance.now() + m.ms } : null, this.selfId); break;
       case "cards_offer": if (this.mode === "run") this.cardDraft.show(m, this.selfId, new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string]))); break;
       case "run_end": this.cardDraft.hide(); this.onRunEnd(m); break;
       case "notice":
@@ -608,7 +610,7 @@ export class Game {
   }
 
   private onFloorInit(m: Extract<ServerMsg, { t: "floor_init" }>) {
-    this.cardDraft.hide();
+    this.cardDraft.hide(); this.leaveWarn.set(null, "");
     this.shell.toasts.holdFor(5000); // the floor card owns the centre of the screen for ~4.6 s; mark/journal toasts wait their turn
     const first = this.mode !== "run";
     if (first) {
@@ -793,7 +795,7 @@ export class Game {
     this.mode = "ended";
     const extracted = m.reason === "extract";
     if (!this.cashApplied) { this.cashApplied = true; if (!account.loggedIn) meta.recordRun({ extracted, floor: m.floor, earned: m.earned }); } // accounts: the server folds the run into the persisted career
-    this.hud.show(false); this.elevator.update(null); this.pause.show(false); this.lastRewards = m.rewards; clearRankToasts();
+    this.hud.show(false); this.elevator.update(null); this.leaveWarn.set(null, ""); this.pause.show(false); this.lastRewards = m.rewards; clearRankToasts();
     this.input.exitPointerLock(); this.lockHint.classList.add("hidden");
     this.dust.style.opacity = "0";
     this.audio.playFx(extracted ? "banked" : "down");
@@ -1022,6 +1024,7 @@ export class Game {
     // ── HUD (after render so projection matrices are current) ──
     this.updateHud(dt, s, self, snap, selIdx, state, level);
     this.updateElevatorPanel();
+    this.leaveWarn.tick();
     this.pings = this.pings.filter((p) => p.until > performance.now());
     const showHint = !isMobileDevice && !this.uiBlock && document.pointerLockElement !== this.canvas && !this.elevatorOpen && this.mode === "run" && !this.shell.wheel.open;
     this.lockHint.classList.toggle("hidden", !showHint);
@@ -1247,7 +1250,8 @@ export class Game {
   }
 
   private updateElevatorPanel() {
-    this.elevator.update(this.elevatorOpen ? this.elevData : null);
+    const lp = this.leaveWarn.pending, armed = lp && (lp.kind === "push" || lp.kind === "extract") ? lp.kind : undefined;
+    this.elevator.update(this.elevatorOpen && this.elevData ? { ...this.elevData, armed } : null);
     this.cardDraft.tick();
     if (this.elevatorOpen && this.elevData) { /* panel keeps pointer lock; B/N/X keys or click after Esc */ }
   }

@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import {
-  CELL_SIZE, TICK_MS, ENEMY_STATS, FLINCH, FOREMAN, STRIKE_CONE_DEG, WINDUP_MS, flinchMs, foremanSpeed, ITEMS, LOOT_WEIGHTS, MAX_SHARED_ENEMIES, bfs, isWalkable, mulberry32, resolveCollision, rngShuffle, scaledCount, tuningFor, type FloorTuning,
+  CELL_SIZE, TICK_MS, ENEMY_STATS, FLINCH, FOREMAN, STRIKE_CONE_DEG, WINDUP_MS, flinchMs, foremanSpeed, ITEMS, LOOT_WEIGHTS, MAX_SHARED_ENEMIES, bfs, isWalkable, mulberry32, resolveCollision, rngShuffle, scaledCount, squadHpMult, tuningFor, type FloorTuning,
   SPRINT_SPEED, worldToCell, type EnemyId, type Level, type SpawnArch, type Vec3,
 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
@@ -1105,7 +1105,7 @@ export class EnemyManager {
     rngShuffle(rng, cells);
     const taken: Array<[number, number]> = [];
     const t = tuning ?? tuningFor(floor);
-    const hpScale = t.hpMult, dmgScale = t.dmgMult;
+    const hpScale = t.hpMult * squadHpMult(playerCount), dmgScale = t.dmgMult; // a bigger squad brings more guns: creatures soak a little more per extra miner
     for (const { arch, count } of spawnPlan(floor, playerCount, t)) {
       for (let k = 0; k < count && this.enemies.length < MAX_SHARED_ENEMIES; k++) {
         const c = cells.find(([x, y]) => taken.every(([tx, ty]) => Math.abs(tx - x) + Math.abs(ty - y) >= 5));

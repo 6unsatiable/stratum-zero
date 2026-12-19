@@ -139,6 +139,8 @@ export type ServerMsg =
   | { t: "hallucination_audio"; soundId: string; offset: Vec3; pitch: number; durationMs: number }
   | { t: "reality_result"; targetPos: Vec3; outcome: "real" | "dissolved" | "spread" }
   | { t: "elevator_state"; open: boolean; floor: number; banked: number; carried: number; multiplier: number; countdownMs?: number; kind?: "hoist" | "last_call"; recallCost?: number; recallable?: boolean }
+  /** A squad member pressed PUSH / EXTRACT / the lift with teammates alive: everyone is warned, a second press within `ms` confirms. ms 0 = cleared. `away` = names not in the exit room. */
+  | { t: "leave_pending"; kind: "push" | "extract" | "descend"; by: string; byId: string; ms: number; away: string[] }
   | { t: "cards_offer"; floor: number; offers: CardView[]; deadlineMs: number; votes?: Record<string, string>; picked?: string }
   | { t: "contract_progress"; id: string; progress: number; target: number }
   | { t: "contract_done"; id: string; name: string; reward: number }

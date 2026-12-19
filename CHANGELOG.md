@@ -5,6 +5,26 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [Unreleased]
+
+### Fixed
+- Abandon then Resume is no longer a free escape: a saved run now remembers how much of the floor's collapse timer was left, and Resume continues from there (never below a 30 s grace, so a chase in progress is paused rather than skipped; creatures and loot on the floor are still regenerated).
+- The collapse timer holds still during the 20 s Dread Card draft.
+- PUSH, EXTRACT and the descent lift drag the whole squad, including miners who are away from the exit or downed. With teammates in the run the first press now only arms a 6 s warning shown to everyone (who pressed, what it does, who is not aboard, a countdown); a second press from the same miner or another miner in the exit confirms. Solo miners are never asked.
+- Phones: mark / journal toasts show one at a time (a burst folds into "+N more"), sit above the centre prompt so they can no longer bury the break hint, and hold shorter.
+- Settings dialog was see-through over the pause menu; bestiary list rows no longer clip long names ("Doppelganger") against their badge.
+- Flaky checks: the touch hotbar long-press timer can no longer turn a tap into a drop when the page stalls (the release and slide-off are now judged by their own timestamps / a grace window); `music_scribble_core` bass floor failed on about 3 in 10 composition seeds (swells and fragments now sit on a soft sub-root); the `features` ore-vein check polls instead of sleeping a fixed 700 ms.
+
+### Changed
+- Squad balance: creature counts grow 35% (was 20%) and creature hp 15% per extra miner. The new `test:balance` sim (floors 6-8, squads of 1-4, scripted bots on the real server/AI) showed a pair losing about half the hp per head a solo does.
+
+### Added
+- `server/test/balance.ts` (`npm run test:balance`): squad balance simulation with acceptance bands (2-4 squads: wipe <= 35%, not a walkover).
+- `e2e/day2.mjs` (`npm run test:e2e:day2`): squad leave warning, phone toast queue vs break hint, Scares setting (and its server sync), journal screens, mutator picker with a rank-unlocked account, with screenshots in `e2e/out/day2/`.
+- `audio-test.mjs --seed N` pins the music composition seed (and `AUDIO_LOG=1 --only ...` prints the event log) to reproduce a seeded flake.
+- Test hooks `/__test/xp` and `/__test/nearbarricade`.
+- Protocol: server message `leave_pending` (kind, by, byId, ms, away; ms 0 clears).
+
 ## [0.5.0] - 2026-12-19
 
 ### Security

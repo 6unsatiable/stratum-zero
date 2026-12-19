@@ -36,6 +36,10 @@ try {
       ["quick tap", async (c) => { await touch("touchStart", [c]); await sleep(60); await touch("touchEnd", []); }],
       ["slow tap 450ms", async (c) => { await touch("touchStart", [c]); await sleep(450); await touch("touchEnd", []); }],
       ["jittery tap", async (c) => { await touch("touchStart", [c]); for (const dx of [3, -4, 5, -2]) { await sleep(60); await touch("touchMove", [{ x: c.x + dx, y: c.y + 2 }]); } await touch("touchEnd", []); }],
+      // the page stalls (slow frame / GC / swiftshader) for 800 ms mid-press: the 600 ms long-press timer comes due while the finger's release is still queued.
+      // A tap that was released in time must stay a tap (this was the flaky "jittery tap dropped my item" on loaded machines)
+      ["tap released during an 800ms main-thread stall", async (c) => { await touch("touchStart", [c]); await sleep(150);
+        const stall = page.evaluate(() => { const t = performance.now(); while (performance.now() - t < 800); }); await sleep(120); await touch("touchEnd", []); await stall; }],
       ["tap while joystick held", async (c) => { await touch("touchStart", [{ x: 60, y: h - 140 }]); await touch("touchMove", [{ x: 90, y: h - 160 }]); await sleep(50);
         await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 90, y: h - 160, id: 0 }, { ...c, id: 1 }] }); await sleep(80);
         await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [{ x: 90, y: h - 160, id: 0 }] }); await touch("touchEnd", []); }],

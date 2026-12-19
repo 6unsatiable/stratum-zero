@@ -98,11 +98,11 @@ table.ctl { width: 100%; border-collapse: collapse; font-size: .85em; } table.ct
 
 /* ───── bestiary / logs / achievements ───── */
 .bhead { color: var(--dim); font-size: .8em; letter-spacing: .12em; text-transform: uppercase; }
-.bwrap { display: grid; grid-template-columns: minmax(9em, 12em) 1fr; gap: 1em; min-height: 0; }
+.bwrap { display: grid; grid-template-columns: minmax(10em, 14em) 1fr; gap: 1em; min-height: 0; }
 .bgrid { display: flex; flex-direction: column; gap: .4em; max-height: 60vh; overflow-y: auto; padding-right: .3em; }
-.bcard { pointer-events: auto; cursor: pointer; display: grid; grid-template-columns: 2.6em 1fr auto; align-items: center; gap: .5em; background: #100e0b; border: 2px solid #2a2620; color: var(--bone); padding: .3em .5em; text-align: left; overflow: hidden; }
+.bcard { pointer-events: auto; cursor: pointer; display: grid; grid-template-columns: 2.6em minmax(0, 1fr) auto; align-items: center; gap: .5em; background: #100e0b; border: 2px solid #2a2620; color: var(--bone); padding: .3em .5em; text-align: left; overflow: hidden; }
 .bcard canvas { width: 2.4em !important; height: 3.2em !important; object-fit: cover; object-position: 50% 0; border: 1px solid #000; image-rendering: pixelated; } .bcard.unknown canvas { filter: brightness(.25) contrast(1.4); } .bcard.unknown .bn { color: #8d8670; }
-.bcard.on { border-color: var(--amber); background: #231d08; } .bcard em { font-style: normal; font-size: .65em; color: var(--dim); text-transform: uppercase; } .bcard .bn { font-size: .85em; }
+.bcard.on { border-color: var(--amber); background: #231d08; } .bcard em { font-style: normal; font-size: .65em; color: var(--dim); text-transform: uppercase; } .bcard .bn { font-size: .85em; min-width: 0; overflow-wrap: anywhere; } .bcard em { white-space: nowrap; }
 .bdetail { display: flex; flex-direction: column; gap: .8em; min-width: 0; max-height: 60vh; overflow-y: auto; padding-right: .4em; }
 .dhead { display: flex; gap: 1em; align-items: flex-start; flex-wrap: wrap; } .sketch { border: 3px solid #000; box-shadow: 4px 4px 0 #000; image-rendering: pixelated; flex: none; max-height: 340px; }
 .dtitle { display: flex; flex-direction: column; gap: .35em; flex: 1; min-width: 10em; } .dname { font-size: 1.5em; color: var(--amber); letter-spacing: .1em; text-transform: uppercase; } .dalias { color: var(--dim); font-style: italic; font-weight: normal; }
@@ -166,8 +166,9 @@ body.mobile .spectbar { bottom: 22vmin; }
 .tu-btns { display: flex; justify-content: space-between; gap: .6em; } .tu-btns .btn { min-height: 2em; }
 body.mobile .tutorial { top: calc(var(--u) * 17); width: min(46vw, 24em); font-size: .8em; padding: .5em .7em; gap: .35em; } body.mobile .tutorial .tu-body { font-size: .88em; }
 @media (max-aspect-ratio: 1/1) { body.mobile .tutorial { left: auto; right: calc(var(--u) * 2); transform: none; top: calc(var(--u) * 33); width: 62vw; } }
-body.mobile .unlocks { bottom: auto; top: 150px; } /* below the status chip / structural bar, clear of the objective + corner buttons */
-@media (max-aspect-ratio: 1/1) { body.mobile .unlocks { top: 310px; } }
+/* phones: one toast at a time (UnlockToasts), parked ABOVE the centre prompt / break hint (hud .prompt sits at 40% height) and below the objective bar + pack chip */
+body.mobile .unlocks { bottom: auto; top: 74px; }
+@media (max-aspect-ratio: 1/1) { body.mobile .unlocks { top: 168px; } }
 .netq { position: fixed; right: calc(var(--u) * 2 + env(safe-area-inset-right, 0px)); top: calc(var(--u) * 1 + env(safe-area-inset-top, 0px)); z-index: 33; display: flex; align-items: flex-end; gap: 2px; pointer-events: none; height: 1.1em; }
 .netq i { width: .28em; background: #2a2620; border: 1px solid #000; display: block; } .netq i:nth-child(1) { height: 30%; } .netq i:nth-child(2) { height: 52%; } .netq i:nth-child(3) { height: 76%; } .netq i:nth-child(4) { height: 100%; }
 .netq[data-q="4"] i.on, .netq[data-q="3"] i.on { background: var(--c-good); } .netq[data-q="2"] i.on { background: var(--c-lucbad); } .netq[data-q="1"] i.on, .netq[data-q="0"] i { background: var(--c-warn); } .netq .nl { margin-left: .4em; font-size: .7em; color: var(--c-warn); align-self: center; }
