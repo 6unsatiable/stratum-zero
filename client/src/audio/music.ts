@@ -17,11 +17,35 @@ import { clamp, lerp, makeImpulse, makeNoise, mulberry32, smooth, tapeCurve, typ
  */
 export type MusicBiome = Biome | "hub" | "menu";
 export type StingKind = "wipe" | "extract";
-export interface MusicState { biome: MusicBiome; lucidity: number; collapse: number; threat: number; inElevator: boolean; down: boolean; chase: boolean }
+export type ThemeId = "flooded_shaft" | "rust_gallery" | "bone_cellar" | "crimson_vein" | "static_hall" | "foremans_rest";
+export const THEME_IDS: readonly ThemeId[] = ["flooded_shaft", "rust_gallery", "bone_cellar", "crimson_vein", "static_hall", "foremans_rest"];
+/** The first block is the original contract. Everything after it is optional (P13): old callers keep compiling, missing = false / "". */
+export interface MusicState {
+  biome: MusicBiome; lucidity: number; collapse: number; threat: number; inElevator: boolean; down: boolean; chase: boolean;
+  /** floor theme id (floor_init.theme); selects the palette + extra textures of the biome scenes. */
+  theme?: ThemeId | "";
+  /** 1..12 (+endless): floors 7+ blend in the `deep` layer and darken the tone. */
+  floor?: number;
+  /** standing in water / flooded theme: muffled tone, wetter reverb. */
+  flooded?: boolean;
+  /** blackout active or breaker not restored: the `dark` scene. */
+  powerless?: boolean;
+  /** a boss / mini-boss is awake nearby: the `boss` scene. */
+  boss?: boolean;
+  /** boss below 50 % hp: faster, adds the high bowed minor second. */
+  boss2?: boolean;
+  /** the Foreman is within earshot (not necessarily hunting): a quiet dread floor under everything else. */
+  foreman?: boolean;
+  /** spawn room / extraction lobby / trader open: the `safe` scene. */
+  safe?: boolean;
+  /** next floor's biome/theme: the elevator lullaby takes its tonic from it, foreshadowing the new palette. */
+  nextBiome?: MusicBiome;
+  nextTheme?: ThemeId | "";
+}
 export interface MusicOpts { seed?: number; maxVoices?: number }
 export interface PhraseLog { t: number; scene: string; kind: string; sig: string }
 
-const SCENES = ["menu", "hub", "timber_shafts", "seepage", "sub_basalt", "scribble_core", "elev", "chase", "tension", "madness", "collapse", "pulse", "sting"] as const;
+const SCENES = ["menu", "hub", "timber_shafts", "seepage", "sub_basalt", "scribble_core", "elev", "chase", "tension", "madness", "collapse", "pulse", "sting", "safe", "boss", "dark", "deep"] as const;
 type SceneId = (typeof SCENES)[number];
 const BIOME_SCENES: SceneId[] = ["menu", "hub", "timber_shafts", "seepage", "sub_basalt", "scribble_core"];
 /** gain: bus level; send: echo send; act/sil: active/silent window length ranges in seconds (0 = continuous). */
@@ -39,19 +63,81 @@ const SC: Record<SceneId, { gain: number; send: number; act: [number, number]; s
   collapse: { gain: 0.55, send: 0.1, act: [0, 0], sil: [0, 0] },
   pulse: { gain: 0.9, send: 0, act: [0, 0], sil: [0, 0] },
   sting: { gain: 1.0, send: 0.45, act: [0, 0], sil: [0, 0] },
+  safe: { gain: 0.9, send: 0.5, act: [60, 100], sil: [10, 20] },
+  boss: { gain: 0.7, send: 0.12, act: [0, 0], sil: [0, 0] },
+  dark: { gain: 0.7, send: 0.3, act: [0, 0], sil: [0, 0] },
+  deep: { gain: 0.7, send: 0.35, act: [24, 46], sil: [18, 44] },
 };
 // scales in semitones
 const MINOR = [0, 2, 3, 5, 7, 8, 10], DORIAN = [0, 2, 3, 5, 7, 9, 10], PHRYG = [0, 1, 3, 5, 7, 8, 10], LOCRIAN = [0, 1, 3, 5, 6, 8, 10], CLUSTER = [0, 1, 2, 6, 7, 8, 11], LYDIAN = [0, 2, 4, 6, 7, 9, 11];
-interface Flavour { root: number; scale: number[]; deg: [number, number][]; fragTimbre: "felt" | "breath" | "bell" }
+interface Flavour { root: number; scale: number[]; deg: [number, number][]; fragTimbre: "felt" | "breath" | "bell" | "box" }
 const FLAV: Partial<Record<SceneId, Flavour>> = {
   timber_shafts: { root: 40, scale: PHRYG, deg: [[0, 30], [4, 24], [3, 14], [1, 8], [5, 10], [7, 14]], fragTimbre: "breath" },
   seepage: { root: 38, scale: DORIAN, deg: [[0, 26], [2, 18], [4, 22], [6, 10], [3, 14], [7, 10]], fragTimbre: "bell" },
   sub_basalt: { root: 43, scale: LOCRIAN, deg: [[0, 34], [4, 12], [3, 18], [1, 8], [7, 20], [5, 8]], fragTimbre: "felt" },
   scribble_core: { root: 49, scale: CLUSTER, deg: [[0, 22], [1, 14], [4, 18], [3, 14], [5, 16], [2, 16]], fragTimbre: "bell" },
 };
+
+// ───────────── area palettes + pure layer logic (exported for tests; no audio nodes here) ─────────────
+export interface Palette extends Flavour { theme: ThemeId | ""; tone: number; send: number; windowScale: [number, number]; flood: boolean }
+const EXPLORE: SceneId[] = ["timber_shafts", "seepage", "sub_basalt", "scribble_core"];
+const BASE_TONE: Partial<Record<SceneId, number>> = { timber_shafts: 2300, seepage: 2000, sub_basalt: 1800, scribble_core: 2600 };
+/** Theme overrides. dRoot is relative to the biome root, abs replaces it. windowScale = [act x, sil x]. */
+const THEME_PAL: Record<ThemeId, { dRoot?: number; abs?: number; scale: number[]; fragTimbre: Flavour["fragTimbre"]; tone: number; send: number; windowScale: [number, number] }> = {
+  flooded_shaft: { dRoot: -2, scale: DORIAN, fragTimbre: "bell", tone: 1400, send: 0.65, windowScale: [1.2, 0.8] },
+  rust_gallery: { dRoot: 3, scale: PHRYG, fragTimbre: "breath", tone: 2400, send: 0.3, windowScale: [1, 0.9] },
+  bone_cellar: { dRoot: -5, scale: MINOR, fragTimbre: "box", tone: 1900, send: 0.4, windowScale: [0.9, 1.1] },
+  crimson_vein: { dRoot: 1, scale: LOCRIAN, fragTimbre: "felt", tone: 2000, send: 0.25, windowScale: [1.1, 0.8] },
+  static_hall: { dRoot: 6, scale: CLUSTER, fragTimbre: "bell", tone: 3200, send: 0.25, windowScale: [0.7, 0.6] },
+  foremans_rest: { abs: 36, scale: [0, 1, 3, 5, 7, 8, 10], fragTimbre: "bell", tone: 1700, send: 0.2, windowScale: [1.4, 0.5] },
+};
+const DEFAULT_PAL: Palette = { theme: "", root: 50, scale: DORIAN, deg: [[0, 30], [2, 20], [4, 20], [3, 12]], fragTimbre: "felt", tone: 2300, send: 0.4, windowScale: [1, 1], flood: false };
+/** Resolve the palette for a biome + theme (+ floor). Hub/menu and unknown biomes get the neutral default. Pure. */
+export function paletteFor(biome: MusicBiome, theme: ThemeId | "" | undefined, _floor = 1): Palette {
+  const base = FLAV[biome as SceneId];
+  if (!base) return { ...DEFAULT_PAL };
+  const tone = BASE_TONE[biome as SceneId] ?? 2300, send = SC[biome as SceneId].send;
+  const th = theme && THEME_PAL[theme];
+  if (!th) return { ...base, theme: "", tone, send, windowScale: [1, 1], flood: false };
+  return { root: th.abs ?? base.root + (th.dRoot ?? 0), scale: th.scale, deg: base.deg, fragTimbre: th.fragTimbre, theme: theme as ThemeId, tone: th.tone, send: th.send, windowScale: th.windowScale, flood: theme === "flooded_shaft" };
+}
+/** Smoothed 0..1 inputs of the foreground-priority maths. */
+export interface LayerIn { el: number; dn: number; ch: number; sf: number; pw: number; bs: number; gate: number }
+/** Priority: down > chase(Foreman) > boss > elevator > safe > powerless > biome. Done with multipliers, never hard switches. Pure. */
+export function layerWeights(i: LayerIn) {
+  const { el, dn, ch, sf, pw, bs, gate } = i;
+  return {
+    biomeMul: (1 - 0.6 * sf) * (1 - 0.5 * bs) * (1 - 0.3 * pw),
+    safe: sf * (1 - ch) * (1 - bs) * (1 - el) * (1 - dn) * gate,
+    dark: pw * (1 - 0.8 * el) * (1 - 0.5 * ch) * (1 - dn) * gate,
+    boss: bs * (1 - 0.5 * ch) * (1 - 0.8 * dn) * gate,
+    tensionMul: 1 - 0.4 * bs,
+  };
+}
+/** weight of the deep-floor layer: 0 until floor 6, 0.5 at 12+. */
+export const deepWeight = (floor: number) => smooth(6, 12, floor) * 0.5;
+/** Tone low-pass target (Hz) before the elevator/chase/down modifiers. Later floors get darker, never below 1400 from depth alone. Pure. */
+export function toneBase(pal: Palette, floor: number, i: { fl: number; pw: number; bs: number; sf: number }) {
+  const drop = 150 * Math.max(0, Math.floor(floor) - 7);
+  let t = Math.min(pal.tone, Math.max(1400, pal.tone - drop));
+  t = lerp(t, Math.min(t, 1300), i.fl); t = lerp(t, Math.min(t, 1500), i.pw); t = lerp(t, t + 300, i.bs); t = lerp(t, Math.min(t, 2000), i.sf);
+  return t;
+}
+/** Debounced boolean: goes on after onMs, off after offMs of continuously disagreeing input (spec: boss/chase 0/5000, safe/dark 500/4000). */
+export class FlagHold {
+  value = false; private t = 0;
+  constructor(readonly onMs: number, readonly offMs: number) {}
+  update(raw: boolean, dtMs: number): boolean {
+    if (raw === this.value) { this.t = 0; return this.value; }
+    this.t += dtMs; if (this.t >= (raw ? this.onMs : this.offMs)) { this.value = raw; this.t = 0; }
+    return this.value;
+  }
+  set(v: boolean) { this.value = v; this.t = 0; }
+}
 const HOOK = { degs: [4, 2, 3, 0, -1, 0], beats: [2, 2, 1.5, 3.5, 1.5, 5.5] }; // menu hook in A natural minor scale-steps
 
 type Ev = { scene: SceneId; name: string; next: number; min: number; max: number; first: [number, number]; thr: number; cond?: () => boolean; fire: (t: number) => number | void };
+type EvReg = (scene: SceneId, name: string, min: number, max: number, fire: (t: number) => number | void, o?: { first?: [number, number]; thr?: number; cond?: () => boolean }) => void;
 type Tl = { segs: [number, number, boolean][]; entered: boolean };
 const mf = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
 
@@ -61,8 +147,11 @@ export class MusicEngine {
   /** every scheduled phrase (scene, kind, pitch signature) — used by tests to verify non-repetition. Capped. */
   readonly log: PhraseLog[] = [];
   private c: BaseAudioContext; private r: Rng; private maxVoices: number; private ends: number[] = [];
-  private tgt: MusicState = { biome: "menu", lucidity: 100, collapse: 0, threat: 0, inElevator: false, down: false, chase: false };
-  private s = { bw: BIOME_SCENES.map((b) => (b === "menu" ? 1 : 0)) as number[], luc: 100, col: 0, threat: 0, elev: 0, down: 0, chase: 0, gate: 1 };
+  private tgt: MusicState = { biome: "menu", lucidity: 100, collapse: 0, threat: 0, inElevator: false, down: false, chase: false, theme: "", floor: 1, flooded: false, powerless: false, boss: false, boss2: false, foreman: false, safe: false, nextBiome: "menu", nextTheme: "" };
+  private s = { bw: BIOME_SCENES.map((b) => (b === "menu" ? 1 : 0)) as number[], luc: 100, col: 0, threat: 0, elev: 0, down: 0, chase: 0, gate: 1, sf: 0, pw: 0, bs: 0, fl: 0, fm: 0, b2: 0 };
+  /** debounced effective flags (what the layers actually follow) */
+  private hold = { safe: new FlagHold(500, 4000), dark: new FlagHold(500, 4000), boss: new FlagHold(0, 5000), chase: new FlagHold(0, 2000) };
+  private pal: Palette = paletteFor("menu", ""); private slowIn = 0; private prevInElev = false; private darkSince = 0; private bsBar = 0; private bsCell = -1;
   private w = Object.fromEntries(SCENES.map((k) => [k, 0])) as Record<SceneId, number>;
   private applyT = 0; private evs: Ev[] = []; private tl = Object.fromEntries(SCENES.map((k) => [k, { segs: [], entered: false }])) as unknown as Record<SceneId, Tl>;
   private noise: { white: AudioBuffer; pink: AudioBuffer; brown: AudioBuffer };
@@ -159,7 +248,7 @@ export class MusicEngine {
     this.conn(g, sc, pan);
   }
   private semi(scale: number[], i: number) { const n = scale.length, o = Math.floor(i / n); return scale[((i % n) + n) % n]! + 12 * o; }
-  private warp() { return this.lucDis() * this.rr(-0.5, 0.5) * 0.035; } // low lucidity: pitch ratio wobble up to ~±1.7%
+  private warp() { return this.lucDis() * this.rr(-0.5, 0.5) * lerp(0.035, 0.06, smooth(20, 10, this.s.luc)); } // low lucidity: pitch wobble up to ~±1.7%, ±3% below 15
   private note(sc: SceneId, kind: "box" | "felt" | "bell" | "breath", t: number, midi: number, dur: number, vol: number, pan = 0) {
     const f = mf(midi) * (1 + this.warp());
     if (kind === "box") this.box(sc, t, f, dur, vol, pan); else if (kind === "felt") this.felt(sc, t, f, dur, vol, pan); else if (kind === "bell") this.bellS(sc, t, f, dur, vol, pan); else this.breath(sc, t, f, dur, vol, pan);
@@ -169,8 +258,9 @@ export class MusicEngine {
   // ───────────── active / silent windows ─────────────
   private seg(sc: SceneId, t: number) {
     const L = this.tl[sc], cfg = SC[sc]; if (!cfg.act[1]) return true;
-    const segs = L.segs; if (!segs.length) segs.push([t, t + this.rr(cfg.act[0], cfg.act[1]) * 0.5, true]);
-    while (segs[segs.length - 1]![1] <= t + 1) { const l = segs[segs.length - 1]!, on = !l[2], r = on ? cfg.act : cfg.sil; segs.push([l[1], l[1] + this.rr(r[0], r[1]), on]); }
+    const ws = sc === this.tgt.biome && EXPLORE.includes(sc) ? this.pal.windowScale : ([1, 1] as [number, number]);
+    const segs = L.segs; if (!segs.length) segs.push([t, t + this.rr(cfg.act[0], cfg.act[1]) * ws[0] * 0.5, true]);
+    while (segs[segs.length - 1]![1] <= t + 1) { const l = segs[segs.length - 1]!, on = !l[2], r = on ? cfg.act : cfg.sil; segs.push([l[1], l[1] + this.rr(r[0], r[1]) * (on ? ws[0] : ws[1]), on]); }
     if (segs.length > 6) segs.splice(0, segs.length - 6);
     for (let i = segs.length - 1; i >= 0; i--) if (t >= segs[i]![0]) return segs[i]!;
     return segs[0]!;
@@ -193,11 +283,12 @@ export class MusicEngine {
     E("hub", "lamp", 25, 60, (t) => { const m = 62 + this.trans + this.pick<number>([[0, 3], [3, 2], [7, 3], [10, 1]]); this.box("hub", t, mf(m + 12), 3, 0.05, this.rr(-0.6, 0.6)); this.record(t, "hub", "lamp", [m]); }, { first: [10, 25] });
     // ── EXPLORATION beds: sparse swells + fragments + textures ──
     for (const id of ["timber_shafts", "seepage", "sub_basalt", "scribble_core"] as SceneId[]) {
-      const fl = FLAV[id]!;
-      E(id, "swell", 12, 30, (t) => this.swell(id, fl, t), { first: [2, 7] });
-      E(id, "frag", 18, 50, (t) => this.fragment(id, fl, t), { first: [8, 20] });
-      this.texture(id, fl, E);
+      E(id, "swell", 12, 30, (t) => this.swell(id, this.fl(id), t), { first: [2, 7] });
+      E(id, "frag", 18, 50, (t) => this.fragment(id, this.fl(id), t), { first: [8, 20] });
+      this.texture(id, E);
+      this.themeTextures(id, E);
     }
+    this.buildAreaScenes(E);
     // ── ELEVATOR: calm-but-uneasy lullaby ──
     E("elev", "arp", 3.5, 8, (t) => this.elevArp(t), { first: [0.4, 1.5] });
     E("elev", "elevpad", 14, 26, (t) => { const r = 48 + this.trans, d = this.pick<number>([[0, 40], [4, 20], [-3, 20], [2, 20]]); for (const k of [0, 4]) this.bow("elev", t, mf(r + this.semi(LYDIAN, d + k)), 3, 0.045, 3.5, 5, this.rr(-0.3, 0.3)); }, { first: [0.5, 3] });
@@ -217,6 +308,8 @@ export class MusicEngine {
     this.enter.chase = () => { this.chBar = 0; this.chBeat = 60 / this.rr(84, 98); this.chCell = -1; };
   }
   private enter: Partial<Record<SceneId, () => void>> = {};
+  /** flavour of an exploration scene: the current theme palette applies to the scene of the current biome only (the fading-out one keeps its own). */
+  private fl(id: SceneId): Flavour { return id === this.tgt.biome ? this.pal : FLAV[id]!; }
   private lucDis() { return smooth(70, 30, this.s.luc); }
   private lucDeep() { return smooth(30, 0, this.s.luc); }
 
@@ -267,12 +360,12 @@ export class MusicEngine {
   /** 2-4 note fragment (or a single lone note): the "melody" of exploration. */
   private fragment(id: SceneId, fl: Flavour, t: number): number {
     const n = this.pick<number>([[1, 3], [2, 4], [3, 4], [4, 2]]), beat = this.rr(1.6, 3.2); let d = this.pick(fl.deg), x = t; const out: number[] = [];
-    const base = fl.root + this.trans + 24 + this.pick<number>([[0, 6], [12, 2], [-12, 1]]);
-    for (let i = 0; i < n; i++) { if (i > 0 && this.r() < 0.18) { x += beat; continue; } const m = base + this.semi(fl.scale, d); this.note(id, fl.fragTimbre, x, m, 5, this.rr(0.18, 0.26), this.rr(-0.6, 0.6)); out.push(m); x += beat * this.rr(0.8, 1.4); d += this.pick<number>([[-1, 26], [1, 20], [-2, 14], [2, 10], [3, 6], [-3, 8], [0, 3]]); }
+    const base = fl.root + this.trans + 24 + this.pick<number>([[0, 6], [12, 2], [-12, 1]]), scale = this.lucDeep() > 0.5 ? CLUSTER : fl.scale;
+    for (let i = 0; i < n; i++) { if (i > 0 && this.r() < 0.18) { x += beat; continue; } const m = base + this.semi(scale, d); this.note(id, fl.fragTimbre, x, m, 5, this.rr(0.18, 0.26), this.rr(-0.6, 0.6)); out.push(m); x += beat * this.rr(0.8, 1.4); d += this.pick<number>([[-1, 26], [1, 20], [-2, 14], [2, 10], [3, 6], [-3, 8], [0, 3]]); }
     this.record(t, id, "frag" + n, out); return x - t;
   }
-  private texture(id: SceneId, fl: Flavour, E: (scene: SceneId, name: string, min: number, max: number, fire: (t: number) => number | void, o?: { first?: [number, number]; thr?: number; cond?: () => boolean }) => void) {
-    const p = () => this.rr(-0.8, 0.8), pm = () => 48 + this.trans + this.semi(fl.scale, Math.floor(this.r() * 8));
+  private texture(id: SceneId, E: EvReg) {
+    const p = () => this.rr(-0.8, 0.8), pm = () => 48 + this.trans + this.semi(this.fl(id).scale, Math.floor(this.r() * 8));
     if (id === "timber_shafts") {
       E(id, "knock", 14, 40, (t) => { const n = 1 + Math.floor(this.r() * 3), f = mf(pm() + 12); let x = t; for (let i = 0; i < n; i++) { this.voice(id, x, f, [["sine", 1, 1], ["sine", 2.2, 0.2]], 0.002, 0, 0.14, 0.12, 1500, p(), 0.7); x += this.rr(0.4, 1.4); } this.record(t, id, "knock", [n]); });
       E(id, "creak", 18, 46, (t) => { const f = mf(pm()), d = this.rr(1.5, 3); this.voice(id, t, f, [["sawtooth", 1, 0.6], ["sine", 1, 0.5]], d * 0.45, 0, d * 0.55, 0.05, 520, p(), this.rr(0.8, 1.25)); this.record(t, id, "creak", [f]); });
@@ -288,11 +381,11 @@ export class MusicEngine {
     }
   }
   /** calm-but-uneasy: warm 3-note lullaby arpeggio in lydian; ~1 in 4 contains one 'wrong' (flat) note, played softer. */
-  private elevArp(t: number): number {
-    const r0 = 60 + this.trans, n = this.pick<number>([[3, 5], [4, 3], [2, 2]]), beat = this.rr(1.3, 2.2), tmpl = [0, 4, 2, 7, 9, 5]; let x = t; const out: number[] = [];
-    const wrong = this.r() < 0.28 ? Math.floor(this.r() * n) : -1;
-    for (let i = 0; i < n; i++) { let m = r0 + this.semi(LYDIAN, tmpl[(this.elevNote + i) % tmpl.length]!); if (i === wrong) m -= 1; this.note("elev", "felt", x, m, 3.2, i === wrong ? 0.1 : 0.16, this.rr(-0.3, 0.3)); out.push(m); x += beat * this.rr(0.85, 1.2); }
-    this.elevNote += this.pick<number>([[1, 3], [2, 2], [3, 1]]); this.record(t, "elev", wrong >= 0 ? "arp-wrong" : "arp", out); return x - t;
+  private elevArp(t: number, sc: SceneId = "elev"): number {
+    const r0 = 60 + this.trans + (sc === "elev" ? this.elevShift() : 0), n = this.pick<number>([[3, 5], [4, 3], [2, 2]]), beat = this.rr(1.3, 2.2), tmpl = [0, 4, 2, 7, 9, 5]; let x = t; const out: number[] = [];
+    const wrong = sc === "elev" && this.r() < 0.28 ? Math.floor(this.r() * n) : -1;
+    for (let i = 0; i < n; i++) { let m = r0 + this.semi(LYDIAN, tmpl[(this.elevNote + i) % tmpl.length]!); if (i === wrong) m -= 1; this.note(sc, "felt", x, m, 3.2, i === wrong ? 0.1 : 0.16, this.rr(-0.3, 0.3)); out.push(m); x += beat * this.rr(0.85, 1.2); }
+    this.elevNote += this.pick<number>([[1, 3], [2, 2], [3, 1]]); this.record(t, sc, wrong >= 0 ? "arp-wrong" : "arp", out); return x - t;
   }
   /** One bar of the Foreman chase. Rhythm cells chosen by weighted draw (never the same twice in a row), a break bar every 6-10 bars. */
   private chaseBar(t: number): number {
@@ -307,6 +400,69 @@ export class MusicEngine {
       if (bar % 4 === 3 && thr > 0.3) this.nz("chase", t, "pink", b * 3, 0, 0.3, 0.07 * f, "bandpass", 250, 1300, 1.5, this.rr(-0.5, 0.5));
     } else { this.nz("chase", t, "pink", b * 3.2, 0, 0.2, 0.1 * f, "bandpass", 200, 1500, 1.8); this.thud("chase", t + b * 3.5, 70, 0.8 * f, 0.7); this.record(t, "chase", "break", []); }
     return b * 4;
+  }
+
+  /** semitone shift (-6..5) of the elevator lullaby tonic toward the NEXT floor's palette root. */
+  private elevShift(): number {
+    const nb = this.tgt.nextBiome; if (!nb || !FLAV[nb as SceneId]) return 0;
+    const d = (((paletteFor(nb, this.tgt.nextTheme).root - 38) % 12) + 12) % 12; return d >= 6 ? d - 12 : d;
+  }
+  /** Theme-specific extra textures. Registered once per exploration scene; `cond` keeps them silent unless that theme is the current one. */
+  private themeTextures(id: SceneId, E: EvReg) {
+    const p = () => this.rr(-0.8, 0.8), on = (th: ThemeId) => () => this.pal.theme === th;
+    const pm = () => this.pal.root + this.trans + this.semi(this.pal.scale, Math.floor(this.r() * 8));
+    const F = { first: [4, 12] as [number, number] };
+    // flooded_shaft: dense pitched drips on a 0.5 s grid + slow lapping water
+    E(id, "drip2", 16, 34, (t) => { const n = 4 + Math.floor(this.r() * 6); let x = t; const out: number[] = []; for (let i = 0; i < n; i++) { if (this.r() < 0.3) { x += 0.5; continue; } const m = pm() + 24 + (this.r() < 0.4 ? 12 : 0); this.voice(id, x, mf(m), [["sine", 1, 1]], 0.003, 0, 0.4, 0.08, 2200, p(), 0.6); out.push(m); x += 0.5 * (this.r() < 0.25 ? 2 : 1); } this.record(t, id, "drip2", out); return x - t; }, { ...F, cond: on("flooded_shaft") });
+    E(id, "lap", 18, 40, (t) => { const d = this.rr(6, 10); this.nz(id, t, "pink", d * 0.45, 0, d * 0.55, 0.075, "bandpass", this.rr(260, 420), this.rr(500, 800), 1, p()); this.record(t, id, "lap", [d]); }, { ...F, cond: on("flooded_shaft") });
+    // rust_gallery: ringing metal + distant grinding
+    E(id, "clank", 18, 40, (t) => { const f = mf(pm() + 12); this.voice(id, t, f, [["sine", 1, 1], ["sine", 2.76, 0.4], ["sine", 5.4, 0.18]], 0.002, 0, 3.2, 0.09, 3200, p()); this.record(t, id, "clank", [f]); }, { ...F, cond: on("rust_gallery") });
+    E(id, "grind", 22, 48, (t) => { const d = this.rr(4, 7), f = mf(pm() - 12); this.voice(id, t, f, [["sawtooth", 1, 0.7], ["sawtooth", 1.01, 0.5]], d * 0.4, 0, d * 0.6, 0.045, 300, p(), this.rr(0.8, 1.15)); this.record(t, id, "grind", [f]); }, { ...F, cond: on("rust_gallery") });
+    // bone_cellar: tiny rattles, very low choir
+    E(id, "rattle", 16, 38, (t) => { const n = 3 + Math.floor(this.r() * 4); let x = t; const pn = p(); for (let i = 0; i < n; i++) { this.nz(id, x, "white", 0.001, 0, 0.04, 0.04, "bandpass", this.rr(2200, 4200), 3000, 6, pn); x += this.rr(0.05, 0.22); } this.record(t, id, "rattle", [n]); }, { ...F, cond: on("bone_cellar") });
+    E(id, "choirLow", 30, 65, (t) => { const m = pm() - 12; this.choir(id, t, mf(m), this.rr(7, 11), 0.018, p()); this.record(t, id, "choirLow", [m]); }, { first: [8, 20], cond: on("bone_cellar") });
+    // crimson_vein: a heartbeat bed (only when the scene is clearly the foreground) + wet low squelches
+    E(id, "heartbeat", 0, 0, (t) => { const bpm = 52 + 12 * (0.5 + 0.5 * Math.sin(t * 0.05)); this.thud(id, t, 54, 0.12, 0.22); this.thud(id, t + 0.22, 48, 0.08, 0.2); return 60 / bpm; }, { thr: 0.4, first: [0.5, 2], cond: on("crimson_vein") });
+    E(id, "squelch", 14, 34, (t) => { this.nz(id, t, "brown", 0.05, 0, this.rr(0.3, 0.7), 0.1, "bandpass", this.rr(140, 220), this.rr(70, 110), 3, p()); this.record(t, id, "squelch", [0]); }, { ...F, cond: on("crimson_vein") });
+    // static_hall: crackle bursts + a detuned radio pair that fades
+    E(id, "crackle", 6, 20, (t) => { const n = 1 + Math.floor(this.r() * 4); let x = t; const pn = p(); for (let i = 0; i < n; i++) { this.nz(id, x, "white", 0.002, 0, this.rr(0.02, 0.08), 0.05, "highpass", 3000, 3000, 0.7, pn); x += this.rr(0.04, 0.3); } this.record(t, id, "crackle", [n]); }, { first: [2, 7], cond: on("static_hall") });
+    E(id, "radio", 24, 55, (t) => { const f = mf(pm() + 12), pn = p(); this.voice(id, t, f, [["sine", 1, 1], ["sine", 1.06, 0.8]], 1.4, 0, 3.4, 0.03, 2400, pn); this.record(t, id, "radio", [f]); }, { ...F, cond: on("static_hall") });
+    // foremans_rest: anvil strike (thud + inharmonic ring) and a bowed fifth swell
+    E(id, "anvil", 20, 35, (t) => { this.thud(id, t, 38, 0.3, 0.5); this.voice(id, t, 190, [["sine", 1, 1], ["sine", 2.76, 0.35], ["sine", 5.4, 0.15]], 0.002, 0, 4.5, 0.07, 2600, p()); this.record(t, id, "anvil", [38]); }, { first: [6, 14], cond: on("foremans_rest") });
+    E(id, "fifth", 26, 50, (t) => { const m = this.pal.root + this.trans; this.bow(id, t, mf(m), 3, 0.09, 5, 6); this.bow(id, t + 0.6, mf(m + 7), 3, 0.06, 5, 6); this.record(t, id, "fifth", [m]); }, { first: [8, 18], cond: on("foremans_rest") });
+  }
+  /** safe / dark / boss / deep scene content. */
+  private buildAreaScenes(E: EvReg) {
+    // SAFE: warm lydian lullaby, one soft music-box note now and then, no dissonance
+    E("safe", "lullaby", 5, 10, (t) => this.elevArp(t, "safe"), { first: [0.5, 3], thr: 0.1 });
+    E("safe", "safepad", 16, 28, (t) => { const r = 48 + this.trans, d = this.pick<number>([[0, 40], [4, 20], [-3, 20], [2, 20]]); for (const k of [0, 4]) this.bow("safe", t, mf(r + this.semi(LYDIAN, d + k)), 3.5, 0.04, 3.5, 5, this.rr(-0.3, 0.3)); this.record(t, "safe", "pad", [r + d]); }, { first: [0.5, 3], thr: 0.1 });
+    E("safe", "musicbox", 10, 18, (t) => { const m = 72 + this.trans + this.pick<number>([[0, 3], [4, 2], [7, 3], [11, 1]]); this.box("safe", t, mf(m), 3.5, 0.06, this.rr(-0.5, 0.5)); this.record(t, "safe", "box", [m]); }, { first: [1.5, 5], thr: 0.1 });
+    // DARK (powerless): sub swell, dead air, an occasional failing generator
+    E("dark", "subswell", 14, 24, (t) => { const m = 28 + this.trans + this.pick<number>([[0, 3], [2, 2], [-2, 1]]); this.sub("dark", t, mf(m), 3, 0.2, 4, 6); this.sub("dark", t + 0.4, mf(m + 7), 2.5, 0.08, 4, 5); this.record(t, "dark", "subswell", [m]); }, { first: [0.5, 3], thr: 0.1 });
+    E("dark", "deadair", 8, 16, (t) => { const d = this.rr(5, 8); this.nz("dark", t, "brown", d * 0.4, 0, d * 0.6, 0.08, "lowpass", 90, 70, 0.7); this.record(t, "dark", "deadair", [d]); }, { first: [0.2, 2], thr: 0.1 });
+    E("dark", "cough", 18, 45, (t) => { const m = 40 + this.trans + this.pick<number>([[0, 2], [3, 2], [7, 1]]); this.voice("dark", t, mf(m), [["sine", 1, 1], ["sine", 2.01, 0.2]], 0.01, 0, 2.2, 0.16, 500, 0, 0.6); this.bellS("dark", t + 0.1, mf(m + 24) * (1 + this.warp()), 3.5, 0.03, this.rr(-0.5, 0.5)); this.record(t, "dark", "cough", [m]); }, { first: [6, 18], thr: 0.1 });
+    // DEEP (floors 7+): slow low swell + a stone groan; drone-free
+    E("deep", "deepswell", 16, 30, (t) => { const m = 28 + Math.floor(this.r() * 7) + this.trans; this.sub("deep", t, mf(m), 2.5, 0.16, 5, 7); this.record(t, "deep", "swell", [m]); }, { first: [2, 8], thr: 0.1 });
+    E("deep", "groan", 24, 55, (t) => { const d = this.rr(4, 8), f = mf(33 + this.trans + Math.floor(this.r() * 5)); this.voice("deep", t, f, [["sawtooth", 1, 0.5], ["sine", 1, 0.5]], d * 0.5, 0, d * 0.5, 0.04, 260, this.rr(-0.5, 0.5), this.rr(0.85, 0.97)); this.record(t, "deep", "groan", [f]); }, { first: [8, 20], thr: 0.1 });
+    // BOSS: continuous half-time heavy bar
+    E("boss", "bar", 0, 0, (t) => this.bossBar(t), { first: [0.05, 0.1], thr: 0.1 });
+    this.enter.boss = () => { this.bsBar = 0; this.bsCell = -1; };
+  }
+  /** One bar of boss music: 60-70 bpm (x1.2 in phase 2), tolling bell every 4th bar, bowed cluster on bar 3, cells from a boss-only list. Max ~8 voices per bar. */
+  private bossBar(t: number): number {
+    const bar = this.bsBar++, ph2 = this.s.b2 > 0.5, b = 60 / (this.rr(60, 70) * (ph2 ? 1.2 : 1)), f = this.w.boss, root = 36 + this.trans;
+    const cells = [[0, 6], [0, 3], [0, 4, 7]]; let ci = this.bsCell; for (let k = 0; k < 4 && ci === this.bsCell; k++) ci = Math.floor(this.r() * cells.length); this.bsCell = ci;
+    const e = b / 2;
+    for (const p of cells[ci]!) this.voice("boss", t + p * e, 96, [["sine", 1, 1], ["sine", 0.5, 0.4]], 0.004, 0, 0.45, 0.65 * f, 220, 0, 0.4);
+    if (bar % 4 === 0) { this.bellS("boss", t, mf(root + 12) * 0.9, 4, 0.28 * f, 0); this.sub("boss", t, mf(root), b * 2, 0.16 * f, 0.05, 2.5); }
+    else if (bar % 4 === 2) { const m = root + 12; for (const k of [0, 1, 6]) this.bow("boss", t, mf(m + k), b * 1.5, 0.045 * f, b * 1.6, b * 1.4, this.rr(-0.4, 0.4)); }
+    else if (this.r() < 0.5) this.sub("boss", t + b, mf(root + this.pick<number>([[0, 3], [1, 2], [-2, 1]])), b * 1.2, 0.1 * f, 0.1, 1.5);
+    if (ph2 && bar % 2 === 1) this.bow("boss", t, mf(root + 48), b * 1.6, 0.05 * f, 0.4, 1.2, this.rr(-0.3, 0.3)), this.bow("boss", t, mf(root + 49), b * 1.6, 0.04 * f, 0.4, 1.2, this.rr(-0.3, 0.3));
+    this.record(t, "boss", "bar" + ci + (ph2 ? "b" : ""), [root]); return b * 4;
+  }
+  /** one-shot rising fifth when the power returns. Rides the sting bus (always audible, does not duck the other scenes). */
+  private relief(t: number) {
+    const r = 55 + this.trans; this.felt("sting", t, mf(r + 7), 4, 0.16, -0.2, 0.15); this.felt("sting", t + 0.9, mf(r + 12 + 7), 5, 0.14, 0.2, 0.15); this.record(t, "sting", "relief", [r + 7, r + 19]);
   }
 
   // ───────────── stings ─────────────
@@ -336,14 +492,41 @@ export class MusicEngine {
     if (p.inElevator !== undefined) t.inElevator = p.inElevator;
     if (p.down !== undefined) t.down = p.down;
     if (p.chase !== undefined) t.chase = p.chase;
+    if (p.floor !== undefined) t.floor = clamp(Math.floor(p.floor) || 1, 1, 99);
+    if (p.flooded !== undefined) t.flooded = p.flooded;
+    if (p.powerless !== undefined) t.powerless = p.powerless;
+    if (p.boss !== undefined) t.boss = p.boss;
+    if (p.boss2 !== undefined) t.boss2 = p.boss2;
+    if (p.foreman !== undefined) t.foreman = p.foreman;
+    if (p.safe !== undefined) t.safe = p.safe;
+    if (p.nextBiome !== undefined) t.nextBiome = p.nextBiome;
+    if (p.nextTheme !== undefined) t.nextTheme = THEME_IDS.includes(p.nextTheme as ThemeId) ? p.nextTheme : "";
+    if (p.theme !== undefined) t.theme = THEME_IDS.includes(p.theme as ThemeId) ? p.theme : "";
+    if (p.biome !== undefined || p.theme !== undefined || p.floor !== undefined) this.resolvePal();
   }
+  /** re-resolve the palette; on a biome/theme change re-arm the exploration events so new textures start after their `first` delay. */
+  private resolvePal() {
+    const t = this.tgt, np = paletteFor(t.biome, t.theme, t.floor), changed = np.theme !== this.pal.theme || np.root !== this.pal.root || np.scale !== this.pal.scale;
+    this.pal = np;
+    if (changed) for (const e of this.evs) if (EXPLORE.includes(e.scene)) e.next = 0;
+  }
+  /** raw (un-debounced) layer flags; boss/safe/dark/powerless only exist inside a run (not menu/hub). */
+  private rawFlags() { const t = this.tgt, run = t.biome !== "menu" && t.biome !== "hub"; return { safe: run && !!t.safe, dark: run && !!t.powerless, boss: run && !!t.boss, chase: !!t.chase }; }
   /** Realtime tick: smooth state (slow crossfades), push params ~10x/s, schedule events 0.6 s ahead. */
   update(dt: number) {
     const t = this.tgt, s = this.s, k = (tau: number) => 1 - Math.exp(-dt / tau);
-    BIOME_SCENES.forEach((b, i) => { s.bw[i] = lerp(s.bw[i]!, b === t.biome ? 1 : 0, k(3.2)); });
+    BIOME_SCENES.forEach((b, i) => { s.bw[i] = lerp(s.bw[i]!, b === t.biome ? 1 : 0, k(this.slowIn > 0 ? 5 : 3.2)); }); // 5 s crossfade into a new floor right after the elevator doors open
     s.luc = lerp(s.luc, t.lucidity, k(1)); s.col = lerp(s.col, t.collapse, k(1.5)); s.threat = lerp(s.threat, t.threat, k(t.threat > s.threat ? 1.2 : 4));
-    s.elev = lerp(s.elev, t.inElevator ? 1 : 0, k(2.8)); s.down = lerp(s.down, t.down ? 1 : 0, k(0.8)); s.chase = lerp(s.chase, t.chase ? 1 : 0, k(t.chase ? 1.6 : 4));
+    s.elev = lerp(s.elev, t.inElevator ? 1 : 0, k(2.8)); s.down = lerp(s.down, t.down ? 1 : 0, k(0.8)); s.chase = lerp(s.chase, this.hold.chase.value ? 1 : 0, k(this.hold.chase.value ? 1.6 : 4));
     s.gate = lerp(s.gate, this.c.currentTime < this.stingUntil ? 0.12 : 1, k(1.2));
+    // debounce + smooth the area flags (boss/chase on at once, off after 4-5 s; safe/dark on after 0.5 s, off after 4 s)
+    const raw = this.rawFlags(), ms = dt * 1000, h = this.hold, wasDark = h.dark.value;
+    h.safe.update(raw.safe, ms); h.dark.update(raw.dark, ms); h.boss.update(raw.boss, ms); h.chase.update(raw.chase, ms);
+    this.darkSince = h.dark.value ? this.darkSince + dt : 0;
+    if (wasDark && !h.dark.value && this.c.currentTime > 6) this.relief(this.c.currentTime + 0.3);
+    s.sf = lerp(s.sf, h.safe.value ? 1 : 0, k(2.5)); s.pw = lerp(s.pw, h.dark.value ? 1 : 0, k(2)); s.bs = lerp(s.bs, h.boss.value ? 1 : 0, k(h.boss.value ? 1 : 5));
+    s.fl = lerp(s.fl, t.flooded || this.pal.flood ? 1 : 0, k(0.6)); s.fm = lerp(s.fm, t.foreman ? 1 : 0, k(2)); s.b2 = lerp(s.b2, t.boss2 ? 1 : 0, k(1));
+    if (this.prevInElev && !t.inElevator) this.slowIn = 10; this.prevInElev = t.inElevator; this.slowIn = Math.max(0, this.slowIn - dt);
     this.applyT -= dt;
     if (this.applyT <= 0) { this.applyT = 0.1; this.apply(0.5); }
     this.pump(this.c.currentTime + 0.6);
@@ -352,6 +535,9 @@ export class MusicEngine {
   snap() {
     const t = this.tgt, s = this.s;
     s.bw = BIOME_SCENES.map((b) => (b === t.biome ? 1 : 0)); s.luc = t.lucidity; s.col = t.collapse; s.threat = t.threat; s.elev = t.inElevator ? 1 : 0; s.down = t.down ? 1 : 0; s.chase = t.chase ? 1 : 0; s.gate = this.c.currentTime < this.stingUntil ? 0.12 : 1;
+    this.resolvePal(); const raw = this.rawFlags();
+    this.hold.safe.set(raw.safe); this.hold.dark.set(raw.dark); this.hold.boss.set(raw.boss); this.hold.chase.set(raw.chase);
+    s.sf = raw.safe ? 1 : 0; s.pw = raw.dark ? 1 : 0; s.bs = raw.boss ? 1 : 0; s.fl = t.flooded || this.pal.flood ? 1 : 0; s.fm = t.foreman ? 1 : 0; s.b2 = t.boss2 ? 1 : 0; this.prevInElev = t.inElevator; this.slowIn = 0;
     this.apply(0.005);
   }
   /** Schedule every due event up to absolute context time `until`. */
@@ -376,15 +562,20 @@ export class MusicEngine {
   }
 
   private apply(tc: number) {
-    const s = this.s, el = s.elev, ch = s.chase, w = this.w, now = this.c.currentTime, dis = this.lucDis(), deep = this.lucDeep();
-    s.bw.forEach((v, i) => { const id = BIOME_SCENES[i]!, explore = i >= 2; w[id] = v * (1 - 0.95 * el) * (explore ? 1 - 0.9 * ch : 1 - 0.7 * ch) * s.gate; });
+    const s = this.s, el = s.elev, ch = s.chase, w = this.w, now = this.c.currentTime, dis = this.lucDis(), deep = this.lucDeep(), dn = s.down, fl = this.tgt.floor ?? 1;
+    const L = layerWeights({ el, dn, ch, sf: s.sf, pw: s.pw, bs: s.bs, gate: s.gate });
+    s.bw.forEach((v, i) => { const id = BIOME_SCENES[i]!, explore = i >= 2; w[id] = v * (1 - 0.95 * el) * (explore ? 1 - 0.9 * ch : 1 - 0.7 * ch) * s.gate * (explore ? L.biomeMul : 1); });
     w.elev = el * (1 - 0.9 * ch) * s.gate; w.chase = ch * s.gate;
-    const thrG = smooth(0.12, 0.7, s.threat) * (1 - 0.7 * el) * (1 - 0.5 * ch); w.tension = thrG * s.gate;
+    w.safe = L.safe; w.dark = L.dark; w.boss = L.boss;
+    w.deep = (this.tgt.biome === "menu" || this.tgt.biome === "hub" ? 0 : deepWeight(fl)) * (1 - el) * (1 - ch) * (1 - dn) * (1 - 0.7 * s.sf) * (1 - 0.5 * s.bs) * s.gate;
+    const thrIn = Math.max(s.threat, 0.3 * s.fm), thrG = smooth(0.12, 0.7, thrIn) * (1 - 0.7 * el) * (1 - 0.5 * ch) * L.tensionMul; w.tension = thrG * s.gate;
     w.madness = Math.max(dis * 0.9, deep) * (1 - 0.8 * el) * s.gate; w.collapse = smooth(0.05, 1, s.col) * s.gate * (1 - 0.6 * el); w.pulse = s.down; w.sting = 1;
     for (const id of SCENES) { this.bus[id].bus.gain.setTargetAtTime(Math.min(1, w[id]) * SC[id].gain, now, tc); }
-    this.tone.frequency.setTargetAtTime(lerp(lerp(lerp(2300, 1700, el), 3000, ch), 320, s.down), now, 0.6);
+    const tb = toneBase(this.pal, fl, { fl: s.fl, pw: s.pw, bs: s.bs, sf: s.sf });
+    this.tone.frequency.setTargetAtTime(lerp(lerp(lerp(tb, Math.min(tb, 1700), el), Math.max(tb, 3000), ch), 320, s.down), now, 0.6);
+    for (const id of EXPLORE) { const own = id === this.tgt.biome ? this.pal.send : SC[id].send; this.bus[id].send.gain.setTargetAtTime(own * (1 + 0.4 * s.fl), now, 1.2); }
     this.outG.gain.setTargetAtTime(0.55 * (1 - 0.2 * s.down), now, 0.4);
-    this.revIn.gain.setTargetAtTime(0.65 + 0.2 * el + 0.2 * s.down, now, 0.6);
+    this.revIn.gain.setTargetAtTime(0.65 + 0.2 * el + 0.2 * s.down + 0.25 * s.fl + 0.15 * s.pw, now, 0.6);
   }
   dispose() { for (const n of this.disposables) { try { n.stop(); } catch { /* */ } } this.disposables = []; }
 }
