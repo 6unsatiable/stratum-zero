@@ -49,11 +49,30 @@ export const PATIENT = { stalkM: 14, stalkBandM: 2, isoM: 8, isoMs: 4000, peekMs
 export const SNIFF = { quietMs: 45_000, baseGrowlMs: [3000, 5000], snifferGrowlMs: [2000, 3000], minGrowlMs: 2000, visitPauseMs: 1500, baseVisits: 1, snifferVisits: 3 } as const;
 export const FLANK = { pathAhead: 6, giveUpMs: 1500, minDistM: 6 } as const;
 export const HOLLOW = { gazeDeg: 30, speedK: 1.35, range: 30 } as const;
+/** Lampwise: after this many lamp recoils on one floor it stops recoiling (flare stagger capped) and routes around lit cells. */
+export const LAMPWISE = { recoilsBeforeAdapt: 2, staggerCapMs: 1200, fleeAdaptMs: 900 } as const;
+/** Ashen: the hound always growls this long (visible "tell" pose + audible growl) before it commits to a hunt. */
+export const ASHEN = { growlMs: 2000 } as const;
+/** Ceilingborn: crawls the ceiling (y), holds `tellMs` above the victim (skitter audible every `skitterGapMs`), then drops over `dropMs`. */
+export const CEIL = { y: 2.3, wakeM: 16, holdM: 3.4, tellMs: 1200, dropMs: 350, skitterGapMs: 1200, speed: 3.0, skitterRangeM: 22 } as const;
+/** Gaunt: only hunts a player with the lamp off or crouched; closes within `engageM`, tells `tellMs`, lunges (speed capped below sprint). */
+export const GAUNT = { engageM: 7, senseM: 18, tellMs: 1200, lungeMs: 1700, retreatMs: 5000, lurkKeepM: 6, lungeSpeed: 5.0 } as const;
+/** Fluent: owner-only fake teammate ping (same private channel as a real ping); never damages, 40 s cooldown. */
+export const FLUENT = { cdMs: 40_000, minIsoM: 9, rangeM: 24, lureM: 3 } as const;
+/** Apex "Matron Static": a telegraphed static pulse. LOS + radius gated, drains lucidity and blurs vision; never touches hp. */
+export const MATRON = { pulseCdMs: 15_000, tellMs: 1600, radiusM: 9, triggerM: 12, lucidity: 4, blurMs: 1500 } as const;
+/** Apex "Alpha Spiral": pups (shared hounds, not elites) that it calls when it picks up a target. */
+export const ALPHA = { pupHp: 20, pupDmgK: 0.6, spread: 1.4 } as const;
 export const EMERGE_MS = 900;
 export const HOLD_STRIKE_MS = 200;
 
 export const TELL_MS: Readonly<Record<number, number>> = {
   [MUT.SLAG]: Infinity,            // ember seam + furnace loop, always on
+  [MUT.LAMPWISE]: Infinity,        // eye glints never blink; always visible
+  [MUT.ASHEN]: ASHEN.growlMs,      // 2 s growl pose before it commits to the hunt
+  [MUT.CEILINGBORN]: CEIL.tellMs,  // hangs overhead 1.2 s with a skitter before the drop
+  [MUT.GAUNT]: GAUNT.tellMs,       // 1.2 s lean-in before the lunge
+  [MUT.FLUENT]: Infinity,          // lure only (no damage of its own); the ping can be verified with the teammate
   [MUT.HOWLER]: HOWL.windMs,       // 1.2 s head-back windup, cancelled by a flinch
   [MUT.FLANKER]: Infinity,         // the pack splitting is observable
   [MUT.SNIFFER]: SNIFF.minGrowlMs, // growl before it checks a hiding place
@@ -125,3 +144,28 @@ export function findPeekSpot(
   return best;
 }
 
+
+// ───────────────────────── pure helpers for the later mutations ─────────────────────────
+/** Lampwise has adapted once it has been driven back `recoilsBeforeAdapt` times on this floor. */
+export const lampAdapted = (recoils: number): boolean => recoils >= LAMPWISE.recoilsBeforeAdapt;
+
+/** Gaunt prey: a player whose lamp is off or who is crouched. Lit and standing players are ignored (it lurks). */
+export const gauntIsPrey = (p: { headlamp: boolean; crouch: boolean }): boolean => !p.headlamp || p.crouch;
+
+/** Players a Matron static pulse reaches: alive, inside the radius and in line of sight. */
+export function pulseVictims<P extends { x: number; z: number; state: string }>(from: { x: number; z: number }, players: readonly P[], clear: (p: P) => boolean): P[] {
+  return players.filter((p) => p.state === "alive" && Math.hypot(p.x - from.x, p.z - from.z) <= MATRON.radiusM && clear(p));
+}
+
+/** Where a Fluent lure ping lands: offset from the mimic along a seeded angle so it points at the mimic's side of the map, not at it exactly. */
+export function lurePoint(mx: number, mz: number, rng: Rng): [number, number] {
+  const a = rng() * Math.PI * 2;
+  return [mx + Math.cos(a) * FLUENT.lureM, mz + Math.sin(a) * FLUENT.lureM];
+}
+
+/** Pup positions around the Alpha (evenly spread, deterministic by index). */
+export function pupOffsets(n: number, yaw: number): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  for (let i = 0; i < n; i++) { const a = yaw + Math.PI + (i - (n - 1) / 2) * 1.2; out.push([Math.sin(a) * ALPHA.spread, Math.cos(a) * ALPHA.spread]); }
+  return out;
+}

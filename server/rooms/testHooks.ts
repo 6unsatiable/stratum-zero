@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { GameRoom } from "./GameRoom";
 import type { PrivateArchetype } from "../systems/splitReality";
-import { CELL_SIZE, ITEMS, veinWorld } from "@stratum/shared";
+import { CELL_SIZE, ITEMS, veinWorld, worldToCell } from "@stratum/shared";
 import { addToHotbar } from "../systems/loot";
 import { buildMods, ELITE } from "../systems/mutations";
 
@@ -103,8 +103,8 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
     case "scare": {
       const p = player("player");
       if (!p) return out(404, { error: "no player" });
-      const r = room.occupant.forceScareForTest(p, q("dud") === "1", num("skip", 0));
-      return r ? out(200, r) : out(404, { error: "no den" });
+      const r = room.occupant.forceScareForTest(p, q("dud") === "1", num("skip", 0), (q("kind") || "locker") as "locker" | "vent" | "doorway" | "deadend");
+      return r ? out(200, { ...r, px: p.x, pz: p.z, pyaw: p.yaw }) : out(404, { error: "no den" });
     }
     case "occ": { // armed dens + the gate reason that currently blocks a jolt at (x, z)
       const dens = room.occupant.armedDens();
@@ -160,6 +160,12 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
       const e = room.enemies.make(arch as never, 1, 1);
       e.x = num("x", o?.x ?? 0); e.z = num("z", o?.z ?? 0);
       e.yaw = num("yaw", e.yaw);
+      if (q("apex") === "1") { // the real apex (Matron Static / Alpha Spiral) with its pups, for visual QA
+        const ctx = { runSeed: room.runSeed, mode: room.mode, rank: 0, daily: false, floor: Math.max(room.floor, 7), tier: 2 as const };
+        const ae = room.enemies.spawnApex(arch === "spiral_hound" ? "spiral_hound" : "static_husk", worldToCell(e.x, e.z), ctx, 1, 1, room.level);
+        ae.x = e.x; ae.z = e.z; ae.yaw = e.yaw;
+        return out(200, { id: ae.id, hp: ae.hp, muts: ae.muts });
+      }
       const mu = q("mu").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0 && n < 31), el = num("el", 0);
       if (mu.length || el) { // forced mutation / elite for visual QA (`mu=1,2&el=1`)
         e.muts = mu; e.elite = el === 2 ? 2 : el === 1 ? 1 : 0; e.evolved = true;
