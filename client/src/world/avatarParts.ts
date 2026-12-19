@@ -173,7 +173,8 @@ export function dressAvatar(rig: Rig, c: CharacterConfig): DressResult {
   else if (hs === 2) { k.box(head, 0.19, 0.22, 0.22, mHeadSkin, [0, 0.16, 0]); k.box(head, 0.12, 0.1, 0.18, mHeadSkin, [0, 0.04, -0.03]); }
   else { k.box(head, 0.25, 0.2, 0.25, mHeadSkin, [0, 0.17, 0]); k.box(head, 0.2, 0.1, 0.22, mHeadSkin, [0, 0.04, -0.01]); }
   k.box(head, 0.06, 0.07, 0.07, mSkin, [0, 0.12, -0.13]); // nose
-  k.box(head, 0.08, 0.1, 0.08, mSkin, [0, -0.02, 0]); // neck
+  k.box(head, 0.095, 0.16, 0.095, mSkin, [0, -0.05, 0]); // upper neck (rotates with head)
+  k.box(torso, 0.115, 0.16, 0.115, mSkin, [0, 0.65, 0]); // lower neck bridge (eliminates floating-head gap from torso top 0.58 to head 0.78)
   const dz = -hfz - 0.006;
   const ink = k.mat("#16202a"), scarC = k.mat(shade(skin, 0.62).lerp(new THREE.Color("#7a2a22"), 0.4));
   // eyes (individual meshes: they animate) are made after flush with batch off
@@ -243,7 +244,7 @@ export function dressAvatar(rig: Rig, c: CharacterConfig): DressResult {
   if (helm === 0) { k.cyl(head, 0.1, 0.17, 0.16, 8, mTin, [0, 0.32, 0]); k.cyl(head, 0.21, 0.21, 0.02, 8, mTin, [0, 0.25, 0]); lampPos = [0, 0.33, -0.16]; }
   else if (helm === 1) { k.sph(head, 0.17, mYellow, [0, 0.25, 0], 8, 4, [0, Math.PI / 2]); k.box(head, 0.34, 0.02, 0.3, mYellow, [0, 0.25, -0.03]); k.box(head, 0.05, 0.03, 0.34, k.mat("#b58612"), [0, 0.42, 0]); lampPos = [0, 0.32, -0.17]; }
   else if (helm === 2) { k.box(head, 0.25, 0.08, 0.26, mCloth, [0, 0.29, 0.005]); k.box(head, 0.23, 0.02, 0.1, mCloth, [0, 0.26, -0.17]); lampPos = [0, 0.29, -0.14]; }
-  else if (helm === 3) { k.box(head, 0.3, 0.36, 0.3, mHood, [0, 0.15, 0.015]); k.cyl(head, 0.05, 0.065, 0.12, 6, mMetal, [0, 0.07, -0.19], [Math.PI / 2, 0, 0]); const lens = k.mat("#10161a", { emissive: 0.6 }); k.cyl(head, 0.045, 0.045, 0.02, 6, lens, [-0.065, 0.17, -0.155], [Math.PI / 2, 0, 0]); k.cyl(head, 0.045, 0.045, 0.02, 6, lens, [0.065, 0.17, -0.155], [Math.PI / 2, 0, 0]); k.box(head, 0.03, 0.2, 0.03, mMetal, [0.12, -0.06, -0.1], [0, 0, 0.3]); lampPos = [0, 0.31, -0.16]; }
+  else if (helm === 3) { k.box(head, 0.3, 0.36, 0.3, mHood, [0, 0.15, 0.015]); k.box(head, 0.24, 0.16, 0.24, mHood, [0, -0.08, 0.015]); k.cyl(head, 0.05, 0.065, 0.12, 6, mMetal, [0, 0.07, -0.19], [Math.PI / 2, 0, 0]); const lens = k.mat("#10161a", { emissive: 0.6 }); k.cyl(head, 0.045, 0.045, 0.02, 6, lens, [-0.065, 0.17, -0.155], [Math.PI / 2, 0, 0]); k.cyl(head, 0.045, 0.045, 0.02, 6, lens, [0.065, 0.17, -0.155], [Math.PI / 2, 0, 0]); k.box(head, 0.03, 0.2, 0.03, mMetal, [0.12, -0.06, -0.1], [0, 0, 0.3]); lampPos = [0, 0.31, -0.16]; }
   else if (helm === 4) { k.box(head, 0.25, 0.03, 0.26, mBelt, [0, 0.26, 0.005]); lampPos = [0, 0.27, -0.14]; }
   else if (helm === 5) { const bc = k.mat(hatC ?? new THREE.Color("#4a4a52")); k.sph(head, 0.155, bc, [0, 0.235, 0.005], 7, 4, [0, Math.PI / 2]); k.box(head, 0.255, 0.06, 0.265, k.mat(shade(hatC ?? new THREE.Color("#4a4a52"), 0.8)), [0, 0.235, 0.005]); k.sph(head, 0.03, bc, [0, 0.395, 0.005], 4, 3); lampPos = [0, 0.28, -0.15]; }
   else if (helm === 6) { const hc = k.mat(shade(coat, 0.9)); k.box(head, 0.3, 0.1, 0.3, hc, [0, 0.27, 0.01]); k.box(head, 0.3, 0.38, 0.08, hc, [0, 0.1, 0.16]); k.box(head, 0.05, 0.3, 0.28, hc, [-0.15, 0.13, 0.02]); k.box(head, 0.05, 0.3, 0.28, hc, [0.15, 0.13, 0.02]); lampPos = [0, 0.31, -0.14]; }

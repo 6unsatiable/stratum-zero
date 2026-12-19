@@ -5,6 +5,17 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Visuals
+- Fixed `seepage` overhead pipes and `sub_basalt` wall conduits sticking horizontally across corridors on W/E walls (cylinder Euler rotation bug).
+- Fixed `scribble_core` graphite wall hatch and floor strokes rendering in random pastel RGB colors instead of monochrome charcoal/graphite.
+- Fixed static decor crates sampling misaligned world-space UVs; crates now use per-face local UVs with enriched wooden slats, diagonal braces, and iron corner plates.
+- Fixed the floating-head neck gap on avatars (and gas-mask hood skirt) between torso and head without shifting creator thumbnail framing.
+- Framed `sub_basalt` breaker cabinets with oxidized steel bezels and proper vertical toggle levers so they stand out cleanly from concrete walls, and framed the spawn lift console screen.
+- Lowered flat sprite emissive lift so ink-black creatures keep deep dark silhouettes while pale chalk rims, eyes, smiles, and searchlights still pop clearly; enriched `eye_cluster` contrast and `occupant` mask shading.
+- Refined procedural wall, floor, and mirror textures (`coal`, `timber`, `concrete`, `rust`, `copper`, `floor_dirt`, `floor_mud`, `mirror`) to reduce repeating seams and headlamp glare.
+
 ## [0.5.0] - 2026-12-19
 
 ### Security
