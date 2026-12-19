@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- Dread Card pixel-art emblems, numerals, and hazard seals on the exit draft cards (`client/src/ui/cardArt.ts`, `cardArt.css`).
+
 ## [0.6.0] - 2026-12-19
 
 ### Fixed

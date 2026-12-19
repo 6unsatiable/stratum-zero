@@ -1,5 +1,7 @@
 import type { ServerMsg } from "@stratum/shared";
 import { h, clear } from "./dom";
+import { renderCardArt } from "./cardArt";
+import "./cardArt.css";
 
 type Offer = Extract<ServerMsg, { t: "cards_offer" }>;
 
@@ -57,7 +59,7 @@ export class CardDraft {
     const cards = m.offers.map((c, i) => h("button", {
       class: `cd-card${c.boon ? " boon" : " curse"}${this.mine === c.id ? " mine" : ""}${m.picked === c.id ? " picked" : ""}${m.picked && m.picked !== c.id ? " lost" : ""}`,
       type: "button", disabled: !!m.picked, on: { click: () => this.vote(c.id) },
-    }, h("span", { class: "cd-k" }, String(i + 1)), h("b", { class: "cd-n" }, c.name), h("span", { class: "cd-d" }, c.desc),
+    }, h("span", { class: "cd-k" }, String(i + 1)), renderCardArt(c.id, !!c.boon), h("b", { class: "cd-n" }, c.name), h("span", { class: "cd-d" }, c.desc),
       h("span", { class: "cd-v" }, tally.get(c.id) ? `${tally.get(c.id)} vote${tally.get(c.id)! > 1 ? "s" : ""}` : "")));
     this.el.append(h("div", { class: "px cd-box" },
       h("div", { class: "cd-h" }, h("span", { class: "k" }, "DREAD CARD"), h("b", null, m.picked ? "The squad has chosen" : "Choose what follows you down"), this.timer),

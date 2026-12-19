@@ -1,0 +1,59 @@
+.cd-art {
+  display: flex;
+  flex-direction: column;
+  gap: .3em;
+  padding: .35em .4em .4em;
+  border: 1px solid #353026;
+  background:
+    repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0 1px, transparent 1px 3px),
+    radial-gradient(circle at 50% 60%, rgba(216,155,50,.12), rgba(12,10,8,.92));
+}
+.cd-art.boon { border-color: rgba(124,214,138,.42); background:
+  repeating-linear-gradient(0deg, rgba(255,255,255,.02) 0 1px, transparent 1px 3px),
+  radial-gradient(circle at 50% 60%, rgba(124,214,138,.14), rgba(12,15,12,.92)); }
+.cd-art.curse { border-color: rgba(217,106,90,.42); background:
+  repeating-linear-gradient(0deg, rgba(255,255,255,.02) 0 1px, transparent 1px 3px),
+  radial-gradient(circle at 50% 60%, rgba(217,106,90,.16), rgba(18,10,10,.92)); }
+
+.cd-art-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: .62em;
+  letter-spacing: .12em;
+  opacity: .85;
+}
+.cd-num { color: var(--amber); font-weight: 700; }
+.cd-seal { color: var(--bone); opacity: .78; }
+
+.cd-art-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: .15em 0;
+}
+.cd-art-icon svg {
+  width: 42px;
+  height: 42px;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,.75));
+}
+
+.cd-card.mine .cd-art,
+.cd-card:hover:not(:disabled) .cd-art {
+  border-color: var(--amber);
+}
+.cd-card.picked .cd-art {
+  border-color: #7cd68a;
+}
+
+@media (max-height: 430px) {
+  .cd-art { padding: .2em .3em; gap: .15em; }
+  .cd-art-icon svg { width: 28px; height: 28px; }
+}
+@media (max-width: 520px) {
+  .cd-art { flex-direction: row; align-items: center; justify-content: space-between; padding: .25em .45em; }
+  .cd-art-top { flex-direction: column; align-items: flex-start; gap: .1em; }
+  .cd-art-icon { padding: 0; }
+  .cd-art-icon svg { width: 30px; height: 30px; }
+}
