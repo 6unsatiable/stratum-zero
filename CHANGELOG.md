@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- First-person viewmodel item poses across all 28 items: removed the intrusive vertical left-arm grab on one-handed items (`pickaxe`, `shovel`, `road_flare`, `smoke_flare`, `med_kit`), fixed the two-handed left shoulder angle for `sledgehammer` and `blast_charge`, oriented `survey_compass`, `mine_log`, `gem_geode`, and `ore_chunk` toward the camera, scaled small handhelds for readability, and scaled grip root X offsets with aspect ratio so melee tools stay in frame in portrait (`390x844`), landscape (`844x390`), and desktop (`1280x720`).
+
 ## [0.6.0] - 2026-12-19
 
 ### Fixed

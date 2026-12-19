@@ -36,7 +36,8 @@ const entities = new EntityRenderer();
 scene.add(entities.group); entities.setCamera(camera);
 entities.setPlayerConfigs({ mate1, mate2 });
 const view = new ViewModel(myCfg);
-camera.add(view.group);
+renderer.attachViewmodel(view.group);
+view.setAspect(window.innerWidth / Math.max(1, window.innerHeight));
 const mirrors = new MirrorRig(scene);
 const selfAvatar = new Avatar(myCfg, { beam: false });
 scene.add(selfAvatar.group);
@@ -115,7 +116,7 @@ renderer.setLucidity(Number(q.get("luc") ?? 100));
 renderer.setBlur(Number(q.get("blur") ?? 0));
 let luc = Number(q.get("luc") ?? 100);
 
-function resize() { renderer.resize(window.innerWidth, window.innerHeight); camera.aspect = renderer.width / renderer.height; camera.updateProjectionMatrix(); }
+function resize() { renderer.resize(window.innerWidth, window.innerHeight); camera.aspect = renderer.width / renderer.height; camera.updateProjectionMatrix(); view.setAspect(renderer.width / Math.max(1, renderer.height)); }
 window.addEventListener("resize", resize); resize();
 window.addEventListener("keydown", (e) => {
   if (e.code === "BracketRight") load(floorNo + 1);
