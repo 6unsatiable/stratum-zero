@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 // Floor-feature e2e: real Chromium against the real server. Hazards, status strip, scripted events, feature visuals, ore, delta item sync.
 //   node e2e/features.mjs          (or: npm run test:e2e:features)
-import { chromium, BROWSER_ARGS, startStack, check, results, section, newPage, G, shot as rawShot, waitFor, openGame, soloRun, sleep } from "./lib.mjs";
+import { parseShard, chromium, BROWSER_ARGS, startStack, check, results, section, newPage, G, shot as rawShot, waitFor, openGame, soloRun, sleep } from "./lib.mjs";
 // screenshots are evidence, not assertions: a starved swiftshader frame must not fail the run
 const shot = (page, name) => rawShot(page, name).catch(() => console.log(`    (screenshot ${name} skipped)`));
 
+// one indivisible scenario: with SHARD=i/n only shard 1 runs it, the others are no-ops (so SHARD=* can be applied to every runner)
+const sh = parseShard();
+if (sh && sh.i !== 1) { console.log(`shard ${sh.i}/${sh.n}: nothing to run here (features runs in shard 1)`); process.exit(0); }
 const S = await startStack();
 const browser = await chromium.launch({ args: BROWSER_ARGS });
 try {

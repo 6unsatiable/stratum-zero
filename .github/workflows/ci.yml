@@ -2,17 +2,22 @@ name: CI
 on:
   push:
   pull_request:
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
+          cache: npm   # caches ~/.npm keyed on package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: npm run build
-      - run: npm test
+      - run: npm run test:quick   # fast fail: typecheck + shared/accounts/bot tests in parallel
+      - run: npm run test:unit    # every shared + server unit test, in parallel
       - run: npm run test:leak

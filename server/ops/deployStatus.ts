@@ -4,7 +4,7 @@ import { join } from "node:path";
 /** Public, non-sensitive summary of the last deploy, written by deploy/auto-update.sh to $DATA_DIR/deploy-status.json. */
 export interface DeployStatus { commit: string; time: string; ok: boolean; checks: Record<string, boolean>; lastError: string | null }
 
-let cache: { at: number; mtime: number; value: DeployStatus | null } | null = null;
+let cache: { at: number; value: DeployStatus | null } | null = null;
 
 export function readDeployStatus(): DeployStatus | null {
   const now = Date.now();

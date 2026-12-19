@@ -22,6 +22,28 @@ export const { chromium } = resolvePlaywright();
 // swiftshader flags make WebGL work on GPU-less CI machines.
 export const BROWSER_ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"];
 
+// ───────────── sharding ─────────────
+/** SHARD=i/n (1-based, e.g. SHARD=2/3). Returns {i,n} or null when unset. */
+export function parseShard(spec = process.env.SHARD) {
+  if (!spec) return null;
+  const m = /^(\d+)\/(\d+)$/.exec(String(spec).trim());
+  if (!m || +m[1] < 1 || +m[2] < 1 || +m[1] > +m[2]) throw new Error(`bad SHARD "${spec}" (expected i/n with 1 <= i <= n, e.g. 2/3)`);
+  return { i: +m[1], n: +m[2] };
+}
+/**
+ * Deterministic partition of weighted items (greedy longest-first into the lightest bin), so every shard computes the same split
+ * and the union of all shards is exactly the full list. Returns the items belonging to shard i, in their original order.
+ */
+export function shardItems(items, weightOf, shard) {
+  if (!shard) return items;
+  const bins = Array.from({ length: shard.n }, () => ({ w: 0, names: new Set() }));
+  for (const it of [...items].sort((a, b) => weightOf(b) - weightOf(a) || String(a).localeCompare(String(b)))) {
+    const bin = bins.reduce((m, b) => (b.w < m.w ? b : m));
+    bin.w += weightOf(it); bin.names.add(it);
+  }
+  return items.filter((it) => bins[shard.i - 1].names.has(it));
+}
+
 function freePort() {
   return new Promise((res, rej) => {
     const s = createServer();

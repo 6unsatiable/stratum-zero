@@ -2,13 +2,17 @@
 // STRATUM ZERO end-to-end playthrough. Drives real headless Chromium (swiftshader WebGL) against the real server.
 //   npm run test:e2e                    all scenarios
 //   node e2e/playthrough.mjs solo mp    only the named scenarios
+//   SHARD=2/3 node e2e/playthrough.mjs   only the 2nd of 3 balanced slices of the scenarios (npm run test:e2e:parallel runs them all)
 //   E2E_SOAK_MS=240000 node e2e/playthrough.mjs soak     long leak/console soak (default 25s)
 // Screenshots land in e2e/out/. Exit code is non-zero when any check fails.
-import { chromium, BROWSER_ARGS, startStack, check, results, section, newPage, G, shot, waitFor, openGame, skipTitle, registerAccount, passAuthGate, soloRun, self, dbg, sleep, OUT } from "./lib.mjs";
+import { parseShard, shardItems, chromium, BROWSER_ARGS, startStack, check, results, section, newPage, G, shot, waitFor, openGame, skipTitle, registerAccount, passAuthGate, soloRun, self, dbg, sleep, OUT } from "./lib.mjs";
 import { WebSocket } from "ws";
 
 const want = new Set(process.argv.slice(2).filter((a) => !a.startsWith("-")));
-const run = (name) => want.size === 0 || want.has(name);
+const shard = parseShard();
+const named = (name) => want.size === 0 || want.has(name);
+// rough relative run time (seconds) per scenario, used only to balance shards
+const WEIGHT = { solo: 45, loop: 120, mp: 60, lobby: 15, bestiary: 40, items: 60, extract: 40, foreman: 30, lucidity: 40, menu: 30, mobile: 40, soak: 40, perf: 40, accounts: 30 };
 const hold = async (page, code, ms) => { await page.keyboard.down(code); await sleep(ms); await page.keyboard.up(code); };
 const num = (v) => Math.round(v * 100) / 100;
 
@@ -1201,8 +1205,10 @@ async function main() {
       ["perf", scenarioPerf],
       ["accounts", scenarioAccounts],
     ];
+    const mine = new Set(shardItems(all.map(([n]) => n).filter(named), (n) => WEIGHT[n] ?? 30, shard));
+    if (shard) console.log(`shard ${shard.i}/${shard.n}: ${[...mine].join(" ") || "(none)"}`);
     for (const [name, fn] of all) {
-      if (!run(name)) continue;
+      if (!mine.has(name)) continue;
       try { await fn(S, browser); } catch (e) { check(`scenario ${name} crashed`, false, (e.stack || String(e)).split("\n").slice(0, 4).join(" | ")); }
     }
   } catch (e) {

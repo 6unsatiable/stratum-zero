@@ -8,6 +8,7 @@ import { logger, patchConsole } from "./ops/log";
 import { attachSource, counters, startSampler } from "./ops/metrics";
 import { handleOpsRequest } from "./ops/http";
 import { startWatchdog } from "./ops/watchdog";
+import { startUpdateNotice } from "./ops/updateNotice";
 import { installGracefulShutdown, installProcessGuards, registerShutdownFlush } from "./ops/lifecycle";
 import { flushDefaultStore, getStore } from "./accounts/store";
 import { getVersion } from "./ops/version";
@@ -121,7 +122,7 @@ wss.on("connection", (ws: WebSocket, req) => {
 });
 
 attachSource({ rooms: () => rooms.values(), clients: () => wss.clients.size });
-const stopTimers = [startSampler(), startWatchdog((r) => { if (rooms.get(r.code) === r) rooms.delete(r.code); })];
+const stopTimers = [startSampler(), startWatchdog((r) => { if (rooms.get(r.code) === r) rooms.delete(r.code); }), startUpdateNotice(() => rooms.values())];
 registerShutdownFlush("accounts", flushDefaultStore);
 // deploy/smoke-test.sh creates throwaway "smoke_*" accounts; drop them once they are 10 minutes old.
 const smokeSweep = setInterval(() => { try { getStore().pruneSmokeAccounts(); } catch { /* store not ready */ } }, 300_000);
