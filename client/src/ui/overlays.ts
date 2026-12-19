@@ -20,7 +20,7 @@ export class Modal {
   close() { if (!this.isOpen) return; this.el.classList.add("hidden"); this.onClose?.(); }
 }
 
-export interface ElevatorData { open: boolean; floor: number; banked: number; carried: number; multiplier: number }
+export interface ElevatorData { open: boolean; floor: number; banked: number; carried: number; multiplier: number; /** campaign bottom: nothing deeper to push to */ final?: boolean }
 
 /** Freight Elevator Bank / Push / Extract panel. */
 export class ElevatorPanel {
@@ -46,7 +46,9 @@ export class ElevatorPanel {
           h("div", null, h("span", { class: "k" }, "CARRIED"), h("b", { class: "carried" }, money(d.carried))),
           h("div", null, h("span", { class: "k" }, "BANKED"), h("b", { class: "banked" }, money(d.banked)))),
         btn("bank", "B", "BANK", d.carried > 0 ? `Send your loot up: +${money(bankNow)} (${money(d.carried)} x${m.toFixed(1)}).` : "Nothing to bank yet.", "Safe even if the squad wipes. Everyone in the lift banks.", "bank", d.carried <= 0),
-        btn("push", "N", "PUSH DEEPER", `Descend to floor ${d.floor + 1} keeping everything. Next lift pays x${nm.toFixed(1)}.`, "Unbanked loot is lost if you die. Enemies grow worse.", "push"),
+        d.final
+          ? btn("push", "N", "THE BOTTOM", "The mine ends here. There is nothing deeper to push to.", "Extract to take your haul home.", "push", true)
+          : btn("push", "N", "PUSH DEEPER", `Descend to floor ${d.floor + 1} keeping everything. Next lift pays x${nm.toFixed(1)}.`, "Unbanked loot is lost if you die. Enemies grow worse.", "push"),
         btn("extract", "X", "EXTRACT", `End the run and go home with ${money(extractNow)}.`, "Safe. Ends the run for the whole squad: everyone alive is paid out.", "extract")));
   }
 }

@@ -381,3 +381,8 @@ body.reduce-flicker .lamppip.low i { animation: none; }
 .cd-f { font-size: .75em; opacity: .7; }
 @media (max-height: 430px) { .cards { top: 17%; transform: translate(-50%, 0); width: min(46em, 52vw); } .cd-box { padding: .5em; gap: .35em; } .cd-card { min-height: 0; padding: .4em; } .cd-d { font-size: .7em; } }
 @media (max-width: 520px) { .cd-row { grid-template-columns: 1fr; } .cd-card { min-height: 0; } }
+
+/* hub run setup disclosure (solo mode / Dread / mutators) */
+.runsetup { border: 1px solid var(--faint); background: rgba(0,0,0,.25); padding: .4em .7em; }
+.runsetup > summary { cursor: pointer; color: #d8cfb4; font-size: .82em; letter-spacing: .06em; text-transform: uppercase; }
+.runsetup[open] > summary { margin-bottom: .4em; }

@@ -5,6 +5,19 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- Squad at the exit: the use key no longer gets eaten by "Clasp hands" when a teammate stands next to you in the lift or elevator room.
+- Dread tier is now stamped on the run stats at the real run start (it recorded the previous run's tier, so Dread achievements and the Dread unlock gate lagged one run behind).
+- Resume Run keeps the Dread Cards, Dread tier and mutators the run had (they were silently dropped).
+- Hub: Solo Descent now has the run setup (mode, Dread, mutators); before, only a room host could pick Endless or mutators. The mutator picker no longer snaps shut when the lobby refreshes.
+- Freight Elevator on floor 12 shows "The bottom" instead of an enabled PUSH that did nothing.
+- Wording: floor card and surge event no longer say "elevator" on lift floors; hub blurb says nine minutes; Abandon confirm explains saved runs; breaker step added to Training; touch hints no longer mention mouse buttons or B/N/X.
+
+### Added
+- `npm run test:flow -w server`: a gameplay-flow test (squad draft/downed/host-leave/reconnect/second run, endless past floor 12; `solo` plays floors 1-12).
+
 ## [0.4.0] - 2026-12-19
 
 ### Added

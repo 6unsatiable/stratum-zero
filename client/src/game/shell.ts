@@ -239,11 +239,11 @@ export class Shell {
   hintFirstPickup() { this.hints.trigger("ob_pickup", `Loot goes in your pack. Only banked loot is safe: the elevator banks it.`); }
   markOnboardSeen() { for (const id of ["ob_pickup", "ob_sight", "ob_stamina", "ob_luc"]) prefs.markHint(id); }
   onboardTick(c: { stamina: number; lucidity: number; nearestEnemy: number }) {
-    if (c.nearestEnemy < 16) this.hints.trigger("ob_sight", `Something is out there. Swing with left mouse, back away from the light, and hold Right Mouse to check if it is real.`);
+    if (c.nearestEnemy < 16) this.hints.trigger("ob_sight", isMobileDevice ? `Something is out there. Tap the big button to swing, back away from the light, and hold the eye button to check if it is real.` : `Something is out there. Swing with left mouse, back away from the light, and hold Right Mouse to check if it is real.`);
     if (c.stamina < 20) this.hints.trigger("ob_stamina", "Out of breath. Sprinting drains stamina and makes noise. Stop to recover.");
     if (c.lucidity < 60) this.hints.trigger("ob_luc", "Lucidity is slipping. Keep the lamp lit, stay near flares and teammates. Low Lucidity makes the mine lie.");
   }
-  hintElevator() { this.hints.trigger("elevator", "Freight Elevator: B banks your loot, N pushes deeper, X extracts. Unbanked loot dies with you."); this.tutorial.noteElevator(); }
+  hintElevator() { this.hints.trigger("elevator", isMobileDevice ? "Freight Elevator: Bank saves your loot, Push goes deeper for a bigger multiplier, Extract ends the run with your haul. Unbanked loot dies with you." : "Freight Elevator: B banks your loot, N pushes deeper, X extracts. Unbanked loot dies with you."); this.tutorial.noteElevator(); }
   hintFakeCrate() { this.hints.trigger("fake_crate", "That crate was a hallucination. A Pocket Watch makes fake loot jitter before you open it."); }
   spectBarHide() { this.spect.classList.add("hidden"); }
   resetRun() { this.seenTeammateDown.clear(); this.darkFor = 0; this.watchingWhileDown = false; this.sbToggle = false; this.feed.clear(); this.captions.clear(); this.wheel.close(); this.hints.clear(); }

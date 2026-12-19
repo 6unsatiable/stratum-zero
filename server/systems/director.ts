@@ -1,4 +1,4 @@
-import { MAX_SHARED_ENEMIES, TICK_MS, bfs, epochFor, isWalkable, mulberry32, mutatorExtras, worldToCell, type Ambush, type EnemyId } from "@stratum/shared";
+import { MAX_SHARED_ENEMIES, TICK_MS, bfs, epochFor, hasFreightElevator, isWalkable, mulberry32, mutatorExtras, worldToCell, type Ambush, type EnemyId } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { cellCenter } from "./pathing";
 import { Pacing, beatFor, foremanDue, type Beat } from "./pacing";
@@ -191,7 +191,7 @@ export class Director {
     w.powerReadyTick = room.tick + ticks(ms);
     this.flickerUntil = w.powerReadyTick;
     w.dirty = true;
-    room.broadcast({ t: "event", kind: "power_flicker", ms, text: "Power surging! Hold the line while the elevator stabilises." });
+    room.broadcast({ t: "event", kind: "power_flicker", ms, text: hasFreightElevator(room.floor) ? "Power surging! Hold the line while the elevator stabilises." : "Power surging! Something heard that. Get to the lift." });
     const ex = room.level.exit;
     const [exx, exz] = cellCenter(ex.x, ex.y);
     room.emitNoise(exx, exz, 70, "", "surge");

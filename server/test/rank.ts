@@ -6,7 +6,7 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { emptyProfile, emptyRunStats, rankFor, type CharacterConfig, type RunStats } from "@stratum/shared";
+import { CARD_BY_ID, emptyProfile, emptyRunStats, rankFor, type CharacterConfig, type RunStats } from "@stratum/shared";
 import { AccountStore } from "../accounts/store";
 import { AccountService, setAccountService } from "../accounts/service";
 import { allowedTierFor, progressionFields, runRewardsFor, settleProgression, setLoadout, startItemFor, traitAllowed } from "../accounts/progression";
@@ -124,7 +124,16 @@ ok(fresh.meta.loadout!.startItem === null, "rank-0 account cannot equip a start 
   const rd = fakeRoom() as never as { runSeed: number };
   beginRun(rd as never, acct, "daily", false, false);
   ok(rw.runSeed !== (rd as { runSeed: number }).runSeed && rw.runSeed !== 0, "weekly runs use the weekly seed, daily the daily seed");
+  // resume keeps what the run had: Dread Cards, tier and mutators ride in the run save
+  const cardId = [...CARD_BY_ID.keys()][0]!;
+  svc.checkpoint(acct, "run-resume", 77, 4, 0, "normal", undefined, [cardId, "not_a_card"], 2, ["pay_day"]);
+  const rr = fakeRoom() as never as { cards: string[]; floor: number; runId: string };
+  beginRun(rr as never, acct, "normal", true);
+  ok(rr.runId === "run-resume" && rr.floor === 4, "resume restores the saved run id and floor");
+  ok(rr.cards.length === 1 && rr.cards[0] === cardId, "resume restores the Dread Cards (unknown ids dropped)");
+  ok(svc.runOf(acct)?.tier === 2 && svc.runOf(acct)?.mutators?.[0] === "pay_day", "the run save carries tier and mutators for the room to re-apply");
 }
+
 
 if (failures) { console.error(`${failures} check(s) failed`); process.exit(1); }
 console.log("rank: all passed");
