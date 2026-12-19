@@ -155,7 +155,7 @@ async function main() {
   const cashBefore = alice2.meta.cash;
   (room2 as any).endRun("extract");
   const end = A2.ws.last("run_end");
-  ok(!!end && end.earned >= 77 && alice2.meta.cash === cashBefore + end.earned, `run_end earned (${end?.earned}) credited server-side`);
+  ok(!!end && end.earned >= 77 && alice2.meta.cash === cashBefore + end.earned + (end.rewards?.cash ?? 0), `run_end earned (${end?.earned}) credited server-side`);
   ok(!alice2.run && A2.ws.last("profile")?.hasRunSave === false, "extract clears run save");
   ok(G2.p!.meta.cash === (G2.ws.last("run_end")?.earned ?? -1), "guest earnings credited to throwaway profile only");
 

@@ -1,3 +1,5 @@
+import { MUTATORS, pickUniversalMutators } from "./mutators";
+import { mulberry32 } from "./rng";
 /** Daily seeded run: everyone who picks "Daily" on the same UTC date descends the same mine. */
 export function dailyId(d: Date = new Date()): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
@@ -9,4 +11,45 @@ export function dailySeed(id: string = dailyId()): number {
   const s = `stratum-daily:${id}`;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
   return h >>> 0;
+}
+
+// ───────────── Daily / weekly mutators and streak helpers (pure, deterministic) ─────────────
+
+
+const fnv = (s: string): number => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h >>> 0;
+};
+
+/** ISO-8601 week of a UTC date as "YYYY-Www" (weeks start Monday UTC; the week-year is the year of its Thursday). */
+export function weeklyId(d: Date = new Date()): string {
+  const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  const dow = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - dow);
+  const yearStart = Date.UTC(t.getUTCFullYear(), 0, 1);
+  const week = Math.ceil(((t.getTime() - yearStart) / 86_400_000 + 1) / 7);
+  return `${t.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+}
+/** Run seed for the weekly contract: FNV-1a over "stratum-weekly:<YYYY-Www>". */
+export function weeklySeed(id: string = weeklyId()): number { return fnv(`stratum-weekly:${id}`); }
+
+/** The day's single forced mutator (universal: ignores rank). */
+export function dailyMutators(id: string = dailyId()): string[] {
+  const rng = mulberry32(fnv(`stratum-daily-mut:${id}`));
+  return [MUTATORS[Math.floor(rng() * MUTATORS.length)]!.id];
+}
+/** The week's three non-conflicting mutators (universal). Weekly runs also force tier 1. */
+export function weeklyMutators(id: string = weeklyId()): string[] {
+  const rng = mulberry32(fnv(`stratum-weekly-mut:${id}`));
+  const pool = MUTATORS.map((m) => m.id);
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [pool[i], pool[j]] = [pool[j]!, pool[i]!]; }
+  return pickUniversalMutators(pool).slice(0, 3);
+}
+export const WEEKLY_TIER = 1;
+
+/** Whole UTC days from dayId `a` to `b` ("YYYY-MM-DD"). NaN for malformed input. */
+export function dayDiff(a: string, b: string): number {
+  const pa = Date.parse(`${a}T00:00:00Z`), pb = Date.parse(`${b}T00:00:00Z`);
+  return Math.round((pb - pa) / 86_400_000);
 }
