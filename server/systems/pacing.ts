@@ -1,4 +1,4 @@
-import { PACING, TICK_MS, type Vec3 } from "@stratum/shared";
+import { CAMPAIGN_FLOORS, PACING, TICK_MS, beatData, microMeanMs, type Vec3 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import type { Player } from "../rooms/state";
 import { round2 } from "../rooms/state";
@@ -13,9 +13,8 @@ import { round2 } from "../rooms/state";
 export type PacingState = "build" | "peak" | "relax";
 
 /**
- * Floor beat table (DEPTH_REPLAYABILITY 5.1): one headline per floor so a run has a shape. Pure data + a pure lookup, consumed by the
- * Director. Campaign floors 1..12 are hand authored; deeper floors use `epoch` rules. (P5 may later publish the same table in
- * shared/pacingCurve.ts; swap the import then. Tuning-row changes (hound counts, dmg) live in constants.ts TABLE, not here.)
+ * Per-floor director view of P5's beat table (`shared/pacingCurve.ts` is the single source of truth: headline, Foreman thresholds, rest stop,
+ * tremor, ambushes). This adds only what the runtime derives from it: the epoch Foreman start and the endless micro-event tightening.
  */
 export interface Beat {
   floor: number;
@@ -28,44 +27,26 @@ export interface Beat {
   restStopMs: number;
   /** Chance of a scripted `tremor` set piece on this floor. */
   tremorP: number;
-  /** Floor of the blackout / whisper-storm chance (applied as max with the tuning row). */
-  blackoutMin: number;
-  /** Scales the micro-event gap (<1 = more frequent). */
+  /** Ambushes in the floor's long hall (2 on floor 10: the second is a director wave from behind). */
+  ambushes: number;
+  /** Scales the micro-event gap (<1 = more frequent): endless floors run 25% tighter. */
   microMult: number;
 }
-const B = (floor: number, headline: string, o: Partial<Omit<Beat, "floor" | "headline">> = {}): Beat =>
-  ({ floor, headline, foremanAtFrac: null, foremanAtMs: null, restStopMs: 0, tremorP: 0, blackoutMin: 0, microMult: 1, ...o });
-export const BEATS: readonly Beat[] = [
-  B(1, "Learn the mine", { microMult: 1.15 }),
-  B(2, "Freight elevator"),
-  B(3, "First mini-boss"),
-  B(4, "First hunter pack"),
-  B(5, "Mimics and the radio room", { tremorP: 0.25 }),
-  B(6, "Mid boss and the vault", { foremanAtFrac: 0.5 }),
-  B(7, "The dark floor", { blackoutMin: 0.7 }),
-  B(8, "The Foreman hunts earlier", { foremanAtFrac: 0.55 }),
-  B(9, "Rest stop", { restStopMs: 60_000, microMult: 1.2 }),
-  B(10, "The long hall", { microMult: 0.9 }),
-  B(11, "Everything at once", { microMult: 0.85 }),
-  B(12, "Foreman's Rest", { foremanAtMs: 30_000, microMult: 0.8 }),
-];
 /** Epoch 4+ (floor 28+): the Foreman chases from the start of every floor. */
 export const EPOCH_FOREMAN_START_MS = 20_000;
 
-/** Beat for a floor (deeper floors get a synthetic beat from their epoch). Pure. */
+/** Beat for a floor (deeper floors get their epoch's rules). Pure; derived from the shared beat table. */
 export function beatFor(floor: number, epoch = 0): Beat {
-  const f = Math.max(1, Math.floor(floor));
-  const base = f <= BEATS.length ? BEATS[f - 1]! : B(f, "Endless", { microMult: 0.75 });
+  const f = Math.max(1, Math.floor(floor)), d = beatData(f);
+  const base: Beat = {
+    floor: f, headline: d.title || "The Deep", foremanAtFrac: d.foremanStartRemaining ?? null, foremanAtMs: d.foremanChaseAtMs ?? null,
+    restStopMs: d.restStopMs ?? 0, tremorP: d.tremor ?? 0, ambushes: d.ambushes ?? 1, microMult: f > CAMPAIGN_FLOORS ? 0.75 : 1,
+  };
   if (epoch >= 4) {
     // The rest stop only delays the chase (the Foreman never starts inside it), see DIRECTOR REVIEW 6.
     return { ...base, foremanAtMs: Math.max(base.restStopMs + 5000, Math.min(base.foremanAtMs ?? Infinity, EPOCH_FOREMAN_START_MS)) };
   }
   return base;
-}
-
-/** Mean gap (ms) between clear-band micro events: max(55 s, 170 s - 28 s * (floor - 1)), scaled by the beat. Pure. */
-export function microMeanMs(floor: number, beatMult = 1): number {
-  return Math.max(55_000, 170_000 - 28_000 * (Math.max(1, floor) - 1)) * beatMult;
 }
 
 /** Whether a Foreman should be released now. Pure; the earliest of every source wins (thresholds never stack). */
@@ -82,6 +63,7 @@ export function joltWindow(state: PacingState, intensity: number, relaxLeftFrac:
   return state === "relax" ? relaxLeftFrac <= 0.25 : intensity < 0.35;
 }
 export const JOLT_RELAX_MS = 60_000;
+export { microMeanMs };
 const FAST = process.env.STRATUM_PACING_FAST === "1"; // leak test: micro events every ~1.5 s
 const ticks = (ms: number) => Math.round(ms / TICK_MS);
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
@@ -272,7 +254,7 @@ export class Pacing {
       }
       if (t < s.nextMicro || pl.lucidity < 70 || pl.inWard || room.lucidity.isPinned(pl)) continue;
       if (t - s.lastMicro < ticks(FAST ? 1000 : PACING.microGapMs) || t - s.lastDmgTick < ticks(PACING.postDamageQuietMs)) continue;
-      s.nextMicro = t + ticks(FAST ? 1500 : rnd(0.6, 1.4) * microMeanMs(room.floor, (this.room.director.beat?.microMult ?? 1)));
+      s.nextMicro = t + ticks(FAST ? 1500 : rnd(0.6, 1.4) * microMeanMs(room.floor) * (this.room.director.beat?.microMult ?? 1));
       s.lastMicro = t;
       const k = s.micro++ % 3;
       if (k === 0) s.foot = { until: t + ticks(9000) };

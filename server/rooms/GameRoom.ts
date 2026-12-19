@@ -3,7 +3,7 @@ import type { WebSocket } from "ws";
 import {
   CELL_SIZE, RECONNECT_GRACE_MS, TICK_MS, biomeForFloor, collapseMsForFloor, dailyId, dailySeed, generateLevel, hasFreightElevator,
   hasLineOfSight, isFinalFloor, needsBreaker, pushMultiplier, solidAt, spawnWorldPos, stepPlayer, tuningFor, worldToCell, CARD_BY_ID, CARD_DRAFT_MS, offerCards, themeFor, MAX_TIER,
-  DEFAULT_MUTATOR_FLAGS, epochFor, mutatorFlagsFor, mutatorScoreMult, profileRank,
+  DEFAULT_MUTATOR_FLAGS, epochFor, epochRules, mutatorFlagsFor, type EpochRules, type FloorTuning, mutatorScoreMult, profileRank,
   type ClientMsg, type MutatorFlags, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunMode, type RunPhase, type ServerMsg, type Vec3,
   type ItemView, type Room,
 } from "@stratum/shared";
@@ -23,7 +23,7 @@ import { Director } from "../systems/director";
 import { RunMeta } from "../systems/runMeta";
 import { OccupantSystem } from "../systems/occupant";
 import { MidrunRuntime } from "../systems/midrun";
-import { resolveRunMutators, startMutators, tickMutators } from "../systems/mutatorRuntime";
+import { resolveRunMutators, roomTuning, startMutators, tickMutators } from "../systems/mutatorRuntime";
 import { endFloorEvolution, evoInfoFor, prepareFloorEvolution, resetEvolution, sampleEvolution } from "../systems/evolution";
 import { runRewardsFor, setLoadout } from "../accounts/progression";
 import { netStats } from "../ops/metrics";
@@ -79,7 +79,15 @@ export class GameRoom {
   mutatorFlags: MutatorFlags = { ...DEFAULT_MUTATOR_FLAGS };
   weekly = false;
   draft: { offers: string[]; votes: Map<string, string>; deadlineTick: number } | null = null;
-  get tuning() { return tuningFor(this.floor, this.cards, this.tier, this.mutators); }
+  /** Epoch rules of the current floor (set per floor by startMutators; read by enemyAI / lucidity / mutatorRuntime). */
+  epoch: EpochRules = epochRules(1);
+  private tuningMemo: { key: string; t: FloorTuning } | null = null;
+  /** The floor's full tuning (table + cards + tier + mutators + beat + epoch mix/scaling). Memoised per (floor, cards, tier, mutators). */
+  get tuning(): FloorTuning {
+    const key = `${this.floor}|${this.cards.join(",")}|${this.tier}|${this.mutators.join(",")}`;
+    if (this.tuningMemo?.key !== key) this.tuningMemo = { key, t: roomTuning(this.floor, this.cards, this.tier, this.mutators) };
+    return this.tuningMemo.t;
+  }
   onEmpty: (() => void) | null = null;
   /** Tick cost telemetry (EMA + max since last read) for the load tests. */
   stepAvgMs = 0;
@@ -270,9 +278,10 @@ export class GameRoom {
     if (this.phase !== "hub") return;
     if (!canStart(this, p)) return;
     this.cards = []; this.draft = null;
-    this.tier = resume ? 0 : allowedTier(p, tier);
-    beginRun(this, p, mode, resume); // mode/seed/floor (or the host's saved run), restored players, per-run stats
-    this.weekly = weekly && this.mode === "daily";
+    this.weekly = !resume && weekly && mode === "daily";
+    beginRun(this, p, mode, resume, this.weekly); // mode/seed/floor (or the host's saved run), restored players (+ loadout start item), per-run stats
+    this.weekly = this.weekly && this.mode === "daily";
+    this.tier = resume ? 0 : allowedTier(p, tier, this.mode, this.weekly);
     // run mutators: unknown / locked (host account rank) / conflicting ids are dropped; daily/weekly runs use the day's fixed set (P6 seam); resume keeps none (run saves do not carry them yet)
     this.mutators = resume ? [] : resolveRunMutators(this, mutators, p.accountId ? profileRank(p.meta.profile) : 0);
     this.mutatorFlags = mutatorFlagsFor(this.mutators);

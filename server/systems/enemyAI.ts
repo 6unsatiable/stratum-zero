@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import {
   CELL_SIZE, TICK_MS, ENEMY_STATS, FLINCH, FOREMAN, STRIKE_CONE_DEG, WINDUP_MS, flinchMs, foremanSpeed, ITEMS, LOOT_WEIGHTS, MAX_SHARED_ENEMIES, bfs, isWalkable, mulberry32, resolveCollision, rngShuffle, scaledCount, tuningFor, type FloorTuning,
-  worldToCell, type EnemyId, type Level, type SpawnArch, type Vec3,
+  SPRINT_SPEED, worldToCell, type EnemyId, type Level, type SpawnArch, type Vec3,
 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { applyEvolution, memoryOf, takeSpawnCtx, type SpawnCtx } from "./evolution";
@@ -141,7 +141,7 @@ abstract class Walker extends Enemy {
 
   /** Speed after mutation + mutator multipliers (never raises a non-hound past sprint - 0.3). */
   protected spd(room: GameRoom, base: number, extra = 1): number {
-    return capSpeed(this.archetype, base, this.mods.speedK * (room.mutatorFlags?.hunterSpeedMult ?? 1) * extra);
+    return capSpeed(this.archetype, base, this.mods.speedK * (room.mutatorFlags?.hunterSpeedMult ?? 1) * (this.archetype === "static_husk" ? room.epoch?.huskSpeedMult ?? 1 : 1) * extra);
   }
 
   private howled = false;
@@ -1020,7 +1020,9 @@ export class Foreman extends Enemy {
       if (this.path.length > 1) this.path.shift();
     }
 
-    const speed = this.mode === "sniff" && !seen ? foremanSpeed(this.ageMs, this.squad, false) * 0.8 : foremanSpeed(this.ageMs, this.squad, this.burstLeftMs > 0);
+    // hunterSpeedMult (mutators) applies to the Foreman too, but never past his own ceiling (sprint - margin; the burst keeps its fixed speed)
+    const hm = room.mutatorFlags?.hunterSpeedMult ?? 1, burst = this.burstLeftMs > 0;
+    const speed = Math.min(burst ? FOREMAN.burstSpeed : SPRINT_SPEED - FOREMAN.sprintMargin, (this.mode === "sniff" && !seen ? foremanSpeed(this.ageMs, this.squad, false) * 0.8 : foremanSpeed(this.ageMs, this.squad, burst)) * hm);
     let tx = 0, tz = 0, haveTarget = false;
     while (this.path.length > 1) {
       const [wx, wy] = cellCenter(...this.path[0]!);

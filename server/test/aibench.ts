@@ -7,7 +7,35 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { WebSocket } from "ws";
-import type { CharacterConfig } from "@stratum/shared";
+import { epochFor, tuningFor, type CharacterConfig, type FloorTuning, type SpawnArch } from "@stratum/shared";
+import { roomTuning } from "../systems/mutatorRuntime";
+
+/**
+ * Part 1 (pure, instant): SQUAD DAMAGE INDEX per floor against the PLAN Q bands. The index is the expected damage the roaming threats can
+ * put on a squad per minute of contact: sum over archetypes of count x dmgMult x dps weight x sqrt(hpMult) (tougher monsters stay in contact
+ * longer). `base` = the pre-wave-2 tuning (table + nothing), `now` = what rooms actually use (`roomTuning`). Bands: floors 4-8 within +25%,
+ * 9-12 within +40% of base; endless steps stay smooth (no floor more than +20% over its predecessor, +35% across an epoch boundary).
+ */
+const DPS: Record<SpawnArch, number> = { static_husk: 1.0, spiral_hound: 0.85, mimic: 0.7, grinning_man: 1.2, shadow_tall: 0.5 };
+export const threatIndex = (t: FloorTuning): number =>
+  (Object.keys(DPS) as SpawnArch[]).reduce((a, k) => a + t.counts[k] * DPS[k], 0) * t.dmgMult * Math.sqrt(t.hpMult);
+function bands(): void {
+  let bad = 0; let prev = 0;
+  console.log("floor  epoch  base    now     ratio  step");
+  for (let f = 1; f <= 45; f++) {
+    const b = threatIndex(tuningFor(f)), n = threatIndex(roomTuning(f, [], 0, [])), r = n / b, step = prev ? n / prev : 1;
+    const limit = f <= 3 ? 1.001 : f <= 8 ? 1.25 : f <= 12 ? 1.4 : Infinity;
+    const stepMax = epochFor(f) !== epochFor(f - 1) && f > 13 ? 1.35 : 1.2;
+    const fail = r > limit || (f > 12 && step > stepMax) || (f > 13 && step < 0.92);
+    if (fail) bad++;
+    if (f <= 14 || f % 5 === 3 || fail) console.log(`${String(f).padStart(4)}  ${String(epochFor(f)).padStart(5)}  ${b.toFixed(1).padStart(6)}  ${n.toFixed(1).padStart(6)}  ${r.toFixed(2).padStart(5)}  ${step.toFixed(2).padStart(5)}${fail ? "  <-- OUT OF BAND" : ""}`);
+    prev = n;
+  }
+  if (bad) { console.error(`squad damage index: ${bad} floor(s) out of band`); process.exit(1); }
+  console.log("squad damage index: within the PLAN Q bands (floors 1-3 unchanged, 4-8 <= +25%, 9-12 <= +40%, endless smooth)");
+}
+bands();
+if (process.argv.includes("--bands-only")) process.exit(0);
 
 const PORT = 21000 + Math.floor(Math.random() * 900), ROOM = "AIBENCH";
 const CHAR: CharacterConfig = { bodyBuild: 1, headStyle: 0, hairStyle: 0, skinTone: "#d9b99b", helmet: 0, lampTint: "#fff2cc", outerwear: 0, coatColor: "#6b4f2a", gloveStyle: 0, charm: 0, trait: "skeptic" };
@@ -29,7 +57,7 @@ await sleep(500);
 socks[0]!.send(JSON.stringify({ t: "start" }));
 await sleep(1500);
 await api("collapse", { ms: 1 });
-await sleep(30_000);
+await sleep(Number(process.env.BENCH_MS ?? 30_000));
 const info = await api("info");
-console.log("tick timing (4 players, Foreman active, 30 s): avg " + Number(info.stepAvgMs).toFixed(2) + " ms, max " + Number(info.stepMaxMs).toFixed(2) + " ms (budget 50)");
+console.log("tick timing (4 players, Foreman active, "+(Number(process.env.BENCH_MS ?? 30_000)/1000)+" s): avg " + Number(info.stepAvgMs).toFixed(2) + " ms, max " + Number(info.stepMaxMs).toFixed(2) + " ms (budget 50)");
 server.kill(); process.exit(0);

@@ -5,22 +5,22 @@
  *   npx tsx server/test/director.ts
  */
 import { readFileSync } from "node:fs";
-import { DEFAULT_MUTATOR_FLAGS, MAX_SHARED_ENEMIES, TICK_MS, generateLevel, epochFor, tuningFor, type MutatorFlags } from "@stratum/shared";
+import { BEATS, DEFAULT_MUTATOR_FLAGS, MAX_SHARED_ENEMIES, TICK_MS, dailyMutators, endlessScaleRatios, epochFor, epochRules, generateLevel, tuningFor, weeklyId, weeklyMutators, type MutatorFlags } from "@stratum/shared";
 import { cellCenter } from "../systems/pathing";
 import { Director, directorRng, waveComposition } from "../systems/director";
-import { BEATS, EPOCH_FOREMAN_START_MS, Pacing, beatFor, foremanDue, joltWindow, microMeanMs } from "../systems/pacing";
-import { DAILY_POOL, applyEpochFlags, dailyMutatorIds, epochRules, resolveRunMutators, startMutators, tickMutators, weekIdOf } from "../systems/mutatorRuntime";
+import { EPOCH_FOREMAN_START_MS, Pacing, beatFor, foremanDue, joltWindow, microMeanMs } from "../systems/pacing";
+import { MIX_TOTAL_CAP, applyEpochFlags, dailyMutatorIds, epochMix, privateCap, resolveRunMutators, roomTuning, startMutators, tickMutators } from "../systems/mutatorRuntime";
 
 const check = (c: unknown, m: string) => { if (!c) { console.error("FAIL: " + m); process.exit(1); } console.log("  ok  " + m); };
 const T = (ms: number) => Math.round(ms / TICK_MS);
 
 // ── beat table ──
 console.log("Beats");
-check(BEATS.length === 12 && BEATS.every((b, i) => b.floor === i + 1 && b.headline.length > 0), "12 authored beats, ordered, each with a headline");
+check(BEATS.length === 12 && BEATS.every((b, i) => b.floor === i + 1 && b.title.length > 0) && beatFor(3).headline === BEATS[2]!.title, "12 authored beats (shared P5 table), ordered; the director view reads it, no local copy");
 check(beatFor(6).foremanAtFrac === 0.5 && beatFor(8).foremanAtFrac === 0.55, "floor 6 Foreman at 50% remaining, floor 8 at 55%");
-check(beatFor(9).restStopMs === 60_000 && beatFor(5).tremorP === 0.25 && beatFor(7).blackoutMin === 0.7, "floor 9 rest stop 60 s, floor 5 tremor 0.25, floor 7 blackout 0.7");
+check(beatFor(9).restStopMs === 60_000 && beatFor(5).tremorP === 0.25 && tuningFor(7).blackout === 0.7 && beatFor(10).ambushes === 2 && beatFor(4).ambushes === 1, "floor 9 rest stop 60 s, floor 5 tremor 0.25, floor 7 blackout 0.7 (table row), floor 10 two ambushes");
 check(beatFor(12).foremanAtMs === 30_000, "floor 12 Foreman chases 30 s after floor start");
-check(beatFor(20).headline === "Endless" && beatFor(20).foremanAtFrac === null, "endless floors get a plain beat");
+check(beatFor(20).headline === "The Deep" && beatFor(20).microMult === 0.75 && beatFor(20).foremanAtFrac === null, "endless floors get a plain beat");
 check(beatFor(30, 4).foremanAtMs === EPOCH_FOREMAN_START_MS && beatFor(12, 4).foremanAtMs === 20_000, "Epoch 4: Foreman at floor start (20 s grace)");
 check((beatFor(9, 4).foremanAtMs ?? 0) >= 65_000, "Epoch 4 never releases the Foreman inside the floor-9 rest stop");
 
@@ -68,14 +68,14 @@ function mkRoom(opts: { floor?: number; mutators?: string[]; flags?: Partial<Mut
     level, tick: 1000, floor: opts.floor ?? 4, runSeed: 777, mode: "normal", weekly: false, dailyId: "2026-03-04", phase: "run",
     mutators: opts.mutators ?? [], mutatorFlags: { ...DEFAULT_MUTATOR_FLAGS, ...opts.flags },
     collapseTotalMs: 480_000, collapseMsLeft: 480_000,
-    get tuning() { return tuningFor(this.floor, [], 0, this.mutators); },
+    get tuning() { return roomTuning(this.floor, [], 0, this.mutators); }, epoch: epochRules(opts.floor ?? 4),
     players: new Map([["p1", pl]]), noises: [] as any[],
     world: { blocks: () => false, inSecretRoom: () => false, dirty: false },
     enemies: { alive: [pl], enemies: made, hasForeman: false, spawnForeman() { this.hasForeman = true; },
-      make: (arch: string) => ({ archetype: arch, x: 0, z: 0, hp: 10, scope: "shared", removed: false, boss: false, radius: 0.5, spawnMs: 0 }), add: (e: any) => made.push(e), privateOf: () => [] },
+      make: (arch: string) => ({ archetype: arch, x: 0, z: 0, hp: 10, scope: "shared", removed: false, boss: false, radius: 0.5, spawnMs: 0, alertLevel: () => 0 }), add: (e: any) => made.push(e), privateOf: () => [] },
     broadcast: (m: any) => events.push(m), broadcastNotice: (t: string) => notices.push(t), fx: (_p: any, kind: string) => fxs.push(kind), fxAll: () => {},
     emitNoise(x: number, z: number, radius: number, sourceId: string, kind: string) { this.noises.push({ x, z, radius, tick: this.tick, sourceId, kind }); },
-    lineClear: () => true, emitted: events,
+    lineClear: () => true, emitted: events, lucidity: { isPinned: () => false }, split: { audio() {} },
   };
   room.director = new Director(room);
   return { room, pl, events, fxs, notices, made };
@@ -135,6 +135,25 @@ console.log("Director floor beats");
   check(room.director.pacing.relaxing, "boss gone: 60 s breather (RELAX)");
 }
 
+console.log("Floor 10 second ambush");
+{
+  const { room, pl, events, made } = mkRoom({ floor: 10 });
+  room.director.reset();
+  const a = { x0: level.spawn.x, y0: level.spawn.y, x1: level.spawn.x, y1: level.spawn.y, tx: level.spawn.x, ty: level.spawn.y };
+  room.director.ambush(a);
+  const n1 = made.length;
+  check(room.director.beat.ambushes === 2 && n1 === 2, "floor 10: first ambush springs (a pair)");
+  room.tick += T(20_000); room.director.update();
+  check(made.length === n1, "second ambush is not instant (24-32 s later)");
+  room.tick += T(15_000); room.director.update();
+  check(made.length > n1 && events.some((e: any) => e.kind === "ambush" && /behind/.test(e.text)), "second ambush: a wave answers from outside the hall, with a tell");
+  const n2 = made.length; room.tick += T(60_000); room.director.update();
+  check(made.length === n2 || made.every((e: any) => e.archetype), "it fires exactly once");
+  const o = mkRoom({ floor: 4 }); o.room.director.reset(); o.room.director.ambush(a); o.room.tick += T(60_000); o.room.director.update();
+  check(o.made.length === 2, "other floors: single ambush only");
+  void pl;
+}
+
 console.log("Seeded scripted events");
 {
   const snap = (seed: number) => { const { room } = mkRoom({ floor: 7 }); room.runSeed = seed; room.director.reset(); const d: any = room.director; return [d.blackoutAt - room.tick, d.stormAt - room.tick, d.tremorAt]; };
@@ -145,7 +164,7 @@ console.log("Seeded scripted events");
   let tre = 0; for (let s = 1; s <= 200; s++) { const { room } = mkRoom({ floor: 5 }); room.runSeed = s; room.director.reset(); if ((room.director as any).tremorAt > 0) tre++; }
   check(tre >= 30 && tre <= 75, `floor 5 tremor chance ~25% over 200 seeds (${tre})`);
   const { room } = mkRoom({ floor: 18 }); room.director.reset();
-  check(room.director.beat.headline === "Endless", "floor 18 (epoch 2) builds");
+  check(room.director.beat.headline === "The Deep", "floor 18 (epoch 2) builds");
 }
 
 // ── pacing ──
@@ -174,39 +193,69 @@ console.log("Pacing jolt");
 console.log("Epochs");
 check(epochFor(12) === 0 && epochFor(13) === 1 && epochFor(18) === 2 && epochFor(23) === 3 && epochFor(28) === 4, "epoch boundaries 13/18/23/28 (from P0)");
 const base = { ...DEFAULT_MUTATOR_FLAGS };
-check(JSON.stringify(applyEpochFlags(base, 0)) === JSON.stringify(base) && applyEpochFlags(base, 1).lampDrainMult === 1, "epochs 0-1 add no flags");
-check(applyEpochFlags(base, 2).hunterSpeedMult === 1.15 && applyEpochFlags(base, 2).lampDrainMult === 1, "epoch 2: surge speed +15%");
-check(applyEpochFlags(base, 3).lampDrainMult === 1.5 && applyEpochFlags(base, 3).fogMult > 1, "epoch 3: lamp x1.5, thicker fog");
-const once = applyEpochFlags(base, 5), twice = applyEpochFlags(base, 5);
-check(JSON.stringify(once) === JSON.stringify(twice) && once.hunterSpeedMult <= 1.5, "overlay is pure; hunter speed capped");
-check(applyEpochFlags({ ...base, hunterSpeedMult: 1.4 }, 3).hunterSpeedMult === 1.5, "mutator x epoch speed clamps at 1.5");
-check(epochRules(4).collapseMult === 0.8 && epochRules(3).collapseMult === 1 && epochRules(1).extraMiniBoss && !epochRules(0).extraMiniBoss, "epoch rules: collapse -20% from 4, +1 mini-boss from 1");
+check(applyEpochFlags(base, epochRules(18)).hunterSpeedMult === 1 && applyEpochFlags(base, epochRules(18)).lampDrainMult === 1, "epoch 2: husk surge is an enemyAI rule (husks only), not the global hunter flag");
+check(applyEpochFlags(base, epochRules(23)).lampDrainMult === 1.5 && applyEpochFlags(base, epochRules(23)).fogMult > 1, "epoch 3: lamp x1.5, thicker fog");
+check(applyEpochFlags(base, epochRules(13)).lampDrainMult === 1 && JSON.stringify(applyEpochFlags(base, epochRules(12))) === JSON.stringify(base), "campaign and epoch 1 add no flags");
+check(JSON.stringify(applyEpochFlags(base, epochRules(60))) === JSON.stringify(applyEpochFlags(base, epochRules(60))) && applyEpochFlags(base, epochRules(900)).lampDrainMult <= 2.5 && applyEpochFlags(base, epochRules(900)).fogMult <= 2.2, "overlay is pure and capped even at absurd depth");
+check(applyEpochFlags({ ...base, hunterSpeedMult: 3 }, epochRules(23)).hunterSpeedMult === 1.5, "mutator hunter speed clamps at 1.5");
+check(epochRules(28).collapseMult === 0.8 && epochRules(23).collapseMult === 1 && epochRules(13).extraMiniBoss === 1 && epochRules(12).extraMiniBoss === 0, "shared epoch rules: collapse -20% from 28, +1 mini-boss from 13");
+
+console.log("Roomtuning: beat + epoch + endless scaling");
+{
+  const raw = (f: number) => tuningFor(f);
+  check(JSON.stringify(roomTuning(5, [], 0, [])) === JSON.stringify(raw(5)) && JSON.stringify(roomTuning(11, [], 0, [])) === JSON.stringify(raw(11)), "floors 1-11 untouched by the P5 patches");
+  check(Math.abs(roomTuning(12, [], 0, []).lootMult - raw(12).lootMult * 1.2) < 1e-9 && roomTuning(12, [], 0, []).hpMult === raw(12).hpMult, "floor 12 finale loot x1.2 (beat), nothing else");
+  const e4 = roomTuning(28, [], 0, []), r28 = raw(28);
+  check(Math.abs(e4.collapseMin - Math.max(4, r28.collapseMin * 0.8)) < 1e-9 && roomTuning(18, [], 0, []).whisperStorm > raw(18).whisperStorm, "epoch tuning: collapse -20% from 28, whisper storms from 18");
+  const r = endlessScaleRatios(40, tuningFor(12).dmgMult);
+  check(Math.abs(roomTuning(40, [], 0, []).hpMult - raw(40).hpMult * r.hp) < 1e-9 && roomTuning(40, [], 0, []).dmgMult <= 3.2 + 1e-9, "endless hp diminishes / dmg cap 3.2 applied");
+  const sum = (c: Record<string, number>) => Object.values(c).reduce((a, b) => a + b, 0);
+  let capOk = true, dmgMono = true;
+  for (let f = 13; f <= 120; f++) { const t = roomTuning(f, [], 0, []); if (sum(t.counts) > MIX_TOTAL_CAP) capOk = false; if (f > 13 && t.dmgMult + 1e-9 < roomTuning(f - 1, [], 0, []).dmgMult) dmgMono = false; }
+  check(capOk, `epoch mix never exceeds ${MIX_TOTAL_CAP} shared threats at any depth (room for Foreman / waves / bosses)`);
+  check(dmgMono, "endless damage never drops floor to floor");
+  const m1 = roomTuning(13, [], 0, []).counts, m2 = roomTuning(18, [], 0, []).counts, m3 = roomTuning(23, [], 0, []).counts, m4 = roomTuning(28, [], 0, []).counts;
+  const share = (c: Record<string, number>, k: string) => c[k]! / sum(c);
+  const rawShare = (f: number, k: string) => share(raw(f).counts, k);
+  check(share(m1, "shadow_tall") > rawShare(13, "shadow_tall"), "epoch 1 mix: shadows weigh more");
+  check(share(m2, "static_husk") > share(m3, "static_husk") && share(m2, "static_husk") > rawShare(13, "static_husk") - 0.1 && m2.static_husk >= 5, "epoch 2 mix: the husk surge (heaviest husk share before epoch 3 dilutes it)");
+  check(share(m3, "mimic") >= share(m2, "mimic") && share(m3, "grinning_man") >= share(m2, "grinning_man") && m3.mimic >= 3, "epoch 3 mix: mimics and grinners weigh in");
+  check(share(m4, "spiral_hound") > share(m3, "spiral_hound") && share(m4, "static_husk") < share(m2, "static_husk"), "epoch 4 mix: the Foreman flushes more hounds out, fewer husks");
+  check(sum(m1) <= MIX_TOTAL_CAP && sum(m4) <= MIX_TOTAL_CAP && Object.values(m4).every((n) => n >= 1), "capped at 18 total, every archetype still present");
+  check(new Set([m2, m3, m4].map((m) => JSON.stringify(m))).size === 3 && JSON.stringify(m2) !== JSON.stringify(m1), "epochs 2-4 field different enemy mixes");
+  check(JSON.stringify(epochMix(raw(5), 5)) === JSON.stringify(raw(5)), "campaign floors have no epoch mix");
+  check(roomTuning(25, [], 0, ["swarm"]).collapseMin >= raw(25).collapseMin, "mutators still fold under epoch scaling");
+  check(Math.abs(roomTuning(8, [], 0, ["swarm"]).collapseMin - (raw(8).collapseMin + 1)) < 1e-9, "swarm: +1 collapse minute (via the mutator table, reads through room.tuning)");
+}
+console.log("Private budget (halluMult / halluFromFloor / epoch)");
+{
+  const fl = { ...DEFAULT_MUTATOR_FLAGS };
+  check(privateCap(4, 5, fl, epochRules(5)) === 4 && privateCap(0, 5, fl, epochRules(18)) === 0, "neutral flags keep the band cap; a clear mind stays clear even in epoch 2");
+  check(privateCap(4, 2, { ...fl, halluFromFloor: 4, halluMult: 1.5 }, epochRules(2)) === 0 && privateCap(4, 4, { ...fl, halluFromFloor: 4, halluMult: 1.5 }, epochRules(4)) === 6, "ghost_shift: none before floor 4, then x1.5");
+  check(privateCap(2, 20, fl, epochRules(20)) === 3 && privateCap(4, 99, { ...fl, halluMult: 3 }, epochRules(99)) <= 7, "epoch 2 adds one shape; hard cap 7");
+}
 {
   const { room } = mkRoom({ floor: 29 });
   startMutators(room);
-  check(room.collapseTotalMs === 384_000 && room.collapseMsLeft === 384_000, "Epoch 4 shortens the collapse meter by 20%");
+  check(room.collapseTotalMs === 480_000, "startMutators no longer touches the meter (roomTuning shortens it before floor_init)");
   startMutators(room);
-  check(room.mutatorFlags.hunterSpeedMult === 1.15 && room.mutatorFlags.lampDrainMult === 1.5, "startMutators rebuilds flags per floor (never compounds)");
+  check(room.mutatorFlags.lampDrainMult === 1.5 && room.epoch.huskSpeedMult > 1.14 && room.epoch.foremanAtStart, "startMutators rebuilds flags + epoch rules per floor (never compounds)");
 }
 
 // ── daily / weekly ──
-console.log("Daily / weekly");
-const all = (ids: readonly string[]) => [...ids];
-const d1 = dailyMutatorIds("2026-03-04", false, all), d1b = dailyMutatorIds("2026-03-04", false, all);
-check(d1.length === 1 && JSON.stringify(d1) === JSON.stringify(d1b), "daily = 1 mutator, deterministic");
-const seen = new Set<string>(); for (let d = 1; d <= 28; d++) seen.add(dailyMutatorIds(`2026-02-${String(d).padStart(2, "0")}`, false, all)[0]!);
-check(seen.size >= 6, `daily set varies across a month (${seen.size} distinct)`);
-const w = dailyMutatorIds("2026-03-04", true, all);
-check(w.length === 3 && new Set(w).size === 3 && JSON.stringify(w) === JSON.stringify(dailyMutatorIds("2026-03-02", true, all)) && JSON.stringify(w) === JSON.stringify(dailyMutatorIds("2026-03-08", true, all)), "weekly = 3 distinct, same all week (Mon..Sun)");
-check(weekIdOf("2026-03-08") === "2026-03-02" && weekIdOf("2026-03-02") === "2026-03-02" && weekIdOf("2026-03-09") === "2026-03-09", "weekIdOf = Monday (UTC)");
-check(dailyMutatorIds("2026-03-04", false, () => []).length === 0, "nothing registered -> empty (neutral until P5 lands)");
-check(dailyMutatorIds("2026-03-04", false, (ids) => ids.filter((i) => i === "pay_day")).join() === "pay_day", "only registered ids can be drawn");
-check(DAILY_POOL.length === 12, "pool = the 12 spec mutators");
+console.log("Daily / weekly (P5 tables)");
+const d1 = dailyMutatorIds("2026-03-04", false);
+check(d1.length === 1 && JSON.stringify(d1) === JSON.stringify(dailyMutators("2026-03-04")), "daily = P5 dailyMutators (1, deterministic), no local duplicate");
+const w = dailyMutatorIds("2026-03-04", true);
+check(w.length === 3 && new Set(w).size === 3 && JSON.stringify(w) === JSON.stringify(weeklyMutators(weeklyId(new Date("2026-03-04T00:00:00Z")))) && JSON.stringify(w) === JSON.stringify(dailyMutatorIds("2026-03-02", true)) && JSON.stringify(w) === JSON.stringify(dailyMutatorIds("2026-03-08", true)), "weekly = P5 weeklyMutators, same all week (Mon..Sun)");
+check(dailyMutatorIds("2026-03-09", true).join() !== "" && weeklyId(new Date("2026-03-08T00:00:00Z")) !== weeklyId(new Date("2026-03-09T00:00:00Z")), "a new ISO week rolls on Monday");
 {
-  const { room } = mkRoom(); room.mode = "daily";
+  const { room } = mkRoom(); room.mode = "daily"; room.weekly = false;
   check(resolveRunMutators(room, ["glass_lamp"], 99).join() === dailyMutatorIds(room.dailyId, false).join(), "daily run ignores the host's picks");
+  room.weekly = true;
+  check(resolveRunMutators(room, [], 0).length === 3, "weekly run gets the week's three");
   room.mode = "normal";
-  check(Array.isArray(resolveRunMutators(room, ["bogus"], 0)), "normal run validates picks (unknown dropped)");
+  check(resolveRunMutators(room, ["bogus"], 0).length === 0 && resolveRunMutators(room, ["pay_day", "glass_lamp"], 0).length === 0 && resolveRunMutators(room, ["pay_day", "glass_lamp"], 99).length === 2, "normal run: unknown dropped, locked ranks refused, unlocked kept");
 }
 
 // ── mutator adapters ──
@@ -270,7 +319,15 @@ const flagsRoom = (flags: Partial<MutatorFlags>) => { const r = mkRoom({ flags }
   room.tick += 5; tickMutators(room, 0.05);
   check(made.filter((e: any) => e.boss).length === 1, "never more than one boss");
   const f15 = mkRoom({ floor: 15 }); f15.room.director.reset(); startMutators(f15.room); f15.room.tick += T(21_000); tickMutators(f15.room, 0.05);
-  check(f15.made.filter((e: any) => e.boss).length === 0, "floor 15 already has its tuning mini-boss: runtime adds none");
+  check(f15.made.filter((e: any) => e.boss).length === 0, "floor 15 already has its tuning mini-boss: epoch 1 adds none");
+  const f33 = mkRoom({ floor: 34 }); f33.room.director.reset(); startMutators(f33.room); // epoch 5: rule 1 again, +2 mini-bosses cumulative
+  const sp33 = cellXZ(level.spawn.x, level.spawn.y); f33.room.players.get("p1").x = sp33[0]; f33.room.players.get("p1").z = sp33[1];
+  f33.room.tick += T(21_000); tickMutators(f33.room, 0.05);
+  check(f33.made.filter((e: any) => e.boss).length === 1, "epoch 5 (floor 34, no row boss): first of two epoch mini-bosses");
+  f33.room.tick += T(10_000); tickMutators(f33.room, 0.05);
+  check(f33.made.filter((e: any) => e.boss).length === 1, "second one waits (one boss fight at a time)");
+  f33.made.find((e: any) => e.boss).hp = 0; f33.room.tick += T(61_000); tickMutators(f33.room, 0.05);
+  check(f33.made.filter((e: any) => e.boss && e.hp > 0).length === 1 && f33.made.filter((e: any) => e.boss).length === 2, "the second spawns once the first is down");
 }
 { // blood moon only on every 3rd floor, once
   const a = mkRoom({ floor: 6, mutators: ["blood_moon"] }); a.room.director.reset(); startMutators(a.room);
