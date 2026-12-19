@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { ACHIEVEMENTS, bestiaryDef, type Level, type ServerMsg, type StatusTag, type Vec3 } from "@stratum/shared";
+import { ACHIEVEMENTS, CELL_SIZE, bestiaryDef, computeDens, type Den, type Level, type ServerMsg, type StatusTag, type Vec3 } from "@stratum/shared";
 import type { FxKind } from "@stratum/shared";
 import { FEATURE_KINDS, FeatureVisuals } from "../world/featureVisuals";
 import type { ItemView } from "@stratum/shared";
@@ -21,6 +21,20 @@ export interface FeatureHost {
   dist(pos: Vec3 | undefined): number;
   /** reduced-flicker accessibility preference */
   calm(): boolean;
+}
+
+// ───────── den lookup (fx den_tell carries only the den position; den_open carries the id) ─────────
+let dens: readonly Pick<Den, "id" | "cx" | "cy">[] = [];
+/** Wiring may pass the exact list given to `entities.buildDens` (e.g. computeDens(level, midrunCells)) so ids always match the props. */
+export function setDenList(list: readonly Pick<Den, "id" | "cx" | "cy">[]): void { dens = list; }
+/** Id of the den nearest `pos` (within 1.8 m), or -1. Allocation free. */
+export function denIdAt(pos: Vec3): number {
+  let best = -1, bd = 1.8 * 1.8;
+  for (let i = 0; i < dens.length; i++) {
+    const d = dens[i]!, dx = (d.cx + 0.5) * CELL_SIZE - pos[0], dz = (d.cy + 0.5) * CELL_SIZE - pos[2], q = dx * dx + dz * dz;
+    if (q < bd) { bd = q; best = d.id; }
+  }
+  return best;
 }
 
 const STATUS: Record<StatusTag, { label: string; cls: string }> = {
@@ -67,12 +81,13 @@ export class FeatureLayer {
     this.vis = new FeatureVisuals(level, biome);
     this.host.scene.add(this.vis.group);
     this.scan = scanLevel;
+    dens = computeDens(level); // default; wiring may override with setDenList when midrun cells are excluded
     this.fstate = null; this.lastKey = ""; this.render();
   }
 
   /** Leave the run (or swap floors): dispose visuals and overlays. */
   clear() {
-    this.vis?.dispose(); this.vis = null;
+    this.vis?.dispose(); this.vis = null; dens = [];
     this.blackoutUntil = this.stormUntil = this.flickerUntil = 0;
     this.dark.style.opacity = this.storm.style.opacity = this.surge.style.opacity = "0";
     this.status = []; this.fstate = null; this.active = false; this.strip.textContent = ""; this.lastKey = "";
