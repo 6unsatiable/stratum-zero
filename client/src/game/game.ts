@@ -1330,7 +1330,7 @@ export class Game {
       this.fm = buildFloorMesh(lv, biome);
       this.scene.add(this.fm.group);
       this.feat.onFloor(lv, biome, 0); // feature visuals (per-floor canvas textures) are swapped with the floor too
-      this.entities.resetFloor(); { const dn = computeDens(lv); this.entities.buildDens(dn); setDenList(dn); } // pose canvases / ghosts / den props swap with the floor too
+      this.entities.resetFloor(); { const dn = computeDens(lv, midrunCells(lv)); this.entities.buildDens(dn); setDenList(dn); } // pose canvases / ghosts / den props swap with the floor too
       this.mirrors.setPlanes(this.fm.mirrors);
       this.renderer.render(this.scene, this.camera, 0.016);
       const m = this.renderer.info();

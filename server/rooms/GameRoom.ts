@@ -637,6 +637,8 @@ export class GameRoom {
 
   private findInteract(p: Player, dir?: [number, number, number]):
     | { kind: "item"; item: WorldItem } | { kind: "revive"; target: Player } | { kind: "clasp"; target: Player } | { kind: "feature"; feat: FeatureInteract } | { kind: "exit" } | null {
+    // a downed teammate beats the stall prompt (a hunter walking into the trader's room must not make a revive impossible)
+    for (const o of this.players.values()) if (o !== p && o.state === "down" && Math.hypot(o.x - p.x, o.z - p.z) < 2.4) return { kind: "revive", target: o };
     const atStall = this.midrun.interactFor(p, 2.0); // standing at the trader / bench / altar outranks loose pickups
     if (atStall) return { kind: "feature", feat: atStall };
     let best: WorldItem | null = null, bs = Infinity;

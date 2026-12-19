@@ -257,6 +257,10 @@ async function main() {
     check((await api("stats", { player: a.id })).cursedBuys === 1, "bad_trade stat");
     await sleep(700);
     check(!a.lastTrade()!.stock!.some((l) => l.op === "sell" && l.itemId === "shrine_idol"), "the Lamplighter will not buy the idol back");
+    // review2: the idol is not currency either (buy idol cheap, pay with it at face value, pocket the change)
+    await api("bank", { player: a.id, value: 0 });
+    const poor = await trade("buy", "med_kit");
+    check(/Not enough cash/.test(poor.note ?? "") && a.snap!.self.pack.some((x) => x.itemId === "shrine_idol"), "the Chalk Idol cannot pay for purchases");
     await api("event", { kind: "whisper_storm" }); // do not wait the 30 s: the scheduled one fires the same code
   }
   clearInterval(keep);
