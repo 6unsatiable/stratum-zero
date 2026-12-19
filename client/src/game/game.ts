@@ -427,7 +427,7 @@ export class Game {
 
   private onNetStatus(s: NetStatus, info?: string) {
     this.lastNet = s;
-    if (s === "reconnecting") { this.reconnectAt = performance.now(); this.hud.setConnection("CONNECTION LOST - RECONNECTING..."); }
+    if (s === "reconnecting") { if (!this.reconnectAt) this.reconnectAt = performance.now(); /* retries re-emit "reconnecting": keep the first drop time so the card appears */ this.hud.setConnection("CONNECTION LOST - RECONNECTING..."); }
     else if (s === "open") { this.connBanner.classList.add("hidden"); this.hud.setConnection(null); this.reconnectAt = 0; this.shell.reconnect.hide(); this.updateBlocking(); }
     else if (s === "lost") {
       this.connBanner.classList.add("hidden"); this.hud.setConnection(null); this.boot.classList.add("hidden"); this.reconnectAt = 0; this.shell.reconnect.hide();

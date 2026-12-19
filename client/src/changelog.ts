@@ -3,6 +3,24 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "Unreleased",
+    "date": "",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Touch: every tappable control (menu, hub tabs, creator, shop, settings segments, chat wheel, pack chip, dialogs) is now at least 44 px on phones.",
+          "Mobile hub: the fullscreen button no longer sits on the logo, and is hidden during a run where it covered the vitals and floor card.",
+          "Mobile creator: the stage tool column no longer runs over the panel tabs and Save button on small phones.",
+          "Lobby: the Start button stays pinned on screen instead of hiding below the fold; switching hub tabs resets the panel scroll.",
+          "Mark / journal toasts no longer float over the pause menu or dialogs.",
+          "Landscape HUD: the connection bars no longer overlap the squad button; the reconnect card no longer doubles a banner over the HUD.",
+          "New touch UI e2e (npm run test:e2e:touch-ui)."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.4.0",
     "date": "2026-12-19",
     "sections": [

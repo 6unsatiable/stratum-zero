@@ -119,7 +119,7 @@ export function changelogPanel(): HTMLElement {
   const root = h("div", { class: "changelog", tabindex: "0" });
   CHANGELOG.forEach((r, i) => {
     const rel = h("section", { class: "cl-rel" },
-      h("div", { class: "cl-head" }, h("b", { class: "cl-ver" }, `v${r.version}`), h("span", { class: "cl-date" }, r.date), i === 0 ? h("span", { class: "cl-cur" }, "current") : ""));
+      h("div", { class: "cl-head" }, h("b", { class: "cl-ver" }, /^\d/.test(r.version) ? `v${r.version}` : r.version), h("span", { class: "cl-date" }, r.date), i === CHANGELOG.findIndex((x) => /^\d/.test(x.version)) ? h("span", { class: "cl-cur" }, "current") : ""));
     for (const sec of r.sections) {
       rel.append(h("div", { class: "cl-sec" }, sec.title), h("ul", { class: "cl-list" }, ...sec.items.map((it) => h("li", null, it))));
     }

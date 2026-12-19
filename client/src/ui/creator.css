@@ -103,3 +103,8 @@
   .cr::-webkit-scrollbar { width: 6px; } .cr::-webkit-scrollbar-thumb { background: var(--faint); }
 }
 .cr .creator-toast { background: #1d1809; border-color: var(--amber); color: var(--bone); position: absolute; left: 0; right: 0; bottom: 0; }
+/* compact screens: the stage tool column wraps into a second column instead of running over the panel; poses stay left of it */
+@media (max-aspect-ratio: 1/1), (max-height: 520px) {
+  .cr-sb-row:first-child { flex-wrap: wrap-reverse; max-height: calc(100% - 1em); align-content: flex-start; }
+  body.mobile .cr-sb-row.poses { left: .5em; transform: none; width: calc(100% - 118px); justify-content: flex-start; }
+}
