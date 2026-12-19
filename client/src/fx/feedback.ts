@@ -1,55 +1,21 @@
-import { registerFx, registerFrame, type FxEnv } from "./registry";
+import { registerFx } from "./registry";
 import { prefs } from "../game/prefs";
-import { h, money } from "../ui/dom";
+import { money } from "../ui/dom";
+import { juice, floatText, installJuiceFrame, pickupCombo } from "./juice";
+import { denIdAt } from "../game/featureLayer";
+
+export { juice, noteHp, popup } from "./juice";
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+const lastHit = { x: 0, z: 0, at: 0 };
+let lastTellAt = 0, lastVariant = 0;
 
 /**
- * Workstream C feedback layer: registry handlers for the core fx kinds plus combat "juice"
- * (hitstop, FOV punch, damage numbers, kill X). State lives here; game.ts only reads it.
+ * Workstream C feedback layer: registry handlers for the core fx kinds plus the Occupant / monster fx
+ * (den_tell, den_open, jolt, mon_death, peek_hint). Juice state lives in juice.ts; game.ts only reads it.
  */
-export const juice = {
-  hitstopT: 0, fovKick: 0,
-  /** multiplier for visual/animation dt (hitstop). Never apply to the network accumulator. */
-  timeScale(): number { return this.hitstopT > 0 ? 0.04 : 1; },
-  /** extra degrees to add to the camera fov this frame */
-  fov(): number { return this.fovKick; },
-  /** user effects-intensity scale; motion effects are further collapsed by reducedShake */
-  intensity(motion = true): number { return prefs.data.fxIntensity * (motion && prefs.data.reducedShake ? 0.15 : 1); },
-  reset() { this.hitstopT = 0; this.fovKick = 0; for (const n of nums) n.el.remove(); nums.length = 0; },
-};
-
-let layer: HTMLElement | null = null;
-interface Num { el: HTMLElement; pos: [number, number, number]; age: number; life: number }
-const nums: Num[] = [];
-const lastHit = { x: 0, z: 0, at: 0 };
-
-function numLayer(env: FxEnv): HTMLElement {
-  if (!layer || !layer.isConnected) { layer = h("div", { class: "dmgnums" }); env.hud.el.append(layer); }
-  return layer;
-}
-function floatText(env: FxEnv, text: string, pos: [number, number, number], cls: string, life = 0.8) {
-  const el = h("div", { class: `dmgn ${cls}` }, text); numLayer(env).append(el);
-  nums.push({ el, pos: [pos[0] + (Math.random() - 0.5) * 0.5, pos[1], pos[2] + (Math.random() - 0.5) * 0.5], age: 0, life });
-  while (nums.length > 14) nums.shift()!.el.remove();
-}
-/** Floating popups (+$ etc.) for other modules. */
-export function popup(env: FxEnv, text: string, pos: [number, number, number], cls = "gain") { floatText(env, text, pos, cls, 1.1); }
-
 export function installFeedback() {
-  registerFrame((env, dt) => {
-    juice.hitstopT = Math.max(0, juice.hitstopT - dt); // frame hooks get the real dt
-    juice.fovKick = Math.max(0, juice.fovKick - dt * 40);
-    for (let i = nums.length - 1; i >= 0; i--) {
-      const n = nums[i]!; n.age += dt;
-      if (n.age >= n.life) { n.el.remove(); nums.splice(i, 1); continue; }
-      const t = n.age / n.life;
-      const p = env.project([n.pos[0], n.pos[1] + t * 0.9, n.pos[2]]);
-      if (!p) { n.el.style.opacity = "0"; continue; }
-      n.el.style.transform = `translate(${p[0].toFixed(0)}px, ${p[1].toFixed(0)}px) translate(-50%, -50%) scale(${(1 + (t < 0.15 ? 0.5 - t * 3 : 0)).toFixed(2)})`;
-      n.el.style.opacity = String(t > 0.65 ? 1 - (t - 0.65) / 0.35 : 1);
-    }
-  });
+  installJuiceFrame();
 
   registerFx("hurt", ({ m, env }) => {
     const dmg = m.value ?? 10; const phantom = m.text === "phantom";
@@ -68,7 +34,7 @@ export function installFeedback() {
       lastHit.x = pos[0]; lastHit.z = pos[2]; lastHit.at = performance.now();
     }
     if (own && !barricade) { // hit-confirm: only the player's own strikes
-      if (!prefs.data.reducedShake) { juice.hitstopT = Math.max(juice.hitstopT, (crit ? 0.09 : 0.065) * Math.min(1, prefs.data.fxIntensity)); juice.fovKick = Math.max(juice.fovKick, 2 * k); }
+      juice.hitstop(crit ? 0.09 : 0.065); juice.kick(env, 2, 120);
       env.trauma(0.18 * k * (crit ? 1.5 : 1));
     }
   });
@@ -78,7 +44,7 @@ export function installFeedback() {
     // a shatter right after a hit at the same spot is a kill: red X
     if (pos && d < 14 && performance.now() - lastHit.at < 150 && Math.hypot(pos[0] - lastHit.x, pos[2] - lastHit.z) < 1.2) {
       floatText(env, "\u2715", [pos[0], pos[1] + 0.2, pos[2]], "kill", 0.9);
-      if (!prefs.data.reducedShake && env.recentOwnAction()) juice.hitstopT = Math.max(juice.hitstopT, 0.09 * Math.min(1, prefs.data.fxIntensity));
+      if (env.recentOwnAction()) { juice.hitstop(0.09); juice.flash(env, 0.12, "#ffffff"); } // 40 ms white pulse: kill confirm
     }
   });
   registerFx("dust_pop", ({ m, pos, env }) => {
@@ -96,8 +62,9 @@ export function installFeedback() {
     else if (m.text === "mimic_unmask") { if (pos) env.entities.dissolve(pos, "graphite", 30); env.audio.playFx("static_shriek", pos); env.renderer.flashScreen(0.4, "#ffffff"); }
     else env.audio.playFx("flash", pos);
   });
-  registerFx("pickup", ({ m, pos, env }) => {
+  registerFx("pickup", ({ m, pos, d, env }) => {
     env.audio.playFx("pickup", pos);
+    if (pos && (m.value ?? 0) > 0 && d < 3) pickupCombo(env, pos, m.value!);
     if (m.text) env.hud.notice(`+ ${m.text}${m.value ? ` (${money(m.value)})` : ""}`, "good");
   });
   registerFx("drop", ({ m, pos, env }) => {
@@ -125,5 +92,46 @@ export function installFeedback() {
   registerFx("foreman_roar", ({ pos, env }) => {
     env.audio.playFx("foreman_roar", pos); env.roar(2.4); env.trauma(1); env.renderer.lamp.flicker(2.2); env.hud.flash("#7a1008", 600); env.renderer.flashScreen(0.5, "#601008");
     env.hud.notice("THE FOREMAN HAS ARRIVED", "warn");
+  });
+
+  // ───────── Occupant / monster fx (server already filtered by range and scare pref; the client never infers more than the message says) ─────────
+  registerFx("den_tell", ({ m, pos, d, env }) => {
+    if (!pos) return;
+    const id = denIdAt(pos);
+    if (id >= 0) env.entities.denTell(id, m.value ?? 1000);
+    env.audio.playAt(pos, "creak");
+    const now = performance.now();
+    if (now - lastTellAt > 2500) { lastTellAt = now; if (d < 10) env.renderer.lamp.flicker(0.2); } // one lamp tick per tell sequence
+  });
+  registerFx("den_open", ({ m, pos, env }) => {
+    lastVariant = clamp(Math.round(m.value ?? 0), 0, 3);
+    if (m.text) env.entities.denOpen(m.text, lastVariant);
+    else if (pos) { const id = denIdAt(pos); if (id >= 0) env.entities.denOpen(id, lastVariant); }
+    env.audio.playFx("break_barricade", pos);
+  });
+  registerFx("jolt", ({ m, pos, env }) => {
+    const scare = prefs.data.scare;
+    if (scare >= 2) return; // Off: the server never sends this; belt and braces
+    const v = clamp(m.value ?? 1, 0.1, 1), soft = scare === 1 || v < 0.75;
+    // shake: reducedShake collapses to 25% (game.ts also scales by effects intensity)
+    env.trauma(v * (prefs.data.reducedShake ? 0.25 : 1));
+    if (!soft) { juice.kick(env, 8 * v, 180); juice.flash(env, 0.35 * v, "#e8e8f0"); }
+    env.renderer.lamp.flicker(soft ? 0.3 : 0.6); // lamp flickerScale already zeroes this under reducedFlicker
+    const a = env.audio as unknown as { jolt?: (variant: number, soft: boolean) => void };
+    if (a.jolt) a.jolt(lastVariant, soft);
+    else { // fallback until audio.jolt lands: hush, one heavy thump, then a muffled heartbeat tail (no extra shriek)
+      env.audio.duck(0.9, 0.2); env.audio.playFx("break_barricade", pos); env.audio.duck(0.55, soft ? 1.5 : 3); env.audio.heartbeat(soft ? 0.25 : 0.45);
+    }
+    if (m.text === "hit") env.hud.hitMarker();
+  });
+  registerFx("mon_death", ({ m, pos, d, env }) => {
+    if (!pos || d > 40) return;
+    const [arch = "", tag] = (m.text ?? "").split(":");
+    const dur = env.entities.deathFx(pos, m.value ?? 0, arch, tag === "apex" ? 2 : 0);
+    if (dur >= 1500) { env.renderer.lamp.flicker(0.4); env.trauma(d < 12 ? 0.3 : 0.1); }
+  });
+  registerFx("peek_hint", ({ pos, d, env }) => {
+    if (!pos || d > 22) return;
+    env.audio.playAt(pos, "creak"); env.entities.dissolve(pos, "graphite", 3);
   });
 }
