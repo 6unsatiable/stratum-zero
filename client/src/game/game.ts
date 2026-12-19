@@ -1241,7 +1241,7 @@ export class Game {
       spectating: this.spectateName, offline: this.net.status !== "open", hasElevator: this.hasElevator,
     };
     this.hud.update(dt, hs);
-    if (this.input.isMobile) this.input.setInteractPrompt(state === "dead" ? "Next" : /^(Applying|Stabilising)/.test(hs.prompt) ? null : shortPrompt(hs.prompt));
+    if (this.input.isMobile) this.input.setInteractPrompt(state === "dead" ? "Next" : /^(Applying|Stabilising)|: (Break \(pickaxe\)|needs a pickaxe)$/.test(hs.prompt) ? null : shortPrompt(hs.prompt));
   }
 
   private updateElevatorPanel() {

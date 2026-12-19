@@ -175,6 +175,13 @@ export class FloorState {
     return null;
   }
 
+  /** Name of a breakable world blocker (rubble / cracked wall) whose cell satisfies `near`, else "". */
+  blockerNear(near: (cx: number, cy: number) => boolean): string {
+    for (const k of this.rubble.keys()) if (near(k % this.level.w, (k / this.level.w) | 0)) return "Rubble";
+    for (const k of this.cracks.keys()) if (near(k % this.level.w, (k / this.level.w) | 0)) return "Cracked wall";
+    return "";
+  }
+
   private rectDist(p: Player, cx: number, cy: number): number {
     const minX = cx * CELL_SIZE, minZ = cy * CELL_SIZE;
     const nx = Math.max(minX, Math.min(p.x, minX + CELL_SIZE)), nz = Math.max(minZ, Math.min(p.z, minZ + CELL_SIZE));

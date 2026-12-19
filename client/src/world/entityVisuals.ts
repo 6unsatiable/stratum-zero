@@ -917,19 +917,31 @@ export class EntityRenderer {
         const strap = new THREE.Mesh(this.boxGeo, this.itemMat(0x2a2a2e)); strap.scale.set(0.08, 0.52, 0.54); strap.position.set(0.2, 0.25, 0); group.add(strap);
         addGlint(0.72, 0.36); break; }
       case "barricade": {
+        // A solid, cell-filling timber bulwark (the cell is impassable): dark core so there are no see-through gaps, four boarded
+        // faces with a diagonal brace each (reads as "nailed shut, break it"), plank ends splintered at uneven lengths.
         const wood = this.itemMat(0xd8c4a8, { map: this.woodTex });
+        const dark = this.itemMat(0x6a5238, { map: this.woodTex });
         const nail = this.itemMat(0x3a3a3e);
         let s = (Math.abs(iv.pos[0] * 31 + iv.pos[2] * 17) | 0) >>> 0;
         const r = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
-        for (let ax = 0; ax < 2; ax++) for (let i = 0; i < 7; i++) {
-          const p = new THREE.Mesh(this.boxGeo, wood);
-          p.scale.set(ax ? 0.07 : 3.6, 0.24, ax ? 3.6 : 0.07);
-          p.position.set(ax ? (r() - 0.5) * 0.2 : 0, 0.3 + i * 0.36 + (r() - 0.5) * 0.05, ax ? 0 : (r() - 0.5) * 0.2);
-          p.rotation.z = (ax ? 0 : (r() - 0.5) * 0.12); p.rotation.x = ax ? (r() - 0.5) * 0.12 : 0;
-          if (r() < 0.2) p.scale.x *= 0.7;
-          group.add(p);
-          const n = new THREE.Mesh(this.boxGeo, nail); n.scale.setScalar(0.06); n.position.copy(p.position); n.position.x += ax ? 0 : 1.5 * (r() > 0.5 ? 1 : -1); n.position.z += ax ? 1.5 * (r() > 0.5 ? 1 : -1) : 0.06; group.add(n);
+        const H = 2.7, HALF = 1.92; // cell is 4.0; leave a sliver so it never z-fights with neighbours
+        const core = new THREE.Mesh(this.boxGeo, dark); core.scale.set(HALF * 2 - 0.1, H, HALF * 2 - 0.1); core.position.y = H / 2; group.add(core);
+        for (let face = 0; face < 4; face++) {
+          const f = new THREE.Group(); f.rotation.y = (face * Math.PI) / 2; group.add(f); // local +z is the face normal
+          const rows = 7;
+          for (let i = 0; i < rows; i++) {
+            const len = HALF * 2 * (0.82 + r() * 0.18);
+            const p = new THREE.Mesh(this.boxGeo, wood); p.scale.set(len, 0.3, 0.14);
+            p.position.set((r() - 0.5) * (HALF * 2 - len), 0.2 + i * 0.37, HALF + 0.02 + (i % 2) * 0.06); p.rotation.z = (r() - 0.5) * 0.05; f.add(p);
+            for (const sx of [-1, 1]) { const n = new THREE.Mesh(this.boxGeo, nail); n.scale.setScalar(0.07); n.position.set(p.position.x + sx * (len / 2 - 0.15), p.position.y, HALF + 0.12); f.add(n); }
+          }
+          for (const sg of [-1, 1]) { // crossing diagonal braces on every face: the classic boarded-up "X"
+            const br = new THREE.Mesh(this.boxGeo, wood); br.scale.set(4.4, 0.22, 0.16);
+            br.position.set(0, H / 2, HALF + 0.17); br.rotation.z = sg * 0.62; f.add(br);
+          }
         }
+        // jagged top boards
+        for (let i = 0; i < 5; i++) { const t = new THREE.Mesh(this.boxGeo, wood); t.scale.set(0.2, 0.9 + r() * 0.7, 0.16); t.position.set((r() - 0.5) * 3, H + 0.2, (r() - 0.5) * 3); t.rotation.set((r() - 0.5) * 0.5, r() * 3, (r() - 0.5) * 0.5); group.add(t); }
         break; }
       case "flare": {
         const body = new THREE.Mesh(this.boxGeo, this.itemMat(0xb3201a, { emissive: 0.4 })); body.scale.set(0.05, 0.05, 0.3); body.position.y = 0.04; body.rotation.y = 0.5; group.add(body);

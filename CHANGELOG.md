@@ -5,6 +5,17 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- Breakable barricades are now an unmistakable solid boarded-up timber block (four planked faces with crossing braces) instead of a see-through plank cross that looked walkable.
+- Standing next to a barricade, rubble pile or cracked wall now shows "Break (pickaxe)" (or "needs a pickaxe"), without a misleading [E] key badge.
+- Barricades no longer wall off a room holding a key, breaker fuse or the breaker panel.
+- Tools can no longer spawn buried inside a barricade, locked-door or cracked-wall cell; ore veins no longer sit on a cracked-wall cell.
+
+### Added
+- `server/test/objects.ts`: seed sweep (floors 1-16) checking blockers vs required objects, pickups and hazards.
+
 ## [0.4.0] - 2026-12-19
 
 ### Added
