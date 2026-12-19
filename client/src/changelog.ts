@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.7.1",
+    "date": "2026-12-19",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Signed-in players could not start a run (\"connection lost\") when any one record in the accounts file was malformed: the store now repairs or sets aside bad records instead of failing every sign-in; join/start errors reply with a notice instead of dropping or silently ignoring."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.7.0",
     "date": "2026-12-19",
     "sections": [
