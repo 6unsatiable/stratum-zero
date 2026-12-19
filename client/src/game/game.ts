@@ -19,7 +19,7 @@ import { Avatar, MirrorRig, ViewModel } from "../world/characterMesh";
 import { GuideCrumbs } from "../world/guideCrumbs";
 import { EntityRenderer, type EntityView } from "../world/entityVisuals";
 import { WsClient, clearSession, loadSession, type NetStatus } from "../net/wsClient";
-import { Hud, biomeName, subtitleFor, type HudState, type MarkerView, type TagView, type TargetView } from "../ui/hud";
+import { Hud, biomeName, subtitleFor, type RosterEntry, type HudState, type MarkerView, type TagView, type TargetView } from "../ui/hud";
 import { Lobby, type RoomView } from "../ui/lobby";
 import { CardDraft } from "../ui/cards";
 import { TradePanel } from "../ui/tradePanel";
@@ -55,6 +55,8 @@ type Snap = Extract<ServerMsg, { t: "snapshot" }>;
 type PlayerSnap = Snap["players"][number] & { id: string };
 type View = "hub" | "run" | "ended";
 
+const CLIENT_BLEED_OUT_MS = 45_000; // mirrors server GameRoom BLEED_OUT_MS (display only)
+const CLIENT_HAND_REVIVE_MS = 6000; // mirrors server HAND_REVIVE_MS (display only)
 const STEP = TICK_MS / 1000; // client sim/input step == server tick
 const ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // unambiguous room code alphabet
 const randCode = (n: number, prefix = "") => prefix + Array.from({ length: n }, () => ALPHA[Math.floor(Math.random() * ALPHA.length)]).join("");
@@ -577,7 +579,7 @@ export class Game {
     this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null;
     this.entities.sync([], [], 0); this.entities.resetFloor(); this.feat.clear(); setDenList([]);
     juice.reset(); this.hud.setTarget(null); this.tradeOpen = false; this.trade.hide(); this.themeId = "";
-    this.interpP.clear(); this.interpE.clear();
+    this.interpP.clear(); this.interpE.clear(); this.downSince.clear(); this.reviveSince = null;
     this.snap = null; this.floorSeed = -1; this.elevData = null; this.pings = [];
     for (const a of this.avatars.values()) a.dispose();
     this.avatars.clear(); this.lastFootPos.clear(); this.footAcc.clear();
@@ -722,7 +724,7 @@ export class Game {
     this.fm?.dispose(); this.fm = null;
     this.entities.sync([], [], 0); this.entities.resetFloor(); // frees pose canvases, mark textures, death ghosts; clears the previous floor's den props
     juice.reset(); this.hud.setTarget(null); this.tradeOpen = false; this.trade.hide();
-    this.interpP.clear(); this.interpE.clear();
+    this.interpP.clear(); this.interpE.clear(); this.downSince.clear(); this.reviveSince = null;
     this.snap = null; this.barricades.clear(); this.pings = []; this.elevData = null;
     const level = generateLevel(m.seed, m.floor);
     this.level = level; this.floor = m.floor; this.floorSeed = m.seed; this.hasElevator = m.hasElevator; this.floorFinal = !!m.final; this.needsBreaker = !!m.breaker; this.floorT = 0; this.theme = (() => { const t = THEMES.find((x) => x.id === m.theme); return t ? { fogColor: t.fog } : null; })(); this.objective.reset(); this.guideKeys.clear(); this.fuseGone.clear();
@@ -1331,6 +1333,9 @@ export class Game {
   }
   private spectateName: string | undefined;
   private snapIds = new Set<string>();
+  /** perf-clock ms a teammate was first seen down / when our hand-revive started (display estimates of the server timers) */
+  private downSince = new Map<string, number>();
+  private reviveSince: number | null = null;
 
   /**
    * The shared (real) enemy under the crosshair for the reticle bar: within 16 m, in line of sight, ray passes within ~0.7 m of it at a height it occupies.
@@ -1403,10 +1408,29 @@ export class Game {
   private updateHud(dt: number, s: InputState, self: Snap["self"] | null, snap: Snap | null, selIdx: number, state: "alive" | "down" | "dead", level: Level) {
     if (!self || !snap) return;
     const lies = snap.hudOverride?.fakeTeammateHp;
-    const roster = this.lobbyPlayers.filter((p) => p.id !== this.selfId).map((p) => ({
-      id: p.id, name: p.name, connected: p.connected,
-      state: (snap.players.find((q) => q.id === p.id)?.state ?? "alive") as "alive" | "down" | "dead", fakeHp: lies?.[p.id],
-    }));
+    // squad cards: only public snapshot data (state, held item) plus client-side estimates of the server's bleed-out / hand-revive timers
+    const nowMs = performance.now();
+    const claspName = /^Clasp hands with (.+)$/.exec(self.prompt ?? "")?.[1];
+    const reviving = /^Stabilising/.test(self.prompt ?? "");
+    if (reviving) { this.reviveSince ??= nowMs; } else this.reviveSince = null;
+    let reviveTarget = "", reviveBest = 3.2 * 3.2; // hand-revive reach: nearest downed mate
+    if (reviving && this.pred) for (const q of snap.players) {
+      if (q.id === this.selfId || q.state !== "down") continue;
+      const d2 = (q.pos[0] - this.pred.x) ** 2 + (q.pos[2] - this.pred.z) ** 2;
+      if (d2 < reviveBest) { reviveBest = d2; reviveTarget = q.id; }
+    }
+    const roster: RosterEntry[] = this.lobbyPlayers.filter((p) => p.id !== this.selfId).map((p) => {
+      const sp = snap.players.find((q) => q.id === p.id);
+      const st = (sp?.state ?? "alive") as "alive" | "down" | "dead";
+      if (st === "down") { if (!this.downSince.has(p.id)) this.downSince.set(p.id, nowMs); } else this.downSince.delete(p.id);
+      return {
+        id: p.id, name: p.name, connected: p.connected, state: st, fakeHp: lies?.[p.id],
+        held: st === "dead" ? undefined : sp?.held,
+        bleedMs: st === "down" ? Math.max(0, CLIENT_BLEED_OUT_MS - (nowMs - (this.downSince.get(p.id) ?? nowMs))) : undefined,
+        reviveFrac: st === "down" && reviveTarget === p.id && this.reviveSince !== null ? Math.min(1, (nowMs - this.reviveSince) / CLIENT_HAND_REVIVE_MS) : undefined,
+        claspReady: st === "alive" && p.connected && claspName === p.name,
+      };
+    });
     const tags: TagView[] = [];
     for (const p of this.interpP.sample()) {
       if (!this.snapIds.has(p.id) || p.state === "dead") continue;

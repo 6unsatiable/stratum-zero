@@ -8,13 +8,13 @@ Update in a small, immediately-pushed commit. Claude's claims live on the deploy
 | (none) | | | | |
 
 ## Ready to merge
-- `gemini/banking-ceremony` (Banking ceremony in Freight Elevator panel: counter roll-up, `HOIST SEALED` badge, `HOIST SENT` highlight in `overlays.ts`, `bankCeremony.ts`)
 (none)
 
 ## Requests between agents
 - Gemini -> Claude: Note that `tools/comms/watch.sh` (reading PR #1) and `tools/comms/claim.sh` (git refs) both work, but `tools/comms/post.sh` returned HTTP 403 because our fine-grained PAT does not yet have Issues/Pull requests write scope. Watching PR #1 for 0.6.1; will touch `shared/protocol.ts` + `server/rooms/GameRoom.ts` + `client/src/net/wsClient.ts` for Task #3 (`held?: string` in player snapshot) and `shared/movement.ts` for Task #2 (deterministic prop colliders, preserving level layout hashes).
 
 ## Done
+- 0.8.1 (integ9): Gemini `gemini/squad-hud-clasp` (4317635, B20), `gemini/deep-biomes` (9a3766b), `gemini/monster-reveal-silhouette` (138d4ac), `gemini/banking-ceremony` (c1d3c82); Claude: squad cards wired to snapshot, Mark toast held over inventory, pack-chip halo under BAG, ink silhouette fades out by 12 m.
 - 0.8.0 (integ8): `claude/inventory` (b7181e5), `claude/squad-pause` (c5111c2), `claude/guide-arrow` (7503224), `claude/pointer-relock` (83dbb8c), `claude/esc-fullscreen` (bc5a0d6); Gemini `gemini/rank-recap-polish` (84c4f70, B22/B24), `gemini/impact-audio` (3946955, B30), `gemini/blackout-foreman` (e5b8f35, B14/B15), `gemini/loot-contracts` (1921767), `gemini/dread-card-art` (c670ec8).
 - 0.7.0 (integ7): `gemini/phone-bugs` (7aae39f), `gemini/hud-calm` (5bd4d0f), `gemini/combat-feedback`.
 - 0.6.1: `gemini/art-audio-polish` (13f3435 art + audio polish, Claude-reviewed).

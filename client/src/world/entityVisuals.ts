@@ -785,7 +785,9 @@ export class EntityRenderer {
 
     // ── material: tint, glow, flash, stipple fade (reveal-by-light + silhouette) ──
     const df = 1 - far * 0.3; // replaces fog (off for sprites): fades, never vanishes
-    const litK = 0.68 + 0.32 * reveal;
+    // ink silhouette darkens only NEAR monsters outside the beam; it fades out by 12 m so a threat seen across a lit room is never harder to read than before
+    const nearInk = 1 - Math.min(1, Math.max(0, (camD - 6) / 6));
+    const litK = 1 - 0.32 * nearInk * (1 - reveal);
     v.mat.color.setRGB(look.tint[0] * df * litK, look.tint[1] * df * litK * (1 - pose.tint * 0.5), look.tint[2] * df * litK * (1 - pose.tint * 0.55));
     v.mat.emissive.setScalar(0.018 + Math.min(1, Math.max(0, (camD - 6) / 12)) * 0.205 + reveal * 0.16 + pose.flash * 0.75); // near: deep ink black; beam sweep reveals detail
     (v.mat.userData.glow as { value: number }).value = 0.65 + alert * 0.9 + (e.archetype === "foreman" ? 0.6 : 0) + Math.min(1, Math.max(0, (camD - 6) / 10)) * 0.9 + reveal * 0.45 + pose.glow + look.glow; // pale rims/eyes pop against dark walls while ink bodies stay charcoal-black
