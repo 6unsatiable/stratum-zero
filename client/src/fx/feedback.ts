@@ -52,7 +52,11 @@ export function installFeedback() {
   });
   registerFx("swing", ({ d, pos, env }) => { if (d > 1.4 && pos) env.audio.weapon("pickaxe", "swing", pos); });
   registerFx("gunshot", ({ m, d, pos, env }) => { if (d > 1.6 && pos) env.audio.weapon(m.text ?? "rusty_revolver", "fire", pos); });
-  registerFx("static_shriek", ({ pos, env }) => {
+  registerFx("static_shriek", ({ m, pos, d, env }) => {
+    if (m.text === "pulse_tell") { // the apex's wind-up: a sound and a lamp tick, no screen flash (the burst only reaches players in its line of sight)
+      env.audio.playFx("static_shriek", pos); if (d < 24) { env.renderer.lamp.flicker(0.5); env.trauma(0.12); }
+      return;
+    }
     env.audio.playFx("static_shriek", pos); env.hud.flash("#e8f0ff", 380); env.renderer.flashScreen(0.9, "#ffffff"); env.renderer.lamp.flicker(1.2); env.trauma(0.7);
   });
   registerFx("flash", ({ m, pos, env }) => {

@@ -453,7 +453,7 @@ export class EntityRenderer {
     for (const t of this.ghostTex) s.add(t);
     s.add(this.hazeTex); if (this.smearTex) s.add(this.smearTex);
     for (const m of this.poseTex.values()) for (const t of m.values()) s.add(t);
-    for (const t of this.markTexs) s.add(t);
+    for (const t of this.markTexs) if (t) s.add(t);
     for (const t of this.dens.ownedTextures()) s.add(t);
     return s;
   }
@@ -599,7 +599,7 @@ export class EntityRenderer {
   private disposePose() {
     for (const m of this.poseTex.values()) for (const t of m.values()) t.dispose();
     this.poseTex.clear();
-    for (const t of this.markTexs) t.dispose(); this.markTexs.length = 0;
+    for (const t of this.markTexs) t?.dispose(); this.markTexs.length = 0;
     for (const g of this.ghosts) { g.mesh.removeFromParent(); g.mat.dispose(); }
     this.ghosts.length = 0; this.recentDeaths.length = 0;
   }

@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS as SERVER_ACHIEVEMENTS, ENEMY_STATS, type EnemyId } from "@stratum/shared";
+import { ACHIEVEMENTS as SERVER_ACHIEVEMENTS, ENEMY_STATS, NOTES, type EnemyId } from "@stratum/shared";
 import { archetypeFrameCount, archetypeSketch } from "../world/entityVisuals";
 import { JOURNAL_BEASTS as BEASTS, journal, variantSummary } from "../game/journal";
 import { ACHIEVEMENTS, MINE_LOGS, statRows, type BeastEntry } from "../game/lore";
@@ -126,6 +126,11 @@ export function logsPanel(): HTMLElement {
   };
   show();
   root.append(h("div", { class: "bhead" }, `${journal.data.logs.length}/${MINE_LOGS.length} pages recovered`), h("div", { class: "logwrap" }, list, page));
+  // wall notes found in the mine (P17): scraps of the crew's last days, plus the warnings that teach
+  const found = NOTES.filter((n) => journal.hasNote(n.id));
+  root.append(h("div", { class: "shead", id: "notes-head" }, `Wall notes: ${found.length}/${NOTES.length} found`),
+    found.length ? h("ul", { class: "notelist", id: "notes-list" }, ...found.map((n) => h("li", { class: "wnote" }, h("b", null, n.title), h("span", { class: "k" }, n.by), h("p", null, n.text))))
+      : h("p", { class: "dim" }, "Scraps of paper and scratched chalk lie on the walls of the mine. Read one to keep it here."));
   return root;
 }
 

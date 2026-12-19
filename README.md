@@ -142,6 +142,9 @@ No SSAO, no bloom, no multi-pass post stack. A hard performance rule, so it hold
 Every floor has deterministic, seeded **features** that client and server derive identically: ore veins to mine with the pickaxe (an Ore Scanner upgrade shows them through rock), locked doors and keys, a breaker puzzle with fuses on deeper even floors, secret rooms behind cracked walls,
 cave-in tiles, toxic gas pockets (Gas Mask), flooded cells, loose timber and long-hall ambushes, plus scripted events (blackouts, whisper storms, mini-bosses). Items are sent as per-viewer **deltas**, cutting item bandwidth by roughly 8x without changing what each player is allowed to see. Details: [`docs/FLOOR_CONTENT.md`](docs/FLOOR_CONTENT.md).
 
+### Mid-run trader, workbench and apex monsters (0.6.0)
+Trader floors hide the **Lamplighter's stall** in a quiet side room: seeded stock, depth-scaled prices, relics sell at 60%, and a cursed Chalk Idol at 80% off that can never be sold back and calls a Whisper Storm. Odd floors get a **Workbench** (recipes, headlamp refill), seeded **Idol Altars** trade cash or nerve for a Dread Card boon, and 40 **wall notes** feed the journal. Floors 7+ can roll an **apex monster** (Matron Static, Alpha Spiral), five new mutations (Lampwise, Ashen, Ceilingborn, Gaunt, Fluent) and two Occupant variants (doorway, dead end). Squads get a leave warning before PUSH/EXTRACT drags absent miners, and resuming a run keeps the collapse timer.
+
 ### Menus, training, journal and accessibility
 A title menu with a guided **training descent**, a pause menu, a squad scoreboard, a **quick-chat wheel** and ping, and a **journal**: the bestiary, recovered mine logs and dozens of achievements. Accessibility options cover reduced flicker and shake, sound captions with direction arrows, colour-blind palettes, text size, invert-Y, hold/toggle controls, a left-handed touch layout and full keyboard / gamepad menu navigation ([`docs/UI.md`](docs/UI.md)).
 

@@ -56,6 +56,8 @@ docs/art/      banner, enemy sprites/cards, screenshots
 | `npm run test:quick` / `test:unit` | ~10 s typecheck+fast tests / all unit tests in parallel |
 | `npm run test:e2e` | full Playwright playthrough (~8 min, heavy) · `test:e2e:features` · `test:e2e:parallel` (sharded, concurrent; `SHARD=i/n` works on both runners) |
 | `npm run test:e2e:perf` | floor-swap soak: renderer geometries/textures/programs, scene children, DOM listeners and JS heap must not grow over 24 swaps (`--swaps N`, `--mobile`) |
+| `npm run test:balance` | squad balance sim (floors 6-8, squads 1-4, scripted bots on the real server/AI; ~2 min; bands in `server/test/balance.ts`) |
+| `npm run test:e2e:day2` | squad leave warning, phone toast queue, Scares, journal and mutator picker with screenshots in `e2e/out/day2/` (run one: `node e2e/day2.mjs leave`) |
 | `npm run bench -w server` | snapshot bandwidth bench |
 | `STRATUM_TEST=1` | enables `/__test/*` HTTP hooks (state, lucidity, spawn, teleport, collapse, give, …) used by tests; never set in prod |
 Env: `PORT`, `ALLOWED_ORIGIN` (comma list), `TRUST_PROXY`, `MAX_CONN_PER_IP`, `DATA_DIR` (accounts/saves; prod `/var/lib/stratum`), `ADMIN_TOKEN`, `STRATUM_FULL_ITEMS=1` (disable delta sync).
@@ -64,7 +66,7 @@ Playwright + Chromium are preinstalled in the Claude cloud sandbox; use swiftsha
 ## 5. Architecture essentials
 - **Coordinates:** world x = cellX·4, z = cellY·4, y up; yaw 0 faces −Z; forward = (−sin, −cos). Grid collision (not Rapier) in `shared/movement.ts` — deliberate deviation from the original handoff for determinism and size.
 - **Protocol:** JSON over `/ws`. Client sends `input` (seq, dt≤0.1), `action`, `hotbar`, `elevator`, `start`, `chat`, `buy_upgrade`, etc.; server sends tailored `snapshot` each tick with delta items (`itemsD`; full list on floor_init/reconnect/every 100 ticks), `fx`, `hallucination_audio`, `reality_result`, `elevator_state`, `run_end` (+stats/achievements), `profile`, `chat`.
-- **Run loop:** hub → start (modes `normal` | `endless` | `daily`) → floors; odd floors = lift, even floors = Freight Elevator (Bank/Push/Extract, multiplier `pushMultiplier`). Collapse timer → Foreman (unkillable, windup before hit). Wipe keeps banked cash only. Normal/daily end at floor 12.
+- **Run loop:** hub → start (modes `normal` | `endless` | `daily`) → floors; odd floors = lift, even floors = Freight Elevator (Bank/Push/Extract, multiplier `pushMultiplier`). Collapse timer (paused during the card draft; kept across Abandon/Resume) → Foreman (unkillable, windup before hit). PUSH / EXTRACT / the lift with teammates alive need a confirming second press (`leave_pending`, 6 s window). Wipe keeps banked cash only. Normal/daily end at floor 12.
 - **Lucidity bands** drive private entity caps, fake footsteps/crates, HUD lies, distortion. Reality Check: second player within 4 s resolves: ≥50 lucidity dissolves, <50 spreads.
 - **Accounts:** username+password or generated account key; session tokens (hashed, 30 d); server-owned cash/upgrades/character/career/journal; run checkpoints enable "Resume run". Guests play unsaved. See `docs/ACCOUNTS.md`.
 - **Rendering:** constant light count (headlamp spot + few points) to avoid shader recompiles; quality tiers + adaptive resolution (`fx/quality.ts`).
@@ -88,10 +90,12 @@ Playwright + Chromium are preinstalled in the Claude cloud sandbox; use swiftsha
 - (Merged into integ: hardening branch, ws-e-creator, ws-f-music. Title music hook = `ShellHost.onTitle`; run-end sting fires after `enterHubView`.)
 - Flaky: `test:leak` (reality_result timeouts), `world.ts` (door/ore) — were under investigation; if they still flake, treat as real races.
 - FPS viewmodel hands/grips fix and fullscreen-on-play are in the base. `EntityRenderer.ownedTextures()` was missing in the base branch (typecheck failed) and was added during the merge.
-- Balance for squads reaching floors 6–8 is **unverified**; audio mix was verified only numerically (never listened to); Dockerfiles unvalidated; iPhone Safari has no Fullscreen API (PWA/Add-to-Home-Screen only).
+- Squad balance on floors 6–8 is checked only by the bot sim (`test:balance`, relative numbers, not a human playtest; the sim measures until the Foreman starts); audio mix was verified only numerically (never listened to); Dockerfiles unvalidated; iPhone Safari has no Fullscreen API (PWA/Add-to-Home-Screen only).
 - Solo: going down counts as wipe (harsh by design; revisit).
 - Trait unlocks are not enforced server-side.
 - A fun/fear improvement backlog was being generated (4 lenses: fear, combat feel, co-op/progression, juice); check recent commits / `docs/` for the resulting plan.
+
+- **0.6.0 (integ5):** merges day2-trader (P17 trader, workbench, idol altar, wall notes: `server/systems/midrun.ts`, `shared/midrun.ts`, `shared/notes.ts`, `server/test/trade.ts`), day2-apex (apex monsters, mutations 3/6/8/10/11, Occupant variants, `midrunCells` passed to every `computeDens`), day2-fixes (resume keeps collapse timer, squad leave warning, toast queue, `server/test/balance.ts`) plus review fixes (idol is not currency, revive outranks stall prompt). New e2e: `e2e/midrun.mjs`, `e2e/apex.mjs`, `e2e/day2.mjs`. Deferred: weapon durability, Sealed Vault / Collapsed Cart / Radio Room, timed craft, recipe discovery, hub trader discounts. `test:balance` and the midrun/apex/day2 e2e were not part of the merge gate unless noted in the release report.
 
 ## 9. How to verify a change
 0. While iterating: `npm run test:quick`.

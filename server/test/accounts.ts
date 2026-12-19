@@ -130,6 +130,7 @@ async function main() {
   host.hotbar[1] = { itemId: "med_kit", count: 2 };
   host.banked = 77; host.hp = 61; host.lucidity = 42;
   room.floor = 3; room.runSeed = 123456;
+  room.collapseMsLeft = Math.round(room.collapseTotalMs * 0.2); // mid-floor: 80% of the collapse timer already spent
   checkpointAll(room);
   const runId = room.runId;
   room.handleDisconnect(host, A.ws as never);
@@ -148,6 +149,8 @@ async function main() {
   ok(room2.floor === 3 && room2.runSeed === 123456 && room2.runId === runId, "resume starts at saved floor/seed");
   ok(A2.p!.pack.map((s) => s.itemId).join() === "quartz,relic" && A2.p!.hotbar[1]?.itemId === "med_kit" && A2.p!.banked === 77, "resume restores saved inventory + banked");
   ok(A2.p!.hp === 61 && Math.round(A2.p!.lucidity) === 42, "resume restores hp/lucidity");
+  const frac2 = room2.collapseMsLeft / room2.collapseTotalMs;
+  ok(frac2 > 0.17 && frac2 < 0.21, `resume keeps the collapse timer (${Math.round(frac2 * 100)}% left, not a fresh 100%): leaving and returning is no free reset`);
   ok(G2.p!.pack.length === 0 && G2.p!.hp === 100, "players without a matching save get a fresh loadout");
   ok(A2.p!.upgrades.backpack === 1, "upgrades come from server profile after resume");
 

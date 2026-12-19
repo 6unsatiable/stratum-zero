@@ -9,7 +9,7 @@
  * Per-room state lives in a WeakMap, never module globals, because one server process hosts many rooms.
  * This file must not value-import enemyAI.ts (enemyAI imports it).
  */
-import { careerRank, evoTier, rollEvolution, type EvoTier, type RunMode, type SpawnArch, type SquadStyle } from "@stratum/shared";
+import { APEX_DEFS, careerRank, evoMult, evoTier, rollEvolution, type EvoTier, type RunMode, type SpawnArch, type SquadStyle } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import type { Enemy } from "./enemyAI";
 import { SquadMemory } from "./adaptation";
@@ -64,4 +64,21 @@ export function applyEvolution(e: Enemy, ctx: SpawnCtx, slot: number, opts: { is
   e.hp *= m.hpK; e.maxHp *= m.hpK;
   e.dmgScale *= m.dmgK;
   if (r.elite) e.radius *= ELITE.radius;
+}
+
+/**
+ * Turn a freshly made shared husk / hound into the floor's apex (Matron Static / Alpha Spiral): fixed mutation set, hp / dmg / radius from
+ * `evoMult(arch, muts, 2)` (apex hp replaces the mutation product, capped x4.0). It is the floor's boss: `boss` is set so the director's
+ * "one boss at a time" and the boss purse rules treat it as one, while `elite = 2` selects the apex purse and behaviours.
+ */
+export function applyApex(e: Enemy, ctx: SpawnCtx): boolean {
+  const arch = e.archetype as SpawnArch;
+  if (!APEX_DEFS[arch]) return false;
+  const r = rollEvolution({ runSeed: ctx.runSeed, floor: Math.max(ctx.floor, 7), slot: 300 + ctx.floor, arch, tier: ctx.tier, rank: ctx.rank, daily: ctx.daily, isMiniBoss: false, apex: true });
+  const m = evoMult(arch, r.muts, 2);
+  e.evolved = true; e.muts = r.muts; e.elite = 2; e.boss = true;
+  const base = buildMods(r.muts, 0);
+  e.mods = { ...base, hpK: m.hp, dmgK: m.dmg };
+  e.hp *= m.hp; e.maxHp = e.hp; e.dmgScale *= m.dmg; e.radius *= m.radius;
+  return true;
 }

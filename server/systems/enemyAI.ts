@@ -1,12 +1,13 @@
 import { randomBytes } from "node:crypto";
 import {
-  CELL_SIZE, TICK_MS, ENEMY_STATS, FLINCH, FOREMAN, STRIKE_CONE_DEG, WINDUP_MS, flinchMs, foremanSpeed, ITEMS, LOOT_WEIGHTS, MAX_SHARED_ENEMIES, bfs, isWalkable, mulberry32, resolveCollision, rngShuffle, scaledCount, tuningFor, type FloorTuning,
-  SPRINT_SPEED, worldToCell, type EnemyId, type Level, type SpawnArch, type Vec3,
+  CELL_SIZE, TICK_MS, ENEMY_STATS, FLINCH, FOREMAN, STRIKE_CONE_DEG, WINDUP_MS, flinchMs, foremanSpeed, ITEMS, LOOT_WEIGHTS, MAX_SHARED_ENEMIES, bfs, isWalkable, mulberry32, resolveCollision, rngShuffle, scaledCount, squadHpMult, tuningFor, type FloorTuning,
+  SPRINT_SPEED, APEX_DEFS, apexForFloor, worldToCell, type EnemyId, type Level, type SpawnArch, type Vec3,
 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
-import { applyEvolution, memoryOf, takeSpawnCtx, type SpawnCtx } from "./evolution";
+import { applyApex, applyEvolution, memoryOf, takeSpawnCtx, type SpawnCtx } from "./evolution";
 import {
-  EMERGE_MS, FLANK, HOLD_STRIKE_MS, HOLLOW, HOWL, MUT, NEUTRAL_MODS, PATIENT, SNIFF, capSpeed, findPeekSpot, flankBlockCells, growlMs, howlTargets, isFlankFollower, maskOf, type Mods,
+  ALPHA, ASHEN, CEIL, EMERGE_MS, FLANK, FLUENT, GAUNT, HOLD_STRIKE_MS, HOLLOW, HOWL, LAMPWISE, MATRON, MUT, NEUTRAL_MODS, PATIENT, SNIFF, capSpeed, findPeekSpot, flankBlockCells, gauntIsPrey,
+  growlMs, howlTargets, isFlankFollower, lampAdapted, lurePoint, maskOf, pulseVictims, pupOffsets, type Mods,
 } from "./mutations";
 import { round2, type Player, type SnapshotEntity, type WorldItem } from "../rooms/state";
 import { cellCenter, findPath, floodFrom, pathFromField, type Blocked } from "./pathing";
@@ -66,6 +67,8 @@ export abstract class Enemy {
   /** short held animation (e.g. the 200 ms "attack" strike pose) */
   private animHold = ""; animHoldMs = 0;
   has(idx: number): boolean { return this.muts.length > 0 && this.muts.includes(idx); }
+  /** the floor's apex (elite 2): Matron Static / Alpha Spiral */
+  get isApex(): boolean { return this.elite === 2; }
   holdAnim(anim: string, ms: number): void { this.animHold = anim; this.animHoldMs = ms; }
   /** ms of tell / windup remaining for the client pose curve */
   get tellMs(): number { return Math.max(this.atkWind, this.howlMs, this.softTellMs, 0); }
@@ -301,6 +304,10 @@ export class ShadowTall extends Hallucination {
   private mode: "stalk" | "lunge" | "retreat" = "stalk";
   private modeMs = 0;
   private passBy: [number, number] | null = null;
+  // gaunt (shared only): lurk -> stalk -> tell -> lunge -> retreat
+  private gState: "lurk" | "stalk" | "tell" | "lunge" | "retreat" = "lurk";
+  private gMs = 0;
+  private gTarget = "";
 
   constructor(id: string, scope: "shared" | "private", ownerId = "", hpScale = 1) {
     super(id, "shadow_tall", ownerId, scope === "private" ? rnd(34_000, 50_000) : Infinity, hpScale);
@@ -315,7 +322,8 @@ export class ShadowTall extends Hallucination {
       if (!o) return;
       targets = [o];
     } else targets = room.enemies.alive;
-    if (this.stunned()) return;
+    if (this.stunned()) { if (this.gState === "tell" || this.gState === "lunge") { this.gState = "retreat"; this.gMs = 2500; } return; }
+    if (this.scope === "shared" && this.has(MUT.GAUNT)) { this.updateGaunt(room, dtMs, targets); return; }
     const t = nearestOf(targets, this.x, this.z);
     if (!t) { this.anim = "idle"; return; }
     const d = Math.hypot(t.x - this.x, t.z - this.z);
@@ -363,6 +371,59 @@ export class ShadowTall extends Hallucination {
     } else this.anim = this.anger > 0.5 ? "twitch" : "idle";
   }
 
+  /**
+   * Gaunt: tall, thin and fast, but it only hunts a player whose lamp is OFF or who is crouched. Anyone standing in their own lamplight is
+   * ignored (it lurks and keeps its distance). Closing within 7 m it leans in for a 1.2 s tell, then lunges (speed capped under sprint).
+   * Relighting the lamp and standing up during the tell or lunge breaks it off. Light zones drive it away.
+   */
+  private updateGaunt(room: GameRoom, dtMs: number, alive: Player[]): void {
+    if (!alive.length) { this.anim = "idle"; return; }
+    const dt = dtMs / 1000;
+    const near = nearestOf(alive, this.x, this.z)!;
+    const nd = Math.hypot(near.x - this.x, near.z - this.z);
+    if (litBy(room, this.x, this.z, 1) && this.gState !== "retreat") { this.gState = "retreat"; this.gMs = 3000; this.softTellMs = 0; }
+    const away = (speed: number) => { const dx = this.x - near.x, dz = this.z - near.z, l = Math.hypot(dx, dz) || 1; this.walkTo(room, this.x + (dx / l) * 6, this.z + (dz / l) * 6, speed, dt); };
+    const sp = (b: number) => capSpeed(this.archetype, b, this.mods.speedK * (room.mutatorFlags?.hunterSpeedMult ?? 1));
+    const tgt = this.gTarget ? alive.find((p) => p.id === this.gTarget) : undefined;
+    switch (this.gState) {
+      case "retreat":
+        this.gMs -= dtMs; this.anim = "walk"; away(sp(3.0));
+        if (this.gMs <= 0) this.gState = "lurk";
+        return;
+      case "tell":
+        if (!tgt || tgt.state !== "alive" || !gauntIsPrey(tgt)) { this.gState = "lurk"; this.softTellMs = 0; return; } // lamp back on / standing up: it loses interest
+        this.gMs -= dtMs; this.softTellMs = Math.max(0, this.gMs); this.anim = "tell"; this.yaw = Math.atan2(-(tgt.x - this.x), -(tgt.z - this.z));
+        if (this.gMs <= 0) { this.gState = "lunge"; this.gMs = GAUNT.lungeMs; this.softTellMs = 0; this.resetPath(); }
+        return;
+      case "lunge":
+        if (!tgt || tgt.state !== "alive") { this.gState = "retreat"; this.gMs = 2500; return; }
+        if (!gauntIsPrey(tgt)) { this.gState = "retreat"; this.gMs = 2500; return; }
+        this.gMs -= dtMs; this.anim = "lunge"; this.walkTo(room, tgt.x, tgt.z, sp(GAUNT.lungeSpeed), dt);
+        if (Math.hypot(tgt.x - this.x, tgt.z - this.z) < this.radius + 0.9 && room.lineClear(this.x, this.z, tgt.x, tgt.z, false)) {
+          room.damagePlayer(tgt, ENEMY_STATS.shadow_tall.dmg * this.dmgScale, this.x, this.z, 1.4);
+          room.lucidity.drain(tgt, 6);
+          this.gState = "retreat"; this.gMs = GAUNT.retreatMs; this.anim = "attack"; this.holdAnim("attack", HOLD_STRIKE_MS);
+        } else if (this.gMs <= 0) { this.gState = "lurk"; }
+        return;
+      case "stalk": {
+        const prey = nearestOf(alive.filter((p) => gauntIsPrey(p) && Math.hypot(p.x - this.x, p.z - this.z) <= GAUNT.senseM), this.x, this.z);
+        if (!prey) { this.gState = "lurk"; return; }
+        if (Math.hypot(prey.x - this.x, prey.z - this.z) <= GAUNT.engageM && room.lineClear(this.x, this.z, prey.x, prey.z, false)) {
+          this.gState = "tell"; this.gTarget = prey.id; this.gMs = GAUNT.tellMs; this.softTellMs = GAUNT.tellMs; this.resetPath();
+          return;
+        }
+        this.anim = "stalk"; this.walkTo(room, prey.x, prey.z, sp(ENEMY_STATS.shadow_tall.speed), dt);
+        return;
+      }
+      default: {
+        const prey = alive.some((p) => gauntIsPrey(p) && Math.hypot(p.x - this.x, p.z - this.z) <= GAUNT.senseM);
+        if (prey) { this.gState = "stalk"; return; }
+        if (nd < GAUNT.lurkKeepM) { this.anim = "walk"; away(sp(1.6)); }
+        else { this.anim = "lurk"; this.yaw = Math.atan2(-(near.x - this.x), -(near.z - this.z)); }
+      }
+    }
+  }
+
   private farGoal(room: GameRoom, t: Player): [number, number] {
     const f = floodFrom(room.level, ...worldToCell(this.x, this.z), room.blockFn);
     let best: [number, number] | null = null, bs = -1;
@@ -391,7 +452,9 @@ export class ShadowTall extends Hallucination {
     this.anger = 0; this.mode = "retreat"; this.modeMs = 5000;
   }
 
-  protected override decorate(e: SnapshotEntity): void { e.alert = round2(this.mode === "lunge" ? 1 : this.anger); }
+  protected override decorate(e: SnapshotEntity): void {
+    e.alert = this.has(MUT.GAUNT) ? (this.gState === "lunge" ? 1 : this.gState === "tell" ? 0.6 : 0) : round2(this.mode === "lunge" ? 1 : this.anger);
+  }
 }
 
 /** Wall Watcher: immobile private mass of eyes. Drain is applied by systems/lucidity.ts while its cone has LOS. */
@@ -498,6 +561,11 @@ export class StaticHusk extends Walker {
   private modeMs = 0;
   private noiseTick = 0;
   private zoneCd = 0;
+  /** lampwise: lamp recoils suffered this floor; apex: static pulse timers */
+  private litRecoils = 0;
+  private pulseMs = 0;
+  private pulseCd = MATRON.pulseCdMs * 0.4;
+  private lampDetourOffMs = 0;
   constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "static_husk", hpScale); this.radius = 0.55; this.dmgScale = dmgScale; }
   override get canHear(): boolean { return true; }
   override summon(x: number, z: number): void {
@@ -509,12 +577,20 @@ export class StaticHusk extends Walker {
     const dtMs = dt * 1000;
     this.zoneCd = Math.max(0, this.zoneCd - dtMs);
     const lit = litBy(room, this.x, this.z, 0.5);
+    this.pulseCd = Math.max(0, this.pulseCd - dtMs); this.lampDetourOffMs = Math.max(0, this.lampDetourOffMs - dtMs);
     if (lit && this.zoneCd <= 0) {
-      this.stagger(this.boss ? 1400 : 3000); this.zoneCd = 8000; this.mode = "recoil"; this.modeMs = 3000 + 2200;
-      this.lastSeen = [lit.x, lit.z]; this.resetPath();
+      if (this.has(MUT.LAMPWISE) && lampAdapted(this.litRecoils)) {
+        // lampwise: it has learned the light. It still flinches (capped) but no longer backs off, and routes around lit cells.
+        this.stagger(LAMPWISE.staggerCapMs); this.zoneCd = 8000;
+      } else {
+        this.litRecoils++;
+        this.stagger(this.boss ? 1400 : 3000); this.zoneCd = 8000; this.mode = "recoil"; this.modeMs = 3000 + 2200;
+        this.lastSeen = [lit.x, lit.z]; this.resetPath();
+      }
     }
-    if (this.stunned()) return;
+    if (this.stunned()) { if (this.pulseMs > 0) { this.pulseMs = 0; this.pulseCd = Math.max(this.pulseCd, MATRON.pulseCdMs * 0.5); } return; }
     if (this.tickHowl(room, dt)) return;
+    this.lampRoute(room);
 
     const players = room.enemies.alive;
     const seen = this.spotTarget(room, players, 15);
@@ -542,6 +618,7 @@ export class StaticHusk extends Walker {
         if (!t || t.state !== "alive") { this.mode = "search"; this.modeMs = 3500; return; }
         if (!seen) { this.modeMs -= dtMs; if (this.modeMs <= 0) { this.mode = "search"; this.modeMs = 3500; return; } }
         const [gx, gz] = seen ? [t.x, t.z] : this.lastSeen;
+        if (this.isApex && this.tickPulse(room, dtMs, seen ? t : null)) return;
         if (this.melee(room, t, dt, { reach: this.radius + 0.9, windMs: 450, cdMs: 1800, dmg: ENEMY_STATS.static_husk.dmg, knock: 1.8, lucidity: 3 })) return;
         this.anim = "walk";
         this.walkTo(room, gx, gz, this.spd(room, ENEMY_STATS.static_husk.speed), dt);
@@ -559,6 +636,39 @@ export class StaticHusk extends Walker {
       }
       default: this.wander(room, this.spd(room, 1.4), dt, 7);
     }
+  }
+
+  /** Lampwise, once adapted: path around lit cells (falls back to a direct route for 2.5 s when the route is blocked by light). */
+  private lampRoute(room: GameRoom): void {
+    if (!this.has(MUT.LAMPWISE) || !lampAdapted(this.litRecoils)) return;
+    if (this.extraBlock && this.pathFailed) { this.extraBlock = null; this.lampDetourOffMs = 2500; this.resetPath(); return; }
+    if (!this.extraBlock && this.lampDetourOffMs <= 0 && room.zones.length) { this.extraBlock = (cx, cy) => !!litBy(room, (cx + 0.5) * CELL_SIZE, (cy + 0.5) * CELL_SIZE, 0.3); this.resetPath(); }
+    else if (this.extraBlock && !room.zones.length) { this.extraBlock = null; this.resetPath(); }
+  }
+
+  /**
+   * Apex Matron Static: a telegraphed static pulse. 1.6 s head-back pose + shriek (cancelled by a flinch), then everyone within 9 m
+   * in line of sight loses lucidity and gets their vision blurred. Never touches hp; breaking line of sight or backing off avoids it.
+   * Returns true while it is winding up (caller must not move or attack).
+   */
+  private tickPulse(room: GameRoom, dtMs: number, t: Player | null): boolean {
+    if (this.pulseMs > 0) {
+      if (this.softTellMs <= 0) { this.pulseMs = 0; this.pulseCd = MATRON.pulseCdMs * 0.5; return false; } // flinch cancelled it
+      this.pulseMs -= dtMs; this.softTellMs = Math.max(0, this.pulseMs); this.anim = "howl";
+      if (this.pulseMs > 0) return true;
+      this.pulseMs = 0; this.softTellMs = 0; this.pulseCd = MATRON.pulseCdMs;
+      for (const p of pulseVictims(this, room.enemies.alive, (q) => room.lineClear(this.x, this.z, q.x, q.z, false))) {
+        room.lucidity.drain(p, MATRON.lucidity); p.blurMs = Math.max(p.blurMs, MATRON.blurMs);
+        room.fx(p, "static_shriek", [round2(this.x), 1.4, round2(this.z)], 0, "pulse"); // the full-screen burst only for those it actually reached
+      }
+      room.fxAll("heard", [round2(this.x), 1.4, round2(this.z)], 0.5, "pulse");
+      return true;
+    }
+    if (!t || this.pulseCd > 0 || Math.hypot(t.x - this.x, t.z - this.z) > MATRON.triggerM) return false;
+    this.pulseMs = MATRON.tellMs; this.softTellMs = MATRON.tellMs; this.atkWind = 0; this.anim = "howl";
+    this.yaw = Math.atan2(-(t.x - this.x), -(t.z - this.z)); this.resetPath();
+    room.fxAll("static_shriek", [round2(this.x), 1.4, round2(this.z)], 0, "pulse_tell");
+    return true;
   }
 
   private spotTarget(room: GameRoom, players: Player[], base: number): Player | null {
@@ -587,6 +697,11 @@ export class Mimic extends Walker {
   private peekSpot: [number, number] | null = null;
   private peekWalkMs = 0;
   private peekSearched = false;
+  // ceilingborn: crawl -> hold (1.2 s skitter tell) -> drop (350 ms) -> done (normal spider hunt); fluent: lure cooldown
+  ceil: "none" | "crawl" | "hold" | "drop" | "done" = "none";
+  private ceilMs = 0;
+  private skitterMs = 0;
+  private fluentCd = 3000;
   constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "mimic", hpScale); this.radius = 0.45; this.dmgScale = dmgScale; }
 
   private resetPatience(): void { this.isoHoldMs = 0; this.peeked = false; this.peekSpot = null; this.peekWalkMs = 0; this.peekSearched = false; this.softTellMs = 0; }
@@ -635,12 +750,20 @@ export class Mimic extends Walker {
   }
   override takeDamage(amount: number, fromX: number, fromZ: number, knockback: number, room: GameRoom): boolean {
     this.breakDisguise(room);
+    if (this.ceil === "crawl" || this.ceil === "hold") this.land(room, 1200); // area damage knocks it off the ceiling
     return super.takeDamage(amount, fromX, fromZ, knockback, room);
+  }
+  /** Ceilingborn comes down for good (lamp light, area damage); `staggerMs` of helplessness. */
+  private land(room: GameRoom, staggerMs: number): void {
+    this.ceil = "done"; this.softTellMs = 0; this.ceilMs = 0;
+    room.fxAll("dust_pop", [round2(this.x), 0.4, round2(this.z)], 0, "ceilingborn");
+    if (staggerMs > 0) this.stagger(staggerMs);
   }
 
   override update(room: GameRoom, dt: number): void {
     const alive = room.enemies.alive;
     if (litBy(room, this.x, this.z, 0.3) && !this.spider) { this.breakDisguise(room); this.stagger(1500); }
+    else if ((this.ceil === "crawl" || this.ceil === "hold") && litBy(room, this.x, this.z, 0.3)) this.land(room, 1200); // light drops it
     if (this.stunned()) return;
     if (alive.length === 0) { this.anim = "idle"; return; }
 
@@ -666,6 +789,8 @@ export class Mimic extends Walker {
     }
     this.victimId = victim ? victim.id : "";
 
+    if (this.has(MUT.FLUENT) && !this.spider) this.fluentLure(room, dt * 1000, victim, alive);
+    if (this.has(MUT.CEILINGBORN) && this.ceil !== "done" && this.tickCeiling(room, dt, victim, alive)) return;
     if (this.spider) {
       const t = victim ?? nearestOf(alive, this.x, this.z);
       this.hunt(room, t, dt, this.spd(room, 4.0));
@@ -691,14 +816,73 @@ export class Mimic extends Walker {
     else { this.anim = "idle"; this.yaw = Math.atan2(-(near.x - this.x), -(near.z - this.z)); }
   }
 
+  /**
+   * Fluent: speaks in a friend's voice. While it trails an isolated victim it sends them (and only them, the private fx channel)
+   * a fake ping from one of their teammates, pointing at its own side of the map. A lure only: it deals no damage and the ping can be
+   * checked with the teammate. 40 s cooldown.
+   */
+  private fluentLure(room: GameRoom, dtMs: number, victim: Player | null, alive: Player[]): void {
+    this.fluentCd -= dtMs;
+    if (this.fluentCd > 0 || !victim || alive.length < 2) return;
+    if (Math.hypot(victim.x - this.x, victim.z - this.z) > FLUENT.rangeM || isolationOf(victim, alive) < FLUENT.minIsoM) return;
+    const mate = alive.find((p) => p.id === this.disguise && p.id !== victim.id) ?? alive.find((p) => p.id !== victim.id);
+    if (!mate) return;
+    this.fluentCd = FLUENT.cdMs;
+    const [lx, lz] = lurePoint(this.x, this.z, Math.random);
+    room.fx(victim, "flash", [round2(lx), 1.2, round2(lz)], 0, `ping:${mate.id}`);
+  }
+
+  /**
+   * Ceilingborn: once it is unmasked it climbs onto the ceiling (anim "ceiling", y 2.3, not hittable) and crawls toward its victim with a
+   * skitter every 1.2 s. Within 3.4 m it holds still overhead for 1.2 s (visible pose + skitter), then drops over 350 ms and fights as a
+   * normal spider (its melee keeps its own wind-up). Light or area damage brings it down staggered. Returns true when it handled the tick.
+   */
+  private tickCeiling(room: GameRoom, dt: number, victim: Player | null, alive: Player[]): boolean {
+    const dtMs = dt * 1000;
+    const t = victim ?? nearestOf(alive, this.x, this.z);
+    if (this.ceil === "none") {
+      if (!victim) return false;
+      const d = Math.hypot(victim.x - this.x, victim.z - this.z);
+      if (d > CEIL.wakeM || d < CEIL.holdM + 1.5) return false; // too far to care / too close to climb: plain behaviour
+      this.breakDisguise(room); this.ceil = "crawl"; this.skitterMs = 0; this.resetPath();
+    }
+    if (!t) { this.land(room, 0); return false; }
+    const d = Math.hypot(t.x - this.x, t.z - this.z);
+    if (this.ceil === "crawl") {
+      this.anim = "ceiling";
+      this.skitterMs -= dtMs;
+      if (this.skitterMs <= 0 && d <= CEIL.skitterRangeM) { this.skitterMs = CEIL.skitterGapMs; room.fxAll("heard", [round2(this.x), 2.2, round2(this.z)], 0.5, "skitter"); }
+      if (d <= CEIL.holdM) { this.ceil = "hold"; this.ceilMs = CEIL.tellMs; this.softTellMs = CEIL.tellMs; this.skitterMs = 0; this.resetPath(); return true; }
+      this.walkTo(room, t.x, t.z, this.spd(room, CEIL.speed), dt);
+      return true;
+    }
+    if (this.ceil === "hold") {
+      this.anim = "ceiling"; this.yaw = Math.atan2(-(t.x - this.x), -(t.z - this.z));
+      if (d > CEIL.holdM + 2.5) { this.ceil = "crawl"; this.softTellMs = 0; return true; } // they moved on: it keeps crawling
+      this.ceilMs -= dtMs; this.softTellMs = Math.max(0, this.ceilMs);
+      this.skitterMs -= dtMs;
+      if (this.skitterMs <= 0) { this.skitterMs = CEIL.skitterGapMs; room.fxAll("heard", [round2(this.x), 2.2, round2(this.z)], 0.5, "skitter"); }
+      if (this.ceilMs <= 0) { this.ceil = "drop"; this.ceilMs = CEIL.dropMs; this.softTellMs = 0; }
+      return true;
+    }
+    // drop
+    this.anim = "drop"; this.ceilMs -= dtMs; this.yaw = Math.atan2(-(t.x - this.x), -(t.z - this.z));
+    if (this.ceilMs <= 0) { this.ceil = "done"; room.fxAll("dust_pop", [round2(this.x), 0.4, round2(this.z)], 0, "ceilingborn"); }
+    return true;
+  }
+
   private hunt(room: GameRoom, t: Player | null, dt: number, speed: number): void {
     if (!t) { this.anim = "idle"; return; }
     if (this.melee(room, t, dt, { reach: this.radius + 1.0, windMs: 300, cdMs: 1100, dmg: ENEMY_STATS.mimic.dmg, knock: 1.0, lucidity: 4 })) return;
     this.anim = "spider"; this.walkTo(room, t.x, t.z, speed, dt);
   }
+  /** Not hittable while it hangs from the ceiling. */
+  get onCeiling(): boolean { return this.ceil === "crawl" || this.ceil === "hold"; }
   protected override decorate(e: SnapshotEntity): void {
     if (this.disguise && !this.spider) e.disguise = this.disguise;
     if (this.spider) e.anim = "spider";
+    if (this.ceil === "crawl" || this.ceil === "hold") { e.anim = "ceiling"; e.pos = [e.pos[0], CEIL.y, e.pos[2]]; }
+    else if (this.ceil === "drop") e.anim = "drop";
   }
 }
 
@@ -707,6 +891,8 @@ export class GrinningMan extends Walker {
   private fleeMs = 0;
   private fleeFrom: [number, number] = [0, 0];
   private statue = false;
+  /** lampwise: times light has driven it off this floor */
+  private litFlees = 0;
   constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "grinning_man", hpScale); this.radius = 0.5; this.dmgScale = dmgScale; }
 
   override update(room: GameRoom, dt: number): void {
@@ -722,7 +908,9 @@ export class GrinningMan extends Walker {
       if (p.headlamp && isLookingAt(room, p, this.x, this.z, 35, 16)) { beams++; cx += p.x; cz += p.z; }
     }
     if (zone || beams >= (this.boss ? 3 : 2)) {
-      this.fleeMs = this.boss ? 1800 : 3500;
+      const adapted = this.has(MUT.LAMPWISE) && lampAdapted(this.litFlees);
+      if (this.fleeMs <= 0) this.litFlees++;
+      this.fleeMs = adapted ? LAMPWISE.fleeAdaptMs : this.boss ? 1800 : 3500;
       this.fleeFrom = zone ? [zone.x, zone.z] : [cx / beams, cz / beams];
       this.resetPath();
     }
@@ -791,6 +979,9 @@ export class SpiralHound extends Walker {
   private flankKey = "";
   private flankGiveUpMs = -1;
   private flankOff = false;
+  /** ashen: the 2 s growl before it commits; apex: id of the Alpha this pup follows */
+  private ashenWait = false;
+  packOf = "";
   constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "spiral_hound", hpScale); this.radius = 0.4; this.dmgScale = dmgScale; }
   override get canHear(): boolean { return true; }
   override summon(x: number, z: number): void {
@@ -827,10 +1018,15 @@ export class SpiralHound extends Walker {
     }
     if (seen || n) this.quietMs = 0; else this.quietMs += dtMs;
     if (seen) {
-      this.target = seen; this.lastSeen = [seen.x, seen.z]; this.modeMs = 4000; this.softTellMs = 0;
+      this.target = seen; this.lastSeen = [seen.x, seen.z]; this.modeMs = 4000; if (!this.ashenWait) this.softTellMs = 0;
       if (this.mode !== "hunt") {
         this.mode = "hunt"; this.huntMs = 0; this.flankOff = false; this.flankGiveUpMs = -1; this.resetPath();
+        if (this.isApex) this.callPups(room, seen);
         if (this.beginHowl(room, seen)) return;
+        if (this.has(MUT.ASHEN)) { // the growl is always heard and seen before it commits
+          this.ashenWait = true; this.softTellMs = ASHEN.growlMs; this.atkWind = 0;
+          room.fxAll("heard", [round2(this.x), 1.2, round2(this.z)], 0.5, "growl");
+        }
       }
     }
 
@@ -839,6 +1035,11 @@ export class SpiralHound extends Walker {
         const t = this.target;
         if (!t || t.state !== "alive") { this.mode = "search"; this.modeMs = 3000; return; }
         if (!seen) { this.modeMs -= dtMs; if (this.modeMs <= 0) { this.mode = "search"; this.modeMs = 3000; return; } }
+        if (this.ashenWait) { // growl pose: rooted, facing the target; a flinch (softTellMs -> 0) cuts it short
+          this.softTellMs -= dtMs;
+          if (this.softTellMs > 0) { this.anim = "tell"; this.yaw = Math.atan2(-(t.x - this.x), -(t.z - this.z)); return; }
+          this.softTellMs = 0; this.ashenWait = false;
+        }
         this.huntMs += dtMs;
         const [gx, gz] = seen ? [t.x, t.z] : this.lastSeen;
         if (this.melee(room, t, dt, {
@@ -881,6 +1082,11 @@ export class SpiralHound extends Walker {
         if (this.quietMs >= SNIFF.quietMs && this.beginGrowl(room)) { this.quietMs = 0; return; }
         this.wander(room, this.spd(room, 2.4), dt, 9);
     }
+  }
+
+  /** Alpha Spiral: its pups join the hunt the moment it picks up a target. */
+  private callPups(room: GameRoom, t: Player): void {
+    for (const o of room.enemies.enemies) if (o instanceof SpiralHound && o.packOf === this.id && !o.removed) o.summon(t.x, t.z);
   }
 
   /** Learned hiding cells -> growl tell -> visit. Returns false when there is nothing to check or the pacing is RELAX. */
@@ -1091,7 +1297,7 @@ export class EnemyManager {
   /** Opaque, shape-identical ids for every entity so ids never reveal reality. */
   newId(): string { return newId(); }
 
-  clear(): void { this.enemies.length = 0; this.foremanSpawned = false; this.alive = []; this.evoCtx = null; this.lateSlot = 0; this.populated = false; this.howlLastTick = -1e9; }
+  clear(): void { this.enemies.length = 0; this.foremanSpawned = false; this.alive = []; this.evoCtx = null; this.lateSlot = 0; this.populated = false; this.howlLastTick = -1e9; this.apex = null; }
 
   /** Reset for a new floor and populate it from the spawn table. */
   spawnForFloor(level: Level, floor: number, playerCount = 1, exclude?: (x: number, y: number) => boolean, tuning?: FloorTuning): void {
@@ -1105,7 +1311,7 @@ export class EnemyManager {
     rngShuffle(rng, cells);
     const taken: Array<[number, number]> = [];
     const t = tuning ?? tuningFor(floor);
-    const hpScale = t.hpMult, dmgScale = t.dmgMult;
+    const hpScale = t.hpMult * squadHpMult(playerCount), dmgScale = t.dmgMult; // a bigger squad brings more guns: creatures soak a little more per extra miner
     for (const { arch, count } of spawnPlan(floor, playerCount, t)) {
       for (let k = 0; k < count && this.enemies.length < MAX_SHARED_ENEMIES; k++) {
         const c = cells.find(([x, y]) => taken.every(([tx, ty]) => Math.abs(tx - x) + Math.abs(ty - y) >= 5));
@@ -1117,7 +1323,13 @@ export class EnemyManager {
         this.enemies.push(e);
       }
     }
-    if (t.miniBoss) {
+    const apexArch = ctx ? apexForFloor({ runSeed: ctx.runSeed, floor, mode: ctx.mode, rank: ctx.rank, daily: ctx.daily }) : null;
+    if (apexArch) {
+      // an apex REPLACES the floor's mini-boss (one boss fight per floor): far from the spawn, same placement rule
+      const far = cells.filter(([x, y]) => dist[y * level.w + x]! >= 10).sort((a, b) => dist[b[1] * level.w + b[0]]! - dist[a[1] * level.w + a[0]]!);
+      const c = far.find(([x, y]) => taken.every(([tx, ty]) => Math.abs(tx - x) + Math.abs(ty - y) >= 4)) ?? far[0] ?? cells[0];
+      if (c) this.spawnApex(apexArch, c, ctx!, hpScale, dmgScale, level);
+    } else if (t.miniBoss) {
       // far from the spawn lift: the farthest candidate that is not crowded by another monster
       const far = cells.filter(([x, y]) => dist[y * level.w + x]! >= 10).sort((a, b) => dist[b[1] * level.w + b[0]]! - dist[a[1] * level.w + a[0]]!);
       const c = far.find(([x, y]) => taken.every(([tx, ty]) => Math.abs(tx - x) + Math.abs(ty - y) >= 4)) ?? far[0] ?? cells[0];
@@ -1131,6 +1343,33 @@ export class EnemyManager {
       }
     }
     this.populated = true;
+  }
+
+  /** Floor apex (Matron Static / Alpha Spiral), set by `spawnForFloor`; GameRoom announces it. */
+  apex: Enemy | null = null;
+
+  /** Spawn the floor's apex and (for the Alpha) its pups. Pups are plain shared hounds that count toward the cap; the roster is trimmed to make room. */
+  spawnApex(arch: "static_husk" | "spiral_hound", cell: [number, number], ctx: SpawnCtx, hpScale: number, dmgScale: number, level: Level): Enemy {
+    const e = this.make(arch, hpScale, dmgScale);
+    [e.x, e.z] = cellCenter(cell[0], cell[1]);
+    applyApex(e, ctx);
+    const pups = APEX_DEFS[arch]?.pups ?? 0;
+    // normal spawns make way for the pups so the shared cap (plus the one boss slot) holds
+    while (this.enemies.length + pups + 1 > MAX_SHARED_ENEMIES + 1) {
+      let i = this.enemies.length - 1;
+      while (i >= 0 && this.enemies[i]!.boss) i--;
+      if (i < 0) break;
+      this.enemies.splice(i, 1);
+    }
+    this.enemies.push(e);
+    this.apex = e;
+    for (const [ox, oz] of pupOffsets(pups, e.yaw)) {
+      const pup = this.make("spiral_hound", ALPHA.pupHp / ENEMY_STATS.spiral_hound.hp, dmgScale * ALPHA.pupDmgK) as SpiralHound;
+      [pup.x, pup.z] = resolveCollision(level, e.x + ox, e.z + oz, pup.radius);
+      pup.evolved = true; pup.packOf = e.id;
+      this.enemies.push(pup);
+    }
+    return e;
   }
 
   make(arch: SpawnPlan["arch"], hpScale: number, dmgScale: number): Enemy {
@@ -1235,6 +1474,19 @@ export class EnemyManager {
       for (const i of ids) { r -= LOOT_WEIGHTS[i] ?? 1; if (r <= 0) return i; }
       return "scrap_copper";
     };
+    if (e.isApex) {
+      // apex purse: two gem geodes at double cash value, supplies, and a loud, visible end
+      for (let i = 0; i < 2; i++) {
+        const [x, z] = resolveCollision(room.level, e.x + (i ? 0.5 : -0.5), e.z + 0.3, 0.3, room.blockFn);
+        const it: WorldItem = { id: room.nextId("l"), itemId: "gem_geode", kind: "loot", x, y: 0.35, z, value: Math.round((ITEMS.gem_geode?.value ?? 0) * room.tuning.lootMult * 2) };
+        room.items.set(it.id, it);
+      }
+      drop("med_kit", "tool"); drop("rx_pills", "tool"); drop(lootRoll(), "loot");
+      room.fxAll("dust_pop", [round2(e.x), 1, round2(e.z)]);
+      room.fxAll("mon_death", [round2(e.x), 0, round2(e.z)], round2(e.yaw), `${e.archetype}:apex`);
+      room.broadcastNotice(`${APEX_DEFS[e.archetype as SpawnArch]?.name ?? "The apex"} comes apart into static. The floor goes quiet.`);
+      return;
+    }
     if (e.boss) {
       // mini-boss purse: guaranteed supplies and a pile of the good stuff
       drop("med_kit", "tool"); drop("rx_pills", "tool");
@@ -1259,7 +1511,7 @@ export class EnemyManager {
   }
 
   /** Enemies visible/hittable to combat code (shared reality only). */
-  getHittable(): Enemy[] { return this.enemies.filter((e) => e.scope === "shared" && !e.removed); }
+  getHittable(): Enemy[] { return this.enemies.filter((e) => e.scope === "shared" && !e.removed && !(e instanceof Mimic && e.onCeiling)); }
 
   privateOf(ownerId: string): Enemy[] { return this.enemies.filter((e) => e.scope === "private" && e.ownerId === ownerId && !e.removed); }
 }
