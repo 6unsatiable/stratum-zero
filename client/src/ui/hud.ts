@@ -3,6 +3,29 @@ import { ITEMS, type InventorySlot } from "@stratum/shared";
 import { h, money, clear } from "./dom";
 import { itemIcon } from "./icons";
 import { isMobileDevice } from "../engine/device";
+import { evoNotice } from "../game/journal";
+
+/** Reticle target readout: name + health bar. `elite` 1 / apex 2 add a chalk underline mark (no extra overlay). */
+export interface TargetView { name: string; frac: number; elite?: 0 | 1 | 2 }
+
+const CSS_ID = "p9-hud-css";
+const HUD_CSS = `
+.hud .tgt{position:absolute;left:50%;top:calc(50% + 30px);transform:translateX(-50%);min-width:84px;max-width:42vw;text-align:center;pointer-events:none;font-size:.72em;letter-spacing:.08em;text-transform:uppercase;color:#d8cfb4;text-shadow:1px 1px 0 #000}
+.hud .tgt.hidden{display:none}
+.hud .tgt .tn{padding-bottom:3px;border-bottom:2px solid transparent;display:inline-block}
+.hud .tgt.elite .tn{border-bottom:2px dashed #e8e0c8}
+.hud .tgt.apex .tn{border-bottom:4px double #e8e0c8;color:#fff}
+.hud .tgt .tb{height:5px;margin-top:3px;background:#1a1612;border:1px solid #000;box-shadow:0 0 0 1px #3a362c}
+.hud .tgt .tb i{display:block;height:100%;background:#b3392b;width:100%}
+.hud .tgt.elite .tb i{background:#c9892b}.hud .tgt.apex .tb i{background:#d8cfb4}
+.hud.mobile .toasts .toast:nth-last-child(n+3){display:none}
+.hud.mobile .subs .sub:nth-last-child(n+3){display:none}
+.hud.mobile .tgt{top:calc(50% + 22px);font-size:.62em}
+@media (max-height:430px){.hud.mobile .vitals .brow.sta{display:none}.hud.mobile .itemname{display:none}}`;
+function ensureCss() {
+  if (typeof document === "undefined" || document.getElementById(CSS_ID)) return;
+  const st = document.createElement("style"); st.id = CSS_ID; st.textContent = HUD_CSS; document.head.append(st);
+}
 
 export interface TagView { id: string; name: string; x: number; y: number; state: "alive" | "down" | "dead"; fakeHp?: number; dist: number }
 export interface MarkerView { id: string; label: string; x: number; y: number; onScreen: boolean; kind: "ping" | "reality" }
@@ -69,6 +92,9 @@ export class Hud {
   private conn = h("div", { class: "conn hidden" });
   // center
   private cross = h("div", { class: "cross" });
+  private tgt = h("div", { class: "tgt hidden" }, h("div", { class: "tn" }), h("div", { class: "tb" }, h("i")));
+  private tgtName = this.tgt.firstElementChild as HTMLElement; private tgtFill = this.tgt.querySelector(".tb i") as HTMLElement;
+  private lastTier = 0;
   private promptEl = h("div", { class: "prompt hidden" });
   private subs = h("div", { class: "subs" });
   private toasts = h("div", { class: "toasts" });
@@ -92,6 +118,7 @@ export class Hud {
   private nameT = 0; private lastSel = -1; private dtLast = 0.016;
 
   constructor() {
+    ensureCss();
     this.el.classList.toggle("mobile", this.mobile);
     // vitals
     const bar = (segs: HTMLElement[], cls: string) => {
@@ -116,11 +143,11 @@ export class Hud {
     this.collapseEl.append(h("div", { class: "cbar" }, this.collapseFill), this.collapseTxt);
     this.promptEl.append(h("span", { class: "pk" }, "E"), h("span", { class: "pt" }));
     this.downEl.append(this.downTitle, h("div", { class: "dbar" }, this.downBar), this.downSub);
-    this.el.append(this.vignette, this.lowvig, this.flashEl, this.tagsEl, this.markersEl, this.cross, this.promptEl, this.earRing, this.lampPip, this.realityEl, this.subs,
+    this.el.append(this.vignette, this.lowvig, this.flashEl, this.tagsEl, this.markersEl, this.cross, this.tgt, this.promptEl, this.earRing, this.lampPip, this.realityEl, this.subs,
       this.floorEl, this.collapseEl, this.roster, this.net, this.toasts, this.card, this.downEl, this.conn, this.vitals, this.hotbar, this.packEl);
   }
   mount(parent: HTMLElement) { parent.append(this.el); }
-  show(v: boolean) { this.el.classList.toggle("hidden", !v); if (!v) { this.subs.textContent = ""; this.toasts.textContent = ""; } }
+  show(v: boolean) { this.el.classList.toggle("hidden", !v); if (!v) { this.subs.textContent = ""; this.toasts.textContent = ""; this.lastTier = 0; this.setTarget(null); } }
 
   private setText(key: string, el: HTMLElement, v: string) { if (this.cache.get(key) !== v) { this.cache.set(key, v); el.textContent = v; } }
   private setStyle(key: string, el: HTMLElement, prop: string, v: string) { const k = key + prop; if (this.cache.get(k) !== v) { this.cache.set(k, v); el.style.setProperty(prop, v); } }
@@ -141,6 +168,23 @@ export class Hud {
     this.toasts.append(d);
     while (this.toasts.children.length > 4) this.toasts.firstChild?.remove();
     setTimeout(() => d.classList.add("out"), 4200); setTimeout(() => d.remove(), 4900);
+  }
+  /** Reticle target bar (null hides it). Change-detected; call every frame with the aimed shared enemy, or null. */
+  setTarget(t: TargetView | null) {
+    this.setClass("tg", this.tgt, "hidden", !t);
+    if (!t) return;
+    const el = t.elite === 2 ? 2 : t.elite === 1 ? 1 : 0;
+    this.setClass("tg1", this.tgt, "elite", el === 1); this.setClass("tg2", this.tgt, "apex", el === 2);
+    this.setText("tgn", this.tgtName, el === 2 ? `${t.name} - apex` : el === 1 ? `${t.name} - elite` : t.name);
+    this.setStyle("tgf", this.tgtFill, "width", `${Math.round(Math.max(0, Math.min(1, Number.isFinite(t.frac) ? t.frac : 0)) * 100)}%`);
+  }
+  /** `floor_init.evo`: one-line flavour on a tier change (once per tier, none for tier 0). Returns true if a notice was shown. */
+  evolution(tier: number): boolean {
+    const text = evoNotice(tier, this.lastTier);
+    this.lastTier = Number.isInteger(tier) ? tier : 0;
+    if (!text) return false;
+    this.notice(text, "warn");
+    return true;
   }
   /** any key / tap dismisses the floor card early */
   dismissFloorCard() { this.card.classList.remove("show"); }

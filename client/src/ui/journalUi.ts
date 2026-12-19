@@ -1,7 +1,7 @@
 import { ACHIEVEMENTS as SERVER_ACHIEVEMENTS, ENEMY_STATS, type EnemyId } from "@stratum/shared";
 import { archetypeFrameCount, archetypeSketch } from "../world/entityVisuals";
-import { journal } from "../game/journal";
-import { ACHIEVEMENTS, BEASTS, MINE_LOGS, statRows, type BeastEntry } from "../game/lore";
+import { JOURNAL_BEASTS as BEASTS, journal, variantSummary } from "../game/journal";
+import { ACHIEVEMENTS, MINE_LOGS, statRows, type BeastEntry } from "../game/lore";
 import { h, clear } from "./dom";
 
 /** Bestiary (ink sketches reuse the in-game sprite painter), mine-log viewer and achievements list. */
@@ -34,9 +34,38 @@ function animatedSketch(id: EnemyId, scale: number): { el: HTMLCanvasElement; st
   return { el, stop: () => clearInterval(t) };
 }
 
+const CSS_ID = "p9-journal-css";
+function ensureCss() {
+  if (document.getElementById(CSS_ID)) return;
+  const st = document.createElement("style"); st.id = CSS_ID;
+  st.textContent = ".vtags{display:flex;flex-wrap:wrap;gap:.4em;margin:.3em 0}.vtag{min-height:44px;min-width:44px;padding:.3em .8em;background:transparent;border:0;border-bottom:3px solid #d8cfb4;color:#e8e0c8;font:inherit;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;pointer-events:auto}.vtag.locked{color:#6d6656;border-bottom-style:dotted}.vtag.on{background:#2a2208;color:var(--amber)}.vblurb{min-height:2.6em;margin:.3em 0}.vmeta{color:#9a917a;font-size:.85em}.bcard{min-height:44px}";
+  document.head.append(st);
+}
+
 const stars = (n: number) => h("span", { class: "danger", "aria-label": `danger ${n} of 5` }, ...Array.from({ length: 5 }, (_, i) => h("i", { class: i < n ? "on" : "" })));
 
+/** "Variants" section: discovered mutations as chalk tags (tap one for its note), `?` for unknown ones, apex kills and first-seen floor. */
+function variantsSection(b: BeastEntry, known: boolean): HTMLElement {
+  if (b.id === "foreman" || b.id === "occupant") return h("span");
+  const rec = journal.data.seen[b.id];
+  const v = variantSummary(b.id, rec?.muts);
+  if (v.total === 0) return h("span");
+  const blurb = h("p", { class: "vblurb dim" }, known ? "Tap a tag to read what you learned." : "Meet this creature to start filling these in.");
+  const tags = h("div", { class: "vtags" }, ...v.tags.map((t) => {
+    const btn = h("button", { class: `vtag${t.known ? "" : " locked"}`, type: "button", id: `variant-${b.id}-${t.idx}`, "aria-label": t.known ? t.label : "Unknown variant", on: { click: () => {
+      for (const o of Array.from(tags.children)) o.classList.remove("on");
+      btn.classList.add("on"); blurb.textContent = t.blurb;
+    } } }, t.label);
+    return btn;
+  }));
+  const apex = rec?.apex ?? 0;
+  return h("div", { class: "dsec", id: `variants-${b.id}` },
+    h("div", { class: "shead" }, `Variants (${v.found}/${v.total})`), tags, blurb,
+    known && rec ? h("div", { class: "vmeta" }, `First met on floor ${rec.floor}${apex > 0 ? ` | apex felled: ${apex}` : ""}`) : null);
+}
+
 export function bestiaryPanel(): HTMLElement {
+  ensureCss();
   const root = h("div", { class: "bestiary sx" });
   const list = h("div", { class: "bgrid" });
   const detail = h("div", { class: "bdetail" });
@@ -54,10 +83,11 @@ export function bestiaryPanel(): HTMLElement {
         h("div", { class: "dmeta" }, h("span", { class: "k" }, "REALITY"), h("b", null, b.reality)),
         h("div", { class: "dmeta" }, h("span", { class: "k" }, "DANGER"), stars(b.danger)),
         h("div", { class: "dmeta" }, h("span", { class: "k" }, "ENCOUNTERS"), h("b", null, known ? String(rec?.count ?? 1) : "none yet")),
-        known && b.id !== "foreman" && ENEMY_STATS[b.id].hp > 0 ? h("div", { class: "dmeta" }, h("span", { class: "k" }, "DEFEATED"), h("b", null, String(rec?.kills ?? 0))) : null)),
+        known && b.id !== "foreman" && b.id !== "occupant" && ENEMY_STATS[b.id].hp > 0 ? h("div", { class: "dmeta" }, h("span", { class: "k" }, "DEFEATED"), h("b", null, String(rec?.kills ?? 0))) : null)),
       h("div", { class: "dsec" }, h("div", { class: "shead" }, "How to survive"), h("ul", { class: "tips" }, ...b.counter.map((c) => h("li", null, c)))),
       h("div", { class: "dsec" }, h("div", { class: "shead" }, "Telltale"), h("p", null, b.tell)),
-      h("div", { class: "dsec" }, h("div", { class: "shead" }, "Statistics"),
+      variantsSection(b, known),
+      b.id === "occupant" ? h("span") : h("div", { class: "dsec" }, h("div", { class: "shead" }, "Statistics"),
         h("table", { class: "stats-t" }, h("tbody", null, ...statRows(b.id).map((r) => h("tr", null, h("td", null, r[0]), h("td", null, r[1])))))),
       h("div", { class: "dsec" }, h("div", { class: "shead" }, "Field notes"),
         known ? h("div", { class: "lore" }, h("p", { class: "motif" }, b.motif), ...b.lore.map((p) => h("p", null, p)))

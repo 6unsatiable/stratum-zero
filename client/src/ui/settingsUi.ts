@@ -1,5 +1,5 @@
 import { meta } from "../game/meta";
-import { ACTIONS, DEFAULT_PREFS, keyLabel, prefs, type CaptionMode, type ColorMode } from "../game/prefs";
+import { ACTIONS, DEFAULT_PREFS, SCARE_HELP, SCARE_LABELS, keyLabel, normScare, prefs, type CaptionMode, type ColorMode } from "../game/prefs";
 import { isMobileDevice } from "../engine/device";
 import { h, clear } from "./dom";
 
@@ -9,8 +9,15 @@ import { h, clear } from "./dom";
  */
 type TabId = "graphics" | "audio" | "controls" | "access";
 let lastTab: TabId = "graphics";
+function ensureStyle() {
+  if (document.getElementById("p9-settings-css")) return;
+  const st = document.createElement("style"); st.id = "p9-settings-css";
+  st.textContent = "#s-scare .seg{display:grid;grid-template-columns:repeat(3,1fr)}#s-scare .segbtn{min-height:44px}.set-tabs .tab{min-height:44px}";
+  document.head.append(st);
+}
 
 export function settingsPanel(onChange: () => void, opts: { startTab?: TabId } = {}): HTMLElement {
+  ensureStyle();
   const s = meta.data.settings, p = prefs.data;
   const commitMeta = () => { meta.save(); onChange(); };
   const commitPrefs = () => { prefs.save(); onChange(); };
@@ -35,6 +42,8 @@ export function settingsPanel(onChange: () => void, opts: { startTab?: TabId } =
     paint();
     return h("div", { class: "srow col", id }, h("span", { class: "sl" }, label, desc ? h("small", null, desc) : null), wrap);
   };
+  /** keep the Scares description in step with the selection without a full re-render */
+  const descScare = () => { const el = body.querySelector("#s-scare .sl small"); if (el) el.textContent = SCARE_HELP[normScare(p.scare)] ?? ""; };
   const head = (t: string) => h("div", { class: "shead" }, t);
 
   const graphics = () => [
@@ -82,6 +91,9 @@ export function settingsPanel(onChange: () => void, opts: { startTab?: TabId } =
     head("Photosensitivity"),
     toggle("s-flicker", "Reduce flicker and flashing", "Steadier lamp, dimmer screen flashes, no strobing", () => p.reducedFlicker, (v) => (p.reducedFlicker = v), commitPrefs),
     toggle("s-shake", "Reduce camera shake", "Calmer hits, tremors and roars", () => p.reducedShake, (v) => (p.reducedShake = v), commitPrefs),
+    head("Scares"),
+    choice<"0" | "1" | "2">("s-scare", "Jump scares", SCARE_HELP[normScare(p.scare)]!, [["0", SCARE_LABELS[0]!], ["1", SCARE_LABELS[1]!], ["2", SCARE_LABELS[2]!]],
+      () => String(normScare(p.scare)) as "0" | "1" | "2", (v) => prefs.setScare(normScare(Number(v))), () => { onChange(); descScare(); }),
     head("Captions"),
     choice<CaptionMode>("s-captions", "Sound captions", "Direction arrows show where a sound came from", [["off", "Off"], ["hallucinations", "Phantom sounds"], ["all", "All sounds"]],
       () => (s.subtitles ? p.captions === "all" ? "all" : "hallucinations" : "off"),
