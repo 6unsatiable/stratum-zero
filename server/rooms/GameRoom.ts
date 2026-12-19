@@ -11,12 +11,8 @@ import {
   EMPTY_SLOT, carriedValue, createPlayer, packCapFor, pingRange, resetPlayerForRun, round2, sprintCostMult, staminaRegenMult,
   type Barricade, type LightZone, type NoiseEvent, type Player, type SnapshotEntity, type SnapshotMsg, type WorldItem,
 } from "./state";
-<<<<<<< HEAD
-import { allowedTier, beginRun, bindJoin, checkpointAll, checkpointOne, handleProfileMsg, releaseSeat, sendProfile, settleRun } from "../accounts/roomHooks";
-=======
 import { accounts } from "../accounts/service";
-import { allowedTier, beginRun, bindJoin, checkpointAll, checkpointOne, handleProfileMsg, sendProfile, settleRun } from "../accounts/roomHooks";
->>>>>>> claude/sweep-flow
+import { allowedTier, beginRun, bindJoin, checkpointAll, checkpointOne, handleProfileMsg, releaseSeat, sendProfile, settleRun } from "../accounts/roomHooks";
 import { maxHpFor } from "./state";
 import { EnemyManager } from "../systems/enemyAI";
 import { bankCarried, dropCrate, dropItem, pickupLocked, extractPayout, populateFloor, promptForItem, tryPickup, PICKUP_RANGE } from "../systems/loot";

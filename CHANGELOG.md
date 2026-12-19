@@ -5,7 +5,7 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## [Unreleased]
+## [0.5.0] - 2026-12-19
 
 ### Security
 - WebSocket per-IP connection cap and kick bans used the client-supplied first `X-Forwarded-For` entry (spoofable); the WS handler now shares the HTTP API resolver and nginx `/ws` overwrites `X-Real-IP` / `X-Forwarded-For`.
@@ -15,6 +15,39 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - Per-username login throttle on top of the per-IP limit; account store keeps a rotating `accounts.json.bak`, recovers from a torn main file, and a shutdown flush can no longer be overwritten by an older in-flight write.
 - A player spamming drops only recycles their own dropped items, never a teammate's.
 - `restore.sh` keeps `deployed-version` / `deploy-status.json` so `/health` stays correct after a restore.
+
+### Fixed
+- Breakable barricades are now an unmistakable solid boarded-up timber block (four planked faces with crossing braces) instead of a see-through plank cross that looked walkable.
+- Standing next to a barricade, rubble pile or cracked wall now shows "Break (pickaxe)" (or "needs a pickaxe"), without a misleading [E] key badge.
+- Barricades no longer wall off a room holding a key, breaker fuse or the breaker panel.
+- Tools can no longer spawn buried inside a barricade, locked-door or cracked-wall cell; ore veins no longer sit on a cracked-wall cell.
+- Held scrap copper rendered as a black blob in first person (missing baked vertex colours on the overlay geometry); mine log, ore chunk and gem geode are brighter and readable in hand.
+- Avatar and Mimic headlamp beam no longer shows as a flat grey disc at range in the dither pass (beam now fades to nothing at its open end).
+- Hanging mine lamps get a dark shade and a warmer bulb so they no longer read as a floating tan card.
+- Squad at the exit: the use key no longer gets eaten by "Clasp hands" when a teammate stands next to you in the lift or elevator room.
+- Dread tier is now stamped on the run stats at the real run start (it recorded the previous run's tier, so Dread achievements and the Dread unlock gate lagged one run behind).
+- Resume Run keeps the Dread Cards, Dread tier and mutators the run had (they were silently dropped).
+- Hub: Solo Descent now has the run setup (mode, Dread, mutators); before, only a room host could pick Endless or mutators. The mutator picker no longer snaps shut when the lobby refreshes.
+- Freight Elevator on floor 12 shows "The bottom" instead of an enabled PUSH that did nothing.
+- Wording: floor card and surge event no longer say "elevator" on lift floors; hub blurb says nine minutes; Abandon confirm explains saved runs; breaker step added to Training; touch hints no longer mention mouse buttons or B/N/X.
+- Touch: every tappable control (menu, hub tabs, creator, shop, settings segments, chat wheel, pack chip, dialogs) is now at least 44 px on phones.
+- Mobile hub: the fullscreen button no longer sits on the logo, and is hidden during a run where it covered the vitals and floor card.
+- Mobile creator: the stage tool column no longer runs over the panel tabs and Save button on small phones.
+- Lobby: the Start button stays pinned on screen instead of hiding below the fold; switching hub tabs resets the panel scroll.
+- Mark / journal toasts no longer float over the pause menu or dialogs.
+- Landscape HUD: the connection bars no longer overlap the squad button; the reconnect card no longer doubles a banner over the HUD.
+- Elevator lullaby is bass-led on every seed (added a quiet sub-root under the pad); `music_elevator` no longer flirts with the audio test's bass floor.
+- Server no longer logs `write EPIPE` noise when the parent process (test harness, pipe) exits first during shutdown.
+
+### Added
+- `npm run test:e2e:touch-ui`: touch UI e2e (tap-target size, overlaps, scroll reset, sticky Start, toasts over pause, rotation, reconnect card).
+- `server/test/objects.ts`: seed sweep (floors 1-16) checking blockers vs required objects, pickups and hazards.
+- `npm run test:flow -w server`: a gameplay-flow test (squad draft/downed/host-leave/reconnect/second run, endless past floor 12; `solo` plays floors 1-12).
+- `npm run test:e2e:perf`: 24-floor-swap soak asserting renderer memory, scene children, DOM listeners and JS heap stay flat (desktop and `--mobile`).
+- `node scripts/audio-test.mjs --only <name>` renders just the matching music jobs.
+
+### Docs
+- README controls table lists Z / Shift+Z drop and the touch drop button; script list and handoff commands updated.
 
 ## [0.4.0] - 2026-12-19
 
