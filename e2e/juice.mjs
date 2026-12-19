@@ -21,8 +21,8 @@ try {
     await shot(page, `juice-${tag}-objective`);
     await inject([{ kind: "hit", value: 14, at: 1 }, { kind: "hit", value: 30, text: "crit", at: 1 }]);
     await sleep(120);
+    const nums = await page.locator(".dmgn").count(); // count first: a screenshot under software GL outlasts the 0.8 s popup life
     await shot(page, `juice-${tag}-hit`);
-    const nums = await page.locator(".dmgn").count();
     check(`${tag}: damage numbers appear`, nums >= 1, String(nums));
     await page.evaluate(() => { window.__game.lastActionAt = performance.now(); });
     await inject([{ kind: "hit", value: 20, at: 1 }, { kind: "shatter", at: 1 }]);
