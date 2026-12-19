@@ -9,7 +9,7 @@ import { attachSource, counters, startSampler } from "./ops/metrics";
 import { handleOpsRequest } from "./ops/http";
 import { startWatchdog } from "./ops/watchdog";
 import { installGracefulShutdown, installProcessGuards, registerShutdownFlush } from "./ops/lifecycle";
-import { flushDefaultStore } from "./accounts/store";
+import { flushDefaultStore, getStore } from "./accounts/store";
 import { getVersion } from "./ops/version";
 import { isKicked, setPlayerIp, setPublic } from "./social/rooms";
 
@@ -123,6 +123,9 @@ wss.on("connection", (ws: WebSocket, req) => {
 attachSource({ rooms: () => rooms.values(), clients: () => wss.clients.size });
 const stopTimers = [startSampler(), startWatchdog((r) => { if (rooms.get(r.code) === r) rooms.delete(r.code); })];
 registerShutdownFlush("accounts", flushDefaultStore);
+// deploy/smoke-test.sh creates throwaway "smoke_*" accounts; drop them once they are 10 minutes old.
+const smokeSweep = setInterval(() => { try { getStore().pruneSmokeAccounts(); } catch { /* store not ready */ } }, 300_000);
+smokeSweep.unref();
 installGracefulShutdown({ http, wss, rooms: () => rooms.values(), stopTimers });
 
 http.listen(PORT, () => logger.info(`stratum-zero server on :${PORT}`, { port: PORT, ...getVersion() }));

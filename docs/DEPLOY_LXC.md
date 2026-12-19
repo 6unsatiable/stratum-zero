@@ -58,6 +58,7 @@ WantedBy=multi-user.target
 **Accounts & saves:** player accounts, cash, upgrades and run saves are stored in `$DATA_DIR/accounts.json` (`/var/lib/stratum`, owned by `stratum`, mode 700). It is written atomically and flushed on `systemctl stop/restart` (SIGTERM). The auto-update script and `git reset --hard` never touch it; `deploy/install-autoupdate.sh` (and each update run) creates the directory if it is missing and adds a drop-in setting `DATA_DIR`. **Back it up** (e.g. Proxmox snapshot or `cp /var/lib/stratum/accounts.json`). `TRUST_PROXY=1` makes the per-IP rate limiter use `X-Real-IP` from nginx; only set it behind nginx.
 
 ## 5. nginx for the static client (port 80)
+The canonical config is `deploy/nginx/stratum.conf`; auto-update installs it (set `NGINX_SITE` to override the target path), runs `nginx -t`, reloads, and restores the old file if anything fails. The inline copy below is for the initial manual setup only.
 `/etc/nginx/sites-available/stratum` (symlink into `sites-enabled`, remove `default`):
 ```nginx
 server {
@@ -117,6 +118,9 @@ Preferred: the auto-update timer (`deploy/install-autoupdate.sh`). It takes a `p
 cd /opt/stratum-zero/app && git pull && npm ci && npm run build && systemctl restart stratum
 ```
 Optional: a Proxmox snapshot before each update; `journalctl -u stratum -f` for logs.
+
+## 9. Deploy status, smoke test, Discord
+After each update `deploy/smoke-test.sh` runs against :8080 and nginx :80 (catches a missing `/api/` proxy, HTML instead of JSON, broken `/ws`), and `/var/lib/stratum/deploy-status.json` is written and shown in `/health` as `deploy`. Optional Discord notice: put `DISCORD_WEBHOOK_URL=...` in `/etc/stratum/notify.env` (`chmod 600`). One-time after adopting: `bash /opt/stratum-zero/app/deploy/install-autoupdate.sh && FORCE=1 stratum-update`. Details: `docs/OPS.md`.
 
 ## Troubleshooting
 - WS closes quickly: Zoraxy upgrade headers or timeouts, or `ALLOWED_ORIGIN` not matching the browser origin exactly.

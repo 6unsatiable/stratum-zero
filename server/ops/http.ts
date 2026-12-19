@@ -5,6 +5,7 @@ import { kickPlayer, listPublicRooms, isPublic } from "../social/rooms";
 import { clientsNow, renderMetrics, roomsNow, tickWindow, uptimeS } from "./metrics";
 import { isShuttingDown } from "./lifecycle";
 import { getVersion } from "./version";
+import { readDeployStatus } from "./deployStatus";
 
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN ?? "";
 const METRICS_TOKEN = process.env.METRICS_TOKEN ?? "";
@@ -49,7 +50,7 @@ export function handleOpsRequest(req: IncomingMessage, res: ServerResponse, room
 
   if (path === "/health") {
     const v = getVersion();
-    json(res, isShuttingDown() ? 503 : 200, { status: isShuttingDown() ? "shutting_down" : "ok", version: v.version, commit: v.commit, branch: v.branch, deployedAt: v.deployedAt, uptimeS: Math.round(uptimeS()), rooms: rooms.size });
+    json(res, isShuttingDown() ? 503 : 200, { status: isShuttingDown() ? "shutting_down" : "ok", version: v.version, commit: v.commit, branch: v.branch, deployedAt: v.deployedAt, uptimeS: Math.round(uptimeS()), rooms: rooms.size, deploy: readDeployStatus() });
     return true;
   }
   if (path === "/metrics") {

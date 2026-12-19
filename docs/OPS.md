@@ -15,7 +15,7 @@ Code: `server/ops/*` (logging, metrics, watchdog, admin, shutdown), `server/soci
 | `GIT_COMMIT`, `VERSION_FILE` | – | override the commit shown by `/health` |
 
 ## Endpoints
-- `GET /health` → `{"status":"ok","version","commit","branch","deployedAt","uptimeS","rooms"}` (503 + `shutting_down` during shutdown). Used by auto-update for rollback.
+- `GET /health` → `{"status":"ok","version","commit","branch","deployedAt","uptimeS","rooms","deploy":{commit,time,ok,checks,lastError}|null}` (503 + `shutting_down` during shutdown). Used by auto-update for rollback.
 - `GET /metrics` (Prometheus text): `stratum_rooms`, `_rooms_in_run`, `_players`, `_ws_clients`, `_tick_ms_avg`, `_tick_ms_max` (60 s window), `_event_loop_lag_ms`, `_snapshot_bytes_per_second`, `_out_bytes_per_second`, `_memory_rss_bytes`, `_uptime_seconds`, plus error counters (`_unhandled_rejections_total`, `_tick_stalls_total`, `_rooms_crashed_total`, …). Not proxied by nginx; scrape on `127.0.0.1:8080`.
 - `GET /api/rooms` (public, cached 1 s): open public lobbies `{rooms:[{code,players,max,host}]}`.
 - Admin (`Authorization: Bearer $ADMIN_TOKEN`, localhost only):
@@ -24,6 +24,13 @@ Code: `server/ops/*` (logging, metrics, watchdog, admin, shutdown), `server/soci
   curl -H "Authorization: Bearer $ADMIN_TOKEN" -d '{"room":"ABCDE","player":"Bob"}' localhost:8080/admin/kick
   curl -H "Authorization: Bearer $ADMIN_TOKEN" -d '{"text":"Restart in 5 min"}' localhost:8080/admin/notice   # optional "room"
   ```
+
+## Deploy status, smoke test, notifications
+- `deploy/auto-update.sh` order: reset, `npm ci`, typecheck, build, install `deploy/nginx/stratum.conf` (to `$NGINX_SITE`, default: auto-detected existing site, else `/etc/nginx/sites-available/stratum`; previous file backed up), `nginx -t`, reload, restart service, wait for `/health`, run `deploy/smoke-test.sh` against `127.0.0.1:8080` and nginx on `127.0.0.1:80`. Any failure restores the previous nginx config and rolls the code back.
+- `deploy/smoke-test.sh [BASE...]` (default `http://127.0.0.1`): `/health` status+commit, `/api/rooms` is JSON (not the SPA fallback), key-only account `smoke_<random>` register + key-login + `/api/me` + logout, `/ws` handshake with app-level keepalive. Prints `SMOKE FAIL: <reason>` and exits 1 on failure. Registration is rate limited (5/h per IP) so only the first base registers; a 429 skips the account round trip. The server deletes `smoke_*` accounts older than 10 min (sweep every 5 min). Run by hand: `bash /opt/stratum-zero/app/deploy/smoke-test.sh http://127.0.0.1:8080 http://127.0.0.1`.
+- `/var/lib/stratum/deploy-status.json` `{commit,time,ok,checks,lastError}` is written after every deploy attempt (success or rollback) and exposed read-only as `deploy` in `GET /health` (whitelisted fields, URLs scrubbed, no secrets). Override path with `DEPLOY_STATUS_FILE`.
+- Discord (optional): create `/etc/stratum/notify.env` (mode 600, root) containing `DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...`. The updater posts a one-line result via curl. The URL lives only on the LXC, never in the repo or status file. Unset or missing file = no notification.
+- Updater changes only take effect on the run after they are installed (the running script is the old copy). After first adopting this version run `FORCE=1 stratum-update` once to apply the nginx config and smoke test to the current commit.
 
 ## Reliability behaviour
 - **Crash safety:** each room tick and each message handler is wrapped in try/catch; `unhandledRejection`/`uncaughtException` are logged (and counted), not fatal. If >20 stray errors occur in 60 s the process exits so systemd restarts it.
