@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- Monster reveal-by-light and silhouette pass: creatures outside the headlamp cone hold a dark ink silhouette, while sweeping the beam across them sharpens ink detail and rim glow (`client/src/world/entityVisuals.ts`).
+
 ## [0.7.0] - 2026-12-19
 
 Gemini authored the phone-bugs, hud-calm and combat-feedback work (branches merged and reviewed by Claude).
