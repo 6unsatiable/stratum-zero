@@ -3,6 +3,7 @@ import type { Biome } from "@stratum/shared";
 import { isMobileDevice } from "./device";
 import { quality, AdaptiveScale } from "../fx/quality";
 import { beamState } from "../fx/beamDust";
+import { VM_NEAR, VM_FAR, vmFovFor, fovKickAmount, VM_FOV } from "./vmMath";
 
 /**
  * Renderer: low-res offscreen RT + ONE fullscreen blit pass (Bayer dither, grit, CA, vignette, grain).
@@ -334,6 +335,14 @@ export class Renderer {
   /** adaptive frame-time governor (multiplies resScale) */
   readonly adapt = new AdaptiveScale(quality.budgetMs);
   private sized = false;
+  /**
+   * Viewmodel (hands + held item) pass: its own scene/camera drawn into the SAME low-res RT after the world, with only depth cleared,
+   * so world geometry/fx can never paint over the hands and hands occlude themselves properly. NOT a post pass; no lights, no fog.
+   */
+  readonly vmScene = new THREE.Scene();
+  readonly vmCamera = new THREE.PerspectiveCamera(VM_FOV, 1, VM_NEAR, VM_FAR);
+  private vmCount = 0;
+  private kickDeg = 0; private kickMs = 0; private kickLeft = 0;
   private beamDir = new THREE.Vector3();
 
   constructor(canvas: HTMLCanvasElement, opts: RendererOptions = {}) {
@@ -383,8 +392,47 @@ export class Renderer {
     const rtH = Math.max(2, Math.round(rtW * (cssH / cssW)));
     this.rtWidth = rtW; this.rtHeight = rtH;
     this.rt.setSize(rtW, rtH);
+    this.syncVmCamera();
     this.blitMat.uniforms.uRes!.value.set(rtW, rtH);
     ps1Uniforms.uSnap.value.set(rtW * 0.5, rtH * 0.5);
+  }
+
+  private syncVmCamera() {
+    const aspect = this.width / Math.max(1, this.height);
+    const fov = vmFovFor(aspect);
+    if (this.vmCamera.aspect !== aspect || this.vmCamera.fov !== fov) { this.vmCamera.aspect = aspect; this.vmCamera.fov = fov; this.vmCamera.updateProjectionMatrix(); }
+  }
+
+  /** Add the first-person viewmodel group (hands + item) to the dedicated viewmodel scene. Replaces `camera.add(group)`. */
+  attachViewmodel(group: THREE.Object3D) {
+    if (group.parent === this.vmScene) return;
+    group.parent?.remove(group);
+    this.vmScene.add(group);
+    this.vmCount = this.vmScene.children.length;
+    if (import.meta.env?.DEV) this.checkViewmodelMaterials(group);
+  }
+  detachViewmodel(group: THREE.Object3D) {
+    if (group.parent === this.vmScene) this.vmScene.remove(group);
+    this.vmCount = this.vmScene.children.length;
+  }
+  /** Dev-only: viewmodel meshes must be unlit and depth-tested, and transparent ones must not write depth. */
+  private checkViewmodelMaterials(root: THREE.Object3D) {
+    root.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      if (!m) return;
+      for (const mat of Array.isArray(m) ? m : [m]) {
+        if (!mat.depthTest || (mat.transparent && mat.depthWrite)) console.warn("[viewmodel] material must have depthTest and not (transparent && depthWrite)", o.name || o.type);
+        if ((mat as THREE.Material & { isMeshStandardMaterial?: boolean }).isMeshStandardMaterial) console.warn("[viewmodel] lit material in unlit vmScene", o.name || o.type);
+      }
+    });
+  }
+
+  /** Camera punch: widens the WORLD camera fov by `deg` (decaying quadratically over `ms`) at render time. Never affects vmCamera. Additive and self-restoring. */
+  fovKick(deg = 8, ms = 180) {
+    if (!(ms > 0) || !(deg !== 0)) return;
+    const cur = fovKickAmount(this.kickDeg, this.kickLeft, this.kickMs);
+    if (Math.abs(deg) < cur) return; // do not let a weaker kick cut a stronger one short
+    this.kickDeg = Math.max(-20, Math.min(20, deg)); this.kickMs = Math.min(1000, ms); this.kickLeft = this.kickMs;
   }
 
   setDetailBoost(b: number) { if (b !== this.detailBoost) { this.detailBoost = b; this.resize(this.width, this.height); } }
@@ -470,11 +518,28 @@ export class Renderer {
     camera.getWorldDirection(this.beamDir); beamState.dir.copy(this.beamDir); beamState.on = this.lamp.isOn; beamState.viewH = this.rtHeight;
     if (dt > 0 && this.adapt.tick(dt)) this.resize(this.width, this.height);
     this.gl.info.reset();
+    // fovKick: temporary additive widening of the world camera only (restored right after the world draw)
+    let kicked = 0;
+    if (this.kickLeft > 0) {
+      this.kickLeft = Math.max(0, this.kickLeft - dt * 1000);
+      kicked = fovKickAmount(this.kickDeg, this.kickLeft, this.kickMs);
+      if (kicked !== 0) { camera.fov += kicked; camera.updateProjectionMatrix(); }
+    }
     this.gl.setRenderTarget(this.rt);
     this.gl.render(scene, camera);
+    if (kicked !== 0) { camera.fov -= kicked; camera.updateProjectionMatrix(); }
+    if (this.vmCount > 0 && this.vmHasVisible()) {
+      this.syncVmCamera();
+      const gl = this.gl;
+      gl.autoClear = false; gl.clearDepth(); // depth only, color keeps the world
+      gl.render(this.vmScene, this.vmCamera);
+      gl.autoClear = true;
+    }
     this.gl.setRenderTarget(null);
     this.gl.render(this.blitScene, this.blitCam);
   }
+
+  private vmHasVisible() { const c = this.vmScene.children; for (let i = 0; i < c.length; i++) if (c[i]!.visible) return true; return false; }
 
   /** Compile all shader programs for the scene up front (call during the loading cover) to avoid first-sight hitches. */
   prewarm(scene: THREE.Scene, camera: THREE.PerspectiveCamera) { try { this.gl.compile(scene, camera); } catch { /* ignore */ } }
@@ -483,6 +548,15 @@ export class Renderer {
   info() { return { geometries: this.gl.info.memory.geometries, textures: this.gl.info.memory.textures, programs: this.gl.info.programs?.length ?? 0, calls: this.gl.info.render.calls, triangles: this.gl.info.render.triangles }; }
 
   dispose() {
+    for (const g of [...this.vmScene.children]) {
+      this.vmScene.remove(g);
+      g.traverse((o) => {
+        const me = o as THREE.Mesh; me.geometry?.dispose();
+        const m = me.material as THREE.Material | THREE.Material[] | undefined;
+        if (m) for (const mat of Array.isArray(m) ? m : [m]) { for (const v of Object.values(mat)) if (v && (v as THREE.Texture).isTexture) (v as THREE.Texture).dispose(); mat.dispose(); }
+      });
+    }
+    this.vmCount = 0;
     this.rt.dispose(); this.blitMat.dispose(); this.gl.dispose();
   }
 }
