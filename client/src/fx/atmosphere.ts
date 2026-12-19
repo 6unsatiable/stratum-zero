@@ -9,21 +9,32 @@ import { prefs } from "../game/prefs";
 export interface AtmoFrame { floor: number; collapse01: number; lucidity: number; lamp01?: number; theme?: { fogMul?: number; fogColor?: string; amb?: string; ambMul?: number } | null; darkness?: 0 | 1 | 2 }
 
 let lastFloor = -1; let lastTheme: unknown = undefined; let installed = false;
+let blackoutLeft = 0; let propShiftPending = false; let forePulse = 0;
+
+export function resetAtmosphere() { lastFloor = -1; lastTheme = undefined; blackoutLeft = 0; propShiftPending = false; forePulse = 0; }
 
 export function installAtmosphere() {
-  lastFloor = -1; lastTheme = undefined;
+  resetAtmosphere();
   if (installed) return; installed = true;
   const calm = () => prefs.data.reducedFlicker;
-  registerFx("blackout", ({ m, env }) => {
-    const sec = Math.max(0.5, Math.min(4, (m.value ?? 1500) / (m.value && m.value > 20 ? 1000 : 1)));
-    env.renderer.lamp.blackout(calm() ? 0.8 : sec, 0.55);
-    env.audio.setMuffle(0); env.audio.silence(0.85, sec + 1); // lamp-off hearing sharpens: ambience ducks, positional sfx stay
-    env.trauma(0.25);
+  registerFx("blackout", ({ m, pos, env }) => {
+    const rawSec = Math.max(0.5, Math.min(4, (m.value ?? 1500) / (m.value && m.value > 20 ? 1000 : 1)));
+    const sec = calm() ? Math.min(0.9, rawSec) : rawSec;
+    blackoutLeft = sec; propShiftPending = true;
+    env.renderer.lamp.blackout(sec, 0.55);
+    env.audio.setMuffle(0); env.audio.silence(0.95, sec + 0.8); // real hear-only dark: ambience drops, directional sfx sharp
+    env.audio.setMusicState({ powerless: true });
+    if (pos) env.audio.playAt(pos, "zap");
+    env.trauma(prefs.data.reducedShake ? 0 : 0.25);
   });
   registerFx("lull", ({ env }) => { env.audio.silence(0.7, 5); env.audio.setMusicState({ threat: 0 }); });
   registerFx("swell", ({ env }) => { env.audio.setMusicState({ threat: 0.8 }); if (!calm()) env.renderer.lamp.flicker(0.4); });
   registerFx("steam", ({ m, pos, env }) => { if (pos) { env.entities.dissolve(pos, "chalk", 14); env.audio.playAt(pos, "zap"); } void m; });
-  registerFx("foreman_pass", ({ pos, env }) => { if (pos) env.entities.dissolve(pos, "graphite", 30); env.trauma(0.5); });
+  registerFx("foreman_pass", ({ pos, env }) => {
+    if (pos) { env.entities.dissolve(pos, "graphite", 30); env.audio.playAt(pos, "thud"); }
+    if (!prefs.data.reducedShake) env.trauma(0.55);
+    if (!calm()) env.renderer.lamp.flicker(0.5);
+  });
   registerFx("shock_tick", ({ env }) => { env.audio.gasp(); });
   registerFx("heard", ({ m, pos, d, env }) => {
     if (!pos) return;
@@ -38,6 +49,33 @@ export function installAtmosphere() {
     if (s.floor !== lastFloor) { lastFloor = s.floor; r.setFloor(s.floor); }
     if (s.darkness !== undefined) r.darkness = s.darkness;
     if (s.theme !== lastTheme) { lastTheme = s.theme; r.setTheme(s.theme ?? null); }
+    // B14: during blackout, play an unseen spatialized prop shift in the dark and restore powerless state at end
+    if (blackoutLeft > 0) {
+      blackoutLeft = Math.max(0, blackoutLeft - dt);
+      if (propShiftPending && blackoutLeft < 0.75) {
+        propShiftPending = false;
+        const pose = (env as { playerPose?: () => { x: number; z: number; yaw: number } }).playerPose?.();
+        const px = pose?.x ?? 0, pz = pose?.z ?? 0;
+        const a = (pose?.yaw ?? 0) + Math.PI * 0.65;
+        const sp: [number, number, number] = [px - Math.sin(a) * 4.5, 0.4, pz - Math.cos(a) * 4.5];
+        env.audio.playAt(sp, "creak");
+        env.entities.dissolve(sp, "graphite", 6);
+      }
+      if (blackoutLeft === 0) env.audio.setMusicState({ powerless: false });
+    }
+    // B15: Foreman proximity telegraph (dust, lamp buzz/flicker, subtle tremor scaled by distance)
+    const fd = env.audio.foremanDistance;
+    if (fd < 36) {
+      const k = Math.max(0, Math.min(1, 1 - fd / 36));
+      forePulse -= dt;
+      if (forePulse <= 0) {
+        forePulse = 0.65 - k * 0.4;
+        const pose = (env as { playerPose?: () => { x: number; z: number; yaw: number } }).playerPose?.();
+        if (pose) env.entities.dissolve([pose.x, 2.7, pose.z], "graphite", Math.max(2, Math.round(k * 8)));
+        if (!calm() && k > 0.2) r.lamp.flicker(0.18 + k * 0.25);
+        if (!prefs.data.reducedShake && k > 0.15) env.trauma(k * 0.22);
+      }
+    } else forePulse = 0;
     // collapse -> red emergency strobe (eases in as the timer runs down)
     const target = s.collapse01 > 0.02 ? Math.min(1, 0.25 + s.collapse01 * 0.75) : 0;
     r.lampRed += (target - r.lampRed) * Math.min(1, dt * 2);

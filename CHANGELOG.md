@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Changed
+- Real blackout & Foreman telegraph (G2a): `blackout` fx (B14) now toggles music `powerless` state, triggers a spatialized unseen prop shift + dust puff in the dark, and restores power when the lamp returns; Foreman proximity (B15) triggers a 3 s pre-burst silence on approach plus distance-scaled falling dust, lamp flicker, and camera tremor (honouring `reducedFlicker` / `reducedShake`).
+
 ## [0.6.0] - 2026-12-19
 
 ### Fixed

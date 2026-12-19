@@ -22,7 +22,7 @@ interface S { idle: number; alert: number; anim: string; x: number; z: number; s
  * Allocation-free per frame once entries exist; a global cooldown caps vocal bursts.
  */
 export class EnemyAudio {
-  private st = new Map<string, S>(); private frame = 0; private cd = 0;
+  private st = new Map<string, S>(); private frame = 0; private cd = 0; private foremanSaw = false;
   private out: Pressure = { threat: 0, chase: false, boss: false, boss2: false, foreman: false, bossHp01: 1 };
   private pos: [number, number, number] = [0, 0, 0];
 
@@ -63,10 +63,12 @@ export class EnemyAudio {
     }
     if (this.frame % 120 === 0) for (const [id, s] of this.st) if (this.frame - s.seen > 120) this.st.delete(id);
     this.out.threat = 1 - calm; this.out.chase = chase; this.out.foreman = fdist < FOREMAN_R;
+    if (this.out.foreman && !this.foremanSaw) { this.foremanSaw = true; audio.silence(0.95, 3.0); } // B15: 3s pre-burst silence
+    else if (fdist >= FOREMAN_R + 8) this.foremanSaw = false;
     this.out.boss = bossD < BOSS_R; this.out.bossHp01 = this.out.boss ? bossHp : 1; this.out.boss2 = this.out.boss && bossHp < 0.5;
     audio.setThreat(this.out.threat, fdist);
     void near;
     return this.out;
   }
-  reset() { this.st.clear(); }
+  reset() { this.st.clear(); this.foremanSaw = false; }
 }
