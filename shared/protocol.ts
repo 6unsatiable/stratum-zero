@@ -8,7 +8,7 @@ export type RunPhase = "hub" | "run" | "ended";
 export type ActionKind = "primary" | "secondary" | "interact" | "ping" | "reality_check" | "use";
 export type FxKind =
   | "hit" | "hurt" | "shatter" | "static_shriek" | "flash" | "pickup" | "down" | "revive"
-  | "gunshot" | "swing" | "flare_burst" | "break_barricade" | "banked" | "foreman_roar" | "dust_pop"
+  | "gunshot" | "swing" | "flare_burst" | "break_barricade" | "banked" | "foreman_roar" | "dust_pop" | "drop"
   // fun & fear batch (additive): 1.5s blackout, "that noise was heard", chalk note, minor shock, glimpse dissolve
   | "blackout" | "heard" | "chalk_note" | "shock_tick" | "glimpse_fade";
 
@@ -60,6 +60,8 @@ export type ClientMsg =
   | { t: "input"; seq: number; dt: number; move: [number, number]; yaw: number; pitch: number; headlamp: boolean; crouch: boolean; sprint: boolean }
   | { t: "action"; kind: ActionKind; slot: number; dir: [number, number, number]; targetId?: string }
   | { t: "hotbar"; slot: number }
+  /** Drop one inventory slot as a normal world item in front of the player. from defaults to "hotbar". */
+  | { t: "drop"; slot: number; from?: "hotbar" | "pack" }
   | { t: "elevator"; choice: "bank" | "push" | "extract" | "recall"; targetId?: string /* recall: dead mate to bring back */ }
   | { t: "card_vote"; id: string }                   // vote for a Dread Card during the post-floor draft
   | { t: "return_hub" }                              // after run_end

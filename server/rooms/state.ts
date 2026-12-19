@@ -35,6 +35,9 @@ export interface WorldItem {
   count?: number; // tool stack / ammo count
   contents?: InventorySlot[]; // crate
   ownerHint?: string;
+  /** Player-dropped item: the dropper can't re-grab it until `noPickupUntil` (tick). Everyone else can at once. */
+  droppedBy?: string;
+  noPickupUntil?: number;
 }
 
 export interface Barricade {
@@ -93,6 +96,7 @@ export interface Player {
   moveBudget: number;
 
   nextActionTick: number;
+  nextDropTick: number;
   channel: Channel | null;
   pillsMs: number;
   blurMs: number;
@@ -219,7 +223,7 @@ export function createPlayer(init: {
     hotbar: [], sel: 0, pack: [], banked: 0,
     headlamp: true, crouch: false, sprint: false, moving: false,
     ackSeq: 0, lastQueuedSeq: 0, inputQueue: [], moveBudget: 0.1,
-    nextActionTick: 0, channel: null, pillsMs: 0, blurMs: 0, watchUntilTick: 0, bleedDotMs: 0, bleedAcc: 0,
+    nextActionTick: 0, nextDropTick: 0, channel: null, pillsMs: 0, blurMs: 0, watchUntilTick: 0, bleedDotMs: 0, bleedAcc: 0,
     stepNoiseMs: 0, inElevator: false, prompt: "", lastMsgAt: Date.now(),
     itemEnc: new ItemDeltaEncoder(), stats: emptyRunStats(), achieved: new Set(), seenArch: new Set(), killedArch: new Set(),
     lampMs: 0, inGas: false, inFlood: false, inWard: false, inSmoke: false, status: [], gasAcc: 0,

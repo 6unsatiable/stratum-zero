@@ -684,6 +684,14 @@ export class Game {
     } else this.audio.playFx("flash", m.targetPos);
   }
 
+  /** nearest living player to a drop point (the dropper), as a hand-height origin for the toss arc */
+  private tossOrigin(at: Vec3): Vec3 | null {
+    let best: Vec3 | null = null, bd = 2.5;
+    if (this.pred) { const d = Math.hypot(this.pred.x - at[0], this.pred.z - at[2]); if (d < bd) { bd = d; best = [this.pred.x, 1.1, this.pred.z]; } }
+    for (const p of this.interpP.sample()) { const d = Math.hypot(p.pos[0] - at[0], p.pos[2] - at[2]); if (d < bd) { bd = d; best = [p.pos[0], 1.1, p.pos[2]]; } }
+    return best;
+  }
+
   private dist2Self(p: Vec3 | undefined): number {
     if (!p || !this.pred) return 999;
     return Math.hypot(p[0] - this.pred.x, p[2] - this.pred.z);
@@ -711,6 +719,7 @@ export class Game {
         this.audio.playFx("pickup", pos);
       },
       noteDissolve: () => { this.lastDissolveFx = performance.now(); },
+      tossOrigin: (at: Vec3) => this.tossOrigin(at),
       viewTrigger: (name: string) => { this.view3d.trigger(name as never); },
       atmo: (): AtmoFrame => ({ floor: this.floor, collapse01: clamp((0.5 - (this.snap?.collapse ?? 1)) / 0.5, 0, 1), lucidity: this.snap?.self?.lucidity ?? 100, lamp01: this.snap?.self?.lamp, theme: this.theme }),
     };
@@ -1006,8 +1015,22 @@ export class Game {
       this.view3d.trigger("check"); this.audio.playFx("flash");
       if (item === "pocket_watch") this.watchUntil = nowMs + 2200;
     }
+    if (s.drop) this.requestDrop(s.drop, sel, self);
     if (s.interact) this.send({ t: "action", kind: "interact", slot: sel, dir });
     if (s.ping) this.send({ t: "action", kind: "ping", slot: sel, dir });
+  }
+
+  /** Drop request from the keybind (held item; Shift = newest pack item) or a mobile control. The server validates everything. */
+  private requestDrop(req: { from: "hotbar" | "pack"; slot?: number }, sel: number, self: Snap["self"] | null) {
+    if (!self) return;
+    let from = req.from, slot = req.slot ?? sel;
+    if (from === "hotbar" && !self.hotbar[slot]?.itemId) {
+      if (req.slot === undefined && self.pack.length > 0) from = "pack"; // empty hands: toss the newest pack item instead
+      else { this.hud.notice("Nothing to drop", "warn"); return; }
+    }
+    if (from === "pack") { slot = self.pack.length - 1; if (slot < 0) { this.hud.notice("Nothing to drop", "warn"); return; } }
+    this.net.drop(slot, from);
+    this.view3d.trigger("use");
   }
 
   private updateCamera(dt: number, px: number, pz: number, state: "alive" | "down" | "dead", crouch: boolean, s: InputState) {

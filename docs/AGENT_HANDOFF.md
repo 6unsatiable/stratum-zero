@@ -98,3 +98,11 @@ Playwright + Chromium are preinstalled in the Claude cloud sandbox; use swiftsha
 2. UI/visual: run `npx tsx server/index.ts` + `npx vite` in `client/`, drive with Playwright (see `e2e/lib.mjs`: `openGame`, `registerAccount`, `passAuthGate`), screenshot at 1280×720, 390×844, 844×390 and LOOK at them.
 3. Gameplay/netcode: `STRATUM_TEST=1` hooks + `server/test/bot.ts` patterns; verify no private ids appear in B's frames.
 4. Push to the tracked branch → watch `https://stratum.noahs.world/health` for the new `commit` once the updater writes `deployed-version`.
+
+## Standing process rules (user-approved, always apply)
+1. Run independent work in parallel (sub-sessions on their own branches, Workflow agents).
+2. Playtest early: a short real playtest after each stream, not only at the end.
+3. Merge small batches as each stream finishes, not all at once.
+4. Keep a fast loop: `npm run test:quick` (typecheck + unit tests); full e2e once before each push.
+6. Use lower effort / cheaper agents for mechanical work (docs, art, repetitive edits).
+Also approved: post-deploy smoke tests, repo-managed nginx config, public deploy status (`/health`), optional Discord deploy webhook (URL only in `/etc/stratum/notify.env`).

@@ -100,6 +100,14 @@ export function installFeedback() {
     env.audio.playFx("pickup", pos);
     if (m.text) env.hud.notice(`+ ${m.text}${m.value ? ` (${money(m.value)})` : ""}`, "good");
   });
+  registerFx("drop", ({ m, pos, env }) => {
+    if (!pos) return;
+    env.audio.playFx("drop", pos);
+    env.entities.dissolve(pos, "graphite", 5);
+    // my own toss starts at my hand; a teammate's at their body
+    const o = m.text ? env.tossOrigin(pos) : null;
+    if (o) env.entities.registerToss(pos, o);
+  });
   registerFx("down", ({ pos, d, env }) => { env.audio.playFx("down", pos); if (d < 1.5) { env.renderer.flashScreen(0.6, "#500808"); env.trauma(1); } });
   registerFx("revive", ({ m, pos, d, env }) => {
     env.audio.playFx("revive", pos);

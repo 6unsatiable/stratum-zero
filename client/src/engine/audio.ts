@@ -469,6 +469,7 @@ export class AudioEngine {
       case "static_shriek": this.duck(0.6, 0.8); sfx.shriek(this, o); break;
       case "flash": this.burst(t, 0.2, o, { type: "highpass", f0: 3000, gain: 0.3 }); break;
       case "pickup": sfx.pickup(this, o); break;
+      case "drop": this.tone(150, "sine", t + 0.28, 0.12, 0.35, o, 70); this.burst(t + 0.28, 0.06, o, { f0: 900, f1: 300, q: 1, gain: 0.25 }); break; // soft thud as it lands (reuses the existing synth helpers)
       case "banked": [523, 659, 784, 1047].forEach((f, i) => this.tone(f, "triangle", t + i * 0.08, 0.5, 0.2, o)); this.burst(t, 0.3, o, { f0: 5000, q: 6, gain: 0.08 }); break;
       case "down": this.tone(55, "sine", t, 1.2, 0.8, o, 25); this.burst(t, 0.6, o, { type: "lowpass", f0: 800, f1: 80, gain: 0.5 }); break;
       case "revive": [262, 330, 392].forEach((f, i) => this.tone(f, "sine", t + i * 0.12, 0.8, 0.18, o)); break;

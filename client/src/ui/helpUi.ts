@@ -19,7 +19,7 @@ export function helpPanel(start?: Tab): HTMLElement {
     table([
       ["Move", `${k(b.forward)} | ${k(b.left)} | ${k(b.back)} | ${k(b.right)}`], ["Look", "Mouse (click to capture)"], ["Sprint", k(b.sprint)], ["Crouch (stealth)", `${k(b.crouch)} | L-Ctrl`],
       ["Headlamp", k(b.lamp)], ["Primary: swing or fire", "Left mouse"], ["Reality Check (hold)", "Right mouse"], ["Interact, loot, revive", k(b.interact)],
-      ["Use item (flare, pills, kit)", k(b.use)], ["Hotbar", `${k(b.slot1)} | ${k(b.slot2)} | ${k(b.slot3)} | ${k(b.slot4)} | Scroll`],
+      ["Use item (flare, pills, kit)", k(b.use)], ["Drop held item (Shift: newest pack item)", k(b.drop)], ["Hotbar", `${k(b.slot1)} | ${k(b.slot2)} | ${k(b.slot3)} | ${k(b.slot4)} | Scroll`],
       ["Ping a location", k(b.ping)], ["Quick-chat wheel (hold)", k(b.chat)], ["Squad scoreboard (hold)", k(b.scoreboard)],
       ["Elevator: Bank, Push, Extract", "B | N | X"], ["Pause", "Esc"],
     ]),
@@ -31,7 +31,7 @@ export function helpPanel(start?: Tab): HTMLElement {
       h("div", { class: "phone" },
         box("p-stick", "Move\n(push to the rim to sprint)"), box("p-look", "Drag anywhere on this side\nto look"), box("p-prim", "Hit / fire"), box("p-eye", "Reality\nCheck"),
         box("p-int", "Interact"), box("p-lamp", "Lamp"), box("p-crouch", "Crouch"), box("p-hot", "Hotbar: tap to select, tap again to use"), box("p-pause", "II")),
-      table([["Hit or fire", "Big button"], ["Reality Check", "Eye button (hold)"], ["Interact, loot, revive", "Hand button (appears when needed)"], ["Use selected item", "Tap the selected slot again"],
+      table([["Hit or fire", "Big button"], ["Reality Check", "Eye button (hold)"], ["Interact, loot, revive", "Hand button (appears when needed)"], ["Use selected item", "Tap the selected slot again"], ["Drop item", "Drop button by the hotbar, or long-press a slot"],
         ["Ping or quick-chat", "Speech button near the top"], ["Squad scoreboard", "Tap the roster"], ["Pause", "II button"]]),
       h("div", { class: "hint" }, "Left-handed layout and button size are in Settings > Controls."));
   };

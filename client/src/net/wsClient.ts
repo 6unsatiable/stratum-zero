@@ -78,6 +78,9 @@ export class WsClient {
     return false;
   }
 
+  /** Drop a hotbar (default) or pack slot into the world; the server validates and answers with a snapshot/fx/notice. */
+  drop(slot: number, from: "hotbar" | "pack" = "hotbar") { return this.send({ t: "drop", slot, from }); }
+
   // social helpers (server validates/limits everything; these are thin typed senders)
   sendChat(text: string) { return this.send({ t: "chat", text: text.slice(0, 120) }); }
   sendQuickChat(preset: number) { return this.send({ t: "chat", preset }); }

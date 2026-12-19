@@ -80,6 +80,11 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
       };
     }
     case "hotbar": return { t: "hotbar", slot: int(o.slot, 0, HOTBAR_SLOTS - 1, 0) };
+    case "drop": {
+      const slot = int(o.slot, -1, 63, -1);
+      if (slot < 0) return null;
+      return { t: "drop", slot, from: o.from === "pack" ? "pack" : "hotbar" };
+    }
     case "elevator": {
       const c = o.choice;
       if (c === "recall") return { t: "elevator", choice: c, targetId: typeof o.targetId === "string" ? o.targetId.slice(0, 40) : undefined };

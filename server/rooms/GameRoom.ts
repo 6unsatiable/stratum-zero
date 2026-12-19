@@ -13,7 +13,7 @@ import {
 import { allowedTier, beginRun, bindJoin, checkpointAll, checkpointOne, handleProfileMsg, sendProfile, settleRun } from "../accounts/roomHooks";
 import { maxHpFor } from "./state";
 import { EnemyManager } from "../systems/enemyAI";
-import { bankCarried, dropCrate, extractPayout, populateFloor, promptForItem, tryPickup, PICKUP_RANGE } from "../systems/loot";
+import { bankCarried, dropCrate, dropItem, pickupLocked, extractPayout, populateFloor, promptForItem, tryPickup, PICKUP_RANGE } from "../systems/loot";
 import { cancelChannel, handleAction, startHandRevive, updateStatus } from "../systems/combat";
 import { LucidityManager } from "../systems/lucidity";
 import { SplitReality } from "../systems/splitReality";
@@ -225,6 +225,7 @@ export class GameRoom {
       case "action": this.handleActionMsg(p, msg); return;
       case "elevator": this.handleElevator(p, msg.choice, msg.targetId); return;
       case "card_vote": this.handleCardVote(p, msg.id); return;
+      case "drop": if (this.phase === "run") dropItem(this, p, msg.slot, msg.from ?? "hotbar"); return;
       case "join": return; // already joined
     }
   }
@@ -544,7 +545,7 @@ export class GameRoom {
     const fx = dir ? dir[0] : -Math.sin(p.yaw), fz = dir ? dir[2] : -Math.cos(p.yaw);
     const fl = Math.hypot(fx, fz) || 1;
     for (const it of this.items.values()) {
-      if (it.kind === "flare") continue;
+      if (it.kind === "flare" || pickupLocked(this, p, it)) continue;
       const dx = it.x - p.x, dz = it.z - p.z;
       const d = Math.hypot(dx, dz);
       if (d > PICKUP_RANGE) continue;
