@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Changed
+- Loot pop & tier glints + Contracts framing (G2e): floor loot now scales glint colour and size across 4 value tiers (`0xfff0c0` -> `0xffe3b0` -> `0xffb347` -> `0xffd23a`) with a 0.28 s spawn pop-in, and mutators are surfaced as `CONTRACTS (HAZARD TERMS)` with live payout multiplier summary in `modeSelect.ts` / `lobby.ts`.
+
 ## [0.6.0] - 2026-12-19
 
 ### Fixed
