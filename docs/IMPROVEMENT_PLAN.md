@@ -1,6 +1,6 @@
 # STRATUM ZERO - Improvement Plan (v0.6.0 -> "100x")
 
-Status: wave 1 (B01-B11, B13, B16, B17, B21, B23, B25) merged in 0.7.0; 0.8.1 adds B20 squad cards + deep biomes + monster reveal silhouette + banking ceremony (Gemini); wave 2 Gemini (B14, B15, B22, B24, B30 + loot glints/Contracts framing + Dread Card art) and the Claude inventory / room pause / guide arrow / pointer-relock / Esc-fullscreen packages merged in 0.8.0; remaining rows open. Source: 7 critic reviews plus the owner's 5 field reports.
+Status: Soul Wave A0, A5, A8, A9 done in 0.9.0 (see docs/SOUL_PLAN.md); wave 1 (B01-B11, B13, B16, B17, B21, B23, B25) merged in 0.7.0; 0.8.1 adds B20 squad cards + deep biomes + monster reveal silhouette + banking ceremony (Gemini); wave 2 Gemini (B14, B15, B22, B24, B30 + loot glints/Contracts framing + Dread Card art) and the Claude inventory / room pause / guide arrow / pointer-relock / Esc-fullscreen packages merged in 0.8.0; remaining rows open. Source: 7 critic reviews plus the owner's 5 field reports.
 Paths come from the critics' reading of the code. Verify with grep before editing; do not trust them blindly.
 
 ## 1. Verdict (blunt)
