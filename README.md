@@ -184,6 +184,7 @@ Desktop gets pointer-lock mouse and keyboard. Phones get a **floating thumbstick
 | Crouch (stealth) | `C` / `Ctrl` | Crouch button |
 | Hotbar | `1`-`4` / scroll | Tap slot (tap again to use) |
 | Use item (flare, pills, kit) | `Q` | Tap the selected slot |
+| Drop held item / newest pack item | `Z` / `Shift`+`Z` | Drop button (long-press a slot to drop it) |
 | Ping a location | `V` | n/a |
 | Quick-chat wheel (hold) / squad scoreboard (hold) | `G` / `Tab` | CHAT / SQD buttons |
 | Mute / unmute all audio | `M` | Settings > Audio |
@@ -270,6 +271,9 @@ npm run test:accounts  # accounts, career persistence, run resume
 npm run test:social    # chat, ready-up, public rooms, kick
 npm run test:audio     # offline audio render checks (needs playwright)
 npm run test:e2e       # real Chromium against the real server (needs playwright)
+npm run test:e2e:parallel  # the same, sharded and concurrent; also test:e2e:features / :drop / :juice / :perf
+npm run test:quick     # ~10 s: typecheck + shared + accounts + bot tests
+npm run test:unit      # every shared + server unit test in parallel
 node tools/loadtest.mjs --spawn --bots 40   # load test
 ```
 

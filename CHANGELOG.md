@@ -5,6 +5,19 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [Unreleased]
+
+### Fixed
+- Elevator lullaby is bass-led on every seed (added a quiet sub-root under the pad); `music_elevator` no longer flirts with the audio test's bass floor.
+- Server no longer logs `write EPIPE` noise when the parent process (test harness, pipe) exits first during shutdown.
+
+### Added
+- `npm run test:e2e:perf`: 24-floor-swap soak asserting renderer memory, scene children, DOM listeners and JS heap stay flat (desktop and `--mobile`).
+- `node scripts/audio-test.mjs --only <name>` renders just the matching music jobs.
+
+### Docs
+- README controls table lists Z / Shift+Z drop and the touch drop button; script list and handoff commands updated.
+
 ## [0.4.0] - 2026-12-19
 
 ### Added

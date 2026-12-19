@@ -3,6 +3,32 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "Unreleased",
+    "date": "",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Elevator lullaby is bass-led on every seed (added a quiet sub-root under the pad); music_elevator no longer flirts with the audio test's bass floor.",
+          "Server no longer logs write EPIPE noise when the parent process (test harness, pipe) exits first during shutdown."
+        ]
+      },
+      {
+        "title": "Added",
+        "items": [
+          "npm run test:e2e:perf: 24-floor-swap soak asserting renderer memory, scene children, DOM listeners and JS heap stay flat (desktop and --mobile).",
+          "node scripts/audio-test.mjs --only <name> renders just the matching music jobs."
+        ]
+      },
+      {
+        "title": "Docs",
+        "items": [
+          "README controls table lists Z / Shift+Z drop and the touch drop button; script list and handoff commands updated."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.4.0",
     "date": "2026-12-19",
     "sections": [

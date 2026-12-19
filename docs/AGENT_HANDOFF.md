@@ -55,6 +55,7 @@ docs/art/      banner, enemy sprites/cards, screenshots
 | `npm run test:accounts` / `test:social` / `test:audio` | focused suites |
 | `npm run test:quick` / `test:unit` | ~10 s typecheck+fast tests / all unit tests in parallel |
 | `npm run test:e2e` | full Playwright playthrough (~8 min, heavy) · `test:e2e:features` · `test:e2e:parallel` (sharded, concurrent; `SHARD=i/n` works on both runners) |
+| `npm run test:e2e:perf` | floor-swap soak: renderer geometries/textures/programs, scene children, DOM listeners and JS heap must not grow over 24 swaps (`--swaps N`, `--mobile`) |
 | `npm run bench -w server` | snapshot bandwidth bench |
 | `STRATUM_TEST=1` | enables `/__test/*` HTTP hooks (state, lucidity, spawn, teleport, collapse, give, …) used by tests; never set in prod |
 Env: `PORT`, `ALLOWED_ORIGIN` (comma list), `TRUST_PROXY`, `MAX_CONN_PER_IP`, `DATA_DIR` (accounts/saves; prod `/var/lib/stratum`), `ADMIN_TOKEN`, `STRATUM_FULL_ITEMS=1` (disable delta sync).
