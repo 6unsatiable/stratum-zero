@@ -11,6 +11,7 @@ Update in a small, immediately-pushed commit. Claude's claims live on the deploy
 | Gemini | gemini/hud-calm | `client/src/ui/hud.ts`, `client/src/ui/screens.css`, `client/src/game/{hints,tutorial,journal,shell,game}.ts` | GB HUD calm (B06, B08, B16 HUD half, B25) | 2026-12-19 |
 
 ## Ready to merge
+- `gemini/squad-hud-clasp` (G2c / B20: Squad HUD cards with held item, down timer, revive progress, Clasp prompt & recap surfacing in `hud.ts`, `recap.ts`, `squadCards.css`)
 - `gemini/art-audio-polish` (`13f3435`, art + audio polish, all gates green)
 - `gemini/phone-bugs` (`7aae39f`, B01–B05 complete: item poses + touch interact label clamp, `shared/props.ts` solid collision, `snapshot.players[].held` + mirror/mate sync, 44px `×` close buttons, HUD hidden over panels; all gates + objects + leak + touch-ui green)
 - `gemini/hud-calm` (`5bd4d0f`, GB complete: B06 scare-window + 1-slot toast queue, B08 unnamed first sight, B16 portrait pack+objective strip, B25 4-step training; `hudCalm.ts` + gates + Playwright 390x844/844x390 green)

@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- Squad HUD cards now support held-item icons, down timers, revive progress bars, and Clasp-ready badges; Clasp prompts explain the steady-nerve effect and post-run recap surfaces `CLASPS` (`client/src/ui/hud.ts`, `recap.ts`, `squadCards.css`).
+
 ## [0.7.0] - 2026-12-19
 
 Gemini authored the phone-bugs, hud-calm and combat-feedback work (branches merged and reviewed by Claude).
