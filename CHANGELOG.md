@@ -15,6 +15,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - Trader: a stack offers "sell 1" and "sell all (xN)" lines, each paying 60% of the exact share of the slot's value. Banking at the elevator only banks loot (tools carried in the pack stay with you). Bench crafting takes units out of stacks.
 - Saved run checkpoints keep each slot's exact value.
+- Co-op room pause: when anyone pauses (Esc menu, `P`, pause button, gamepad Start) the whole mine freezes for every player in the room, server-side (enemies, spawns, director, Occupant, collapse timer, lamp / lucidity / bleed-out, mutators, hallucinations, trader / altar timers all stop; no snapshots are sent). The overlay reads "PAUSED by NAME" with an auto-resume timer and a 44 px Resume button; any player can resume, followed by a 3-2-1 countdown with the world still frozen. Co-op limits: 3 pauses per player per floor, 20 s between a player's pauses, auto-resume after 120 s, no pausing while down / dead, and the pauser dropping releases the room. Solo runs freeze the server too, with no limits. New messages `pause` (client) and `paused` (server); wall-clock deadlines (clasp ring) now run on a pause-adjusted game clock; the client freezes interpolation and low-passes the audio while paused. Tests: `server/test/pause.ts`, `e2e/pause.mjs`.
 
 ## [0.7.0] - 2026-12-19
 

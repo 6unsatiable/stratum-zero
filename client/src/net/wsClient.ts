@@ -89,6 +89,8 @@ export class WsClient {
   setScare(scare: ScarePref) { if (this.params) this.params.scare = scare; return this.send({ t: "prefs", scare }); }
   /** Trader / bench / altar panel action; "close" ignores the id. */
   trade(op: "buy" | "sell" | "craft" | "repair" | "close", id = "") { return this.send({ t: "trade", op, id }); }
+  /** Room pause (run phase): on freezes the world for everyone, off asks for the resume countdown. The server enforces limits and answers with a `paused` message. */
+  pause(on: boolean) { return this.send({ t: "pause", on }); }
   /** Reserved: perks + starting item (account players, hub phase). */
   setLoadout(perks: string[], startItem: string | null) { return this.send({ t: "set_loadout", perks, startItem }); }
   /** Host: start a run. mutators (max 3) are checked against the host's rank server-side. */

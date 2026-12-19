@@ -298,3 +298,11 @@ body:has(#reconnect-screen:not(.hidden)) .hud .conn { display: none; }
 .wnote b { display: block; color: var(--amber); letter-spacing: .06em; }
 .wnote .k { display: block; font-size: .78em; color: var(--dim); text-transform: uppercase; letter-spacing: .1em; }
 .wnote p { margin: .35em 0 0; font-weight: normal; line-height: 1.5; color: #cfc8b0; }
+
+/* ── co-op room pause: "PAUSED by NAME", auto-resume timer, Resume button, 3-2-1 countdown (world frozen underneath) ── */
+#resume-btn, #pause-close { min-height: 44px; min-width: 44px; }
+.pause-timer { font-size: .8em; letter-spacing: .06em; color: var(--amber, #ffcf6b); min-height: 1.2em; }
+.pause-cd { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: min(28vmin, 14em); font-weight: 700; color: #fff; text-shadow: 0 0 .4em rgba(0, 0, 0, .9); pointer-events: none; }
+.pause-cd.hidden { display: none; }
+.pause.cd { background: rgba(0, 0, 0, .35); pointer-events: none; }
+.pause.cd .pausebox { display: none; }

@@ -146,6 +146,7 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
       return c === "bank" || c === "push" || c === "extract" ? { t: "elevator", choice: c } : null;
     }
     case "card_vote": return typeof o.id === "string" && /^[a-z0-9_]{1,24}$/.test(o.id) ? { t: "card_vote", id: o.id } : null;
+    case "pause": return typeof o.on === "boolean" ? { t: "pause", on: o.on } : null;
     case "ping_keepalive": return { t: "ping_keepalive", ts: num(o.ts) };
     default: return null;
   }

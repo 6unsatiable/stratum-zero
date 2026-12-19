@@ -26,6 +26,7 @@ import { sendProfile } from "../accounts/roomHooks";
  *   GET /__test/collapse?room&ms                     -> set the remaining collapse timer (ms)
  *   GET /__test/enemies?room[&clear=1]               -> list (and optionally remove) shared enemies with positions
  *   GET /__test/spawnshared?room&arch&x&z[&yaw&mu=1,2&el=1] -> add a shared enemy (static_husk, spiral_hound, ...), optionally mutated / elite
+ *   GET /__test/verify?room&player                   -> clasp-verified ring for 60 s of game time (pause tests)
  *   GET /__test/info?room                            -> floor, exit pos, spawn pos, collapse, tick timing
  *   GET /__test/world?room                           -> floor features runtime: ore, doors, cracks, rubble, hazards, keys/fuses, panel
  *   GET /__test/power?room                           -> restore breaker power on the current floor
@@ -211,8 +212,15 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
         stepAvgMs: room.stepAvgMs, stepMaxMs: (() => { const m = room.stepMaxMs; if (q("reset") === "1") room.stepMaxMs = 0; return m; })(),
         floor: room.floor, phase: room.phase, tick: room.tick, collapseMsLeft: room.collapseMsLeft, elevatorOpen: room.elevatorOpen,
         exit: [(ex.x + 0.5) * 4, (ex.y + 0.5) * 4], spawn: [(sp.x + 0.5) * 4, (sp.y + 0.5) * 4], enemies: room.enemies.enemies.length,
-        players: [...room.players.values()].map((p) => ({ id: p.id, name: p.name, x: p.x, z: p.z, hp: p.hp, state: p.state, banked: p.banked, pack: p.pack.length, connected: p.connected })),
+        paused: room.pause.on, gameNow: room.pause.gameNow(),
+        players: [...room.players.values()].map((p) => ({ id: p.id, name: p.name, x: p.x, z: p.z, hp: p.hp, state: p.state, banked: p.banked, pack: p.pack.length, connected: p.connected, lamp: p.lamp, lucidity: p.lucidity, bleedMs: p.bleedMs, verifiedLeft: p.verifiedUntil ? p.verifiedUntil - room.pause.gameNow() : 0 })),
       });
+    }
+    case "verify": { // clasp-verified ring for 60 s of GAME time (wall-clock deadline that a pause must not burn)
+      const p = player("player");
+      if (!p) return out(404, { error: "no player" });
+      p.verifiedUntil = room.pause.gameNow() + 60_000;
+      return out(200, { ok: true });
     }
     case "power": {
       room.world.powered = true; room.world.powerReadyTick = 0;

@@ -106,6 +106,8 @@ export type ClientMsg =
   | { t: "elevator"; choice: "bank" | "push" | "extract" | "recall"; targetId?: string /* recall: dead mate to bring back */ }
   | { t: "card_vote"; id: string }                   // vote for a Dread Card during the post-floor draft
   | { t: "return_hub" }                              // after run_end
+  /** Room pause (run phase only): on=true freezes the whole simulation for everyone in the room, on=false asks for a resume (3-2-1 countdown, then the world continues). Any player may resume. */
+  | { t: "pause"; on: boolean }
   | { t: "ping_keepalive"; ts: number };
 
 // ───────────── Server -> Client ─────────────
@@ -168,4 +170,6 @@ export type ServerMsg =
   | { t: "note_read"; id: string; first: boolean }
   | { t: "trade_state"; open: boolean; kind?: "trader" | "bench" | "altar"; stock?: TradeLine[]; cash: number; /** why a panel closed or an action failed (toast text) */ note?: string }
   | { t: "notice"; text: string }
+  /** Room pause state. on=true: the world is frozen (no snapshots). `until` = ms left before the auto-resume (0 = none, solo). `left` = pauses the pauser has left on this floor. `cd` = resume countdown ms left while still frozen (absent = not resuming). on=false: simulation continues. */
+  | { t: "paused"; on: boolean; by: string; byId: string; until: number; left: number; cd?: number }
   | { t: "pong_keepalive"; ts: number };

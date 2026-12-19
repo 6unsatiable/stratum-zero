@@ -27,6 +27,7 @@
     "test:e2e:perf": "node e2e/perf.mjs",
     "test:e2e:drop": "node e2e/drop.mjs",
     "test:e2e:inventory": "node e2e/inventory.mjs",
+    "test:e2e:pause": "node e2e/pause.mjs",
     "test:e2e:touch-ui": "node e2e/touch-ui.mjs",
     "test:e2e:touch-hotbar": "node e2e/touch-hotbar.mjs",
     "test:e2e:day2": "node e2e/day2.mjs",
