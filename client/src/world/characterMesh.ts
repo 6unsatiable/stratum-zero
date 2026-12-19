@@ -437,7 +437,7 @@ interface Grip { at: Vec3; pos: Vec3; rot: Vec3; scale?: number; two?: Vec3; lq?
 const FIST: Vec3 = [0, 0, -0.03];
 const PI = Math.PI;
 const GRIPS: Record<string, Grip> = {
-  pickaxe: { at: [0, 0, 0.03], pos: FIST, rot: [0.95, 0.2, 0], two: [0, 0, -0.34], lq: 0.45, root: [-0.05, 0.02, 0] },
+  pickaxe: { at: [0, 0, 0.03], pos: FIST, rot: [0.85, -0.35, 0], two: [0, 0, -0.34], lq: 0.45, root: [0.04, -0.04, 0] },
   shovel: { at: [0, 0, 0.12], pos: FIST, rot: [0.85, 0.16, 0], two: [0, 0, -0.3], lq: 0.45, root: [-0.05, 0.02, 0] },
   sledgehammer: { at: [0, 0, 0.1], pos: FIST, rot: [0.95, 0.18, 0], two: [0, 0, -0.3], lq: 0.45, root: [-0.05, 0.02, 0] },
   flare_gun: { at: [0, -0.06, 0.01], pos: FIST, rot: [0.1, 0, 0] },
@@ -469,7 +469,7 @@ const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const pulse = (u: number, a: number, b: number) => ease(clamp01(u / a)) * (1 - ease(clamp01((u - (1 - b)) / b))); // rise over a, hold, fall over b (fractions of 1)
 
 /** Viewmodel sits a bit smaller and further from the lens so held items don't crowd the screen. */
-const VM_SCALE = 0.84, VM_PUSH_Z = -0.17;
+const VM_SCALE = 0.74, VM_PUSH_Z = -0.17;
 
 export class ViewModel {
   readonly group = new THREE.Group();

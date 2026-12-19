@@ -526,8 +526,8 @@ export class EntityRenderer {
       }
       const m = v.mesh;
       const camD = cam ? Math.hypot(cam.x - e.pos[0], cam.z - e.pos[2]) : 5;
-      const farK = 1 + Math.min(1, Math.max(0, (camD - 6) / 18)) * 0.28; // a touch larger at distance
-      v.mat.color.setScalar(1 - Math.min(1, Math.max(0, (camD - 4) / 26)) * 0.62); // replaces fog (off for sprites): fades, never vanishes
+      const farK = 1 + Math.min(1, Math.max(0, (camD - 5) / 15)) * 0.7; // larger at distance: a 15-20 m shape must still read as a person-sized threat
+      v.mat.color.setScalar(1 - Math.min(1, Math.max(0, (camD - 4) / 26)) * 0.3); // replaces fog (off for sprites): fades, never vanishes
       const attacking = !!e.anim && /attack|lunge|strike/.test(e.anim);
       const alert = Math.max(e.alert ?? 0, attacking ? 1 : 0);
       const sizeK = e.archetype === "shadow_tall" ? 1 + alert * 0.1 : 1;
@@ -542,7 +542,8 @@ export class EntityRenderer {
       if (v.arch === "eye_cluster") { m.position.y = e.pos[1] + 0.2; }
       if (v.arch === "spiral_hound") m.position.y += 0.02;
       if (v.arch === "grinning_man") m.position.y += 0.06 + Math.sin(this.t * 1.6) * 0.03;
-      (v.mat.userData.glow as { value: number }).value = 0.5 + alert * 0.9 + (e.archetype === "foreman" ? 0.6 : 0);
+      v.mat.emissive.setScalar(0.085 + Math.min(1, Math.max(0, (camD - 6) / 12)) * 0.14);
+      (v.mat.userData.glow as { value: number }).value = 0.5 + alert * 0.9 + (e.archetype === "foreman" ? 0.6 : 0) + Math.min(1, Math.max(0, (camD - 6) / 10)) * 0.9; // brighter with distance: pale figure against dark walls
       // hallucinations flicker occasionally
       m.visible = !(HALLUCINATIONS.has(v.arch) && v.scope === "private" && Math.sin(this.t * 13 + v.seed) * Math.sin(this.t * 3.1) > 0.97);
       this.updateGlints(v, e, alert, yawToCam, pop);
@@ -585,7 +586,7 @@ export class EntityRenderer {
     const h = v.haze, m = v.mesh;
     h.mesh.position.set(m.position.x, m.position.y + spec.h * k * 0.5, m.position.z);
     h.mesh.rotation.y = yaw; h.mesh.scale.set(spec.w * k * 1.9, spec.h * k * 1.25, 1);
-    h.mat.opacity = (0.07 + alert * 0.08 + 0.025 * Math.sin(this.t * 3 + v.seed)) * (0.6 + Math.min(0.8, camD / 14)) * Math.min(1, k);
+    h.mat.opacity = (0.11 + alert * 0.08 + 0.03 * Math.sin(this.t * 3 + v.seed)) * (0.6 + Math.min(1.4, camD / 10)) * Math.min(1, k);
   }
   private updateGlints(v: SpriteVis, e: EntityView, alert: number, yawToCam: number, pop: number) {
     const eyes = EYES[v.arch]; if (!eyes) return;

@@ -422,6 +422,7 @@ export class Game {
   private startRoom(code: string, solo: boolean, isPublic = false, resume = false) {
     if (this.joining) return;
     if (autoFullscreen()) void enterFullscreen();
+    if (this.shell.title.visible) { this.shell.title.hide(); this.lobby.show(); this.audio.setMusicState({ biome: "hub" }); } // invite link / deep join straight from the title screen
     this.joining = true; this.autoStart = solo; this.autoResume = resume; this.lastRoomCode = code;
     this.lobby.setBusy(solo ? "Entering the mine..." : "Joining room...");
     void this.shell.screens.cover({ title: solo ? "DESCENDING" : "JOINING", sub: solo ? (this.forceTutorial ? "Training descent" : "Solo descent") : `Room ${code}`, progress: true }, 380);

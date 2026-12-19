@@ -167,7 +167,8 @@ body.mobile .hintbar { bottom: 28vmin; font-size: .85em; }
 .tu-btns { display: flex; justify-content: space-between; gap: .6em; } .tu-btns .btn { min-height: 2em; }
 body.mobile .tutorial { top: calc(var(--u) * 17); width: min(46vw, 24em); font-size: .8em; padding: .5em .7em; gap: .35em; } body.mobile .tutorial .tu-body { font-size: .88em; }
 @media (max-aspect-ratio: 1/1) { body.mobile .tutorial { left: auto; right: calc(var(--u) * 2); transform: none; top: calc(var(--u) * 33); width: 62vw; } }
-body.mobile .unlocks { bottom: auto; top: calc(var(--u) * 17); }
+body.mobile .unlocks { bottom: auto; top: 100px; } /* below the status chip / structural bar, clear of the objective + corner buttons */
+@media (max-aspect-ratio: 1/1) { body.mobile .unlocks { top: 310px; } }
 .netq { position: fixed; right: calc(var(--u) * 2 + env(safe-area-inset-right, 0px)); top: calc(var(--u) * 1 + env(safe-area-inset-top, 0px)); z-index: 33; display: flex; align-items: flex-end; gap: 2px; pointer-events: none; height: 1.1em; }
 .netq i { width: .28em; background: #2a2620; border: 1px solid #000; display: block; } .netq i:nth-child(1) { height: 30%; } .netq i:nth-child(2) { height: 52%; } .netq i:nth-child(3) { height: 76%; } .netq i:nth-child(4) { height: 100%; }
 .netq[data-q="4"] i.on, .netq[data-q="3"] i.on { background: var(--c-good); } .netq[data-q="2"] i.on { background: var(--c-lucbad); } .netq[data-q="1"] i.on, .netq[data-q="0"] i { background: var(--c-warn); } .netq .nl { margin-left: .4em; font-size: .7em; color: var(--c-warn); align-self: center; }

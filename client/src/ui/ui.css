@@ -216,7 +216,7 @@ body { margin: 0; -webkit-tap-highlight-color: transparent; }
 .prompt .pk { background: var(--amber); color: #000; padding: 0 .45em; text-shadow: none; } .prompt.progress .pk { display: none; }
 .subs { position: absolute; left: 50%; bottom: 9.5em; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: .25em; width: 90vw; }
 .sub { background: rgba(0, 0, 0, .65); padding: .15em .7em; color: #cfe8e0; font-style: italic; letter-spacing: .04em; transition: opacity .5s; } .sub.out { opacity: 0; }
-.toasts { position: absolute; left: 2vmin; top: 6.5vmin; display: flex; flex-direction: column; gap: .3em; align-items: flex-start; }
+.toasts { position: absolute; left: 2vmin; top: 178px; display: flex; flex-direction: column; gap: .3em; align-items: flex-start; }
 .toast { background: var(--ink); border-left: 4px solid var(--dim); padding: .25em .7em; font-size: .88em; transition: opacity .6s; } .toast.warn { border-color: var(--blood); color: #ffc9c0; } .toast.good { border-color: #7cd68a; color: #d8f2dc; } .toast.out { opacity: 0; }
 .down { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); text-align: center; width: min(80vw, 26em); }
 .dt { font-size: 2em; letter-spacing: .2em; color: #e8503a; text-shadow: 3px 3px 0 #000; animation: pulse 1.2s steps(2) infinite; }
@@ -316,7 +316,7 @@ body.mobile .hud .prompt { top: 40%; } body.mobile .hud .down { top: 15%; }
   body.mobile .hud .collapse { top: calc(var(--u) * 16); width: 50vw; left: auto; right: calc(var(--u) * 2); transform: none; }
   body.mobile .hud .floorinfo { left: auto; right: calc(var(--u) * 2); top: calc(var(--u) * 24); transform: none; }
   body.mobile .hud .roster { right: calc(var(--u) * 2); top: calc(var(--u) * 30); }
-  body.mobile .hud .toasts { top: calc(var(--u) * 44); }
+  body.mobile .hud .toasts { top: 244px; }
   body.mobile .hud .pack { top: calc(var(--u) * 17); }
   body.mobile .hud .vitals { left: calc(var(--u) * 2); }
 }
@@ -397,5 +397,5 @@ body.reduce-flicker .lamppip.low i { animation: none; }
 .cd-k { align-self: flex-start; background: var(--amber); color: #14110d; padding: 0 .4em; font-weight: bold; }
 .cd-d { font-size: .8em; opacity: .85; } .cd-v { margin-top: auto; font-size: .75em; color: var(--amber); min-height: 1em; }
 .cd-f { font-size: .75em; opacity: .7; }
-@media (max-height: 430px) { .cards { top: 4%; transform: translate(-50%, 0); } .cd-box { padding: .5em; gap: .35em; } .cd-card { min-height: 0; padding: .4em; } .cd-d { font-size: .7em; } }
+@media (max-height: 430px) { .cards { top: 4%; transform: translate(-50%, 0); width: min(46em, 54vw); } .cd-box { padding: .5em; gap: .35em; } .cd-card { min-height: 0; padding: .4em; } .cd-d { font-size: .7em; } }
 @media (max-width: 520px) { .cd-row { grid-template-columns: 1fr; } .cd-card { min-height: 0; } }
