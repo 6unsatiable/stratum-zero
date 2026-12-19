@@ -3,6 +3,35 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.8.1",
+    "date": "2026-12-19",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "Squad HUD cards: held-item icon, down timer, hand-revive progress bar and a CLASP-ready badge; clasp prompts explain the steady-nerve effect, and the post-run recap shows CLASPS plus a tip when none were made (Gemini; client/src/ui/hud.ts, recap.ts, squadCards.ts). The cards are now fed live in game.ts: held item comes from the public snapshot (players[].held), the down timer and revive bar are client estimates of the server's 45 s bleed-out / 6 s hand-revive, and CLASP lights when the interact prompt is \"Clasp hands with <mate>\". No private data is used.",
+          "Deep biomes (floors 7-12) each get a distinct 5-stop colour ramp and per-floor music progression (Gemini; fx/biomePalettes.ts, renderer.ts, audio/music.ts).",
+          "Monster reveal-by-light and ink silhouette: creatures outside the headlamp cone hold a darker ink look, and sweeping the beam over them sharpens detail and rim glow (Gemini; entityVisuals.ts).",
+          "Banking ceremony in the Freight Elevator panel: the BANKED counter rolls up, a HOIST SEALED +$... stamp flashes and HOIST SENT highlights (Gemini; overlays.ts, bankCeremony.ts)."
+        ]
+      },
+      {
+        "title": "Changed",
+        "items": [
+          "Monster ink silhouette fairness: the beam-less darkening now applies only to monsters closer than 12 m and fades to nothing between 6 and 12 m, so threats seen across a lit room read exactly as before (checked at 3, 12, 16 and 20 m on 390x844, 844x390 and desktop; draw calls stay under 130).",
+          "Recap run stats now show six tiles (adds CLASPS) in a 3-column grid."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "The \"MARK EARNED\" / journal toasts no longer draw over the inventory panel on desktop and phones: they are held (like other panels) while the bag is open and show after it closes.",
+          "Phone pack chip: the tap-halo overlay no longer sits above the BAG button; BAG now wins elementFromPoint at its centre and corners on 390x844 and 844x390 while the halo still belongs to the pack."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.8.0",
     "date": "2026-12-19",
     "sections": [

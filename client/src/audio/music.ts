@@ -92,14 +92,27 @@ const THEME_PAL: Record<ThemeId, { dRoot?: number; abs?: number; scale: number[]
   foremans_rest: { abs: 36, scale: [0, 1, 3, 5, 7, 8, 10], fragTimbre: "bell", tone: 1700, send: 0.2, windowScale: [1.4, 0.5] },
 };
 const DEFAULT_PAL: Palette = { theme: "", root: 50, scale: DORIAN, deg: [[0, 30], [2, 20], [4, 20], [3, 12]], fragTimbre: "felt", tone: 2300, send: 0.4, windowScale: [1, 1], flood: false };
+const DEEP_FLOOR_MODS: Record<number, { dRoot: number; fragTimbre: Flavour["fragTimbre"]; tone: number; send: number }> = {
+  7: { dRoot: 0, fragTimbre: "bell", tone: 2500, send: 0.30 },
+  8: { dRoot: -2, fragTimbre: "breath", tone: 2100, send: 0.36 },
+  9: { dRoot: -4, fragTimbre: "felt", tone: 1850, send: 0.42 },
+  10: { dRoot: -6, fragTimbre: "bell", tone: 2800, send: 0.46 },
+  11: { dRoot: -8, fragTimbre: "felt", tone: 1650, send: 0.52 },
+  12: { dRoot: -10, fragTimbre: "bell", tone: 3100, send: 0.58 },
+};
 /** Resolve the palette for a biome + theme (+ floor). Hub/menu and unknown biomes get the neutral default. Pure. */
-export function paletteFor(biome: MusicBiome, theme: ThemeId | "" | undefined, _floor = 1): Palette {
+export function paletteFor(biome: MusicBiome, theme: ThemeId | "" | undefined, floor = 1): Palette {
   const base = FLAV[biome as SceneId];
   if (!base) return { ...DEFAULT_PAL };
-  const tone = BASE_TONE[biome as SceneId] ?? 2300, send = SC[biome as SceneId].send;
+  let tone = BASE_TONE[biome as SceneId] ?? 2300, send = SC[biome as SceneId].send;
+  let root = base.root, fragTimbre = base.fragTimbre;
+  if (biome === "scribble_core" && floor >= 7) {
+    const df = DEEP_FLOOR_MODS[Math.min(12, Math.max(7, Math.floor(floor)))];
+    if (df) { root += df.dRoot; fragTimbre = df.fragTimbre; tone = df.tone; send = df.send; }
+  }
   const th = theme && THEME_PAL[theme];
-  if (!th) return { ...base, theme: "", tone, send, windowScale: [1, 1], flood: false };
-  return { root: th.abs ?? base.root + (th.dRoot ?? 0), scale: th.scale, deg: base.deg, fragTimbre: th.fragTimbre, theme: theme as ThemeId, tone: th.tone, send: th.send, windowScale: th.windowScale, flood: theme === "flooded_shaft" };
+  if (!th) return { ...base, root, fragTimbre, theme: "", tone, send, windowScale: [1, 1], flood: false };
+  return { root: th.abs ?? root + (th.dRoot ?? 0), scale: th.scale, deg: base.deg, fragTimbre: th.fragTimbre, theme: theme as ThemeId, tone: th.tone, send: th.send, windowScale: th.windowScale, flood: theme === "flooded_shaft" };
 }
 /** Smoothed 0..1 inputs of the foreground-priority maths. */
 export interface LayerIn { el: number; dn: number; ch: number; sf: number; pw: number; bs: number; gate: number }

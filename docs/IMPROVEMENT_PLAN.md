@@ -1,6 +1,6 @@
 # STRATUM ZERO - Improvement Plan (v0.6.0 -> "100x")
 
-Status: wave 1 (B01-B11, B13, B16, B17, B21, B23, B25) merged in 0.7.0; wave 2 Gemini (B14, B15, B22, B24, B30 + loot glints/Contracts framing + Dread Card art) and the Claude inventory / room pause / guide arrow / pointer-relock / Esc-fullscreen packages merged in 0.8.0; remaining rows open. Source: 7 critic reviews plus the owner's 5 field reports.
+Status: wave 1 (B01-B11, B13, B16, B17, B21, B23, B25) merged in 0.7.0; 0.8.1 adds B20 squad cards + deep biomes + monster reveal silhouette + banking ceremony (Gemini); wave 2 Gemini (B14, B15, B22, B24, B30 + loot glints/Contracts framing + Dread Card art) and the Claude inventory / room pause / guide arrow / pointer-relock / Esc-fullscreen packages merged in 0.8.0; remaining rows open. Source: 7 critic reviews plus the owner's 5 field reports.
 Paths come from the critics' reading of the code. Verify with grep before editing; do not trust them blindly.
 
 ## 1. Verdict (blunt)
@@ -44,7 +44,7 @@ Lane: C = claude, G = gemini. HOT = touches shared/protocol.ts, server/rooms/Gam
 | B17 | Per-biome colour ramp (LUT in the dither blit) **[DONE 0.7.0, merged to integ7]** | Floors 1/4/9 all read as grey. A per-biome palette gives each identity. | 8 | 3 | 2.7 | G | client/src/engine/renderer.ts (blit), new client/src/fx/biomePalettes.ts | none |
 | B18 | Typed context pings | One yellow diamond for everything. Enemy/loot/door/going-here/need-lamp. | 8 | 3 | 2.7 | C | HOT: protocol.ts, GameRoom.ts, validate.ts, game.ts | B03 |
 | B19 | 60-second scripted opening beat | Nothing scares or rewards in the first minute. Flicker, chain, glint, one glimpse. | 8 | 3 | 2.7 | C | server/systems/director.ts, pacing.ts, fx/atmosphere.ts hook | B07, B14 |
-| B20 | Squad HUD cards and Clasp prompt | Mate hp, down timer, held item, revive progress; surface Clasp. | 8 | 3 | 2.7 | G | hud.ts, ui.css, recap.ts | B03 |
+| B20 | Squad HUD cards and Clasp prompt **[DONE 0.8.1, merged to integ9; cards fed live from snapshot in game.ts]** | Mate hp, down timer, held item, revive progress; surface Clasp. | 8 | 3 | 2.7 | G | hud.ts, ui.css, recap.ts | B03 |
 | B21 | Fix the blown-out lamp wall (falloff, AO, albedo) **[DONE 0.7.0, merged to integ7]** | The lit wall is a flat grey slab. Give it form. | 8 | 3 | 2.7 | G | renderer.ts (Headlamp), world/textures.ts, world/meshBuilder.ts | B11 |
 | B22 | Rank-track screen plus hub name-tag overlap fix **[DONE 0.8.0, merged to integ8]** | 60 ranks of unlocks are invisible; the tag overlaps the CHARACTER tab at 390px. | 5 | 2 | 2.5 | G | ui/hubPanels.ts, hubPanels.css, hubScene.ts | none |
 | B23 | Enemy hit-flash and stagger lean **[DONE 0.7.0, merged to integ7]** | Enemies show no hit reaction. A 90 ms white flash plus lean sells every swing. | 7 | 3 | 2.3 | G | world/entityVisuals.ts, world/monsterAnim.ts | B09 |

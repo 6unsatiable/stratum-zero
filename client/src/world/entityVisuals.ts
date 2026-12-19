@@ -247,6 +247,22 @@ function canvasTex(c: HTMLCanvasElement): THREE.CanvasTexture {
   t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
   return t;
 }
+/** Compute 0..1 headlamp reveal factor for a world position relative to camera position & forward vector. Pure. */
+export function beamReveal(
+  cam: { x: number; z: number } | undefined,
+  fwd: { x: number; z: number } | undefined,
+  pos: readonly [number, number, number],
+): number {
+  if (!cam || !fwd) return 0;
+  const dx = pos[0] - cam.x, dz = pos[2] - cam.z;
+  const d = Math.hypot(dx, dz), fl = Math.hypot(fwd.x, fwd.z);
+  if (d < 0.001 || fl < 0.001 || d > 18) return 0;
+  const cos = (dx * fwd.x + dz * fwd.z) / (d * fl);
+  const cone = Math.max(0, Math.min(1, (cos - 0.76) / 0.2));
+  const distK = Math.max(0, Math.min(1, 1 - Math.max(0, d - 4) / 14));
+  return cone * cone * (3 - 2 * cone) * distK;
+}
+
 /** Stronger silhouette (ink rim) + a second hatch layer in the lower body, clipped to the sprite alpha. */
 function enrich(src: HTMLCanvasElement, j: Rng, soft = false): HTMLCanvasElement {
   const W = src.width, H = src.height, c = document.createElement("canvas"); c.width = W; c.height = H;
@@ -573,7 +589,7 @@ export class EntityRenderer {
         continue;
       }
       // sprite
-      this.updateSprite(v, e, spec, dt, age, yawToCam, cam, watched);
+      this.updateSprite(v, e, spec, dt, age, yawToCam, cam, watched, beamReveal(cam, fwd, e.pos));
     }
     for (const id of [...this.ents.keys()]) if (!seen.has(id)) { const v = this.ents.get(id)!; this.removeEntity(id, v.scope === "private" && v.lastPos != null && HALLUCINATIONS.has(v.kind === "sprite" ? v.arch : "whisperer")); }
     inkState.edge += (this.lock - inkState.edge) * Math.min(1, dt * (this.lock > inkState.edge ? 3 : 1.2)); this.lock = 0;
@@ -692,7 +708,7 @@ export class EntityRenderer {
     }
   }
 
-  private updateSprite(v: SpriteVis, e: EntityView, spec: Spec, dt: number, age: number, yawToCam: number, cam: THREE.Vector3 | undefined, watched: boolean) {
+  private updateSprite(v: SpriteVis, e: EntityView, spec: Spec, dt: number, age: number, yawToCam: number, cam: THREE.Vector3 | undefined, watched: boolean, reveal = 0) {
     // ── anim phase tracking: reset the clock whenever the server's anim changes ──
     const rawKey = e.anim ?? (e.staggered ? "\u0001" : "");
     const tl = e.tl ?? 0;
@@ -767,11 +783,14 @@ export class EntityRenderer {
     if (v.arch === "spiral_hound") m.position.y += 0.02;
     if (v.arch === "grinning_man") m.position.y += 0.06 + Math.sin(this.t * 1.6) * 0.03;
 
-    // ── material: tint, glow, flash, stipple fade ──
+    // ── material: tint, glow, flash, stipple fade (reveal-by-light + silhouette) ──
     const df = 1 - far * 0.3; // replaces fog (off for sprites): fades, never vanishes
-    v.mat.color.setRGB(look.tint[0] * df, look.tint[1] * df * (1 - pose.tint * 0.5), look.tint[2] * df * (1 - pose.tint * 0.55));
-    v.mat.emissive.setScalar(0.018 + Math.min(1, Math.max(0, (camD - 6) / 12)) * 0.205 + pose.flash * 0.75); // near: deep ink black; at 18 m+ the same lift as before (0.223) so far silhouettes stay readable
-    (v.mat.userData.glow as { value: number }).value = 0.65 + alert * 0.9 + (e.archetype === "foreman" ? 0.6 : 0) + Math.min(1, Math.max(0, (camD - 6) / 10)) * 0.9 + pose.glow + look.glow; // brighter with distance: pale rims/eyes pop against dark walls while ink bodies stay charcoal-black
+    // ink silhouette darkens only NEAR monsters outside the beam; it fades out by 12 m so a threat seen across a lit room is never harder to read than before
+    const nearInk = 1 - Math.min(1, Math.max(0, (camD - 6) / 6));
+    const litK = 1 - 0.32 * nearInk * (1 - reveal);
+    v.mat.color.setRGB(look.tint[0] * df * litK, look.tint[1] * df * litK * (1 - pose.tint * 0.5), look.tint[2] * df * litK * (1 - pose.tint * 0.55));
+    v.mat.emissive.setScalar(0.018 + Math.min(1, Math.max(0, (camD - 6) / 12)) * 0.205 + reveal * 0.16 + pose.flash * 0.75); // near: deep ink black; beam sweep reveals detail
+    (v.mat.userData.glow as { value: number }).value = 0.65 + alert * 0.9 + (e.archetype === "foreman" ? 0.6 : 0) + Math.min(1, Math.max(0, (camD - 6) / 10)) * 0.9 + reveal * 0.45 + pose.glow + look.glow; // pale rims/eyes pop against dark walls while ink bodies stay charcoal-black
     (v.mat.userData.fade as { value: number }).value = pose.alpha;
     if (v.arch === "occupant") { // huge pale mask at the lens: keep it shaded (no distance glow, no wash-out) so the face reads instead of blowing out in the dither
       v.mat.color.multiplyScalar(0.72); v.mat.emissive.setScalar(0.04 + pose.flash * 0.5);

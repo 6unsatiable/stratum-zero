@@ -121,7 +121,7 @@ export class UnlockToasts {
     this.timer = 0;
     if (this.drop()) this.queue.length = 0;
     if (!this.queue.length) return;
-    if (performance.now() < this.holdUntil || this.hold() || document.body.classList.contains("panel-open")) { this.timer = window.setTimeout(this.pump, 400); return; }
+    if (performance.now() < this.holdUntil || this.hold() || document.body.classList.contains("panel-open") || document.body.classList.contains("inv-open")) { this.timer = window.setTimeout(this.pump, 400); return; }
     if (this.phone && this.el.children.length > 0) { this.timer = window.setTimeout(this.pump, 400); return; } // wait for the visible one to leave
     this.add(this.queue.shift()!);
     if (this.queue.length) this.timer = window.setTimeout(this.pump, 700);

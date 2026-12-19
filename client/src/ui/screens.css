@@ -190,6 +190,7 @@ body.mobile #ui .hud .roster { top: calc(var(--u) * 14); }
 .warn-icon { width: 2.6em; height: 2.6em; margin: .3em auto .6em; border: 3px solid var(--amber); transform: rotate(45deg); display: flex; align-items: center; justify-content: center; } .warn-icon span { transform: rotate(-45deg); color: var(--amber); font-size: 1.5em; line-height: 1; }
 .bcard em { display: none; } @media (min-width: 900px) { .bcard em { display: inline; } }
 .rstats.five { grid-template-columns: repeat(5, 1fr); } @media (max-width: 520px) { .rstats.five { grid-template-columns: 1fr 1fr 1fr; } }
+.rstats.six { grid-template-columns: repeat(3, 1fr); }
 .newmarks { display: flex; flex-direction: column; gap: .2em; padding: .4em; border: 2px solid #6a5410; background: #1d1807; } .newmarks b { color: var(--amber); }
 
 /* ───── HUD declutter (phones): one objective line, pack as a corner chip, small non-blocking tips, 44px touch targets ───── */
@@ -215,7 +216,8 @@ body.mobile #ui .hud .pack { right: auto; left: calc(var(--u) * 2); bottom: auto
 /* B06 scare-window: suppress tips and unlock cards during active encounters (toasts are gated in hud.ts; warn toasts stay) */
 body.scare-window .hintbar,
 body.scare-window .unlocks { opacity: 0 !important; pointer-events: none !important; visibility: hidden !important; }
-body.mobile #ui .hud .pack::before { content: ""; position: absolute; inset: -8px; } /* generous tap area */
+body.mobile #ui .hud .pack::before { content: ""; position: absolute; inset: -8px; z-index: 0; } /* generous tap area; BAG sits above it */
+body.mobile #ui .hud .packh .invbtn { position: relative; z-index: 1; }
 body.mobile #ui .hud .packh { justify-content: flex-start; gap: .6em; align-items: center; padding: .3em .55em; min-height: 44px; } body.mobile #ui .hud .packh .invbtn { display: grid; place-items: center; flex: none; min-width: 44px; min-height: 44px; margin: -.3em -.55em -.3em 0; padding: 0; background: #2a2210; color: var(--amber, #e8b030); border: 0; border-left: 1px solid var(--line); font: inherit; font-size: .72em; font-weight: bold; letter-spacing: .06em; cursor: pointer; pointer-events: auto; } body.mobile #ui .hud .pack.open .pchipcash { display: none; } .pchipcash { color: #e8d070; }
 body.mobile #ui .hud .packgrid, body.mobile #ui .hud .cashrow { display: none; }
 body.mobile #ui .hud .pack.open { background: var(--ink); border-width: 2px; }
