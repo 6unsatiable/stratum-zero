@@ -85,7 +85,7 @@ export class Creator {
   get config() { return this.cfg; }
   attachHub(hub: HubScene) { this.hub = hub; this.applyFocus(); }
   setConfig(c: CharacterConfig) { this.cfg = sanitizeCharacterConfig(c, null); this.history = []; this.render(); }
-  setLocked(locked: boolean, msg = "") { this.locked = locked; this.lockMsg = msg; this.render(); }
+  setLocked(locked: boolean, msg = "") { if (locked === this.locked && msg === this.lockMsg) return; this.locked = locked; this.lockMsg = msg; this.render(); }
   refresh() { this.cfg = sanitizeCharacterConfig(this.cfg, this.upgrades()); this.nameIn.value = meta.data.name; this.render(); }
   /** called when the creator tab becomes visible/hidden */
   setActive(on: boolean) { if (!this.hub) return; this.hub.setCreatorMode(on && !this.locked); if (on) this.applyFocus(); else thumbs.cancel(); }
