@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- Visual QA fixes (`docs/VISUAL_QA_REPORT.md`): hid `MARK EARNED` unlock toasts, tip bars, floor cards, and HUD toasts behind the open Inventory screen (`z-index: 55` + `body.inv-open`); fixed portrait `collapse` bar overlapping the `pack`/`BAG` chips; moved desktop `MARK EARNED` toasts out of the headlamp cone (`top: 5.2em`); gave `#pause-close` (`×`) breathing room next to `"PAUSED by you"`; centered the portrait creator pose bar onto one row and wrapped multi-word creator thumbnail labels on landscape phones; bumped tiny `<10 px` labels to `>= 10 px` across Creator, Inventory, and Objective UI.
+
 ## [0.8.0] - 2026-12-19
 
 Gemini authored the rank-recap, impact-audio, blackout-foreman, loot-contracts and dread-card-art work (branches merged and reviewed by Claude).

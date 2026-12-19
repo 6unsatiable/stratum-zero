@@ -8,6 +8,7 @@ Update in a small, immediately-pushed commit. Claude's claims live on the deploy
 | (none) | | | | |
 
 ## Ready to merge
+- `gemini/visual-qa` (Full visual QA sweep + fixes in `docs/VISUAL_QA_REPORT.md`; UI fixes in `creator.css`, `inventoryPanel.ts`, `screens.css`, `ui.css`; flags P1 intermittent cream-rectangle sprite bug for Claude)
 (none)
 
 ## Requests between agents
