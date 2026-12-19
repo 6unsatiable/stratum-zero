@@ -245,6 +245,34 @@ export class AudioEngine {
   settlingGroan() { if (this.ready()) sfx.settlingGroan(this); }
   /** S18: subtle per-biome gear tick. */
   gearTick(biome: string) { if (this.ready()) sfx.gearTick(this, biome); }
+  /** Sound+Depth: play a named action SFX (lamp, door, bench, trader, inventory, elevator, UI). */
+  playAction(action: sfx.ActionSfxId, pos?: XYZ) { if (this.ready()) sfx.playActionSfx(this, action, pos); }
+  /** Sound+Depth: material-classed pickup clink/rustle. */
+  playPickup(itemId: string, pos?: XYZ) { if (this.ready()) sfx.pickupByClass(this, itemId, pos); }
+  /** Sound+Depth: material-classed drop sound. */
+  playDrop(itemId: string, pos?: XYZ) { if (this.ready()) sfx.dropByMaterial(this, itemId, pos); }
+  /** Sound+Depth: lift/elevator descent design (cables, rumble, ear pop, biome chime). */
+  playLiftDescent(floor = 1) { if (this.ready()) sfx.liftDescent(this, floor); }
+  /** Sound+Depth: far reverberant mine sound. */
+  playDistantMine(kind: sfx.DistantMineKind, pos?: XYZ) { if (this.ready()) sfx.distantMineSound(this, kind, pos); }
+  /** Sound+Depth: scale reverb send by room size (tunnel tight, room medium, cavern long). */
+  setRoomSpace(kind: sfx.RoomSpaceKind) {
+    if (!this.ready()) return;
+    const p = sfx.roomReverbProfile(kind);
+    this.reverbGain.gain.setTargetAtTime(p.send, this.ctx!.currentTime, 0.35);
+  }
+  /** Sound+Depth: low-pass muffle when sounds pass through walls of rock. */
+  setWallOcclusion(walls: number) {
+    if (!this.ready()) return;
+    this.muffle.frequency.setTargetAtTime(sfx.wallOcclusionCutoff(walls), this.ctx!.currentTime, 0.08);
+  }
+  /** Sound+Depth: adjust subtle low-end pressure bed with floor depth. */
+  setDepth(floor: number) {
+    if (!this.ready()) return;
+    const g = sfx.depthPressureGain(floor);
+    const t = this.ctx!.currentTime;
+    this.ambG.gain.setTargetAtTime(Math.min(1, this.sfxVol * (0.9 + g * 1.5)), t, 0.8);
+  }
   /** Per-archetype positional vocalisation (HRTF). */
   enemy(archetype: string, kind: sfx.EnemyVoiceKind, pos?: XYZ) { sfx.enemyVoice(this, archetype, kind, pos); }
   /** 0..100 */

@@ -9,6 +9,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
 ### Added
 - SOUL A5 audio identity (`client/src/audio/sfx.ts`, `client/src/engine/audio.ts`, `docs/AUDIO.md`): Wren's hummed 4-note motif detuned by lucidity band (`humMotif`), metallic Reality Check tuning-fork tone (`tuningFork`), 6 s Settling groan (`settlingGroan`), per-biome gear tick (`gearTick`), deterministic party-seeded `organismSchedule`, and S07 hallucination audio fingerprint (dry `0.08` reverb send, 40 ms pre-echo, locked pan).
+- Tool/item sound coverage and depth feeling (`client/src/audio/sfxCoverage.ts`, `sfx.ts`, `engine/audio.ts`, `lightTuning.ts`, `hud.ts`, `docs/AUDIO.md`): all 28 items have unique 3-layer/3-variant procedural sounds (+/-8% pitch); 53 actions covered; room-size reverb, wall-occlusion low-pass, floor pressure bed, lift descent sequence, deterministic distant mine schedule, depth-graded lamp tuning, and `FLOOR N · X m` readout.
 
 ## [0.8.1] - 2026-12-19
 

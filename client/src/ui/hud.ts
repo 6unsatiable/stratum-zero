@@ -313,7 +313,7 @@ export class Hud {
 
     // top
     this.setStyle("fn", this.el, "--floor", `"${Math.max(0, Math.round(s.floor))}"`); // objective line's F<n> tag
-    this.setText("floor", this.floorEl, `FLOOR ${s.floor}  ${s.biomeName}`);
+    this.setText("floor", this.floorEl, `FLOOR ${s.floor} · ${Math.max(1, Math.round(s.floor)) * 60} m  ${s.biomeName}`);
     const cf = Math.max(0, Math.min(1, s.collapse));
     this.setStyle("cf", this.collapseFill, "width", `${cf * 100}%`);
     this.setClass("cf", this.collapseEl, "warn", cf < 0.25 && cf > 0);
