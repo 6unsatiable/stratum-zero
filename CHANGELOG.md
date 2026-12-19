@@ -17,6 +17,9 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - First-person viewmodel item poses across all 28 items: removed the intrusive vertical left-arm grab on one-handed items (`pickaxe`, `shovel`, `road_flare`, `smoke_flare`, `med_kit`), fixed the two-handed left shoulder angle for `sledgehammer` and `blast_charge`, oriented `survey_compass`, `mine_log`, `gem_geode`, and `ore_chunk` toward the camera, scaled small handhelds for readability, and scaled grip root X offsets with aspect ratio so melee tools stay in frame in portrait (`390x844`), landscape (`844x390`), and desktop (`1280x720`).
 - Ground blob shadows under every monster and remote player: one instanced mesh (+1 draw call, no lights), dithered by the existing blit.
 - Monsters flash white for 90 ms and lean back briefly when their HP drops (client-side, no protocol change; misses never flash).
+- Look pass: headlamp is now a resource (new `fx/lightTuning.ts`): below 50% battery the cone narrows, dims and flickers, below 30% a hard 3.5-6 m range cap; spot decay 1.5 gives lit walls a visible falloff; ambient bases lowered (about 4-5).
+- Per-biome 5-stop colour ramps (`fx/biomePalettes.ts`) applied in the existing dither blit (uniforms, no extra pass); `__stratum` debug via `Renderer.setPalette(false)`.
+- Lamp wall: darker wall albedo plus baked top/bottom/edge occlusion in wall textures so lit walls show form.
 
 ## [0.6.1] - 2026-12-19
 

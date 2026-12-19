@@ -400,10 +400,24 @@ const gen: Record<TexKind, (rng: Rng) => HTMLCanvasElement> = {
 /** Textures that are not tile/colour data (alpha decals) need clamp-friendly settings; all still Nearest. */
 const DECALS = new Set<TexKind>(["chalk", "hatch"]);
 
+const WALL_KINDS = new Set<TexKind>(["coal", "timber", "concrete", "rust", "copper"]);
+/** Bake ambient-occlusion-style darkening into wall tiles (floor/ceiling seam strongest) so lit walls show form, not a slab. */
+function edgeShade(c: HTMLCanvasElement) {
+  const g = c.getContext("2d"); if (!g) return;
+  const w = c.width, h = c.height;
+  let gr = g.createLinearGradient(0, 0, 0, h);
+  gr.addColorStop(0, "rgba(0,0,0,0.38)"); gr.addColorStop(0.14, "rgba(0,0,0,0)"); gr.addColorStop(0.8, "rgba(0,0,0,0)"); gr.addColorStop(1, "rgba(0,0,0,0.5)");
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  gr = g.createLinearGradient(0, 0, w, 0);
+  gr.addColorStop(0, "rgba(0,0,0,0.2)"); gr.addColorStop(0.07, "rgba(0,0,0,0)"); gr.addColorStop(0.93, "rgba(0,0,0,0)"); gr.addColorStop(1, "rgba(0,0,0,0.2)");
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+}
+
 export function generateTexture(kind: TexKind, seed = 1): THREE.CanvasTexture {
   let h = seed >>> 0;
   for (let i = 0; i < kind.length; i++) h = (Math.imul(h ^ kind.charCodeAt(i), 16777619)) >>> 0;
   const c = gen[kind](mulberry32(h));
+  if (WALL_KINDS.has(kind)) edgeShade(c);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.magFilter = THREE.NearestFilter;

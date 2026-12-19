@@ -157,8 +157,8 @@ class MatLib {
     if (mat) return mat;
     const b = this.biome;
     switch (k) {
-      case "wallA": mat = b === "sub_basalt" ? this.lam("concrete", 0xd8dde4) : this.lam("coal", 0xffffff); break;
-      case "wallB": mat = b === "timber_shafts" ? this.lam("timber", 0xcfcfcf) : b === "seepage" ? this.lam("copper") : b === "sub_basalt" ? this.lam("rust", 0xb8b8b8) : this.lam("concrete", 0x9a9a9a); break;
+      case "wallA": mat = b === "sub_basalt" ? this.lam("concrete", 0xc4c9d0) : this.lam("coal", 0xdedede); break;
+      case "wallB": mat = b === "timber_shafts" ? this.lam("timber", 0xb8b8b8) : b === "seepage" ? this.lam("copper") : b === "sub_basalt" ? this.lam("rust", 0xa4a4a4) : this.lam("concrete", 0x8a8a8a); break;
       case "floor": mat = this.lam(b === "timber_shafts" ? "floor_dirt" : b === "seepage" ? "floor_mud" : b === "sub_basalt" ? "floor_concrete" : "floor_graphite"); break;
       case "plate": mat = this.lam("floor_plate", 0xd0d6dc, {}, false); break;
       case "ceil": mat = this.lam(b === "timber_shafts" ? "ceil_planks" : b === "sub_basalt" ? "ceil_concrete" : "ceil_rock"); break;
