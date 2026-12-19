@@ -80,6 +80,7 @@ function baseline(o: { floor?: number; players?: FP[]; mode?: string; midrun?: a
   const p = mkP("p1", px, pz, { yaw: faceYaw(px, pz, dx, dz) });
   const w = mkWorld(base.level, base.seed, o.floor ?? FLOOR, [p, ...(o.players ?? [])], { mode: o.mode, midrun: o.midrun });
   w.occ.armForTest(base.den);
+  w.occ.setVariantForTest(base.den.id, 0); // the baseline is the plain locker variant
   return { w, p, dx, dz };
 }
 const fired = (w: World) => occupantsIn(w).length > 0 || w.jolts.n > 0;
@@ -103,15 +104,15 @@ console.log("Arming");
     const dist = bfs(level, level.spawn.x, level.spawn.y);
     for (const d of a) {
       const den = computeDens(level).find((x) => x.id === d.id)!;
-      if (dist[den.cy * level.w + den.cx]! < JOLT.denBfsMin || (den.kind !== "locker" && den.kind !== "vent") || (den.kind === "vent" && floor < 4)) allValid = false;
-      if (d.variant !== 0 && d.variant !== 1) variantsOk = false;
+      if (dist[den.cy * level.w + den.cx]! < JOLT.denBfsMin || (den.kind === "vent" && floor < 4) || (den.kind === "doorway" && floor < 5)) allValid = false;
+      if (![0, 1, 2, 3].includes(d.variant) || (d.variant === 3 && (floor < 6 || !den.deadEnd)) || (d.variant === 2) !== (den.kind === "doorway") || (d.variant === 1) !== (den.kind === "vent")) variantsOk = false;
       if (w.occ.hiddenIds().size !== a.length) allValid = false;
     }
   }
   const rate = (k: string) => bands[k]![1] / bands[k]![0];
   check(detOk, "armed den, variant and dud roll are identical for the same seed (daily squads)");
-  check(allValid, "at most 1 armed den on normal floors, BFS >= 12 from spawn, lockers/vents only (vents from floor 4)");
-  check(variantsOk, "variants 0 and 1 only");
+  check(allValid, "at most 1 armed den on normal floors, BFS >= 12 from spawn, locker/vent/doorway dens (vents from floor 4, doorways from floor 5)");
+  check(variantsOk, "variants follow the den kind: 0 locker, 1 vent, 2 doorway (floor 5+), 3 dead end (floor 6+)");
   check(rate("3-4") > 0.15 && rate("3-4") < 0.5 && rate("5-8") > 0.3 && rate("5-8") < 0.75 && rate("9+") > 0.35 && rate("9+") < 0.85, `armed rate by band ~ spec (3-4 ${rate("3-4").toFixed(2)}, 5-8 ${rate("5-8").toFixed(2)}, 9+ ${rate("9+").toFixed(2)})`);
   let none = true;
   for (const f of [1, 2, 12]) { const level = generateLevel(5, f); const w = mkWorld(level, 5, f, [mkP("p1", 0, 0)]); w.occ.onFloorStart(); if (w.occ.armedDens().length) none = false; }
@@ -157,6 +158,7 @@ console.log("Gating matrix (each row must stand down; the baseline must fire)");
     ["player cooldown 300 s", (b) => { b.p.lastJoltTick = b.w.room.tick - T(200_000); }],
     ["run cap reached", (b) => { (b.w.occ as any).runFired = JOLT.runCap; }],
     ["scare pref 2 (off) within 25 m", (b) => { b.p.scarePref = 2; }],
+    ["an apex is alive on the floor", (b) => { b.w.room.enemies.apex = { removed: false, hp: 100 }; }],
     ["floor 12", () => undefined, { floor: 12 }],
     ["floor 2", () => undefined, { floor: 2 }],
   ];
@@ -273,7 +275,7 @@ console.log("Scare settings, duds, abandoned tells");
 {
   const b = baseline();
   b.w.occ = b.w.room.occupant = new OccupantSystem(b.w.room);
-  b.w.occ.armForTest(base.den, { dud: true });
+  b.w.occ.armForTest(base.den, { dud: true }); b.w.occ.setVariantForTest(base.den.id, 0);
   runFor(b.w, 40_000, () => b.w.occ.armedDens()[0]!.state === "spent");
   check(b.w.sent.some((s) => s.kind === "den_tell") && occupantsIn(b.w).length === 0 && b.w.jolts.n === 0 && !b.w.sent.some((s) => s.kind === "jolt" || s.kind === "den_open"), "dud: the tell plays, nothing opens, no entity, no jolt");
   check([...b.w.room.items.values()].some((i: any) => i.itemId === "scrap_copper"), "dud drops a small loot (scrap)");
@@ -303,6 +305,74 @@ console.log("Scare settings, duds, abandoned tells");
   b.w.occ.armForTest(computeDens(base.level).find((d) => d.id !== base.den.id)!);
   runFor(b.w, 60_000);
   check(b.w.jolts.n === 1, "squad cooldown holds after a real jolt (150 s)");
+}
+
+// ───────────────────────── doorway (2) and dead-end turnaround (3) ─────────────────────────
+console.log("Doorway and dead-end variants");
+{
+  const findDen = (floor: number, pred: (d: Den) => boolean) => {
+    for (let seed = 1; seed < 600; seed++) { const level = generateLevel(seed, floor); const den = computeDens(level).find(pred); if (den) return { seed, level, den }; }
+    throw new Error("no den");
+  };
+  const world = (f: ReturnType<typeof findDen>, floor: number, px: number, pz: number) => {
+    const p = mkP("p1", px, pz);
+    const w = mkWorld(f.level, f.seed, floor, [p]);
+    w.occ.armForTest(f.den);
+    return { w, p };
+  };
+  const look = (p: FP, tx: number, tz: number) => { p.yaw = faceYaw(p.x, p.z, tx, tz); };
+
+  // doorway: stands in its own cell, fires on a look-back after being passed, reach 6 m
+  const dd = findDen(6, (d) => d.kind === "doorway");
+  const [ddx, ddz] = denXZ(dd.den), fx = -Math.sin(dd.den.face), fz = -Math.cos(dd.den.face);
+  {
+    const { w, p } = world(dd, 6, ddx - fx * 4.5, ddz - fz * 4.5);
+    check(w.occ.armedDens()[0]!.variant === 2, "a doorway den arms as variant 2");
+    look(p, ddx, ddz);
+    runFor(w, 30_000, () => w.occ.armedDens()[0]!.state === "ready", () => look(p, ddx, ddz));
+    check(w.occ.armedDens()[0]!.state === "ready", "doorway reaches ready after its tell");
+    runFor(w, 4000, () => fired(w), () => look(p, ddx, ddz));
+    check(!fired(w), "doorway does not fire on a player who has not passed it (4.5 m, facing it)");
+    // walk past it (to the far side), keep walking away looking forward, then turn back
+    p.x = ddx + fx * 4.2; p.z = ddz + fz * 4.2; p.yaw = Math.atan2(-fx, -fz); // facing away from the doorway
+    runFor(w, 2000, () => fired(w), () => { p.yaw = Math.atan2(-fx, -fz); });
+    check(!fired(w), "doorway does not fire while the passer is still facing away");
+    look(p, ddx, ddz);
+    runFor(w, 1500, () => w.sent.some((x) => x.kind === "den_open"));
+    const open = w.sent.find((x) => x.kind === "den_open");
+    check(!!open && open.value === 2, "turning back to look after passing it opens the doorway (den_open variant 2)");
+    runFor(w, 1500, () => w.sent.some((x) => x.kind === "jolt"));
+    const ent = (w.room.enemies.enemies.find((e: any) => e.archetype === "occupant") as any);
+    check(!!ent && Math.hypot(ent.x - ddx, ent.z - ddz) < 0.05, "the doorway figure is never relocated (it stands in the den cell)");
+    check(w.sent.some((x) => x.kind === "jolt" && x.to === "p1") && w.drains.some(([id, n]) => id === "p1" && n === JOLT.lucDrain), "the jolt reaches the player 4.2 m away (door reach 6 m) and drains lucidity");
+    check(p.hp === 100, "doorway never touches hp");
+  }
+  {
+    const { w, p } = world(dd, 6, ddx - fx * 4.5, ddz - fz * 4.5);
+    look(p, ddx, ddz);
+    runFor(w, 30_000, () => w.occ.armedDens()[0]!.state === "ready", () => look(p, ddx, ddz));
+    p.x = ddx - fx * 2.0; p.z = ddz - fz * 2.0; look(p, ddx, ddz);
+    runFor(w, 1000, () => fired(w));
+    check(fired(w), "doorway also fires on approach within 2.4 m");
+  }
+  // dead end: fires only when the player at the den turns away; the figure appears at the den behind them
+  const de = findDen(7, (d) => d.kind === "locker" && d.deadEnd && (Math.imul(d.id + 1, 0x9e3779b1) >>> 7 & 1) === 1);
+  const [dex, dez] = denXZ(de.den), efx = -Math.sin(de.den.face), efz = -Math.cos(de.den.face);
+  {
+    const { w, p } = world(de, 7, dex - efx * 4, dez - efz * 4);
+    check(w.occ.armedDens()[0]!.variant === 3, "a dead-end locker arms as variant 3 from floor 6");
+    look(p, dex, dez);
+    runFor(w, 30_000, () => w.occ.armedDens()[0]!.state === "ready", () => look(p, dex, dez));
+    p.x = dex - efx * 2.0; p.z = dez - efz * 2.0; look(p, dex, dez);
+    runFor(w, 5000, () => fired(w), () => look(p, dex, dez));
+    check(!fired(w), "dead end: standing 2 m from it, facing it, nothing happens");
+    p.yaw += Math.PI; // turn to leave
+    runFor(w, 1500, () => w.sent.some((x) => x.kind === "den_open"));
+    const open = w.sent.find((x) => x.kind === "den_open");
+    check(!!open && open.value === 3, "dead end: it opens the moment the player turns away (den_open variant 3)");
+    runFor(w, 1500, () => w.sent.some((x) => x.kind === "jolt"));
+    check(p.hp === 100 && w.drains.some(([id]) => id === "p1"), "dead end jolt drains lucidity, never hp");
+  }
 }
 
 // ───────────────────────── hygiene ─────────────────────────

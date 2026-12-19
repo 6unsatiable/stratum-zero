@@ -5,6 +5,14 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [Unreleased]
+
+### Added
+- Apex monsters are live: floors 7+ can roll an apex (guaranteed on floor 12 and every 5th endless floor) that replaces the floor's mini-boss. Matron Static (husk: slag + howler + lampwise) winds up a visible 1.6 s static pulse that drains lucidity and blurs vision for anyone within 9 m in line of sight, never hp; Alpha Spiral (hound: howler + flanker + sniffer) brings two 20 hp pups and calls them the moment it hunts. Apex purse: two gem geodes at double value, med kit, rx pills; a floor notice announces them.
+- Mutations 3, 6, 8, 10 and 11 are live (they were reserved ids): Lampwise (husk, grinner: after two lamp recoils it stops backing off, flare stagger capped at 1.2 s, and it routes around lit cells), Ashen (hound: darker, 1.12x speed, always a 2 s growl before it commits), Ceilingborn (mimic: crawls the ceiling with a skitter, hangs overhead for 1.2 s, then drops; not hittable on the ceiling, light brings it down), Gaunt (shadow: only hunts players with the lamp off or crouched, 1.2 s lean-in before a lunge that cannot out-run a sprint), Fluent (mimic: a fake teammate ping sent privately to its victim, 40 s cooldown, harmless).
+- Occupant variants 2 (doorway: stands in the doorway cell, fires on approach or when someone who walked past turns back, 6 m reach) and 3 (dead end turnaround: fires when a player at the end turns to leave), from floors 5 and 6; no jolt while an apex is alive.
+- `e2e/apex.mjs` (screenshots of every new monster at 1280x720 and 390x844, wire and draw-call checks) and server tests for all of the above.
+
 ## [0.5.0] - 2026-12-19
 
 ### Security

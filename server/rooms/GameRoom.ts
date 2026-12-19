@@ -384,6 +384,7 @@ export class GameRoom {
       const bonus = this.tuning.playerHp; p.maxHp = maxHpFor(p) + bonus; p.hp = Math.min(p.maxHp, p.hp + (p.hp >= maxHpFor(p) ? bonus : 0));
       this.sendFloorInit(p);
     }
+    if (this.enemies.apex) this.broadcastNotice("Something enormous walks this floor. It is not hiding.");
     checkpointAll(this);
   }
 
