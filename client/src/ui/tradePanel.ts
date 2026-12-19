@@ -107,7 +107,7 @@ export class TradePanel {
     this.lastKind = kind;
     clear(this.el);
     this.el.append(h("div", { class: "px trade-box" },
-      h("div", { class: "trade-h" }, h("b", null, title), h("button", { class: "btn trade-close", type: "button", id: "trade-close", "aria-label": "Close", on: { click: () => this.onOp("close", "") } }, matchMedia("(pointer:coarse)").matches ? "× Close" : "× Close (Esc)")),
+      h("div", { class: "trade-h" }, h("b", null, title), h("button", { class: "btn trade-close", type: "button", id: "trade-close", "aria-label": "Close", on: { click: () => this.onOp("close", "") } }, matchMedia("(pointer:coarse)").matches ? "× Close" : "× Close (E / Esc)")),
       h("div", { class: "trade-sub" }, sub),
       kind === "bench" ? null : h("div", { class: "trade-cash" }, h("b", null, money(m.cash)), h("span", null, `banked ${money(this.wallet.banked)} + carried ${money(this.wallet.carried)}`)),
       list,
@@ -131,7 +131,7 @@ export class TradePanel {
     if (!n) return;
     clear(this.noteEl);
     const closeBtn = h("button", {
-      class: "nc-close", id: "note-close", type: "button", "aria-label": "Close note",
+      class: "nc-close", id: "note-close", type: "button", "aria-label": "Close note", title: "Close (E / Esc)",
       on: { click: (e: Event) => { e.stopPropagation(); this.hideNote(); } },
     }, "×");
     this.noteEl.append(

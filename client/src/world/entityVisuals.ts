@@ -21,6 +21,14 @@ import { poseFor, deathPose, canonAnim, defaultDurMs, isThreatAnim, mutationLook
  *   ents.dispose()
  */
 
+/** Tier-coloured glint ramp for loot value (white -> warm -> amber -> gold). */
+export function lootGlintStyle(value = 0): { color: number; scale: number } {
+  if (value >= 400) return { color: 0xffd23a, scale: 0.52 };
+  if (value >= 150) return { color: 0xffb347, scale: 0.42 };
+  if (value >= 60) return { color: 0xffe3b0, scale: 0.36 };
+  return { color: 0xfff0c0, scale: 0.3 };
+}
+
 export interface EntityView {
   id: string; archetype: EnemyId; scope?: "shared" | "private"; pos: Vec3; yaw: number; anim?: string; frame?: number;
   hp?: number; maxHp?: number; disguise?: string; alert?: number; staggered?: boolean; boss?: boolean;
@@ -922,15 +930,16 @@ export class EntityRenderer {
   private makeItem(iv: ItemView): ItemVis {
     const group = new THREE.Group();
     const vis: ItemVis = { group, kindv: iv.kind, base: [iv.pos[0], iv.pos[1], iv.pos[2]], fake: !!iv.fake, seed: Math.random() * 100, extraDispose: [], born: performance.now() };
-    const addGlint = (y: number, sc: number) => {
-      const m = new THREE.MeshBasicMaterial({ map: this.glintTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, color: 0xfff0c0, side: THREE.DoubleSide });
+    const addGlint = (y: number, sc: number, color = 0xfff0c0) => {
+      const m = new THREE.MeshBasicMaterial({ map: this.glintTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, color, side: THREE.DoubleSide });
       vis.extraDispose.push(() => m.dispose());
       const g = new THREE.Mesh(this.centerGeo, m); g.position.y = y; g.scale.setScalar(sc); group.add(g); vis.glint = g;
     };
     switch (iv.kind) {
       case "loot": {
+        const gs = lootGlintStyle(iv.value ?? 0);
         vis.model = buildItemModel(iv.itemId); vis.model.group.scale.setScalar(1.7); vis.model.group.position.y = 0.2; group.add(vis.model.group);
-        addGlint(0.4, 0.34); break; }
+        addGlint(0.42, gs.scale, gs.color); break; }
       case "tool": {
         vis.model = buildItemModel(iv.itemId); vis.model.group.position.y = 0.12; vis.model.group.rotation.set(0, 0, 0);
         if (["pickaxe", "shovel"].includes(iv.itemId)) { vis.model.group.rotation.set(0.0, 0.6, 0); vis.model.group.position.y = 0.05; vis.model.group.scale.setScalar(1.0); }
@@ -1009,7 +1018,13 @@ export class EntityRenderer {
       }
       if (v.model) {
         v.model.update(dt, this.t);
-        if (iv.kind === "loot") { v.model.group.rotation.y = this.watch && !iv.fake ? v.model.group.rotation.y : v.model.group.rotation.y + dt * 0.9; v.model.group.position.y = 0.22 + (this.watch ? 0 : Math.sin(t * 2) * 0.03); }
+        if (iv.kind === "loot") {
+          v.model.group.rotation.y = this.watch && !iv.fake ? v.model.group.rotation.y : v.model.group.rotation.y + dt * 0.9;
+          v.model.group.position.y = 0.22 + (this.watch ? 0 : Math.sin(t * 2) * 0.03);
+          const age = (performance.now() - v.born) / 1000;
+          const pop = age < 0.28 ? 0.65 + 0.52 * Math.sin((age / 0.28) * Math.PI * 0.85) : 1;
+          v.model.group.scale.setScalar(1.7 * pop);
+        }
       }
       if (v.glint) {
         const frozen = this.watch && !iv.fake;

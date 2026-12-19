@@ -185,11 +185,14 @@ export class Input {
   private fireGesture() { if (this.gestured) return; this.gestured = true; this.gestureCbs.splice(0).forEach((c) => c()); }
 
   get pointerLocked() { return this.locked; }
-  requestPointerLock() {
-    if (this.isMobile) return;
-    // modern Chrome returns a promise that rejects without a user gesture; swallow it
-    const r = (this.element as HTMLElement).requestPointerLock?.() as unknown as Promise<void> | undefined;
-    r?.catch?.(() => {});
+  /** Resolves true if the browser accepted the request (promise or legacy void return); never rejects. */
+  requestPointerLock(): Promise<boolean> {
+    if (this.isMobile) return Promise.resolve(false);
+    try {
+      const r = (this.element as HTMLElement).requestPointerLock?.() as unknown as Promise<void> | undefined;
+      if (r && typeof r.then === "function") return r.then(() => true, () => false); // rejects without a gesture / during Chrome's post-Esc cooldown
+      return Promise.resolve(true); // older engines return void; pointerlockchange tells the truth
+    } catch { return Promise.resolve(false); }
   }
   exitPointerLock() { if (document.pointerLockElement) document.exitPointerLock(); }
 

@@ -1,6 +1,7 @@
+import { PointerLock } from "../engine/pointerLock";
 import * as THREE from "three";
 import {
-  ACHIEVEMENTS as SERVER_ACHS, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, pushMultiplier, themeFor, worldToCell,
+  ACHIEVEMENTS as SERVER_ACHS, CELL_SIZE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, stackMax, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, pushMultiplier, themeFor, worldToCell,
   type RunRewards, type ScarePref,
   type Biome, type CharacterConfig, type ClientMsg, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunPhase,
   type ServerMsg, type Vec3,
@@ -8,20 +9,22 @@ import {
 import { Renderer, ps1Uniforms } from "../engine/renderer";
 import { Input, setItemIconResolver, type InputState } from "../engine/input";
 import { Prediction } from "../engine/prediction";
-import { enterFullscreen, installFullscreen, autoFullscreen } from "../engine/fullscreen";
+import { enterFullscreen, installFullscreen, autoFullscreen, setFullscreenNotice } from "../engine/fullscreen";
 import { Interpolator } from "../engine/interpolation";
 import { AudioEngine } from "../engine/audio";
 import { EnemyAudio } from "../audio/enemies";
 import { isMobileDevice } from "../engine/device";
 import { buildFloorMesh, type FloorMesh } from "../world/meshBuilder";
 import { Avatar, MirrorRig, ViewModel } from "../world/characterMesh";
+import { GuideCrumbs } from "../world/guideCrumbs";
 import { EntityRenderer, type EntityView } from "../world/entityVisuals";
 import { WsClient, clearSession, loadSession, type NetStatus } from "../net/wsClient";
 import { Hud, biomeName, subtitleFor, type HudState, type MarkerView, type TagView, type TargetView } from "../ui/hud";
 import { Lobby, type RoomView } from "../ui/lobby";
 import { CardDraft } from "../ui/cards";
 import { TradePanel } from "../ui/tradePanel";
-import { ElevatorPanel, LeaveWarn, Modal, PausePanel, type ElevatorData } from "../ui/overlays";
+import { InventoryPanel } from "../ui/inventoryPanel";
+import { ElevatorPanel, LeaveWarn, Modal, PausePanel, type ElevatorData, type RoomPauseView } from "../ui/overlays";
 import { Social } from "../ui/social";
 import { itemIconHtml } from "../ui/icons";
 import { h, money } from "../ui/dom";
@@ -110,9 +113,15 @@ export class Game {
   private hud = new Hud();
   private elevator = new ElevatorPanel();
   private trade = new TradePanel(); // P17: Lamplighter / bench / altar panel + wall note card
+  private inv = new InventoryPanel(); // I key: hotbar + pack screen (the game keeps running; movement is never blocked)
   private leaveWarn = new LeaveWarn();
   private cardDraft = new CardDraft();
   private pause = new PausePanel();
+  /** Server room pause (co-op: the whole mine is frozen). Local deadlines in performance.now() terms. */
+  private roomPause: RoomPauseView | null = null;
+  private pauseReq = false; private pausedClock = 0; private pausedSince = 0;
+  /** performance.now() minus every ms the room spent paused: interpolation and local game-time deadlines run on this, so a pause never makes entities vanish or snap. */
+  private gameClock(): number { const n = performance.now(); return n - this.pausedClock - (this.pausedSince ? n - this.pausedSince : 0); }
   private modal = new Modal();
   readonly shell: Shell;
   private get runEnd() { return this.shell.recap; }
@@ -126,7 +135,7 @@ export class Game {
   private deathCard = false;
   private modalReturn: HTMLElement | null = null;
   private specLatch = 0;
-  private lockHint = h("div", { class: "lockhint hidden" }, h("b", null, "CLICK TO CAPTURE MOUSE"), h("span", null, "Esc to release - F to toggle headlamp"));
+  private lockHint = h("div", { class: "lockhint hidden" }, h("b", null, "Click to look around"));
   private connBanner = h("div", { class: "connbanner hidden" });
   private pauseBtn = h("button", { class: "pausebtn hidden", type: "button", "aria-label": "Pause" }, "II");
   private dust = h("div", { class: "dustfog" });
@@ -145,8 +154,8 @@ export class Game {
   private level: Level | null = null;
   private pred: Prediction | null = null;
   private avatars = new Map<string, Avatar>();
-  private interpP = new Interpolator<PlayerSnap>();
-  private interpE = new Interpolator<EntityView & { id: string }>();
+  private interpP = new Interpolator<PlayerSnap>(() => this.gameClock());
+  private interpE = new Interpolator<EntityView & { id: string }>(() => this.gameClock());
   private lastFootPos = new Map<string, [number, number, number]>();
   private footAcc = new Map<string, number>();
 
@@ -178,6 +187,9 @@ export class Game {
   private yaw = 0; private pitch = 0;
   private acc = 0;
   private barricades = new Set<number>();
+  /** guide arrow inputs: lock colours held or already used this floor, fuse spots seen empty */
+  private crumbs!: GuideCrumbs; private crumbVer = -1;
+  private guideKeys = new Set<string>(); private fuseGone = new Set<number>();
   private exhausted = false;
   private selLocal = 0; private selUntil = 0;
   private cooldownUntil = 0;
@@ -204,6 +216,7 @@ export class Game {
   private fps = 60; private lastFrame = performance.now();
   private tAbs = 0;
   private lockWanted = false;
+  private plock!: PointerLock;
   private auto: { path: Array<[number, number]>; i: number } | null = null;
   private autoMode: "exit" | null = null;
   private frameCount = 0;
@@ -220,10 +233,13 @@ export class Game {
     this.renderer = new Renderer(canvas);
     this.camera = this.renderer.createCamera();
     this.input = new Input({ element: canvas });
+    this.plock = new PointerLock(canvas, this.input, () => this.wantsLock(), (show) => this.lockHint.classList.toggle("hidden", !show), !isMobileDevice);
+    (window as unknown as { __plock?: PointerLock }).__plock = this.plock;
     this.audio.attachUnlock();
+    setFullscreenNotice((m) => this.hud.notice(m, "info"));
     installFullscreen(() => this.mode !== "hub" || this.joining || !!this.roomCode);
     setItemIconResolver(itemIconHtml);
-    this.mirrors = new MirrorRig(this.scene);
+    this.mirrors = new MirrorRig(this.scene); this.crumbs = new GuideCrumbs(this.scene);
     this.entities.setCamera(this.camera);
     this.scene.add(this.entities.group);
     this.view3d = new ViewModel(this.myCfg);
@@ -263,7 +279,7 @@ export class Game {
     this.objective.onComplete = () => { this.audio.playFx("banked"); this.hud.flash("#ffe08a", 320); this.shake = Math.max(this.shake, 0.15); };
     window.addEventListener("keydown", () => this.hud.dismissFloorCard()); canvas.addEventListener("pointerdown", () => this.hud.dismissFloorCard());
     this.feat = new FeatureLayer(this.featureHost(), root);
-    root.append(this.dust, this.elevator.el, this.leaveWarn.el, this.trade.el, this.trade.noteEl, this.cardDraft.el, this.pause.el, this.modal.el, this.lockHint, this.connBanner, this.pauseBtn, this.boot);
+    root.append(this.dust, this.elevator.el, this.leaveWarn.el, this.trade.el, this.trade.noteEl, this.inv.el, this.cardDraft.el, this.pause.el, this.modal.el, this.lockHint, this.connBanner, this.pauseBtn, this.boot);
     root.append(...this.shell.elements);
     this.boot.classList.add("hidden");
 
@@ -280,6 +296,8 @@ export class Game {
     this.resize();
     document.addEventListener("pointerlockchange", () => this.onLockChange());
     window.addEventListener("keydown", (e) => this.onKey(e));
+    window.addEventListener("keyup", (e) => { if (e.code === "KeyT") this.objective.holding = false; });
+    window.addEventListener("blur", () => { this.objective.holding = false; });
     requestAnimationFrame((t) => this.frame(t));
 
     journal.persist = (j) => (this.net.connected ? (this.net.send({ t: "journal_sync", journal: j }), true) : false);
@@ -350,6 +368,12 @@ export class Game {
   private wireUi() {
     this.elevator.onChoice = (c) => this.net.send({ t: "elevator", choice: c });
     this.trade.onOp = (op, id) => this.net.trade(op, id);
+    this.inv.onMove = (from, to, count, item) => { this.net.invMove(from, to, count, item); };
+    this.inv.onSplit = (from, count, item) => { this.net.invSplit(from, count, item); };
+    this.inv.onSort = () => { this.net.invSort(); };
+    this.inv.onDrop = (pos, count) => { this.net.drop(pos.i, pos.z, count); };
+    this.inv.onClose = () => this.closeInventory();
+    this.hud.onOpenInventory = () => this.toggleInventory(true);
     this.cardDraft.onVote = (id) => this.net.send({ t: "card_vote", id });
     this.runEnd.onLobby = () => { this.net.send({ t: "return_hub" }); this.runEnd.hide(); this.clearRun(); this.enterHubView(); this.lobby.setRoom(this.roomView()); this.shell.resetRun(); this.celebrateRewards(); };
     this.runEnd.onLeave = () => { this.leaveRoom(); };
@@ -499,7 +523,7 @@ export class Game {
 
   private toHubOffline(err: string) {
     this.selfId = ""; this.roomCode = ""; this.hostId = ""; this.lobbyPlayers = []; this.lobbyMutators = undefined; this.lobbyPhase = "hub"; this.autoStart = false; this.autoResume = false; this.joining = false;
-    this.social.reset(); this.runEnd.hide(); this.pause.show(false); this.elevator.update(null); this.leaveWarn.set(null, ""); this.hud.show(false); this.input.exitPointerLock();
+    this.social.reset(); this.runEnd.hide(); this.pause.show(false); this.dropRoomPause(); this.elevator.update(null); this.leaveWarn.set(null, ""); this.hud.show(false); this.input.exitPointerLock();
     this.shell.tutorial.stop(); this.shell.resetRun(); this.shell.endScreen.hide(); this.shell.confirm.dismiss(); this.deathCard = false;
     if (this.shell.screens.isActive) void this.shell.screens.reveal(300);
     this.clearRun();
@@ -601,6 +625,8 @@ export class Game {
       case "cards_offer": if (this.mode === "run") this.cardDraft.show(m, this.selfId, new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string]))); break;
       case "run_end": this.cardDraft.hide(); this.onRunEnd(m); break;
       case "notice":
+        if (this.pause.visible && /^(Pause limit|You can pause again|You can't pause)/.test(m.text)) this.pause.note(m.text); // the menu covers the HUD toasts
+        if (this.inv.isOpen && /pack|toolbar|slot|stack|split|count|already|nothing|changed/i.test(m.text)) this.inv.setNote(m.text);
         if (this.mode === "run" || this.mode === "ended") this.hud.notice(m.text, /down|died|dead|collapse|bleed|empty|spent|snaps|locked|gas|flood/i.test(m.text) ? "warn" : "info");
         else { this.lobby.setError(m.text); if (this.shell.screens.isActive && !this.autoStart) void this.shell.screens.reveal(300); }
         break;
@@ -620,9 +646,32 @@ export class Game {
       case "contract_done":
         if (this.mode === "run") { this.audio.playFx("banked"); this.hud.notice(`Order complete: ${m.name} (+${money(m.reward)})`, "good"); rankToast({ title: "ORDER COMPLETE", sub: m.name, kind: "contract" }); }
         break;
+      case "paused": this.onPaused(m); break;
       case "pong_keepalive": break;
     }
   }
+
+  /** Server room pause: freeze the local world on the last snapshot, show who paused, count the resume down. */
+  private onPaused(m: Extract<ServerMsg, { t: "paused" }>) {
+    this.pauseReq = false;
+    if (this.mode !== "run") return;
+    if (!m.on) { this.endRoomPause(); return; }
+    const now = performance.now();
+    if (!this.roomPause) this.pausedSince = now;
+    this.roomPause = { by: m.by, byMe: m.byId === this.selfId, left: m.left, autoAt: m.until > 0 ? now + m.until : 0, countdownAt: m.cd ? now + m.cd : 0 };
+    this.pause.setRoom(this.roomPause);
+    if (!this.pause.visible) { this.closeInventory(false); this.pause.show(true); this.input.exitPointerLock(); }
+    this.updateBlocking();
+  }
+  /** Resume: game-time deadlines that kept ticking on the wall clock are pushed back by the time the room stood still. */
+  private endRoomPause() {
+    if (!this.roomPause) return;
+    const d = Math.max(0, performance.now() - this.pausedSince);
+    this.pausedClock += d; this.pausedSince = 0;
+    this.leaveWarn.shift(d); this.cardDraft.shift(d); this.elevAt += d; this.cooldownUntil += d; for (const p of this.pings) p.until += d;
+    this.roomPause = null; this.pause.setRoom(null); this.pause.show(false); this.updateBlocking();
+  }
+  private dropRoomPause() { this.roomPause = null; this.pausedSince = 0; this.pauseReq = false; this.pause.setRoom(null); }
 
   private onLobby(m: Extract<ServerMsg, { t: "lobby" }>) {
     this.hostId = m.hostId; this.lobbyPlayers = m.players; this.lobbyPhase = m.phase; this.roomPublic = !!m.public; this.lobbyMutators = m.mutators;
@@ -652,6 +701,7 @@ export class Game {
   }
 
   private onFloorInit(m: Extract<ServerMsg, { t: "floor_init" }>) {
+    this.endRoomPause();
     this.cardDraft.hide(); this.leaveWarn.set(null, "");
     this.shell.toasts.holdFor(5000); // the floor card owns the centre of the screen for ~4.6 s; mark/journal toasts wait their turn
     const first = this.mode !== "run";
@@ -675,7 +725,7 @@ export class Game {
     this.interpP.clear(); this.interpE.clear();
     this.snap = null; this.barricades.clear(); this.pings = []; this.elevData = null;
     const level = generateLevel(m.seed, m.floor);
-    this.level = level; this.floor = m.floor; this.floorSeed = m.seed; this.hasElevator = m.hasElevator; this.floorFinal = !!m.final; this.needsBreaker = !!m.breaker; this.floorT = 0; this.theme = (() => { const t = THEMES.find((x) => x.id === m.theme); return t ? { fogColor: t.fog } : null; })(); this.objective.reset();
+    this.level = level; this.floor = m.floor; this.floorSeed = m.seed; this.hasElevator = m.hasElevator; this.floorFinal = !!m.final; this.needsBreaker = !!m.breaker; this.floorT = 0; this.theme = (() => { const t = THEMES.find((x) => x.id === m.theme); return t ? { fogColor: t.fog } : null; })(); this.objective.reset(); this.guideKeys.clear(); this.fuseGone.clear();
     const biome = (["timber_shafts", "seepage", "sub_basalt", "scribble_core"].includes(m.biome) ? m.biome : biomeForFloor(m.floor)) as Biome;
     this.biome = biome;
     this.renderer.applyBiome(this.scene, biome);
@@ -699,7 +749,7 @@ export class Game {
     this.hud.floorCard(m.floor, biome, (m.mode === "daily" ? `DAILY ${m.dailyId} - ` : m.mode === "endless" ? "ENDLESS - " : m.final ? "THE BOTTOM - " : "") + (m.breaker ? (m.hasElevator ? "Restore the elevator breaker" : "Restore the breaker to unlock the lift") : m.hasElevator ? "Find the Freight Elevator" : "Find the Descent Lift"));
     if (!first) this.hud.notice(`Floor ${m.floor}`, "info");
     this.hud.evolution(m.evo?.tier ?? m.tier ?? 0); // one-line flavour per tier change (carries no spawn info)
-    if (!isMobileDevice) { try { this.input.requestPointerLock(); } catch { /* needs a gesture */ } }
+    if (!isMobileDevice) { try { this.plock.acquire(); } catch { /* needs a gesture */ } }
     this.updateBlocking();
     if (first) this.finishLoading(m.floor);
   }
@@ -755,6 +805,7 @@ export class Game {
     const lw = this.level!.w;
     this.barricades.clear();
     for (const it of s.items) if (isBlockerKind(it.kind)) { const [cx, cy] = worldToCell(it.pos[0], it.pos[2]); this.barricades.add(cy * lw + cx); }
+    this.noteFuses(s);
     if (s.self.stamina <= 0) { if (!this.exhausted) this.audio.breath(0.8); this.exhausted = true; } else if (s.self.stamina >= 25) this.exhausted = false;
     if (prev && s.self.hp < prev.hp - 0.5 && prev.state === "alive") { /* hurt handled by fx; this covers silent bleed */ }
     if (performance.now() > this.selUntil || s.self.sel === this.selLocal) { this.selLocal = s.self.sel; }
@@ -838,7 +889,7 @@ export class Game {
     this.mode = "ended";
     const extracted = m.reason === "extract";
     if (!this.cashApplied) { this.cashApplied = true; if (!account.loggedIn) meta.recordRun({ extracted, floor: m.floor, earned: m.earned }); } // accounts: the server folds the run into the persisted career
-    this.hud.show(false); this.elevator.update(null); this.leaveWarn.set(null, ""); this.pause.show(false); this.lastRewards = m.rewards; clearRankToasts();
+    this.hud.show(false); this.elevator.update(null); this.leaveWarn.set(null, ""); this.pause.show(false); this.dropRoomPause(); this.lastRewards = m.rewards; clearRankToasts();
     this.input.exitPointerLock(); this.lockHint.classList.add("hidden");
     this.dust.style.opacity = "0";
     this.audio.playFx(extracted ? "banked" : "down");
@@ -858,6 +909,24 @@ export class Game {
   // ───────────────────────── input / pause ─────────────────────────
   private get elevatorOpen() { return !!this.elevData?.open && performance.now() - this.elevAt < 3000 && this.mode === "run"; }
 
+  /** A fuse spot inside the item view range with no fuse item on it has been taken (feeds the guide arrow's target choice). */
+  private noteFuses(s: Snap) {
+    const fz = this.level?.features?.fuses; if (!fz?.length) return;
+    const lw = this.level!.w, present = new Set<number>();
+    for (const it of s.items) if (it.kind === "fuse") { const [cx, cy] = worldToCell(it.pos[0], it.pos[2]); present.add(cy * lw + cx); }
+    const [sx, sz] = [s.self.pos[0], s.self.pos[2]];
+    for (const f of fz) {
+      const i = f.cy * lw + f.cx; if (present.has(i)) { this.fuseGone.delete(i); continue; }
+      const x = (f.cx + 0.5) * CELL_SIZE, z = (f.cy + 0.5) * CELL_SIZE;
+      if (Math.abs(x - sx) < 36 && Math.abs(z - sz) < 36) this.fuseGone.add(i); // server shows items within 40 m
+    }
+  }
+
+  /** True when nothing intentionally holds the mouse: in a run with no panel/modal/overlay/pause open. */
+  private wantsLock() {
+    return this.mode === "run" && !this.uiBlock && !this.inv.isOpen && !this.shell.screens.isCovered && !this.elevatorOpen && !this.tradeOpen && !this.trade.noteOpen && !this.shell.wheel.open && !this.deathCard && this.net.status !== "reconnecting";
+  }
+
   private updateBlocking() {
     const blocked = this.mode !== "run" || this.pause.visible || this.modal.isOpen || this.runEnd.visible || !!this.shell?.blocking;
     this.uiBlock = blocked;
@@ -868,31 +937,79 @@ export class Game {
   private onLockChange() {
     const locked = document.pointerLockElement === this.canvas;
     if (this.mode !== "run") return;
-    if (!locked && !this.pause.visible && !this.modal.isOpen && !this.elevatorOpen && !this.tradeOpen && !this.trade.noteOpen && !isMobileDevice && !this.lockWanted) this.showPause();
+    if (!locked && !this.pause.visible && !this.modal.isOpen && !this.elevatorOpen && !this.tradeOpen && !this.trade.noteOpen && !this.inv.isOpen && !isMobileDevice && !this.lockWanted) this.showPause();
+    if (locked && this.inv.isOpen) this.closeInventory(false); // clicking back into the game closes the inventory
     this.lockWanted = false;
   }
 
   private showPause() {
     if (this.mode !== "run") return;
+    this.closeInventory(false); // a paused world must not accept inventory moves (the server also drops inv_* while frozen)
     this.pause.show(true); this.input.exitPointerLock(); this.updateBlocking();
+    // opening the menu asks the server to pause the whole room (only while alive; the server also enforces the co-op limits and answers with `paused` or a notice)
+    if (!this.roomPause && this.snap?.self.state === "alive") { this.pauseReq = true; this.net.pause(true); }
   }
   private resume() {
-    this.pause.show(false); this.modal.close(); this.updateBlocking();
-    if (!isMobileDevice) { this.lockWanted = true; try { this.input.requestPointerLock(); } catch { /* ignore */ } }
+    if (this.roomPause || this.pauseReq) this.net.pause(false); // any player can resume; the server answers with a 3-2-1 countdown and then `paused` off
+    this.modal.close();
+    if (!this.roomPause) { this.pause.show(false); this.updateBlocking(); } // room paused: the overlay stays (countdown) until the server releases the world
+    if (!isMobileDevice) { this.lockWanted = true; try { this.plock.acquire(); } catch { /* ignore */ } } // this click/key is the user gesture the browser wants for re-capturing the mouse
+  }
+
+  private invSnap(): { hotbar: InventorySlot[]; pack: InventorySlot[]; packCap: number; carried: number; sel: number } | null {
+    const s = this.snap?.self;
+    return s ? { hotbar: s.hotbar, pack: s.pack, packCap: s.packCap, carried: s.carried, sel: s.sel } : null;
+  }
+  /** I key / bag button / PACK readout. Opens the inventory (frees the mouse on desktop); the game keeps running. */
+  private toggleInventory(open = !this.inv.isOpen) {
+    if (this.mode !== "run") return;
+    if (!open) { this.closeInventory(); return; }
+    if (this.inv.isOpen || this.uiBlock || this.tradeOpen || this.trade.noteOpen || this.snap?.self.state !== "alive") return; // never stacked on the trader (its sell lines are slot indices)
+    this.inv.open(this.invSnap());
+    if (!isMobileDevice) { this.lockWanted = true; this.input.exitPointerLock(); }
+  }
+  private closeInventory(relock = true) {
+    if (!this.inv.isOpen) return;
+    this.inv.close();
+    if (relock && !isMobileDevice && this.mode === "run" && !this.uiBlock) { this.lockWanted = true; try { this.plock.acquire(); } catch { /* needs a gesture */ } }
+  }
+  /** Z / Shift+Z while the inventory is open: drop the SELECTED slot (one unit of a stack; Shift = the whole stack). */
+  private dropSelected(whole: boolean) {
+    const sel = this.inv.selected, s = this.snap?.self;
+    if (!sel || !s) { this.hud.notice("Select an item first", "warn"); return; }
+    const sl = sel.z === "hotbar" ? s.hotbar[sel.i] : s.pack[sel.i];
+    if (!sl?.itemId) return;
+    this.net.drop(sel.i, sel.z, !whole && stackMax(sl.itemId) > 1 && sl.count > 1 ? 1 : undefined);
   }
 
   private onKey(e: KeyboardEvent) {
+    if (this.mode === "run" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement | null)?.tagName ?? "")) {
+      if (e.code === "KeyI" && !this.pause.visible && !this.modal.isOpen && !this.runEnd.visible && !this.shell?.blocking) { this.toggleInventory(); e.preventDefault(); return; }
+      if (this.inv.isOpen && e.code === "Escape") { this.closeInventory(); e.preventDefault(); e.stopPropagation(); return; }
+      if (this.inv.isOpen && (e.code === "KeyZ" || e.code === "Delete" || e.code === "Backspace")) { this.dropSelected(e.shiftKey); e.preventDefault(); return; }
+    }
     if (e.code === "KeyM" && !e.repeat && !e.ctrlKey && !e.metaKey && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement | null)?.tagName ?? "")) {
       const st = meta.data.settings; st.muted = !st.muted; meta.save(); this.applySettings(st);
       if (this.mode === "run") this.hud.notice(st.muted ? "Audio muted (M)" : "Audio on", "good");
     }
+    if (e.code === "KeyT" && !e.repeat && !e.ctrlKey && !e.metaKey && this.mode === "run" && !this.uiBlock && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement | null)?.tagName ?? "")) this.objective.holding = true;
     if (this.mode === "run") {
+      if (e.code === "KeyP" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !this.modal.isOpen && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement | null)?.tagName ?? "")) { if (this.pause.visible) this.resume(); else if (!this.shell.blocking) this.showPause(); return; }
+      // E closes panels too: the browser's native Esc (pointer-lock exit / fullscreen exit) is not always ours to use.
+      if (e.code === "KeyE" && !e.repeat && !this.pause.visible && !this.modal.isOpen) {
+        if (this.inv.isOpen) { this.closeInventory(); return; }
+        if (this.trade.noteOpen) { this.trade.hideNote(); return; }
+        if (this.trade.isOpen && !this.uiBlock) { this.net.trade("close"); return; }
+      }
       if (e.code === "Escape" && this.trade.noteOpen && !this.pause.visible && !this.modal.isOpen) { this.trade.hideNote(); return; }
       if (e.code === "Escape" && this.pause.visible && !this.modal.isOpen) { this.resume(); return; }
       if (this.trade.isOpen && !this.uiBlock && !e.repeat) {
         if (e.code === "Escape") { this.net.trade("close"); return; }
         if (this.trade.key1to9(e.code)) return;
       }
+      // Esc with keyboard.lock active (fullscreen) is delivered as a key and does NOT release the mouse, so it must open the pause menu itself;
+      // without the lock the browser eats Esc and onLockChange opens it. Never while any panel owns Esc (handled above) or while the world is blocked.
+      if (e.code === "Escape" && !e.repeat && !this.uiBlock && !this.inv.isOpen && !this.tradeOpen && !this.trade.noteOpen && !this.elevatorOpen && !this.shell.wheel.open && document.pointerLockElement === this.canvas) { this.showPause(); return; }
       if (this.elevatorOpen && !e.repeat && !this.uiBlock) {
         if (e.code === "KeyB") this.net.send({ t: "elevator", choice: "bank" });
         else if (e.code === "KeyN") this.net.send({ t: "elevator", choice: "push" });
@@ -911,8 +1028,11 @@ export class Game {
 
   private frame(now: number) {
     requestAnimationFrame((t) => this.frame(t));
-    const dt = Math.min(0.1, Math.max(0.0001, (now - this.lastFrame) / 1000)); this.lastFrame = now;
-    this.fps += (1 / dt - this.fps) * 0.05; this.tAbs += dt; this.frameCount++;
+    const realDt = Math.min(0.1, Math.max(0.0001, (now - this.lastFrame) / 1000)); this.lastFrame = now;
+    this.fps += (1 / realDt - this.fps) * 0.05; this.frameCount++;
+    const frozen = !!this.roomPause && this.mode === "run"; // room pause: the world stands still on the last snapshot (no animation, interpolation or timers advance)
+    const dt = frozen ? 0.0001 : realDt; this.tAbs += dt;
+    if (frozen) this.pause.tick();
     try {
       if (this.mode === "run" && this.pred && this.level && this.fm) this.runFrame(dt);
       else this.hubFrame(dt);
@@ -996,7 +1116,13 @@ export class Game {
     // ── camera ──
     runFrameHooks(this.fxEnv(), rawDt);
     this.floorT += rawDt;
-    this.objective.update(rawDt, this.level && this.snap ? { level: this.level, floorState: this.feat.floorState, needsBreaker: this.needsBreaker, hasElevator: this.hasElevator, px, pz, yaw: this.yaw, elevOpen: this.elevatorOpen, floorTime: this.floorT, alive } : null);
+    for (const k of this.feat.floorState?.keys ?? []) this.guideKeys.add(k);
+    if (this.objective.crumbVer !== this.crumbVer) { this.crumbVer = this.objective.crumbVer; this.crumbs.set(this.objective.crumbs); }
+    this.objective.update(rawDt, this.level && this.snap ? {
+      level: this.level, floorState: this.feat.floorState, needsBreaker: this.needsBreaker, hasElevator: this.hasElevator, px, pz, yaw: this.yaw, elevOpen: this.elevatorOpen, floorTime: this.floorT, alive,
+      keys: this.guideKeys, blockers: this.barricades, fuseGone: this.fuseGone, hasPickaxe: !!self && (self.hotbar.some((sl) => sl.itemId === "pickaxe") || self.pack.some((p) => p.itemId === "pickaxe")),
+      panelOpen: this.tradeOpen || this.modal.isOpen || this.hud.packOpen, newPlayer: this.floor === 1 && meta.runStats().runs < 3,
+    } : null);
     if (self && alive && this.frameCount % 15 === 0) {
       let near = 99; for (const e of this.sampleEntities()) if (e.scope !== "private" || true) near = Math.min(near, Math.hypot(e.pos[0] - px, e.pos[2] - pz));
       this.shell.onboardTick({ stamina: self.stamina, lucidity: self.lucidity, nearestEnemy: near });
@@ -1008,7 +1134,7 @@ export class Game {
     this.renderer.setLucidity(luc); this.audio.setLucidity(luc);
     this.renderer.setBreathing(snap?.hudOverride?.breathingWallIntensity ?? 0);
     const blurring = (self?.blurMs ?? 0) > 0;
-    this.renderer.setBlur(blurring ? 1 : 0); this.audio.setMuffle(blurring ? 1 : 0);
+    this.renderer.setBlur(blurring ? 1 : 0); this.audio.setMuffle(blurring || this.roomPause ? 1 : 0); // a paused room low-passes the music and ambience
     this.renderer.lamp.setOn(s.headlamp && state !== "dead");
     this.renderer.lamp.setCold(luc < 25 ? (25 - luc) / 25 * 0.8 : 0);
     this.flickerT -= dt;
@@ -1080,15 +1206,18 @@ export class Game {
     if (self) this.trade.setWallet(self.banked, self.carried);
     this.leaveWarn.tick();
     this.pings = this.pings.filter((p) => p.until > performance.now());
-    const showHint = !isMobileDevice && !this.uiBlock && document.pointerLockElement !== this.canvas && !this.elevatorOpen && !this.tradeOpen && this.mode === "run" && !this.shell.wheel.open;
-    this.lockHint.classList.toggle("hidden", !showHint);
+    if (this.inv.isOpen) {
+      if (this.uiBlock || this.tradeOpen || state !== "alive" || !self) this.closeInventory(false); // a trader panel opening takes over the screen
+      else { const is = this.invSnap(); if (is) this.inv.update(is); }
+    }
+    this.plock.tick(); // re-acquires the lock the moment no panel wants the mouse, and shows the hint if the browser refused
     if (this.net.status === "reconnecting" && this.reconnectAt && performance.now() - this.reconnectAt > 1200 && !this.shell.reconnect.visible) { this.shell.reconnect.show(); this.input.exitPointerLock(); this.updateBlocking(); }
     if (state === "dead" && !this.deathCard && !this.runEnd.visible && self) {
       this.deathCard = true; this.input.exitPointerLock();
       this.runEnd.show({ kind: "died", floor: this.floor, earned: 0, banked: self.banked, carried: self.carried, stash: meta.data.cash, summary: this.tracker.summary("dead") }, false);
       this.updateBlocking();
     }
-    this.shell.frame(dt, { self, state, rtt: this.net.rtt, status: this.net.status, stale: this.tracker.snapAge(), tracker: this.tracker, floor: this.floor, spectatorName: this.spectateName, mode: this.mode });
+    this.shell.frame(dt, { self, state, rtt: this.net.rtt, status: this.net.status, stale: this.roomPause ? 0 : this.tracker.snapAge(), tracker: this.tracker, floor: this.floor, spectatorName: this.spectateName, mode: this.mode });
   }
 
   private handleActions(s: InputState, alive: boolean, self: Snap["self"] | null) {
@@ -1136,7 +1265,7 @@ export class Game {
       this.view3d.trigger("check"); this.audio.playFx("flash");
       if (item === "pocket_watch") this.watchUntil = nowMs + 2200;
     }
-    if (s.drop) this.requestDrop(s.drop, sel, self);
+    if (s.drop && !this.inv.isOpen) this.requestDrop(s.drop, sel, self); // with the inventory open Z drops the selected slot instead (onKey)
     if (s.interact) this.send({ t: "action", kind: "interact", slot: sel, dir });
     if (s.ping) this.send({ t: "action", kind: "ping", slot: sel, dir });
   }

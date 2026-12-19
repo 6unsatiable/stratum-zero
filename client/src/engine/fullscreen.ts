@@ -7,6 +7,21 @@ export const isFullscreen = () => !!((document as FsDoc).fullscreenElement || (d
 export const autoFullscreen = () => localStorage.getItem(KEY) !== "0";
 export const setAutoFullscreen = (v: boolean) => localStorage.setItem(KEY, v ? "1" : "0");
 
+type KbLock = { lock?: (keys?: string[]) => Promise<void>; unlock?: () => void };
+const kb = () => (navigator as Navigator & { keyboard?: KbLock }).keyboard;
+let tipShown = false;
+let notify: (msg: string) => void = () => {};
+/** Where the one-time "close panels with E" tip goes (the HUD notice). */
+export const setFullscreenNotice = (fn: (msg: string) => void) => { notify = fn; };
+
+/** Chromium/Edge: deliver a short Esc press to the page instead of exiting fullscreen (a 1 s hold still exits). */
+async function lockEscape(): Promise<void> {
+  const k = kb();
+  if (k?.lock) { try { await k.lock(["Escape"]); } catch { /* unsupported context / denied */ } return; }
+  if (!tipShown && isFullscreen()) { tipShown = true; notify("Tip: close panels with E to stay fullscreen"); }
+}
+function unlockEscape(): void { try { kb()?.unlock?.(); } catch { /* ignore */ } }
+
 export async function enterFullscreen(): Promise<void> {
   if (isFullscreen()) return;
   const el = document.documentElement as FsEl;
@@ -14,6 +29,7 @@ export async function enterFullscreen(): Promise<void> {
     if (el.requestFullscreen) await el.requestFullscreen({ navigationUI: "hide" } as FullscreenOptions);
     else if (el.webkitRequestFullscreen) await el.webkitRequestFullscreen();
   } catch { /* needs a user gesture / unsupported (iPhone Safari) */ }
+  if (isFullscreen()) void lockEscape();
   // Landscape reads best on phones; only allowed while fullscreen.
   try { await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.("landscape"); } catch { /* ignore */ }
 }
@@ -24,6 +40,9 @@ export async function exitFullscreen(): Promise<void> {
     else (document as FsDoc).webkitExitFullscreen?.();
   } catch { /* ignore */ }
 }
+
+document.addEventListener("fullscreenchange", () => { if (isFullscreen()) void lockEscape(); else unlockEscape(); });
+document.addEventListener("webkitfullscreenchange", () => { if (isFullscreen()) void lockEscape(); else unlockEscape(); });
 
 export const toggleFullscreen = () => (isFullscreen() ? exitFullscreen() : enterFullscreen());
 
@@ -39,6 +58,19 @@ export function installFullscreen(active: () => boolean): void {
     if (e.key === "Enter" && e.altKey) { e.preventDefault(); void toggleFullscreen(); return; }
     retry();
   }, true);
+
+  // Fullscreen lost mid-run (e.g. native Esc): tiny non-blocking hint; the next click/key re-requests once (no auto-spam).
+  const tip = document.createElement("div");
+  tip.id = "fs-hint"; tip.textContent = "Press F11 / click to return to fullscreen";
+  tip.style.cssText = "position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:150;padding:4px 10px;font:12px monospace;color:#e8e0c8;background:rgba(12,11,9,.6);border:1px solid #6c6858;pointer-events:none;display:none";
+  document.body.appendChild(tip);
+  let tipT = 0;
+  const onChange = () => {
+    clearTimeout(tipT);
+    if (isFullscreen() || !active() || !autoFullscreen()) { tip.style.display = "none"; return; }
+    tip.style.display = "block"; tipT = window.setTimeout(() => { tip.style.display = "none"; }, 6000);
+  };
+  document.addEventListener("fullscreenchange", onChange); document.addEventListener("webkitfullscreenchange", onChange);
 
   if (!document.fullscreenEnabled && !(document as FsDoc & { webkitFullscreenEnabled?: boolean }).webkitFullscreenEnabled) return;
   const b = document.createElement("button");

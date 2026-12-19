@@ -138,6 +138,8 @@ const tpExit = async (S, page, room, ex) => {
 };
 // every floor gates its exit behind the breaker: restore power through the test hook (the locked state is asserted in the loop scenario)
 const exitPos = async (S, room) => { await S.T("power", { room }); return (await S.T("info", { room })).exit; };
+/** total item count in the pack (the inventory merges stackable items into one slot, so slot count is not the item count) */
+const packTotal = (s) => s.pack.reduce((n, x) => n + (x && x.itemId ? (x.count ?? 1) : 0), 0);
 const give = async (S, page, room, item, count = 1) => S.T("give", { room, player: await G(page, "g.selfId"), item, count });
 /** Taking an exit / pushing opens the Dread Card draft: assert the overlay shows, then vote with key 1 (the server also auto-picks after 20 s). */
 const voteCard = async (page, assertShown = false) => {
@@ -290,7 +292,7 @@ async function scenarioLoop(S, browser) {
   const floor3 = await waitFor(page, "g.floor===3 && g.snap", 15000, "floor 3");
   await sleep(400);
   const s3 = await self(page);
-  check("Push descends to floor 3 keeping banked + carried", floor3 && s3.banked === afterBank.banked && s3.pack.length === 2, `banked=${s3.banked} pack=${s3.pack.length}`);
+  check("Push descends to floor 3 keeping banked + carried", floor3 && s3.banked === afterBank.banked && packTotal(s3) === 2, `banked=${s3.banked} pack=${packTotal(s3)}`);
   await S.T("enemies", { room, clear: 1 });
   await shot(page, "10-floor3");
   // wipe
@@ -458,7 +460,7 @@ async function scenarioMulti(S, browser) {
     await tp(S, a, room, crate.x, crate.z + 0.8, 0); await sleep(500);
     await pressE(a);
     await waitFor(a, "g.snap.self.pack.length>0", 4000, "recovered");
-    check("teammate recovers the crate contents", (await self(a)).pack.length >= 2, `pack=${(await self(a)).pack.length}`);
+    check("teammate recovers the crate contents", packTotal(await self(a)) >= 2, `pack=${packTotal(await self(a))}`);
   } else check("teammate recovers the crate contents", false, "no crate");
 
   // -- host leave: A (host) leaves; B (dead, spectating) stays; run goes on / ends cleanly
@@ -785,7 +787,7 @@ async function scenarioMenu(S, browser) {
   await S.T("spawnshared", { room, arch: "static_husk" });
   await S.T("hp", { room, player: await G(page, "g.selfId"), value: 0 }); await sleep(1800);
   await waitFor(page, "g.mode==='ended'", 15000, "run end");
-  const txt = await page.locator(".runbox").innerText().catch(() => "");
+  const txt = await page.locator(".runbox").textContent().catch(() => ""); // textContent: the run breakdown sits in a collapsed <details>
   check("wipe recap shows what killed you, stats and loot split", /SQUAD LOST/.test(txt) && /WHAT KILLED YOU/.test(txt) && /LOST CARRYING/.test(txt) && /LOWEST LUCIDITY/.test(txt), txt.replace(/\n+/g, " | ").slice(0, 300));
   await shot(page, "67-recap");
   check("no console errors through the menu flow", page.errs.length === 0, page.errs.join(" | ").slice(0, 400));
@@ -1135,9 +1137,10 @@ async function scenarioItems(S, browser) {
   check("losing pointer lock shows the pause menu", (await page.locator(".pause:not(.hidden)").count()) === 1);
   await shot(page, "72-pause");
   const tick0 = (await S.T("info", { room })).tick;
-  await page.click("#resume-btn"); await sleep(600);
+  await page.click("#resume-btn");
+  await waitFor(page, "!document.querySelector('.pause:not(.hidden)')", 7000, "room-pause countdown to finish"); await sleep(600); // the room pause releases after the server's 3-2-1 countdown
   check("Resume hides the pause menu and re-locks the mouse", (await page.locator(".pause:not(.hidden)").count()) === 0 && (await page.evaluate(() => !!document.pointerLockElement)));
-  check("the mine does not pause (server ticks kept going)", (await S.T("info", { room })).tick > tick0);
+  check("the mine ticks again after the resume countdown", (await S.T("info", { room })).tick > tick0);
 
   // reload mid-run: the session token resumes the same slot and floor
   const floorBefore = await G(page, "g.floor");

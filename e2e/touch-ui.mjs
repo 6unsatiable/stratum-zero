@@ -89,7 +89,8 @@ try {
     const tv = await page.evaluate(() => { const t = document.querySelector(".unlocks"); return t ? getComputedStyle(t).visibility : "hidden"; });
     check(`${tag} toasts hidden while paused`, tv === "hidden", tv);
     await small("pause"); await shot("pause");
-    await tap("#resume-btn"); await sleep(300);
+    await tap("#resume-btn");
+    await page.waitForFunction(() => !document.querySelector(".pause:not(.hidden)"), null, { timeout: 15000 }).catch(() => {}); // room pause: the 3-2-1 countdown runs first, then the overlay goes
     check(`${tag} resume works`, await page.locator(".pause:not(.hidden)").count() === 0);
     // orientation change mid-run keeps the corner buttons on screen
     const cdp2 = await ctx.newCDPSession(page);

@@ -242,7 +242,7 @@ export class Lobby {
       h("div", { class: "blurb" }, "Nine minutes of rock above your head. Something wrong in the dark beside you. Bank what you can carry and trust your squad - not your eyes."),
       // Solo starts honour the same run setup as a room host (mode, Dread tier, mutators); without this the solo button could only ever start a plain campaign
       h("details", { class: "runsetup", open: runSetupOpen, on: { toggle: (e: Event) => { runSetupOpen = (e.target as HTMLDetailsElement).open; } } },
-        h("summary", null, "Run setup: mode, Dread, mutators"), modeSelectEl()),
+        h("summary", null, "Run contracts: mode, Dread, hazard terms"), modeSelectEl()),
       busy ? h("div", { class: "busy" }, h("span", { class: "spin" }), busy) : null,
       meta.resume ? h("button", { class: "btn primary big", id: "resume-btn", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.resume(); } } }, `Resume Run (Floor ${meta.resume.floor})`) : null,
       h("button", { class: `btn big${meta.resume ? "" : " primary"}`, type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.solo(); } } }, meta.resume ? "New Solo Descent" : "Solo Descent"),

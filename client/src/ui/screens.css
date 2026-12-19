@@ -201,11 +201,12 @@ body.mobile #ui .hud .objective { left: calc(var(--u) * 2); right: calc(var(--u)
 body.mobile #ui .hud .collapse { left: calc(var(--u) * 2); right: calc(var(--u) * 2 + 26px); top: calc(var(--rowB) + 26px); width: auto; transform: none; }
 body.mobile #ui .hud .cbar { height: 3px; border-width: 0; box-shadow: none; } body.mobile #ui .hud .ctxt { display: none; font-size: .6em; margin-top: .25em; text-align: left; }
 body.mobile #ui .hud .collapse.warn .ctxt, body.mobile #ui .hud .collapse.dead .ctxt { display: block; }
-body.mobile #ui .hud .pack { right: auto; left: calc(var(--u) * 2); bottom: auto; top: calc(var(--rowB) + 33px); padding: 0; max-width: 11em; gap: 0; pointer-events: auto; cursor: pointer; background: rgba(12, 10, 8, .72); border-width: 1px; box-shadow: none; font-size: .8em; }
+body.mobile #ui .hud .pack { right: auto; left: calc(var(--u) * 2); bottom: auto; top: calc(var(--rowB) + 33px); padding: 0; max-width: 15.5em; gap: 0; pointer-events: auto; cursor: pointer; background: rgba(12, 10, 8, .72); border-width: 1px; box-shadow: none; font-size: .8em; }
 @media (max-aspect-ratio: 1/1) {
   /* B16 portrait HUD diet: fold pack chip inline onto the same top band as the objective line */
-  body.mobile #ui .hud .objective { right: calc(var(--u) * 2 + 10.2em + 26px); min-height: 28px; }
-  body.mobile #ui .hud .pack { left: auto; right: calc(var(--u) * 2 + 26px); top: calc(var(--rowB) - 8px); max-width: 10em; }
+  body.mobile #ui .hud .objective { right: calc(var(--u) * 2 + 12.2em + 26px); min-height: 28px; }
+  body.mobile #ui .hud .pack { left: auto; right: calc(var(--u) * 2 + 26px); top: calc(var(--rowB) - 8px); max-width: 12em; }
+  body.mobile #ui .hud .pack:not(.open) .pchipcash { display: none; } /* 0.8.0: the 44px BAG button lives INSIDE the chip now; cash moves to the open pack / elevator so "PACK n/n BAG" never spills over the net bars */
   body.mobile #ui .hud .pack.open { z-index: 32; max-width: 14em; }
   body.mobile .netq .nl { display: none; } /* portrait: only the 4 bars fit in the 26px gutter right of the pack chip; the POOR/ms label spilled over the chip's cash */
   body.mobile #ui .hud .toasts { top: calc(var(--rowB) + 36px); }
@@ -215,8 +216,7 @@ body.mobile #ui .hud .pack { right: auto; left: calc(var(--u) * 2); bottom: auto
 body.scare-window .hintbar,
 body.scare-window .unlocks { opacity: 0 !important; pointer-events: none !important; visibility: hidden !important; }
 body.mobile #ui .hud .pack::before { content: ""; position: absolute; inset: -8px; } /* generous tap area */
-body.mobile #ui .hud .packh { justify-content: flex-start; gap: .6em; align-items: center; padding: .3em .55em; min-height: 44px; } body.mobile #ui .hud .packh .k::after { content: " +"; color: var(--dim); }
-body.mobile #ui .hud .pack.open .packh .k::after { content: " -"; } body.mobile #ui .hud .pack.open .pchipcash { display: none; } .pchipcash { color: #e8d070; }
+body.mobile #ui .hud .packh { justify-content: flex-start; gap: .6em; align-items: center; padding: .3em .55em; min-height: 44px; } body.mobile #ui .hud .packh .invbtn { display: grid; place-items: center; flex: none; min-width: 44px; min-height: 44px; margin: -.3em -.55em -.3em 0; padding: 0; background: #2a2210; color: var(--amber, #e8b030); border: 0; border-left: 1px solid var(--line); font: inherit; font-size: .72em; font-weight: bold; letter-spacing: .06em; cursor: pointer; pointer-events: auto; } body.mobile #ui .hud .pack.open .pchipcash { display: none; } .pchipcash { color: #e8d070; }
 body.mobile #ui .hud .packgrid, body.mobile #ui .hud .cashrow { display: none; }
 body.mobile #ui .hud .pack.open { background: var(--ink); border-width: 2px; }
 body.mobile #ui .hud .pack.open .packgrid { display: grid; grid-template-columns: repeat(5, 1.6em); margin: .1em .5em 0; } body.mobile #ui .hud .pack.open .cashrow { display: flex; padding: .1em .5em .4em; font-size: .8em; }
@@ -299,3 +299,11 @@ body:has(#reconnect-screen:not(.hidden)) .hud .conn { display: none; }
 .wnote b { display: block; color: var(--amber); letter-spacing: .06em; }
 .wnote .k { display: block; font-size: .78em; color: var(--dim); text-transform: uppercase; letter-spacing: .1em; }
 .wnote p { margin: .35em 0 0; font-weight: normal; line-height: 1.5; color: #cfc8b0; }
+
+/* ── co-op room pause: "PAUSED by NAME", auto-resume timer, Resume button, 3-2-1 countdown (world frozen underneath) ── */
+#resume-btn, #pause-close { min-height: 44px; min-width: 44px; }
+.pause-timer { font-size: .8em; letter-spacing: .06em; color: var(--amber, #ffcf6b); min-height: 1.2em; }
+.pause-cd { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: min(28vmin, 14em); font-weight: 700; color: #fff; text-shadow: 0 0 .4em rgba(0, 0, 0, .9); pointer-events: none; }
+.pause-cd.hidden { display: none; }
+.pause.cd { background: rgba(0, 0, 0, .35); pointer-events: none; }
+.pause.cd .pausebox { display: none; }

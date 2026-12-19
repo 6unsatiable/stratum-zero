@@ -94,7 +94,7 @@ export class LucidityManager {
     let drain = 0;
 
     // Carried obsidian eyes: -0.3/s each.
-    for (const it of p.pack) { const d = ITEMS[it.itemId]?.lucidityDrain; if (d) drain += d; }
+    for (const it of p.pack) { const d = ITEMS[it.itemId]?.lucidityDrain; if (d) drain += d * Math.max(1, it.count); } // per unit: a stack of relics drains like each of them would
 
     // Calm sources: road flare / flare shot light zones, the freight elevator.
     let calm = 0;

@@ -1,7 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { GameRoom } from "./GameRoom";
 import type { PrivateArchetype } from "../systems/splitReality";
-import { CELL_SIZE, ITEMS, isWalkable, veinWorld, worldToCell } from "@stratum/shared";
+import { CELL_SIZE, ITEMS, isWalkable, packAdd, veinWorld, worldToCell } from "@stratum/shared";
+import { carriedValue, packCapFor } from "./state";
 import { addToHotbar } from "../systems/loot";
 import { buildMods, ELITE } from "../systems/mutations";
 import { sendProfile } from "../accounts/roomHooks";
@@ -25,6 +26,7 @@ import { sendProfile } from "../accounts/roomHooks";
  *   GET /__test/collapse?room&ms                     -> set the remaining collapse timer (ms)
  *   GET /__test/enemies?room[&clear=1]               -> list (and optionally remove) shared enemies with positions
  *   GET /__test/spawnshared?room&arch&x&z[&yaw&mu=1,2&el=1] -> add a shared enemy (static_husk, spiral_hound, ...), optionally mutated / elite
+ *   GET /__test/verify?room&player                   -> clasp-verified ring for 60 s of game time (pause tests)
  *   GET /__test/info?room                            -> floor, exit pos, spawn pos, collapse, tick timing
  *   GET /__test/world?room                           -> floor features runtime: ore, doors, cracks, rubble, hazards, keys/fuses, panel
  *   GET /__test/power?room                           -> restore breaker power on the current floor
@@ -153,15 +155,20 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
       const id = q("item"), def = ITEMS[id];
       if (!def) return out(400, { error: "unknown item" });
       const n = Math.max(1, num("count", 1));
-      if (def.category === "loot") for (let i = 0; i < n; i++) p.pack.push({ itemId: id, count: 1 });
+      if (def.category === "loot") packAdd(p.pack, packCapFor(p), id, n, q("value") ? num("value", 0) : undefined); // stacks like a real pickup (value = TOTAL for n units, default base value each)
       else addToHotbar(p, id, n);
-      return out(200, { pack: p.pack.length });
+      return out(200, { pack: p.pack.length, units: p.pack.reduce((a, s) => a + s.count, 0) });
     }
     case "clearinv": { // empty the pack and every hotbar slot but the pickaxe
       const p = player("player");
       if (!p) return out(404, { error: "no player" });
       p.pack = []; p.hotbar = p.hotbar.map((s, i) => (i === 0 ? s : { itemId: "", count: 0 }));
       return out(200, {});
+    }
+    case "pack": { // the server-side inventory (exact slot values), for the inventory test
+      const p = player("player");
+      if (!p) return out(404, { error: "no player" });
+      return out(200, { pack: p.pack, hotbar: p.hotbar, cap: packCapFor(p), carried: carriedValue(p), banked: p.banked, sel: p.sel });
     }
     case "midrun": return out(200, room.midrun.debug());
     case "bank": { // set banked run cash
@@ -205,8 +212,15 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
         stepAvgMs: room.stepAvgMs, stepMaxMs: (() => { const m = room.stepMaxMs; if (q("reset") === "1") room.stepMaxMs = 0; return m; })(),
         floor: room.floor, phase: room.phase, tick: room.tick, collapseMsLeft: room.collapseMsLeft, elevatorOpen: room.elevatorOpen,
         exit: [(ex.x + 0.5) * 4, (ex.y + 0.5) * 4], spawn: [(sp.x + 0.5) * 4, (sp.y + 0.5) * 4], enemies: room.enemies.enemies.length,
-        players: [...room.players.values()].map((p) => ({ id: p.id, name: p.name, x: p.x, z: p.z, hp: p.hp, state: p.state, banked: p.banked, pack: p.pack.length, connected: p.connected })),
+        paused: room.pause.on, gameNow: room.pause.gameNow(),
+        players: [...room.players.values()].map((p) => ({ id: p.id, name: p.name, x: p.x, z: p.z, hp: p.hp, state: p.state, banked: p.banked, pack: p.pack.length, connected: p.connected, lamp: p.lamp, lucidity: p.lucidity, bleedMs: p.bleedMs, verifiedLeft: p.verifiedUntil ? p.verifiedUntil - room.pause.gameNow() : 0 })),
       });
+    }
+    case "verify": { // clasp-verified ring for 60 s of GAME time (wall-clock deadline that a pause must not burn)
+      const p = player("player");
+      if (!p) return out(404, { error: "no player" });
+      p.verifiedUntil = room.pause.gameNow() + 60_000;
+      return out(200, { ok: true });
     }
     case "power": {
       room.world.powered = true; room.world.powerReadyTick = 0;

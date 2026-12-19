@@ -1,4 +1,4 @@
-import { ItemMirror, KEEPALIVE_MS, RECONNECT_GRACE_MS, type CharacterConfig, type ClientMsg, type RunMode, type ScarePref, type ServerMsg } from "@stratum/shared";
+import { ItemMirror, KEEPALIVE_MS, RECONNECT_GRACE_MS, type CharacterConfig, type ClientMsg, type InvPos, type RunMode, type ScarePref, type ServerMsg } from "@stratum/shared";
 
 /**
  * Typed, reconnecting WebSocket client.
@@ -79,12 +79,18 @@ export class WsClient {
   }
 
   /** Drop a hotbar (default) or pack slot into the world; the server validates and answers with a snapshot/fx/notice. */
-  drop(slot: number, from: "hotbar" | "pack" = "hotbar") { return this.send({ t: "drop", slot, from }); }
+  drop(slot: number, from: "hotbar" | "pack" = "hotbar", count?: number) { return this.send(count ? { t: "drop", slot, from, count } : { t: "drop", slot, from }); }
+  /** Inventory screen: move (merge / swap / place) a slot, split a stack, sort the pack. `item` = the itemId the UI saw, so a stale click is a server no-op. */
+  invMove(from: InvPos, to: InvPos, count?: number, item?: string) { return this.send({ t: "inv_move", from, to, ...(count ? { count } : {}), ...(item ? { item } : {}) }); }
+  invSplit(from: InvPos, count?: number, item?: string) { return this.send({ t: "inv_split", from, ...(count ? { count } : {}), ...(item ? { item } : {}) }); }
+  invSort() { return this.send({ t: "inv_sort" }); }
 
   /** Scare setting (0 full, 1 soft, 2 off): remembered for reconnects and sent to the server (it clamps and rate limits). */
   setScare(scare: ScarePref) { if (this.params) this.params.scare = scare; return this.send({ t: "prefs", scare }); }
   /** Trader / bench / altar panel action; "close" ignores the id. */
   trade(op: "buy" | "sell" | "craft" | "repair" | "close", id = "") { return this.send({ t: "trade", op, id }); }
+  /** Room pause (run phase): on freezes the world for everyone, off asks for the resume countdown. The server enforces limits and answers with a `paused` message. */
+  pause(on: boolean) { return this.send({ t: "pause", on }); }
   /** Reserved: perks + starting item (account players, hub phase). */
   setLoadout(perks: string[], startItem: string | null) { return this.send({ t: "set_loadout", perks, startItem }); }
   /** Host: start a run. mutators (max 3) are checked against the host's rank server-side. */

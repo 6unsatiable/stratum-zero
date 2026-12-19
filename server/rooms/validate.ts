@@ -1,4 +1,4 @@
-import { HOTBAR_SLOTS, MAX_MUTATORS, sanitizeCharacterConfig, RUN_MODES, sanitizeJournal, type CharacterConfig, type ClientMsg, type ActionKind, type RunMode, type ScarePref } from "@stratum/shared";
+import { HOTBAR_SLOTS, MAX_MUTATORS, sanitizeCharacterConfig, RUN_MODES, sanitizeJournal, type CharacterConfig, type ClientMsg, type ActionKind, type InvPos, type RunMode, type ScarePref } from "@stratum/shared";
 
 const isObj = (o: unknown): o is Record<string, unknown> => typeof o === "object" && o !== null && !Array.isArray(o);
 const num = (v: unknown, d = 0): number => (typeof v === "number" && Number.isFinite(v) ? v : d);
@@ -18,6 +18,17 @@ export function sanitizeIdList(v: unknown, max: number): string[] {
   for (const x of v.slice(0, 16)) if (typeof x === "string" && ID_RE.test(x) && !out.includes(x)) { out.push(x); if (out.length >= max) break; }
   return out;
 }
+/** Strict inventory slot reference: { z: "hotbar" | "pack", i: integer 0..63 }. Anything else rejects the whole message. */
+const invPos = (v: unknown): InvPos | null => {
+  if (!isObj(v) || (v.z !== "hotbar" && v.z !== "pack")) return null;
+  return typeof v.i === "number" && Number.isInteger(v.i) && v.i >= 0 && v.i <= 63 ? { z: v.z, i: v.i } : null;
+};
+/** Optional stack count: absent -> undefined; a positive integer <= 999 -> itself; anything else -> null (reject). */
+const optCount = (v: unknown): number | undefined | null => {
+  if (v === undefined) return undefined;
+  return typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 999 ? v : null;
+};
+const optItem = (v: unknown): string | undefined | null => (v === undefined ? undefined : typeof v === "string" && ID_RE.test(v) ? v : null);
 export const scarePref = (v: unknown): ScarePref => int(v, 0, 2, 0) as ScarePref;
 export const TRADE_OPS = ["buy", "sell", "craft", "repair", "close"] as const;
 
@@ -103,8 +114,21 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
     case "drop": {
       const slot = int(o.slot, -1, 63, -1);
       if (slot < 0) return null;
-      return { t: "drop", slot, from: o.from === "pack" ? "pack" : "hotbar" };
+      const count = optCount(o.count);
+      if (count === null) return null;
+      return { t: "drop", slot, from: o.from === "pack" ? "pack" : "hotbar", count };
     }
+    case "inv_move": {
+      const from = invPos(o.from), to = invPos(o.to), count = optCount(o.count), item = optItem(o.item);
+      if (!from || !to || count === null || item === null) return null;
+      return { t: "inv_move", from, to, count, item };
+    }
+    case "inv_split": {
+      const from = invPos(o.from), count = optCount(o.count), item = optItem(o.item);
+      if (!from || count === null || item === null) return null;
+      return { t: "inv_split", from, count, item };
+    }
+    case "inv_sort": return { t: "inv_sort" };
     case "prefs": return { t: "prefs", scare: scarePref(o.scare) };
     case "trade": {
       const op = TRADE_OPS.find((x) => x === o.op);
@@ -122,6 +146,7 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
       return c === "bank" || c === "push" || c === "extract" ? { t: "elevator", choice: c } : null;
     }
     case "card_vote": return typeof o.id === "string" && /^[a-z0-9_]{1,24}$/.test(o.id) ? { t: "card_vote", id: o.id } : null;
+    case "pause": return typeof o.on === "boolean" ? { t: "pause", on: o.on } : null;
     case "ping_keepalive": return { t: "ping_keepalive", ts: num(o.ts) };
     default: return null;
   }

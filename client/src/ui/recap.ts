@@ -5,6 +5,8 @@ import { h, clear, money } from "./dom";
 import { itemIcon } from "./icons";
 import { xpBarEl, unlockNames } from "./hubPanels";
 import { rankTitle, xpFill, nextUnlockTease } from "../game/meta";
+import { BEAST_BY_ID } from "../game/lore";
+import { OCCUPANT_BEAST } from "../game/journal";
 
 export interface RecapData {
   /** "extract" / "wipe" = the run is over; "died" = you are out but the squad fights on */
@@ -106,22 +108,23 @@ export class RecapPanel {
     const stash = h("b", null, money(r.stash - r.earned));
     const killer = sm.killedBy;
     const killId = killer?.id;
+    const beastTip = killId ? (BEAST_BY_ID.get(killId) ?? (killId === "occupant" ? OCCUPANT_BEAST : undefined))?.counter[0] : undefined;
+    const oneTip = ok
+      ? (r.carried > 0 ? "Bank at the Freight Elevator on even floors before pushing deeper." : "Higher floors multiply banked loot — bring flares to steady Lucidity.")
+      : beastTip ?? (killer?.kind === "phantom" ? "Hold Reality Check with a clear-minded teammate to shatter hallucinations."
+        : killer?.kind === "bleed" ? "A teammate with a Med Kit can stabilise you before you bleed out."
+        : "Bank carried loot at the Freight Elevator — only banked haul survives a wipe.");
     const cause = h("div", { class: "cause" },
       killId ? (() => { const c = document.createElement("canvas"); const src = archetypeSketch(killId, 0); c.width = src.width; c.height = src.height; c.className = "cause-art"; const g = c.getContext("2d")!; g.fillStyle = "#d8cfb4"; g.fillRect(0, 0, c.width, c.height); g.drawImage(src, 0, 0); return c; })() : null,
       h("div", null, h("span", { class: "k" }, ok ? "HOW YOU SURVIVED" : "WHAT KILLED YOU"), h("b", null, ok ? (sm.collapsed ? "You beat the collapse" : "You made the lift") : killer ? killer.label : r.kind === "wipe" ? "The squad fell around you" : "The mine"),
-        killer?.kind === "phantom" ? h("small", null, "Hallucinations bruise only the one who sees them.") : killer?.kind === "bleed" ? h("small", null, "A teammate with a Med Kit could have stabilised you.") : null));
+        h("div", { class: "recap-tip" }, oneTip)));
     const luc = sm.lucidityLoss.slice(0, 4);
     const maxL = Math.max(1, ...luc.map((l) => l.amount));
     const lostItems = sm.lostItems.filter((i) => i.itemId);
     const title = ok ? "EXTRACTED" : died ? "YOU DIED" : "SQUAD LOST";
     const sub = ok ? "The lift groans upward. Daylight, finally." : died ? "The squad is still down there. Watch over them." : "The mine keeps what you carried. Only banked loot comes home.";
-    this.el.append(h("div", { class: `px runbox ${ok ? "good" : "bad"}${died ? " died" : ""}` },
-      h("div", { class: "rtitle" }, title), h("div", { class: "rsub" }, sub), cause,
-      h("div", { class: "rgrid" },
-        h("div", null, h("span", { class: "k" }, "DEEPEST FLOOR"), h("b", null, String(r.floor))),
-        h("div", null, h("span", { class: "k" }, "BANKED"), h("b", { class: "banked" }, money(r.banked))),
-        h("div", null, h("span", { class: "k" }, ok ? "CARRIED OUT" : "LOST CARRYING"), h("b", { class: ok ? "carried" : "lost" }, money(r.carried)))),
-      lostItems.length && !ok ? h("div", { class: "lostitems" }, h("span", { class: "k" }, "LEFT BEHIND"), ...lostItems.map((i) => h("span", { class: "kititem", title: ITEMS[i.itemId]?.name }, itemIcon(i.itemId)))) : null,
+    const details = h("details", { class: "recap-details" },
+      h("summary", null, `Run breakdown (${fmtTime(sm.durationMs)} · ${sm.lootCount} loot)`),
       h("div", { class: "rstats" },
         h("div", null, h("span", { class: "k" }, "TIME"), h("b", null, fmtTime(sm.durationMs))),
         h("div", null, h("span", { class: "k" }, "LOOT TAKEN"), h("b", null, String(sm.lootCount))),
@@ -131,16 +134,24 @@ export class RecapPanel {
         h("div", null, h("span", { class: "k" }, "KILLS"), h("b", null, String(r.stats.killsTotal))), h("div", null, h("span", { class: "k" }, "REVIVES"), h("b", null, String(r.stats.revives))),
         h("div", null, h("span", { class: "k" }, "ORE MINED"), h("b", null, String(r.stats.oreMined))), h("div", null, h("span", { class: "k" }, "SECRETS"), h("b", null, String(r.stats.secretsFound))),
         h("div", null, h("span", { class: "k" }, "DAMAGE TAKEN"), h("b", null, String(Math.round(r.stats.damageTaken))))) : null,
-      r.marks && r.marks.length ? h("div", { class: "newmarks" }, h("span", { class: "k" }, "MARKS EARNED"), h("b", null, r.marks.join(", "))) : null,
       luc.length ? h("div", { class: "lucloss" }, h("span", { class: "k" }, "WHERE YOUR LUCIDITY WENT"),
         ...luc.map((l) => h("div", { class: "lrow" }, h("span", null, l.cause), h("div", { class: "lbar" }, h("i", { style: { width: `${Math.round((l.amount / maxL) * 100)}%` } })), h("em", null, `-${Math.round(l.amount)}`)))) : null,
-      sm.players.length > 1 ? h("div", { class: "squadwrap" }, h("span", { class: "k" }, "SQUAD"), squadTable(sm.players)) : null,
+      sm.players.length > 1 ? h("div", { class: "squadwrap" }, h("span", { class: "k" }, "SQUAD"), squadTable(sm.players)) : null);
+    this.el.append(h("div", { class: `px runbox ${ok ? "good" : "bad"}${died ? " died" : ""}` },
+      h("div", { class: "rtitle" }, title), h("div", { class: "rsub" }, sub), cause,
+      h("div", { class: "rgrid" },
+        h("div", null, h("span", { class: "k" }, "FLOOR"), h("b", null, String(r.floor))),
+        h("div", null, h("span", { class: "k" }, "BANKED"), h("b", { class: "banked" }, money(r.banked))),
+        h("div", null, h("span", { class: "k" }, ok ? "CARRIED OUT" : "LOST CARRYING"), h("b", { class: ok ? "carried" : "lost" }, money(r.carried)))),
+      lostItems.length && !ok ? h("div", { class: "lostitems" }, h("span", { class: "k" }, "LEFT BEHIND"), ...lostItems.map((i) => h("span", { class: "kititem", title: ITEMS[i.itemId]?.name }, itemIcon(i.itemId)))) : null,
+      r.marks && r.marks.length ? h("div", { class: "newmarks" }, h("span", { class: "k" }, "MARKS EARNED"), h("b", null, r.marks.join(", "))) : null,
       r.rewards && !died ? xpSection(r.rewards, (id) => { this.xpRaf = id; }) : null,
       died ? null : h("div", { class: "rmoney" }, h("div", { class: "rearn" }, h("span", { class: "k" }, "EARNED"), earned), h("div", { class: "rstash" }, h("span", { class: "k" }, "STASH"), stash)),
       h("div", { class: "rbtns" },
-        died ? h("button", { class: "btn primary", type: "button", id: "recap-spectate", "data-autofocus": "1", on: { click: () => this.onSpectate() } }, "Spectate squad") : null,
-        !died && canLobby ? h("button", { class: "btn primary", type: "button", id: "back-lobby", "data-autofocus": "1", on: { click: () => this.onLobby() } }, "Back to Squad") : null,
-        h("button", { class: "btn", type: "button", id: "leave-hub", on: { click: () => this.onLeave() } }, died ? "Leave run" : "Surface Hub (Shop)"))));
+        died ? h("button", { class: "btn primary big", type: "button", id: "recap-spectate", "data-autofocus": "1", on: { click: () => this.onSpectate() } }, "Spectate squad") : null,
+        !died && canLobby ? h("button", { class: "btn primary big", type: "button", id: "back-lobby", "data-autofocus": "1", on: { click: () => this.onLobby() } }, "DESCEND AGAIN") : null,
+        h("button", { class: "btn", type: "button", id: "leave-hub", on: { click: () => this.onLeave() } }, died ? "Leave run" : "Surface Hub (Shop)")),
+      details));
     this.el.classList.remove("hidden");
     if (!died) {
       const t0 = performance.now();

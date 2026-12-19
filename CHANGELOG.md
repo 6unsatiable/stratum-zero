@@ -5,6 +5,40 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.8.0] - 2026-12-19
+
+Gemini authored the rank-recap, impact-audio, blackout-foreman, loot-contracts and dread-card-art work (branches merged and reviewed by Claude).
+
+### Gameplay
+- Stackable pack: identical ore, gem, mineral and scrap loot now share ONE pack slot with an `xN` badge (scrap 10, quartz 8, rich ore 6, gem geode 5 per slot; overflow opens the next slot). Relics, cursed idols, weapons and the gas mask never stack. Pack capacity counts SLOTS (the Backpack/Harness upgrades and the hauler trait are slots), so stacking is the reward for carrying a lot of the same thing. Each loot slot stores the exact TOTAL value of its units, so splitting, merging, dropping, selling, banking, the death crate and extraction can never create or lose a coin.
+- Trader: a stack offers "sell 1" and "sell all (xN)" lines, each paying 60% of the exact share of the slot's value. Banking at the elevator only banks loot (tools carried in the pack stay with you). Bench crafting takes units out of stacks.
+- Saved run checkpoints keep each slot's exact value.
+- Co-op room pause: when anyone pauses (Esc menu, `P`, pause button, gamepad Start) the whole mine freezes for every player in the room, server-side (enemies, spawns, director, Occupant, collapse timer, lamp / lucidity / bleed-out, mutators, hallucinations, trader / altar timers all stop; no snapshots are sent). The overlay reads "PAUSED by NAME" with an auto-resume timer and a 44 px Resume button; any player can resume, followed by a 3-2-1 countdown with the world still frozen. Co-op limits: 3 pauses per player per floor, 20 s between a player's pauses, auto-resume after 120 s, no pausing while down / dead, and the pauser dropping releases the room. Solo runs freeze the server too, with no limits. New messages `pause` (client) and `paused` (server); wall-clock deadlines (clasp ring) now run on a pause-adjusted game clock; the client freezes interpolation and low-passes the audio while paused. Tests: `server/test/pause.ts`, `e2e/pause.mjs`.
+- (Gemini) Loot pop & tier glints + Contracts framing (G2e): floor loot now scales glint colour and size across 4 value tiers (`0xfff0c0` -> `0xffe3b0` -> `0xffb347` -> `0xffd23a`) with a 0.28 s spawn pop-in, and mutators are surfaced as `CONTRACTS (HAZARD TERMS)` with live payout multiplier summary in `modeSelect.ts` / `lobby.ts`.
+- (Gemini) Real blackout & Foreman telegraph (G2a): `blackout` fx (B14) now toggles music `powerless` state, triggers a spatialized unseen prop shift + dust puff in the dark, and restores power when the lamp returns; Foreman proximity (B15) triggers a 3 s pre-burst silence on approach plus distance-scaled falling dust, lamp flicker, and camera tremor (honouring `reducedFlicker` / `reducedShake`).
+- The objective guide arrow now follows the walkable route around walls (deterministic pathfinding in `shared/pathfind.ts`) and points at a waypoint 4-8 m ahead instead of through solid rock. It carries a label with the target and walking distance (e.g. "FUSE 23 m"; "no route" falls back to a straight arrow), routes to the right key when a locked door is in the way, and picks the fuse nearest by walking distance. Hold T (or tap the objective panel on phones) to show it on demand; it also appears automatically after 30 s on floor 1 for new accounts / 60 s otherwise, when you make no progress for 20 s, or within 14 m. Faint floor dots mark the next ~12 m of the route. Hidden within 3 m of the target and while the pack or trade panel is open. Secret rooms are never routed through or revealed.
+
+### UI
+- Inventory screen on `I` (and a 44px BAG button plus a tap on the PACK counter on phones): hotbar + pack grid, click-then-click or drag to move/swap, tap-select-then-tap on touch, Shift-click or Split to halve a stack, Drop 1 / Drop all (also `Z` / `Shift+Z` while it is open), Sort (merges stacks, ores together, relics, tools). The game keeps running and movement is never blocked; `I`, Esc or X closes it and Esc no longer opens the pause menu while it is open. Tools and healing can ride in the pack; loot can never go on the hotbar.
+- Protocol (additive): `inv_move`, `inv_split`, `inv_sort` (strict slot/count validation, per-player rate limit, run phase + alive only, stale requests are no-ops), `drop.count`, `ItemView.n` for dropped stacks. Dropped loot stacks land as one world item carrying their count and exact value; a partial pickup tops the pack up and leaves the rest on the floor.
+- (Gemini) 60-rank unlock track modal (`60 Ranks` button on the hub rank chip) showing all earned and locked rank unlocks with a 44 px close button, backdrop tap, and Esc dismissal (B22).
+- (Gemini) Run recap now leads with killer/outcome, one actionable survival tip, haul/loss, and a prominent `DESCEND AGAIN` button above the fold, moving detailed stat tiles into a collapsible `Run breakdown` section (B24).
+- Controls help lists the new keys: `I` inventory (BAG button on phones), `Z` drops the selected slot while the inventory is open, hold `T` for the guide arrow, `M` mute, `Esc` / `P` pause. `E`, `I`, `Esc` and the X button close any panel. No default binding is used twice (rebindable keys: W A S D Shift C F E Q V G Tab 1-4 Z).
+- Phone HUD: the 44px BAG button now sits fully inside the pack chip (the cash readout folds into the open pack in portrait), so the BAG button, the guide arrow label, the objective line and the one-slot toast queue never overlap at 390x844 and 844x390 (`e2e/hud-overlap.mjs`).
+
+### Fixes
+- Fix: on desktop the mouse is captured again whenever a panel (trade, note, journal, settings, pause...) closes; central `engine/pointerLock.ts` re-acquires on close or the next click/key, with a small "Click to look around" hint if the browser refuses. New e2e/pointerlock.mjs.
+- Fixed: Esc no longer drops the game out of fullscreen on Chromium (keyboard lock on Esc, released when fullscreen ends); E now also closes trade/bench/altar/note panels; hint shown when fullscreen is lost mid-run; one-time tip on browsers without keyboard lock.
+- Esc opens the pause menu while the keyboard is locked in fullscreen (a short Esc is delivered as a key and no longer releases the mouse), but never while the inventory, trader / bench / altar, a wall note, the lift panel or a modal is open.
+- Pausing closes the inventory, and the server drops `inv_move` / `inv_split` / `inv_sort` while the room is frozen, so items cannot be moved during a pause. The guide arrow and its crumbs freeze with the world.
+- The inventory screen and the pause overlay no longer want the mouse (central pointer-lock policy); closing the inventory with I / E / Esc / X re-locks inside the same gesture.
+
+### Audio
+- (Gemini) Layered impact audio (B30): `impact()` in `client/src/audio/sfx.ts` synthesizes 4 layers (body thump, transient crack, material resonance, debris scatter) across 5 material tables (`flesh`, `stone`, `wood`, `metal`, `dust`) with per-weapon modifiers (`pickaxe`, `shovel`, `sledgehammer`, `rivet_gun`, `rusty_revolver`) and ±8% pitch variance, wired into `AudioEngine.playFx("hit")`.
+
+### Art
+- (Gemini) Dread Card pixel-art emblems, numerals, and hazard seals on the exit draft cards (`client/src/ui/cardArt.ts`, `cardArt.css`).
+
 ## [0.7.1] - 2026-12-19
 
 ### Fixed

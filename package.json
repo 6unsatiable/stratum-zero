@@ -1,7 +1,7 @@
 {
   "name": "stratum-zero",
   "private": true,
-  "version": "0.7.1",
+  "version": "0.8.0",
   "workspaces": [
     "shared",
     "server",
@@ -19,6 +19,7 @@
     "test:social": "npm run test:social -w server",
     "test:e2e": "node e2e/playthrough.mjs",
     "test:e2e:features": "node e2e/features.mjs",
+    "test:e2e:pointerlock": "node e2e/pointerlock.mjs",
     "test:e2e:midrun": "node e2e/midrun.mjs",
     "test:e2e:juice": "node e2e/juice.mjs",
     "test:e2e:touch-creator": "node e2e/touch-creator.mjs",
@@ -26,6 +27,8 @@
     "worktree": "bash scripts/worktree.sh",
     "test:e2e:perf": "node e2e/perf.mjs",
     "test:e2e:drop": "node e2e/drop.mjs",
+    "test:e2e:inventory": "node e2e/inventory.mjs",
+    "test:e2e:pause": "node e2e/pause.mjs",
     "test:e2e:touch-ui": "node e2e/touch-ui.mjs",
     "test:e2e:touch-hotbar": "node e2e/touch-hotbar.mjs",
     "test:e2e:day2": "node e2e/day2.mjs",
