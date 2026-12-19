@@ -1417,6 +1417,7 @@ export class EnemyManager {
     room.fxAll("foreman_roar", [f.x, 0, f.z]);
     room.fxAll("blackout", [f.x, 0, f.z], FOREMAN.blackoutMs);
     room.broadcastNotice("The mine groans. Something is coming. RUN.");
+    room.soul?.radio("foreman_loose"); // soul hook: also covers the collapse-at-0 spawn in GameRoom.step (one-shot per floor)
   }
 
   update(room: GameRoom, dt: number): void {

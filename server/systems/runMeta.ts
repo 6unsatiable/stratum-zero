@@ -108,8 +108,12 @@ export class RunMeta {
   }
 
   onDissolved(...ps: Array<Player | null | undefined>): void {
-    for (const p of new Set(ps)) if (p) p.stats.hallucinationsDissolved++;
+    for (const p of new Set(ps)) if (p) { p.stats.hallucinationsDissolved++; p.stats.fakesSpotted = (p.stats.fakesSpotted ?? 0) + 1; }
   }
+  /** A fake was shown to `owner` (private entity or fake crate): the denominator of fakesSpotted. */
+  noteFake(owner: Player | null | undefined): void { if (owner) owner.stats.fakesTotal = (owner.stats.fakesTotal ?? 0) + 1; }
+  /** `verifier` confirmed a fake that was not theirs: The Anchor's counter. */
+  noteAnchor(verifier: Player | null | undefined): void { if (verifier) verifier.stats.anchored = (verifier.stats.anchored ?? 0) + 1; }
 
   /** Per-tick: playtime, sightings (every 10 ticks), achievements (every 20 ticks). */
   update(): void {

@@ -22,6 +22,19 @@ Gemini authored the squad-hud-clasp, deep-biomes, monster-reveal-silhouette and 
 ### Fixed
 - The "MARK EARNED" / journal toasts no longer draw over the inventory panel on desktop and phones: they are held (like other panels) while the bag is open and show after it closes.
 - Phone pack chip: the tap-halo overlay no longer sits above the BAG button; BAG now wins `elementFromPoint` at its centre and corners on 390x844 and 844x390 while the halo still belongs to the pack.
+## Unreleased
+
+### Under the hood (Soul A0, no visible change yet)
+- Soul hook: `shared/soulEvents.ts` defines the typed soul events (floor_start, pickup, check_*, clasp, lift_*, lamp_low, collapse, foreman_roar, blackout, paused, resumed, run_end, teammate_down, radio, ...), the local context (lucidity band, Scares level, floor, theme, solo or party, teammates nearby) and a pure `quiet()` that implements the ENEMIES.md "never while" gates. The client dispatcher (`client/src/game/soul.ts`) is a data-driven consumer of the new copy tables (`shared/barks.ts`, `dispatchLines.ts`, `banter.ts`, `memos.ts`, `epitaphs.ts`, `tips.ts`, `microcopy.ts`, stubs with three sample lines each): it applies the Scares setting, the quiet gates and cooldowns, and hands one line to a sink. `docs/SOUL_HOOKS.md` is the API.
+- Server: honest, public `radio` fx (floor open, collapse 50/25/10 percent, Foreman loose, blackout; one per floor, no positions, no private data) and `pausedBy` on the pause broadcast (who stopped the room, for the "someone stopped for you" caption).
+- Copy lint `shared/soulCopy.test.ts` (banned words from the tone bible, word limits, unique ids, second-person intrusive lines) runs in `npm run test -w shared`; new tests `shared/soulEvents.test.ts`, `client/src/game/soul.test.ts`, `server/test/soul.ts`.
+
+### Gameplay (Truth Dividend, Soul A8)
+- Truth Dividend: a Reality Check that dissolves a hallucination now pays. Everyone who took part is Grounded for 2 s (stamina recovers at once, three times faster, and the lamp holds its charge), with a private `grounded` cue to exactly those players. A check that confirms a real threat marks it for the whole squad for 8 s (`verified`; it is a shared fact, no private entity or id is ever on the wire). A lone check on a private hallucination still proves nothing and pays nothing. The 40 s clasp pair cooldown is unchanged, and clasped teammates now carry a per-pair handprint flag (`hand`) in the snapshot for the pip glow.
+- New superlative "The Anchor" (most lies dissolved for teammates) and run counters `fakesTotal` / `fakesSpotted` / `anchored`, delivered with the run summary stats.
+
+### Gameplay (Held Breath, Soul A9)
+- Held Breath: when a peak ends naturally the squad gets a guaranteed 20-30 s calm (one squad-wide timer, same for solo and co-op): a `held_breath` event and a Dispatch radio line, a small supply cache a few cells ahead on the way to the exit, and no false-alarm payoff inside it. The next swell is announced by a visible tell (the lamp ticks) and starts at least 3 s later; it never applies during the Foreman chase or the last quarter of the collapse. A numbness guard keeps any stretch under 90 s without a decision (a cache to take, loot, a swell) and 120 s without a cue (a distant clank). Occupant and ambush gates are unchanged; nothing in this system targets a single player or sends private data, and the Scares setting only filters the Wren lines it triggers.
 
 ## [0.8.0] - 2026-12-19
 
