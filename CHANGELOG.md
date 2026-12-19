@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- Deep biomes (floors 7–12) now each have a distinct 5-stop colour ramp (`client/src/fx/biomePalettes.ts`, `renderer.ts`) and per-floor music palette progression (`client/src/audio/music.ts`).
+
 ## [0.7.0] - 2026-12-19
 
 Gemini authored the phone-bugs, hud-calm and combat-feedback work (branches merged and reviewed by Claude).
