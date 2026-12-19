@@ -3,6 +3,7 @@ import type { GameRoom } from "../rooms/GameRoom";
 import { lucidityDrainMult, round2, type Player } from "../rooms/state";
 import { EyeCluster, Hallucination, ShadowTall } from "./enemyAI";
 import { isLookingAt } from "./perception";
+import { privateCap } from "./mutatorRuntime";
 import type { PrivateArchetype } from "./splitReality";
 
 /**
@@ -140,7 +141,7 @@ export class LucidityManager {
   private bandEffects(p: Player, s: LState): void {
     const room = this.room, t = room.tick;
     const band = bandOf(p.lucidity);
-    const max = maxPrivateFor(band);
+    const max = privateCap(maxPrivateFor(band), room.floor, room.mutatorFlags, room.epoch); // mutators (ghost_shift, ...) and epochs scale the private budget
     const mine = room.enemies.privateOf(p.id);
 
     // Inside a chalk ward nothing private can form, and what was already there frays away.

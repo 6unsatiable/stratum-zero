@@ -11,6 +11,7 @@ import { AccountStore } from "../accounts/store";
 import { AccountService, setAccountService } from "../accounts/service";
 import { allowedTierFor, progressionFields, runRewardsFor, settleProgression, setLoadout, startItemFor, traitAllowed } from "../accounts/progression";
 import { createPlayer } from "../rooms/state";
+import { allowedTier, beginRun } from "../accounts/roomHooks";
 
 let failures = 0;
 const ok = (c: unknown, m: string) => { if (!c) { failures++; console.error("FAIL: " + m); } else console.log("ok   " + m); };
@@ -102,6 +103,28 @@ const fresh = createPlayer({ name: "F", character: CHAR, token: "f", ws: null as
 fresh.accountId = "x"; // pretend account, but rank 0
 setLoadout(fresh, [], "med_kit");
 ok(fresh.meta.loadout!.startItem === null, "rank-0 account cannot equip a start item");
+
+// run-start enforcement (roomHooks): tier gate, daily/weekly forcing, loadout start item at run start
+{
+  ok(allowedTier(acct, 3) === 2 && allowedTier(guest, 3) === 0, "handleStart tier: account clamps to what rank/career allow, guests Standard");
+  ok(allowedTier(acct, 3, "daily", false) === 0 && allowedTier(acct, 0, "daily", true) === 1 && allowedTier(guest, 0, "daily", true) === 1, "daily is Standard for all; the weekly contract forces tier 1 (even for guests)");
+  const fakeRoom = (): never => ({ players: new Map([[acct.id, acct]]), meta: { startRun() {} }, runSeed: 0, runId: "", floor: 0, mode: "normal", dailyId: undefined } as never);
+  setLoadout(acct, [], "shovel");
+  const r1 = fakeRoom(); beginRun(r1, acct, "normal", false);
+  ok(acct.hotbar.some((s) => s.itemId === "shovel"), "equipped start item is in the hotbar at run start");
+  setLoadout(acct, [], "flare_gun");
+  const r2 = fakeRoom(); beginRun(r2, acct, "normal", false);
+  ok(acct.hotbar.some((s) => s.itemId === "flare_gun") && !acct.hotbar.some((s) => s.itemId === "shovel"), "a new run replaces last run's item (no accumulation)");
+  const rg = { players: new Map([[guest.id, guest]]), meta: { startRun() {} }, runSeed: 0, runId: "", floor: 0, mode: "normal" } as never;
+  setLoadout(guest, [], "shovel");
+  beginRun(rg, guest, "normal", false);
+  ok(!guest.hotbar.some((s) => s.itemId === "shovel"), "guests get no start item");
+  const rw = fakeRoom() as never as { runSeed: number; dailyId?: string };
+  beginRun(rw as never, acct, "daily", false, true);
+  const rd = fakeRoom() as never as { runSeed: number };
+  beginRun(rd as never, acct, "daily", false, false);
+  ok(rw.runSeed !== (rd as { runSeed: number }).runSeed && rw.runSeed !== 0, "weekly runs use the weekly seed, daily the daily seed");
+}
 
 if (failures) { console.error(`${failures} check(s) failed`); process.exit(1); }
 console.log("rank: all passed");

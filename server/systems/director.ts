@@ -1,7 +1,6 @@
-import { MAX_SHARED_ENEMIES, TICK_MS, bfs, epochFor, isWalkable, mulberry32, worldToCell, type Ambush, type EnemyId } from "@stratum/shared";
+import { MAX_SHARED_ENEMIES, TICK_MS, bfs, epochFor, isWalkable, mulberry32, mutatorExtras, worldToCell, type Ambush, type EnemyId } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { cellCenter } from "./pathing";
-import { epochRules } from "./mutatorRuntime";
 import { Pacing, beatFor, foremanDue, type Beat } from "./pacing";
 
 /**
@@ -52,6 +51,9 @@ export class Director {
   private bossSeen = false;
   private startPending = false;
   private floorStartTick = 0;
+  /** Floor 10's second ambush: a wave from the far end, a while after the first springs. */
+  private ambush2At = -1;
+  private ambush2Pos: { x: number; z: number } | null = null;
 
   readonly pacing: Pacing;
   /** Set before reset() when the squad includes a first-timer (D passes the join flag). */
@@ -69,13 +71,14 @@ export class Director {
     this.blackoutLive = this.stormLive = false;
     this.bossAnnounced = false; this.bossSeen = false; this.floorStartTick = now;
     this.restUntil = now + ticks(this.beat.restStopMs);
-    this.huntedFrac = room.mutators.includes("hunted") ? 0.6 : null;
+    this.huntedFrac = mutatorExtras(room.mutators).foremanStartRemaining || null; // the `hunted` mutator's own data; earliest-wins with the beat
+    this.ambush2At = -1; this.ambush2Pos = null;
     this.startPending = true;
     this.pacing.reset(this.newbie);
-    const total = room.collapseTotalMs * epochRules(epoch).collapseMult; // mutatorRuntime applies the same Epoch-4 shortening right after reset
+    const total = room.collapseTotalMs; // already includes the Epoch-4 shortening (roomTuning)
     const r = (a: number, b: number) => a + rng() * (b - a);
-    const pBlack = Math.max(t.blackout, this.beat.blackoutMin);
-    const pStorm = Math.min(0.95, t.whisperStorm + (epoch >= 2 ? 0.15 : 0)); // Epoch 2 "Static Tide"
+    const pBlack = t.blackout; // floor 7's 0.70 lives in the table row
+    const pStorm = Math.min(0.95, t.whisperStorm); // the Epoch 2 "Static Tide" bonus is part of roomTuning (applyEpochTuning)
     this.blackoutAt = rng() < pBlack ? now + ticks(total * r(0.2, 0.65)) : -1;
     this.stormAt = rng() < pStorm ? now + ticks(total * r(0.3, 0.7)) : -1;
     this.tremorAt = rng() < this.beat.tremorP ? now + ticks(total * r(0.25, 0.6)) : -1;
@@ -100,6 +103,7 @@ export class Director {
         room.broadcastNotice("A rest stop. The mine is quiet. Use the time.");
       }
     }
+    if (this.ambush2At > 0 && tick >= this.ambush2At && this.ambush2Pos) this.secondAmbush();
     if (this.tremorAt > 0 && tick >= this.tremorAt && !this.blackoutLive) { this.tremorAt = -1; this.startTremor(); }
     if (tick % 10 === 0) this.floorBeats();
     if (this.blackoutAt > 0 && tick >= this.blackoutAt) { this.blackoutAt = -1; this.startBlackout(); }
@@ -210,6 +214,19 @@ export class Director {
     room.emitNoise(tx, tz, 40, "", "ambush");
     room.fxAll("flash", [tx, 1.2, tz], 0, "feat:slam");
     room.broadcast({ t: "event", kind: "ambush", ms: 0, text: "The hall is not empty. Something at each end.", pos: [tx, 1, tz] });
+    if (this.beat.ambushes >= 2) { this.ambush2At = room.tick + ticks(rnd(24_000, 32_000)); this.ambush2Pos = { x: tx, z: tz }; } // "The Long Hall": it was not alone
+  }
+
+  /** Floor 10 second ambush: the first pair is dead or running; a wave answers the noise from outside the hall. Never inside a rest stop / on a lone corpse. */
+  private secondAmbush(): void {
+    const room = this.room, pos = this.ambush2Pos!;
+    if (!this.spawnsAllowed) { this.ambush2At = room.tick + ticks(5000); return; }
+    this.ambush2At = -1; this.ambush2Pos = null;
+    if (room.enemies.alive.length === 0) return;
+    // anchor on the nearest living player so the wave converges on the squad that is still in the hall, not on empty corridor
+    let near = room.enemies.alive[0]!;
+    for (const p of room.enemies.alive) if (Math.hypot(p.x - pos.x, p.z - pos.z) < Math.hypot(near.x - pos.x, near.z - pos.z)) near = p;
+    if (this.spawnWave("ambush", { x: near.x, z: near.z }) > 0) room.broadcast({ t: "event", kind: "ambush", ms: 0, text: "Something else heard that. It is coming from behind.", pos: [near.x, 1, near.z] });
   }
 
   /** Walkable, reachable, unblocked cells at least `minPlayer` m from every living player. */

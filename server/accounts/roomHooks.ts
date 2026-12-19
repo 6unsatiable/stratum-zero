@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { MAX_TIER, dailyId, dailySeed, type RunMode, type RunStats } from "@stratum/shared";
+import { WEEKLY_TIER, dailyId, dailySeed, weeklyId, weeklySeed, type RunMode, type RunStats } from "@stratum/shared";
 import { carriedValue, resetPlayerForRun, type Player } from "../rooms/state";
+import { addToHotbar } from "../systems/loot";
+import { allowedTierFor, startItemFor } from "./progression";
 import type { GameRoom } from "../rooms/GameRoom";
 import { accounts } from "./service";
 import type { AccountMeta } from "./store";
@@ -47,7 +49,7 @@ export function newRunId(): string { return randomUUID(); }
  * Start of a run: pick mode/seed/floor (or, for resume, adopt the host's saved run incl. its mode), restore each matching
  * player's saved vitals/inventory, and reset per-run stats.
  */
-export function beginRun(room: GameRoom, host: Player, mode: RunMode, resume: boolean): void {
+export function beginRun(room: GameRoom, host: Player, mode: RunMode, resume: boolean, weekly = false): void {
   const save = resume ? accounts().runOf(host) : undefined;
   if (save) {
     room.runId = save.runId; room.runSeed = save.runSeed; room.floor = save.floor;
@@ -55,11 +57,12 @@ export function beginRun(room: GameRoom, host: Player, mode: RunMode, resume: bo
   } else {
     room.runId = newRunId(); room.floor = 1; room.mode = mode;
     room.dailyId = mode === "daily" ? dailyId() : undefined;
-    room.runSeed = mode === "daily" ? dailySeed(room.dailyId!) : process.env.STRATUM_TEST === "1" && process.env.STRATUM_SEED ? Number(process.env.STRATUM_SEED) >>> 0 : (Math.random() * 0xffffffff) >>> 0; // STRATUM_SEED: test-only deterministic runs
+    room.runSeed = mode === "daily" ? (weekly ? weeklySeed(weeklyId()) : dailySeed(room.dailyId!)) : process.env.STRATUM_TEST === "1" && process.env.STRATUM_SEED ? Number(process.env.STRATUM_SEED) >>> 0 : (Math.random() * 0xffffffff) >>> 0; // STRATUM_SEED: test-only deterministic runs
   }
   for (const q of room.players.values()) {
     resetPlayerForRun(q);
     if (save) accounts().restore(q, room.runId);
+    else grantStartItem(q); // the account's equipped loadout item (rank-clamped server-side); a resumed run keeps its saved inventory
   }
   room.meta.startRun(room.mode, room.dailyId);
 }
@@ -78,9 +81,20 @@ export function settleRun(_room: GameRoom, p: Player, earned: number, stats: Run
   return accounts().settle(p, earned, stats);
 }
 
-/** Difficulty tier gate: Standard until the host account has extracted once; then one tier above their best cleared tier. */
-export function allowedTier(host: Player, wanted: number): number {
-  const prof = host.meta.profile;
-  const unlocked = prof.extractions > 0 ? Math.min(MAX_TIER, (prof.maxTier ?? 0) + 1) : 0;
-  return Math.max(0, Math.min(unlocked, Math.floor(wanted) || 0));
+/** Free starting item from the account's loadout (rank-clamped by `startItemFor`). Guests have none; a full hotbar simply skips it. */
+function grantStartItem(p: Player): void {
+  if (!p.accountId) return;
+  const id = startItemFor(p.meta);
+  if (id) addToHotbar(p, id, 1);
+}
+
+/**
+ * Difficulty tier gate (P5 rules): guests play Standard; accounts get what rank + career allow (`allowedTierFor`: Dread I at rank 6 or after
+ * an extraction, II/III by rank and a clear one tier below). Daily runs are Standard for everyone (one shared mine); the weekly contract
+ * is forced to `WEEKLY_TIER`. Resumes carry no tier.
+ */
+export function allowedTier(host: Player, wanted: number, mode: RunMode = "normal", weekly = false): number {
+  if (mode === "daily") return weekly ? WEEKLY_TIER : 0;
+  if (!host.accountId) return 0;
+  return allowedTierFor(host.meta.profile, wanted);
 }
