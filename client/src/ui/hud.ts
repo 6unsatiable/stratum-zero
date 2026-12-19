@@ -5,8 +5,8 @@ import { itemIcon } from "./icons";
 import { isMobileDevice } from "../engine/device";
 import { evoNotice } from "../game/journal";
 
-/** Reticle target readout: name + health bar. `elite` 1 / apex 2 add a chalk underline mark (no extra overlay). */
-export interface TargetView { name: string; frac: number; elite?: 0 | 1 | 2 }
+/** Reticle target readout: name + health bar. `unknown` = first sight ("something", no bar until first hit). */
+export interface TargetView { name: string; frac: number; elite?: 0 | 1 | 2; unknown?: boolean }
 
 const CSS_ID = "p9-hud-css";
 const HUD_CSS = `
@@ -17,6 +17,8 @@ const HUD_CSS = `
 .hud .tgt.apex .tn{border-bottom:4px double #e8e0c8;color:#fff}
 .hud .tgt .tb{height:5px;margin-top:3px;background:#1a1612;border:1px solid #000;box-shadow:0 0 0 1px #3a362c}
 .hud .tgt .tb i{display:block;height:100%;background:#b3392b;width:100%}
+.hud .tgt.unknown .tb{display:none}
+.hud .tgt.unknown .tn{color:#b8b09c;font-style:italic;border-bottom-color:transparent}
 .hud .tgt.elite .tb i{background:#c9892b}.hud .tgt.apex .tb i{background:#d8cfb4}
 .hud.mobile .toasts .toast:nth-last-child(n+3){display:none}
 .hud.mobile .subs .sub:nth-last-child(n+3){display:none}
@@ -117,7 +119,11 @@ export class Hud {
   private cache = new Map<string, unknown>();
   /** accessibility: scales the full-screen colour flashes (0 = off) */
   flashScale = 1;
-  private hurtT = 0; private t = 0; private eyeT = 0; private lastLuc = 100;
+  private hurtT = 0; private desatT = 0; private t = 0; private eyeT = 0; private lastLuc = 100;
+  /** B06: 1-slot toast queue + scare-window suppression */
+  private toastQueue: Array<{ text: string; kind: "info" | "warn" | "good"; at: number }> = [];
+  private activeToast: { el: HTMLElement; text: string; left: number; fading: boolean; crit: boolean } | null = null;
+  private scareWindow = false;
   private nameT = 0; private lastSel = -1; private dtLast = 0.016;
 
   constructor() {
@@ -152,14 +158,22 @@ export class Hud {
       this.floorEl, this.collapseEl, this.roster, this.net, this.toasts, this.card, this.downEl, this.conn, this.vitals, this.hotbar, this.packEl);
   }
   mount(parent: HTMLElement) { parent.append(this.el); }
-  show(v: boolean) { this.el.classList.toggle("hidden", !v); if (!v) { this.togglePack(false); this.subs.textContent = ""; this.toasts.textContent = ""; this.lastTier = 0; this.setTarget(null); } }
+  show(v: boolean) { this.el.classList.toggle("hidden", !v); if (!v) { this.togglePack(false); this.subs.textContent = ""; this.toasts.textContent = ""; this.toastQueue = []; this.activeToast = null; this.scareWindow = false; this.lastTier = 0; this.setTarget(null); } }
 
   private setText(key: string, el: HTMLElement, v: string) { if (this.cache.get(key) !== v) { this.cache.set(key, v); el.textContent = v; } }
   private setStyle(key: string, el: HTMLElement, prop: string, v: string) { const k = key + prop; if (this.cache.get(k) !== v) { this.cache.set(k, v); el.style.setProperty(prop, v); } }
   private setClass(key: string, el: HTMLElement, cls: string, on: boolean) { const k = key + cls; if (this.cache.get(k) !== on) { this.cache.set(k, on); el.classList.toggle(cls, on); } }
 
   // ───────── transient events ─────────
-  hurt(amount: number) { this.hurtT = Math.min(1, 0.35 + amount / 40); this.vignette.style.opacity = String(this.hurtT); }
+  /** B10: cap full-screen hurt wash at 0.35 opacity + brief desaturate pulse (honours reducedFlicker). */
+  hurt(amount: number) {
+    this.hurtT = Math.min(0.35, 0.14 + amount / 120);
+    this.vignette.style.opacity = String(this.hurtT);
+    if (!prefs.data.reducedFlicker && prefs.data.scare === 0) { // the desaturate pulse is a Full-scares flourish; Soft/Off keep only the capped red wash
+      this.desatT = 0.22;
+      document.body.classList.add("hurt-desat");
+    }
+  }
   flash(color: string, ms = 160) { this.flashEl.style.transition = "none"; this.flashEl.style.background = color; this.flashEl.style.opacity = String(0.55 * this.flashScale); requestAnimationFrame(() => { this.flashEl.style.transition = `opacity ${ms}ms linear`; this.flashEl.style.opacity = "0"; }); }
   subtitle(text: string) {
     const d = h("div", { class: "sub" }, `[${text}]`);
@@ -167,20 +181,60 @@ export class Hud {
     while (this.subs.children.length > 3) this.subs.firstChild?.remove();
     setTimeout(() => d.classList.add("out"), 1800); setTimeout(() => d.remove(), 2400);
   }
-  notice(text: string, kind: "info" | "warn" | "good" = "info") {
-    for (const t of Array.from(this.toasts.children)) if (t.textContent === text && !t.classList.contains("out")) return; // no stacked duplicates ("You are bleeding" x3)
-    const d = h("div", { class: `toast ${kind}` }, text);
-    this.toasts.append(d);
-    while (this.toasts.children.length > 4) this.toasts.firstChild?.remove();
-    setTimeout(() => d.classList.add("out"), 4200); setTimeout(() => d.remove(), 4900);
+  /** B06: suppress non-critical toasts while a hostile is near or recently seen; drain queued ones after. */
+  setScareWindow(active: boolean) {
+    if (this.scareWindow === active) return;
+    this.scareWindow = active;
+    if (active && this.activeToast && !this.activeToast.crit) { // warn toasts are critical alerts: they stay visible through a scare window
+      this.activeToast.el.remove();
+      this.activeToast = null;
+    }
   }
+  /** 1-slot toast queue: deduplicates, caps at 6, drops stale (>12 s) entries, pauses during scare windows. */
+  notice(text: string, kind: "info" | "warn" | "good" = "info", now = performance.now()) {
+    if (this.activeToast?.text === text && !this.activeToast.fading) return;
+    if (this.toastQueue.some((q) => q.text === text)) return;
+    this.toastQueue.push({ text, kind, at: now });
+    if (this.toastQueue.length > 6) this.toastQueue.shift();
+    if (!this.activeToast) this.pumpToast(now);
+  }
+  /** Advance active toast timer and drain queue one at a time. Called per frame from update() (and directly in unit tests). */
+  tickToasts(dt: number, now = performance.now()) {
+    if (this.activeToast) {
+      this.activeToast.left -= dt;
+      if (this.activeToast.left <= 0.5 && !this.activeToast.fading) {
+        this.activeToast.fading = true;
+        this.activeToast.el.classList.add("out");
+      }
+      if (this.activeToast.left <= 0) {
+        this.activeToast.el.remove();
+        this.activeToast = null;
+      }
+    }
+    if (!this.activeToast) this.pumpToast(now);
+  }
+  private pumpToast(now: number) {
+    while (this.toastQueue.length && now - this.toastQueue[0]!.at > 12_000) this.toastQueue.shift();
+    // during a scare window only critical (warn) alerts may surface; the rest wait in the queue
+    const qi = this.scareWindow ? this.toastQueue.findIndex((q) => q.kind === "warn") : (this.toastQueue.length ? 0 : -1);
+    if (qi < 0) return;
+    const next = this.toastQueue.splice(qi, 1)[0]!;
+    const d = h("div", { class: `toast ${next.kind}` }, next.text);
+    this.toasts.textContent = "";
+    this.toasts.append(d);
+    this.activeToast = { el: d, text: next.text, left: this.mobile ? 2.8 : 4.2, fading: false, crit: next.kind === "warn" };
+  }
+  get queuedToasts() { return this.toastQueue.length; }
+  get currentToastText() { return this.activeToast?.text ?? null; }
   /** Reticle target bar (null hides it). Change-detected; call every frame with the aimed shared enemy, or null. */
   setTarget(t: TargetView | null) {
     this.setClass("tg", this.tgt, "hidden", !t);
     if (!t) return;
-    const el = t.elite === 2 ? 2 : t.elite === 1 ? 1 : 0;
+    const unk = !!t.unknown;
+    const el = unk ? 0 : (t.elite === 2 ? 2 : t.elite === 1 ? 1 : 0);
+    this.setClass("tgu", this.tgt, "unknown", unk);
     this.setClass("tg1", this.tgt, "elite", el === 1); this.setClass("tg2", this.tgt, "apex", el === 2);
-    this.setText("tgn", this.tgtName, el === 2 ? `${t.name} - apex` : el === 1 ? `${t.name} - elite` : t.name);
+    this.setText("tgn", this.tgtName, unk ? "something" : el === 2 ? `${t.name} - apex` : el === 1 ? `${t.name} - elite` : t.name);
     this.setStyle("tgf", this.tgtFill, "width", `${Math.round(Math.max(0, Math.min(1, Number.isFinite(t.frac) ? t.frac : 0)) * 100)}%`);
   }
   /** `floor_init.evo`: one-line flavour on a tier change (once per tier, none for tier 0). Returns true if a notice was shown. */
@@ -207,8 +261,13 @@ export class Hud {
 
   // ───────── per-frame ─────────
   update(dt: number, s: HudState) {
-    this.dtLast = dt; this.t += dt; this.hurtT = Math.max(0, this.hurtT - dt * 1.6);
+    this.dtLast = dt; this.t += dt; this.hurtT = Math.max(0, this.hurtT - dt * 1.4);
+    this.tickToasts(dt);
     this.vignette.style.opacity = String(this.hurtT);
+    if (this.desatT > 0) {
+      this.desatT = Math.max(0, this.desatT - dt);
+      if (this.desatT <= 0) document.body.classList.remove("hurt-desat");
+    }
     const hpF = s.maxHp > 0 ? s.hp / s.maxHp : 0;
     this.lowvig.style.opacity = s.state === "alive" && hpF < 0.3 ? String(0.25 + Math.sin(this.t * (4 + (0.3 - hpF) * 14)) * 0.15 + (0.3 - hpF)) : "0";
 

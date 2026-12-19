@@ -76,12 +76,17 @@ export class EndScreen {
 export class Confirm {
   readonly el = h("div", { class: "sz-confirm hidden" });
   private res: ((v: boolean) => void) | null = null;
+  constructor() {
+    this.el.addEventListener("pointerdown", (e) => { if (e.target === this.el) this.dismiss(); });
+    window.addEventListener("keydown", (e) => { if (e.code === "Escape" && this.visible) { this.dismiss(); e.stopPropagation(); } }, true);
+  }
   get visible() { return !this.el.classList.contains("hidden"); }
   ask(title: string, body: string, ok = "Confirm", cancel = "Stay"): Promise<boolean> {
     this.res?.(false);
     clear(this.el);
     const done = (v: boolean) => { this.el.classList.add("hidden"); const r = this.res; this.res = null; r?.(v); };
     this.el.append(h("div", { class: "px confirmbox", role: "alertdialog", "aria-label": title },
+      h("button", { class: "xclose", type: "button", id: "confirm-close", "aria-label": "Close", on: { click: () => done(false) } }, "×"),
       h("div", { class: "rtitle small" }, title), h("p", null, body),
       h("div", { class: "rbtns" }, h("button", { class: "btn primary", id: "confirm-cancel", type: "button", "data-autofocus": "1", on: { click: () => done(false) } }, cancel), h("button", { class: "btn", id: "confirm-ok", type: "button", on: { click: () => done(true) } }, ok))));
     this.el.classList.remove("hidden");
@@ -116,7 +121,7 @@ export class UnlockToasts {
     this.timer = 0;
     if (this.drop()) this.queue.length = 0;
     if (!this.queue.length) return;
-    if (performance.now() < this.holdUntil || this.hold()) { this.timer = window.setTimeout(this.pump, 400); return; }
+    if (performance.now() < this.holdUntil || this.hold() || document.body.classList.contains("panel-open")) { this.timer = window.setTimeout(this.pump, 400); return; }
     if (this.phone && this.el.children.length > 0) { this.timer = window.setTimeout(this.pump, 400); return; } // wait for the visible one to leave
     this.add(this.queue.shift()!);
     if (this.queue.length) this.timer = window.setTimeout(this.pump, 700);

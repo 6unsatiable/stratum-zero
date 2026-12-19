@@ -20,3 +20,4 @@ export * from "./pacingCurve";
 export * from "./progression";
 export * from "./midrun";
 export * from "./notes";
+export * from "./props";

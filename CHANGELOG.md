@@ -5,6 +5,17 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- Merge review: HUD scare-window no longer hides or defers critical `warn` alerts (down / bleeding / empty / timber / foreman); only info toasts, tips and unlock cards wait. Scares Soft/Off now also drop the hurt desaturate pulse and phantom damage arcs (real hits keep a toned-down directional arc), and Off silences the heartbeat haptic. `hudCalm` and `combatFeedback` client tests are now part of `npm test -w client`.
+- Phone HUD buttons and toasts (`SQD`, `CHAT`, pause `II`, headlamp, unlock/mark toasts, tip bars) now hide cleanly while trade, workbench, altar, wall note, or elevator panels are open (`body.panel-open`) so nothing overlaps modal panels in portrait (`390x844`), landscape (`844x390`), or desktop (`1280x720`).
+- Touch interact button labels now shorten long prompts (`Take Quartz Cluster`, `Elevator dead: restore ...`, `Trade with the Lamplighter`, `Locked: needs the ...`) and clamp cleanly inside `.sz-interact` with `overflow: hidden` so text never spills outside the button at `844x390` or `390x844`.
+- Added visible, touch-sized (`>= 44×44 px`) `×` close buttons (plus tap-outside and `Esc` dismissal where missing) across popups and cards: wall note cards (`#note-card`), modal headers (Journal, Bestiary, Settings, Controls & Rules), trade/bench/altar panels, pause menu, confirm dialogs, contextual tip bars, training cards, unlock reveals, and the quick-chat wheel.
+- Solid floor props now block movement consistently on both server and client: added deterministic `shared/props.ts` shared by `shared/movement.ts`, `meshBuilder.ts`, `featureVisuals.ts`, and `server/systems/loot.ts` so crates, barrels, tall coal slabs, consoles, lift posts, alcove tables, machine-shop machines/benches, pump tanks, locker dens, breaker panels, and mid-run stalls (trader, workbench, altar) have matching solid colliders while leaving corridor centerlines clear and preserving floor layout hashes; non-solid floor debris (rocks, fallen timber, low rubble) stays visibly low and step-overable.
+- Teammates and mirror/water reflections now show each miner's currently held hotbar item and update live on hotbar switch: added optional `held?: string` (real shared hotbar item only, omitted when empty) to `snapshot.players`, synced `Avatar.setHeld` for both remote players and `selfAvatar`, fixed the third-person holding arm direction and item grips, and taught `MirrorRig` to rebuild proxies when a tracked avatar's held item changes.
+- First-person viewmodel item poses across all 28 items: removed the intrusive vertical left-arm grab on one-handed items (`pickaxe`, `shovel`, `road_flare`, `smoke_flare`, `med_kit`), fixed the two-handed left shoulder angle for `sledgehammer` and `blast_charge`, oriented `survey_compass`, `mine_log`, `gem_geode`, and `ore_chunk` toward the camera, scaled small handhelds for readability, and scaled grip root X offsets with aspect ratio so melee tools stay in frame in portrait (`390x844`), landscape (`844x390`), and desktop (`1280x720`).
+
 ## [0.6.1] - 2026-12-19
 
 ### Visuals
@@ -22,6 +33,12 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - Phones: "Mark earned" / journal toasts are queued while a trade, bench or altar panel or a wall note card is open (they used to overlap the trader text) and show once it closes. The touch interact button label auto-fits ("Trade" instead of an overflowing "TRADE WITH THE LAMPLIGHTER").
 - Trade / bench / altar panel: rows no longer squash and overlap on small screens, the panel is opaque (touch buttons bled through), and it sits below the top HUD buttons at 844x390 and 360x640.
 - Journal: the Wall notes list is styled (title, author, text), and `e2e/midrun.mjs` now checks it.
+
+### Changed
+- HUD calm (GB): added a 1-slot toast queue with scare-window suppression (hides toasts, tips, and unlock cards while a hostile is within 12 m or seen in the last 6 s, then drains queued items one at a time while dropping stale ones), unnamed first sight for unknown archetypes (`"something"` with no health bar or counter tip until first hit), folded the portrait-phone pack chip inline with the objective strip, and cut first-run training to the 4 action steps (move, lamp, loot, swing) with remaining concepts firing as one-line contextual hints.
+
+### Added
+- Combat feedback (GC): directional damage edge arcs (`client/src/ui/damageArc.ts`) rotated toward the attacker's world position relative to camera yaw, capped full-screen hurt wash (`<= 0.35` opacity) with a brief desaturate pulse, and a haptics module (`client/src/fx/haptics.ts`) covering hit, crit, hurt, pickup, last round, and low-HP heartbeat with a Settings > Access toggle (`haptics`, default on) and graceful iOS fallback.
 
 ## [0.6.0] - 2026-12-19
 

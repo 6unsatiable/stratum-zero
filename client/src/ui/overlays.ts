@@ -9,7 +9,7 @@ export class Modal {
   private bodyEl = h("div", { class: "modal-body" });
   onClose: (() => void) | null = null;
   constructor() {
-    const close = h("button", { class: "btn small", type: "button", on: { click: () => this.close() } }, "Close");
+    const close = h("button", { class: "btn small modal-close", type: "button", "aria-label": "Close", on: { click: () => this.close() } }, "× Close");
     this.box.append(h("div", { class: "modal-head" }, this.titleEl, close), this.bodyEl);
     this.el.append(this.box);
     this.el.addEventListener("pointerdown", (e) => { if (e.target === this.el) this.close(); });
@@ -92,12 +92,14 @@ export class PausePanel {
   onLeave: () => void = () => {};
   constructor() {
     this.el.append(h("div", { class: "px pausebox" },
+      h("button", { class: "xclose", type: "button", id: "pause-close", "aria-label": "Close pause menu", on: { click: () => this.onResume() } }, "×"),
       h("div", { class: "rtitle" }, "PAUSED"),
       h("div", { class: "rsub" }, "The mine does not pause. Your squad is still down here."),
       h("button", { class: "btn primary", id: "resume-btn", type: "button", on: { click: () => this.onResume() } }, "Resume"),
       h("button", { class: "btn", type: "button", on: { click: () => this.onHelp() } }, "Controls & Rules"),
       h("button", { class: "btn", type: "button", on: { click: () => this.onSettings() } }, "Settings"),
       h("button", { class: "btn ghost", type: "button", on: { click: () => this.onLeave() } }, "Abandon Descent")));
+    this.el.addEventListener("pointerdown", (e) => { if (e.target === this.el) this.onResume(); });
   }
   show(v: boolean) { this.el.classList.toggle("hidden", !v); }
   get visible() { return !this.el.classList.contains("hidden"); }

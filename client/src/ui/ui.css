@@ -393,3 +393,33 @@ body.reduce-flicker .lamppip.low i { animation: none; }
 .leavewarn .lw-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: var(--amber); transform-origin: left; transform: scaleX(var(--p, 1)); }
 .ebtn.armed { border-color: #ff7a5a; box-shadow: 0 0 0 2px #ff7a5a; }
 body.mobile .leavewarn { top: 9%; font-size: .85em; }
+
+/* touch-sized close X buttons across popups, cards and modals (>= 44x44px) */
+.pausebox, .confirmbox { position: relative; }
+#ui .xclose { position: absolute; top: 4px; right: 4px; min-width: 44px; min-height: 44px; display: grid; place-items: center; padding: 0; background: #1c1914; border: 2px solid var(--line); color: var(--bone); font: bold 22px/1 "Courier New", monospace; cursor: pointer; pointer-events: auto; }
+#ui .xclose:hover, #ui .xclose:focus-visible { border-color: var(--amber); color: var(--amber); }
+#ui .modal-close { min-width: 44px; min-height: 44px; }
+.hintbar { align-items: center !important; }
+#ui .hb-close { flex: none; margin: -.28em -.7em -.28em .25em; min-width: 44px; min-height: 44px; display: grid; place-items: center; background: transparent; border: 0; border-left: 1px solid rgba(168, 210, 224, .35); color: var(--ice); font: bold 20px/1 "Courier New", monospace; cursor: pointer; pointer-events: auto; }
+#ui .hb-close:hover, #ui .hb-close:focus-visible { background: rgba(168, 210, 224, .16); color: #fff; }
+#ui .tu-close { flex: none; margin: -.35em -.45em -.35em .3em; min-width: 44px; min-height: 44px; display: grid; place-items: center; background: transparent; border: 0; color: var(--bone); font: bold 22px/1 "Courier New", monospace; cursor: pointer; pointer-events: auto; }
+#ui .tu-close:hover, #ui .tu-close:focus-visible { color: var(--amber); }
+#ui .cw-label { min-width: 44px; min-height: 44px; cursor: pointer; pointer-events: auto; }
+
+/* hide overlapping HUD controls & toasts while a trade / bench / altar / note / elevator panel is open */
+body.panel-open .chatbtn,
+body.panel-open .pausebtn,
+body.panel-open .sz-lamp,
+body.panel-open .netq,
+body.panel-open .hud .toasts,
+body.panel-open .unlocks,
+body.panel-open .hintbar { opacity: 0 !important; pointer-events: none !important; visibility: hidden !important; }
+body.mobile.panel-open .trade { z-index: 50; }
+body.mobile.panel-open .notecard { z-index: 50; }
+
+/* B10: directional damage edge arcs + short hurt desaturate */
+.dmg-arcs { position: fixed; inset: 0; pointer-events: none; z-index: 22; overflow: hidden; }
+.dmg-arc { position: absolute; left: 50%; top: 50%; width: min(64vmin, 420px); height: min(64vmin, 420px); display: none; pointer-events: none; will-change: opacity, transform; }
+.dmg-arc::before { content: ""; position: absolute; left: 50%; top: 0; width: 42%; height: 14px; transform: translateX(-50%); background: linear-gradient(180deg, rgba(215, 34, 24, .92) 0%, rgba(215, 34, 24, 0) 100%); border-top: 3px solid #ff5a4a; border-radius: 50% 50% 0 0 / 100% 100% 0 0; box-shadow: 0 0 12px rgba(200, 20, 12, .55); }
+.dmg-arc.phantom::before { background: linear-gradient(180deg, rgba(124, 255, 192, .85) 0%, rgba(124, 255, 192, 0) 100%); border-top-color: #9effd2; box-shadow: 0 0 12px rgba(80, 220, 150, .45); }
+body.hurt-desat #game { filter: saturate(0.55) contrast(1.06); }

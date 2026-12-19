@@ -5,7 +5,7 @@ import { h, clear } from "./dom";
 export class ChatWheel {
   readonly el = h("div", { class: "cwheel hidden", "aria-hidden": "true" });
   private ring = h("div", { class: "cring" });
-  private label = h("div", { class: "cw-label" }, "Quick chat");
+  private label = h("button", { class: "cw-label", type: "button", "aria-label": "Close quick chat" }, "×");
   private btns: HTMLElement[] = [];
   private vx = 0; private vy = 0; private sel = -1;
   open = false;
@@ -20,9 +20,11 @@ export class ChatWheel {
       b.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); this.select(i); this.commit(); });
       this.btns.push(b); this.ring.append(b);
     });
+    this.label.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); this.close(); });
     this.ring.append(this.label);
     this.el.append(this.ring);
     this.el.addEventListener("pointerdown", (e) => { if (e.target === this.el) this.close(); });
+    window.addEventListener("keydown", (e) => { if (e.code === "Escape" && this.open) { this.close(); e.stopPropagation(); } }, true);
   }
 
   show() { this.open = true; this.vx = this.vy = 0; this.select(-1); this.el.classList.remove("hidden"); }
@@ -43,7 +45,7 @@ export class ChatWheel {
   private select(i: number) {
     this.sel = i;
     this.btns.forEach((b, k) => b.classList.toggle("on", k === i));
-    this.label.textContent = i >= 0 ? PHRASES[i]!.text : "Quick chat";
+    this.label.textContent = i >= 0 ? PHRASES[i]!.text : "×";
   }
 }
 
