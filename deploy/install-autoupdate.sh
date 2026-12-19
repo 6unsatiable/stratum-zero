@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run once as root inside the LXC: installs a 1-minute auto-update timer.
+# Run once as root inside the LXC: installs a 30-second auto-update timer (each tick is one cheap git ls-remote when nothing changed).
 set -euo pipefail
 APP=${APP:-/opt/stratum-zero/app}
 USER_=${APP_USER:-stratum}; DATA_DIR=${DATA_DIR:-/var/lib/stratum}
@@ -23,7 +23,8 @@ cat > /etc/systemd/system/stratum-update.timer <<UNIT
 Description=Poll GitHub for Stratum Zero updates
 [Timer]
 OnBootSec=1min
-OnUnitActiveSec=1min
+OnUnitActiveSec=30s
+AccuracySec=5s
 [Install]
 WantedBy=timers.target
 UNIT

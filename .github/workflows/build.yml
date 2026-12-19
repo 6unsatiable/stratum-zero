@@ -1,0 +1,43 @@
+# Builds client/dist on CI for the production branch and publishes it as a release asset, so deploy/auto-update.sh can
+# download it instead of building on the (small) LXC. Entirely optional: when this workflow is missing, failing or late the
+# updater falls back to a local build. Release tag: client-<commit sha>; assets: client-dist.tar.gz + client-dist.sha256.
+name: Build client
+on:
+  push:
+    branches: [claude/optimistic-mayer-e4vozq]
+permissions:
+  contents: write
+concurrency:
+  group: build-client
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build -w shared
+      - run: npm run build -w client
+      - name: Package dist
+        run: |
+          echo "$GITHUB_SHA" > client/dist/BUILD_COMMIT
+          tar -czf client-dist.tar.gz -C client/dist .
+          sha256sum client-dist.tar.gz | awk '{print $1"  client-dist.tar.gz"}' > client-dist.sha256
+      - name: Publish release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "client-$GITHUB_SHA" client-dist.tar.gz client-dist.sha256 \
+            --target "$GITHUB_SHA" --title "client $GITHUB_SHA" --notes "Prebuilt client/dist for $GITHUB_SHA (used by deploy/auto-update.sh)" --prerelease
+      - name: Prune old builds (keep newest 20)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --limit 200 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName|startswith("client-"))] | sort_by(.createdAt) | reverse | .[20:][] | .tagName' \
+            | while read -r tag; do gh release delete "$tag" --cleanup-tag --yes || true; done

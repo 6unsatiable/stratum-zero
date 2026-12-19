@@ -113,6 +113,22 @@ export class AccountStore {
     return a;
   }
 
+  /** Remove throwaway accounts created by deploy/smoke-test.sh (name prefix "smoke_") once they are older than maxAgeMs. */
+  pruneSmokeAccounts(maxAgeMs = 600_000): number {
+    const now = Date.now();
+    let n = 0;
+    for (const a of [...this.accounts.values()]) {
+      if (!a.username.toLowerCase().startsWith("smoke_") || now - a.createdAt < maxAgeMs) continue;
+      // never delete a real player who happens to use the prefix: only key-only accounts with zero progress
+      if (a.passHash !== null || a.run || JSON.stringify(a.meta) !== JSON.stringify(emptyMeta())) continue;
+      this.accounts.delete(a.id); this.byName.delete(a.username.toLowerCase()); this.byKey.delete(a.keyHash);
+      for (const [k, s] of this.sessions) if (s.accountId === a.id) this.sessions.delete(k);
+      n++;
+    }
+    if (n) this.touch();
+    return n;
+  }
+
   createSession(accountId: string): string {
     const token = newSessionToken();
     this.sessions.set(sha256(token), { accountId, exp: Date.now() + SESSION_TTL_MS });

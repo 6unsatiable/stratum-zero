@@ -12,6 +12,13 @@ First-person co-op (1–4) split-reality extraction horror roguelike for browser
 4. **Before finishing any ticket:** `npm run typecheck` and `npm run build` (root runs all workspaces). Any `shared/protocol.ts` change must update `server/rooms/validate.ts`, the `GameRoom` handlers, and `client/src/net/wsClient.ts` together.
 5. Server authority: Lucidity, damage, loot, banking, cash, upgrades, achievements are server-side. Client prediction only for movement (shared `stepPlayer`).
 
+## 2b. Standing speedups (approved by the owner: ALWAYS apply, no need to ask again)
+- **Fast checks:** `npm run test:quick` (~10 s: typecheck, shared tests, accounts, bot, run concurrently) while iterating; `npm run test:unit` (all shared+server unit tests in parallel, ~30 s) before committing; full `typecheck`/`build`/`test:leak` before finishing. CI (`.github/workflows/ci.yml`) runs typecheck, build, test:quick, test:unit, test:leak with the npm cache.
+- **Worktrees:** use `scripts/worktree.sh <dir> [branch] [base]` (clones `node_modules` copy-on-write when the lockfile matches, else `npm ci --prefer-offline`; never copy Playwright browsers, share `PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers`).
+- **E2E:** `npm run test:e2e:parallel` (balanced `SHARD=i/n` slices of `e2e/playthrough.mjs` plus `e2e/features.mjs`, one shared client build, separate servers/ports; `SHARDS=n`). Single shard: `SHARD=2/3 node e2e/playthrough.mjs`. Run a single scenario by name for quick UI checks. Heavy swiftshader timing checks flake when oversubscribed: rerun the failing scenario alone before assuming a bug.
+- **Deploys are incremental:** docs-only pushes do not rebuild or restart; client-only pushes do not restart the server; `npm ci` only on `package-lock.json` changes; restarts wait (up to 10 min) for rooms to empty and show players a notice; CI-built client is used when available; 30 s poll. Keep changes to `deploy/auto-update.sh` compatible with this (see `docs/OPS.md` "Fast deploys"). Prefer splitting docs/test commits from runtime commits so deploys stay cheap, and avoid touching `shared/` for client-only work.
+- The e2e/worktree helpers and updater changes are the owner's standing preference; extend them rather than bypassing them.
+
 ## 3. Repo map
 ```
 shared/        protocol.ts (WS contract) · constants.ts (tuningFor difficulty table, tick, biomes) · items.ts (ITEMS, UPGRADES)
@@ -46,7 +53,8 @@ docs/art/      banner, enemy sprites/cards, screenshots
 | `npm test` | shared (levelGen/features/meta) + server (bot, world, social, accounts) |
 | `npm run test:leak` | split-reality leak audit (~40 s) |
 | `npm run test:accounts` / `test:social` / `test:audio` | focused suites |
-| `npm run test:e2e` | full Playwright playthrough (~8 min, heavy; run alone, not in parallel) · `test:e2e:features` |
+| `npm run test:quick` / `test:unit` | ~10 s typecheck+fast tests / all unit tests in parallel |
+| `npm run test:e2e` | full Playwright playthrough (~8 min, heavy) · `test:e2e:features` · `test:e2e:parallel` (sharded, concurrent; `SHARD=i/n` works on both runners) |
 | `npm run bench -w server` | snapshot bandwidth bench |
 | `STRATUM_TEST=1` | enables `/__test/*` HTTP hooks (state, lucidity, spawn, teleport, collapse, give, …) used by tests; never set in prod |
 Env: `PORT`, `ALLOWED_ORIGIN` (comma list), `TRUST_PROXY`, `MAX_CONN_PER_IP`, `DATA_DIR` (accounts/saves; prod `/var/lib/stratum`), `ADMIN_TOKEN`, `STRATUM_FULL_ITEMS=1` (disable delta sync).
@@ -62,7 +70,7 @@ Playwright + Chromium are preinstalled in the Claude cloud sandbox; use swiftsha
 
 ## 6. Deployment (production)
 - Host: Proxmox LXC CT 131 `stratum` (192.168.1.79, DHCP — reserve it). Debian 12, Node 22, nginx serving `client/dist` on :80 and proxying `/ws`, `/api`, `/health` to the Node server on :8080 (systemd `stratum.service`, `DATA_DIR=/var/lib/stratum`). Zoraxy has ONE rule `stratum.noahs.world` → `:80` (no virtual directories), Cloudflare in front.
-- **Auto-deploy is pull-based:** `stratum-update.timer` (≈every 1–2 min) runs `/usr/local/bin/stratum-update` (copy of `deploy/auto-update.sh`): fetch tracked branch → `npm ci` → typecheck → build → restart → health check → rollback + bad-commit marker on failure. **Pushing to the tracked branch (currently `claude/optimistic-mayer-e4vozq`; switch `BRANCH` in the unit/script to `main` after merge) deploys within minutes.** Agents cannot reach the LAN; they deploy by pushing.
+- **Auto-deploy is pull-based:** `stratum-update.timer` (every 30 s; a no-change tick is one `git ls-remote`) runs `/usr/local/bin/stratum-update` (copy of `deploy/auto-update.sh`): fetch tracked branch → pick deploy mode from the changed paths (docs-only / client-only / full; `npm ci` only if the lockfile changed) → typecheck → build (or CI prebuilt client) → wait for rooms to empty → restart → health check → smoke → rollback (always full) + bad-commit marker on failure. **Pushing to the tracked branch (currently `claude/optimistic-mayer-e4vozq`; switch `BRANCH` in the unit/script to `main` after merge) deploys within minutes.** Agents cannot reach the LAN; they deploy by pushing.
 - Git in `/opt/stratum-zero/app` must run as the `stratum` user (`runuser -u stratum -- git …`); root-owned files in `.git` break the updater (the script now self-heals ownership).
 - Backups: `deploy/install-backup.sh` (nightly 03:17 UTC, 14-day retention) + `stratum-restore`. Details: `docs/DEPLOY_LXC.md`, `docs/OPS.md`.
 - Docker alternative: `docker-compose.yml`, `server/Dockerfile`, `client/Dockerfile` (never validated with a daemon).
@@ -85,7 +93,8 @@ Playwright + Chromium are preinstalled in the Claude cloud sandbox; use swiftsha
 - A fun/fear improvement backlog was being generated (4 lenses: fear, combat feel, co-op/progression, juice); check recent commits / `docs/` for the resulting plan.
 
 ## 9. How to verify a change
-1. `npm run typecheck && npm run build && npm test && npm run test:leak`.
+0. While iterating: `npm run test:quick`.
+1. `npm run typecheck && npm run build && npm run test:unit && npm run test:leak` (`npm test` is the serial equivalent).
 2. UI/visual: run `npx tsx server/index.ts` + `npx vite` in `client/`, drive with Playwright (see `e2e/lib.mjs`: `openGame`, `registerAccount`, `passAuthGate`), screenshot at 1280×720, 390×844, 844×390 and LOOK at them.
 3. Gameplay/netcode: `STRATUM_TEST=1` hooks + `server/test/bot.ts` patterns; verify no private ids appear in B's frames.
 4. Push to the tracked branch → watch `https://stratum.noahs.world/health` for the new `commit` once the updater writes `deployed-version`.
