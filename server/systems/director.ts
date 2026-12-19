@@ -103,7 +103,7 @@ export class Director {
   get spawnsAllowed(): boolean { return this.room.tick >= this.restUntil && !this.graceActive; }
 
   /** Items a player holds (hotbar + pack): any increase counts as a pickup. */
-  private itemCount(p: { hotbar: unknown[]; pack: unknown[] }): number { return (p.hotbar?.length ?? 0) + (p.pack?.length ?? 0); }
+  private itemCount(p: { hotbar: Array<{ itemId?: string; count?: number }>; pack: Array<{ count?: number }> }): number { let n = 0; for (const s of p.hotbar ?? []) if (s.itemId !== "") n++; for (const s of p.pack ?? []) n += Math.max(1, s.count ?? 1); return n; }
 
   /** True while hostile AI must hold still: grace window, or the grace Husk before a player is within GRACE_HUSK_WAKE_M. */
   holdsHostile(e: { id: string; scope: string }): boolean {

@@ -1,7 +1,7 @@
 import type { WebSocket } from "ws";
 import { emptyMeta, type AccountMeta } from "../accounts/store";
 import {
-  BASE_PACK, HOTBAR_SLOTS, ITEMS, UPGRADES, MAX_LUCIDITY, ItemDeltaEncoder, emptyRunStats,
+  BASE_PACK, HOTBAR_SLOTS, ITEMS, UPGRADES, MAX_LUCIDITY, ItemDeltaEncoder, emptyRunStats, packValue, slotValue as sharedSlotValue, type InvState,
   type CharacterConfig, type EnemyId, type InventorySlot, type RunMode, type RunStats, type ScarePref, type ServerMsg, type StatusTag,
 } from "@stratum/shared";
 
@@ -197,12 +197,15 @@ export function startingHotbar(p: Pick<Player, "upgrades">): InventorySlot[] {
   return bar;
 }
 
-export const slotValue = (s: InventorySlot): number => s.value ?? ITEMS[s.itemId]?.value ?? 0;
+/** Cash value of a whole pack slot (all units in it). See shared/inventory.ts for the stacking rules. */
+export const slotValue = sharedSlotValue;
+
+/** Working view of a player's inventory for the shared pure rules (shared/inventory.ts). Write it back with `applyInv`. */
+export function invView(p: Pick<Player, "hotbar" | "pack" | "character" | "upgrades">): InvState { return { hotbar: p.hotbar, pack: p.pack, cap: packCapFor(p) }; }
+export function applyInv(p: Pick<Player, "hotbar" | "pack">, v: InvState): void { p.hotbar = v.hotbar; p.pack = v.pack; }
 
 export function carriedValue(p: Pick<Player, "pack">): number {
-  let v = 0;
-  for (const s of p.pack) v += slotValue(s);
-  return v;
+  return packValue(p.pack);
 }
 
 export function resetPlayerForRun(p: Player): void {

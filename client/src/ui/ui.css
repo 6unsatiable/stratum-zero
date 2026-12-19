@@ -184,6 +184,8 @@ body { margin: 0; -webkit-tap-highlight-color: transparent; }
 .packgrid { display: grid; grid-template-columns: repeat(5, 1.9em); gap: 2px; }
 .pc { width: 1.9em; height: 1.9em; background: #14110d; border: 1px solid #2a2620; display: flex; align-items: center; justify-content: center; }
 .pc.full { border-color: #6a6450; background: #1e1a12; } .pc .ico { width: 1.6em; height: 1.6em; }
+.pc { position: relative; } .pc .pn { position: absolute; right: 0; bottom: -1px; font-size: .62em; color: #e8d070; text-shadow: 1px 1px 0 #000; pointer-events: none; }
+.invbtn { display: none; }
 .cashrow { display: flex; justify-content: space-between; gap: 1em; font-size: .85em; } .cashrow div { display: flex; flex-direction: column; } .cashrow b { font-size: 1.15em; }
 .carried { color: #e8d070; } .banked { color: #7cd68a; } .lost { color: #d86a5a; }
 
@@ -413,6 +415,11 @@ body.panel-open .sz-lamp,
 body.panel-open .netq,
 body.panel-open .hud .toasts,
 body.panel-open .unlocks,
+body.inv-open .chatbtn,
+body.inv-open .pausebtn,
+body.inv-open .sz-lamp,
+body.inv-open .netq,
+body.inv-open .hintbar,
 body.panel-open .hintbar { opacity: 0 !important; pointer-events: none !important; visibility: hidden !important; }
 body.mobile.panel-open .trade { z-index: 50; }
 body.mobile.panel-open .notecard { z-index: 50; }

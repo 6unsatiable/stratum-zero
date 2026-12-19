@@ -4,6 +4,7 @@ export interface ItemDef {
   damage?: number; chargedDamage?: number; crit?: number; noise: number; // metres
   lucidityCost?: number; // instant spike on firing
   range?: number; value?: number; lucidityDrain?: number; // loot: carried drain /s
+  /** Hotbar tools: stack cap. Loot: how many share ONE pack slot (ores, gems, minerals; relics and cursed idols never stack). */
   maxStack?: number;
   /** Passive carry effect while in the hotbar (gas mask). */
   passive?: boolean;
@@ -30,13 +31,13 @@ export const ITEMS: Record<string, ItemDef> = {
   key_brass:      { id: "key_brass", name: "Brass Key", category: "quest", noise: 0, desc: "Opens brass locked doors." },
   fuse:           { id: "fuse", name: "Breaker Fuse", category: "quest", noise: 0, desc: "Restores power to the freight elevator at the breaker panel." },
   // loot
-  scrap_copper:   { id: "scrap_copper", name: "Scrap Copper", category: "loot", noise: 0, value: 25 },
-  quartz_cluster: { id: "quartz_cluster", name: "Quartz Cluster", category: "loot", noise: 0, value: 60 },
+  scrap_copper:   { id: "scrap_copper", name: "Scrap Copper", category: "loot", noise: 0, value: 25, maxStack: 10 },
+  quartz_cluster: { id: "quartz_cluster", name: "Quartz Cluster", category: "loot", noise: 0, value: 60, maxStack: 8 },
   survey_compass: { id: "survey_compass", name: "Vintage Survey Compass", category: "loot", noise: 0, value: 140 },
   mine_log:       { id: "mine_log", name: "Redacted Mine Log", category: "loot", noise: 0, value: 220 },
   obsidian_eye:   { id: "obsidian_eye", name: "Obsidian Eye Relic", category: "loot", noise: 0, value: 450, lucidityDrain: 0.3 },
-  ore_chunk:      { id: "ore_chunk", name: "Rich Ore Chunk", category: "loot", noise: 0, value: 85 },
-  gem_geode:      { id: "gem_geode", name: "Gem Geode", category: "loot", noise: 0, value: 260 },
+  ore_chunk:      { id: "ore_chunk", name: "Rich Ore Chunk", category: "loot", noise: 0, value: 85, maxStack: 6 },
+  gem_geode:      { id: "gem_geode", name: "Gem Geode", category: "loot", noise: 0, value: 260, maxStack: 5 },
   shrine_idol:    { id: "shrine_idol", name: "Chalk Idol", category: "loot", noise: 0, value: 520, lucidityDrain: 0.5 },
   // depth batch (append-only; crafted / trader-only, never in the weighted loot tables)
   rivet_gun_plus: { id: "rivet_gun_plus", name: "Overbored Rivet Gun", category: "ranged", damage: 48, noise: 30, lucidityCost: 2.5, range: 14, desc: "Bored out at the bench. Hits harder, shouts louder." },

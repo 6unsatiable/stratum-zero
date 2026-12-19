@@ -1,5 +1,5 @@
 import { prefs } from "../game/prefs";
-import { ITEMS, type InventorySlot } from "@stratum/shared";
+import { ITEMS, stackMax, type InventorySlot } from "@stratum/shared";
 import { h, money, clear } from "./dom";
 import { itemIcon } from "./icons";
 import { isMobileDevice } from "../engine/device";
@@ -87,6 +87,8 @@ export class Hud {
   private chipCash = h("b", { class: "pchipcash" }, "$0");
   private packCount = h("span", { class: "pcount" });
   private packOpenT = 0;
+  /** the PACK readout / bag button was tapped */
+  onOpenInventory: () => void = () => {};
   // top
   private floorEl = h("div", { class: "floorinfo" });
   private collapseEl = h("div", { class: "collapse" });
@@ -149,8 +151,10 @@ export class Hud {
     }
     this.hotbar.append(this.itemName);
     // phones: the pack is a small corner chip (PACK n/m + carried cash) that expands on tap and folds itself away again
-    this.packEl.append(h("div", { class: "packh", role: this.mobile ? "button" : undefined, "aria-expanded": "false" }, h("span", { class: "k" }, "PACK"), this.packCount, this.chipCash), this.packGrid, this.cashRow);
-    if (this.mobile) this.packEl.addEventListener("click", () => this.togglePack());
+    // tapping the PACK readout (or the bag button beside it) opens the inventory screen; the old fold-out grid is gone on phones
+    this.packEl.append(h("div", { class: "packh", role: this.mobile ? "button" : undefined, "aria-label": this.mobile ? "Open inventory" : undefined }, h("span", { class: "k" }, "PACK"), this.packCount, this.chipCash,
+      h("button", { class: "invbtn", type: "button", id: "hud-inv", "aria-label": "Open inventory", on: { click: (e: Event) => { e.stopPropagation(); this.onOpenInventory(); } } }, h("span", null, "BAG"))), this.packGrid, this.cashRow);
+    if (this.mobile) this.packEl.addEventListener("click", () => this.onOpenInventory());
     this.collapseEl.append(h("div", { class: "cbar" }, this.collapseFill), this.collapseTxt);
     this.promptEl.append(h("span", { class: "pk" }, "E"), h("span", { class: "pt" }));
     this.downEl.append(this.downTitle, h("div", { class: "dbar" }, this.downBar), this.downSub);
@@ -408,7 +412,7 @@ export class Hud {
   }
 
   private updatePack(s: HudState) {
-    const key = s.pack.map((p) => p.itemId).join(",") + `|${s.packCap}`;
+    const key = s.pack.map((p) => `${p.itemId}:${p.count}`).join(",") + `|${s.packCap}`;
     if (key !== this.packKey) {
       this.packKey = key;
       clear(this.packGrid);
@@ -416,6 +420,7 @@ export class Hud {
         const sl = s.pack[i];
         const c = h("div", { class: `pc${sl?.itemId ? " full" : ""}`, title: sl?.itemId ? ITEMS[sl.itemId]?.name : "empty" });
         if (sl?.itemId) c.append(itemIcon(sl.itemId));
+        if (sl && sl.count > 1 && stackMax(sl.itemId) > 1) c.append(h("b", { class: "pn" }, `x${sl.count}`));
         this.packGrid.append(c);
       }
       this.packCount.textContent = `${s.pack.length}/${s.packCap}`;
