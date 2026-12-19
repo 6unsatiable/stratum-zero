@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- Banking ceremony in the Freight Elevator panel: depositing loot animates the `BANKED` counter roll-up, flashes a `HOIST SEALED +$...` stamp, and highlights `HOIST SENT` (`client/src/ui/overlays.ts`, `bankCeremony.ts`).
+
 ## [0.8.0] - 2026-12-19
 
 Gemini authored the rank-recap, impact-audio, blackout-foreman, loot-contracts and dread-card-art work (branches merged and reviewed by Claude).

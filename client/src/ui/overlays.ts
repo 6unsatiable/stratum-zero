@@ -1,5 +1,6 @@
 import { pushMultiplier } from "@stratum/shared";
 import { h, clear, money } from "./dom";
+import { bankDeltaCeremony, ensureBankCeremonyCss } from "./bankCeremony";
 
 /** Generic modal (settings / help / confirm). Closes on Escape or backdrop click. */
 export class Modal {
@@ -59,29 +60,55 @@ export class ElevatorPanel {
   readonly el = h("div", { class: "elev hidden" });
   onChoice: (c: "bank" | "push" | "extract") => void = () => {};
   private key = "";
+  private prevBanked: number | null = null;
+  private rollRaf = 0;
+  private ceremonyUntil = 0;
+  private lastDelta = 0;
   update(d: ElevatorData | null) {
-    if (!d || !d.open) { this.el.classList.add("hidden"); this.key = ""; return; }
+    if (!d || !d.open) {
+      this.el.classList.add("hidden"); this.key = ""; this.prevBanked = null;
+      if (this.rollRaf) { cancelAnimationFrame(this.rollRaf); this.rollRaf = 0; }
+      return;
+    }
+    ensureBankCeremonyCss();
+    const delta = bankDeltaCeremony(this.prevBanked, d.banked);
+    const fromBanked = this.prevBanked ?? d.banked;
+    this.prevBanked = d.banked;
+    if (delta > 0) { this.lastDelta = delta; this.ceremonyUntil = performance.now() + 1500; }
     const k = JSON.stringify(d);
     this.el.classList.remove("hidden");
     if (k === this.key) return;
     this.key = k;
     const m = d.multiplier, nm = pushMultiplier(d.floor + 2);
     const bankNow = Math.round(d.carried * m), extractNow = d.banked + bankNow;
+    const justBanked = performance.now() < this.ceremonyUntil && this.lastDelta > 0;
     const btn = (cls: string, key: string, title: string, sub: string, risk: string, choice: "bank" | "push" | "extract", disabled = false) =>
-      h("button", { class: `ebtn ${cls}${d.armed === choice ? " armed" : ""}`, type: "button", disabled, on: { click: () => this.onChoice(choice) } },
+      h("button", { class: `ebtn ${cls}${d.armed === choice ? " armed" : ""}${cls === "bank" && justBanked ? " just-banked" : ""}`, type: "button", disabled, on: { click: () => this.onChoice(choice) } },
         h("span", { class: "ek" }, key), h("span", { class: "et" }, h("b", null, title), h("span", { class: "es" }, sub), h("span", { class: "er" }, risk)));
+    const bankedEl = h("b", { class: `banked${justBanked ? " rolling" : ""}` }, money(delta > 0 ? fromBanked : d.banked));
     clear(this.el);
     this.el.append(
       h("div", { class: "px elev-box" },
         h("div", { class: "elev-h" }, h("div", null, h("span", { class: "k" }, "FREIGHT ELEVATOR"), h("b", null, ` LEVEL ${d.floor}`)), h("div", { class: "mult" }, `x${m.toFixed(1)}`)),
         h("div", { class: "elev-cash" },
           h("div", null, h("span", { class: "k" }, "CARRIED"), h("b", { class: "carried" }, money(d.carried))),
-          h("div", null, h("span", { class: "k" }, "BANKED"), h("b", { class: "banked" }, money(d.banked)))),
-        btn("bank", "B", "BANK", d.carried > 0 ? `Send your loot up: +${money(bankNow)} (${money(d.carried)} x${m.toFixed(1)}).` : "Nothing to bank yet.", "Safe even if the squad wipes. Everyone in the lift banks.", "bank", d.carried <= 0),
+          h("div", null, h("span", { class: "k" }, "BANKED"), bankedEl),
+          justBanked ? h("span", { class: "bank-ceremony-badge" }, `HOIST SEALED +${money(this.lastDelta)}`) : null),
+        btn("bank", "B", justBanked ? "HOIST SENT" : "BANK", d.carried > 0 ? `Send your loot up: +${money(bankNow)} (${money(d.carried)} x${m.toFixed(1)}).` : justBanked ? "Secured in the surface vault." : "Nothing to bank yet.", "Safe even if the squad wipes. Everyone in the lift banks.", "bank", d.carried <= 0),
         d.final
           ? btn("push", "N", "THE BOTTOM", "The mine ends here. There is nothing deeper to push to.", "Extract to take your haul home.", "push", true)
           : btn("push", "N", "PUSH DEEPER", `Descend to floor ${d.floor + 1} keeping everything. Next lift pays x${nm.toFixed(1)}.`, "Takes the WHOLE squad down. Unbanked loot is lost if you die.", "push"),
         btn("extract", "X", "EXTRACT", `End the run and go home with ${money(extractNow)}.`, "Safe. Ends the run for the whole squad: everyone alive is paid out.", "extract")));
+    if (delta > 0) {
+      if (this.rollRaf) cancelAnimationFrame(this.rollRaf);
+      const t0 = performance.now();
+      const step = () => {
+        const p = Math.min(1, (performance.now() - t0) / 900), e = 1 - (1 - p) ** 3;
+        bankedEl.textContent = money(Math.round(fromBanked + delta * e));
+        if (p < 1) this.rollRaf = requestAnimationFrame(step); else this.rollRaf = 0;
+      };
+      this.rollRaf = requestAnimationFrame(step);
+    }
   }
 }
 
