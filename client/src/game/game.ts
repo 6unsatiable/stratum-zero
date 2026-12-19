@@ -899,7 +899,7 @@ export class Game {
   private toggleInventory(open = !this.inv.isOpen) {
     if (this.mode !== "run") return;
     if (!open) { this.closeInventory(); return; }
-    if (this.inv.isOpen || this.uiBlock || this.snap?.self.state !== "alive") return;
+    if (this.inv.isOpen || this.uiBlock || this.tradeOpen || this.trade.noteOpen || this.snap?.self.state !== "alive") return; // never stacked on the trader (its sell lines are slot indices)
     this.inv.open(this.invSnap());
     if (!isMobileDevice) { this.lockWanted = true; this.input.exitPointerLock(); }
   }
@@ -1122,7 +1122,7 @@ export class Game {
     this.leaveWarn.tick();
     this.pings = this.pings.filter((p) => p.until > performance.now());
     if (this.inv.isOpen) {
-      if (this.uiBlock || state !== "alive" || !self) this.closeInventory(false);
+      if (this.uiBlock || this.tradeOpen || state !== "alive" || !self) this.closeInventory(false); // a trader panel opening takes over the screen
       else { const is = this.invSnap(); if (is) this.inv.update(is); }
     }
     const showHint = !isMobileDevice && !this.uiBlock && !this.inv.isOpen && document.pointerLockElement !== this.canvas && !this.elevatorOpen && !this.tradeOpen && this.mode === "run" && !this.shell.wheel.open;

@@ -264,7 +264,8 @@ export class MidrunRuntime {
   /** count of an item across pack (loot) and hotbar (tools) */
   private count(p: Player, itemId: string): number {
     let n = 0;
-    n += packUnits(p.pack, itemId);
+    // a gun's `count` is its rounds, not units: one gun in the pack is one weapon (same rule as the hotbar below)
+    if (ITEMS[itemId]?.category === "ranged") { for (const s of p.pack) if (s.itemId === itemId) n++; } else n += packUnits(p.pack, itemId);
     for (const s of p.hotbar) if (s.itemId === itemId) n += ITEMS[itemId]?.category === "ranged" ? 1 : s.count;
     return n;
   }
@@ -353,7 +354,10 @@ export class MidrunRuntime {
     let rounds = 0;
     for (const i of r.inputs) {
       let need = i.n;
-      need -= packTake(p.pack, i.itemId, need).taken;
+      if (ITEMS[i.itemId]?.category === "ranged") {
+        // consume the WHOLE weapon (and carry its rounds over), never "n rounds" off it
+        for (let k = p.pack.length - 1; k >= 0 && need > 0; k--) if (p.pack[k]!.itemId === i.itemId) { rounds = p.pack[k]!.count; p.pack.splice(k, 1); need--; }
+      } else need -= packTake(p.pack, i.itemId, need).taken;
       for (const s of p.hotbar) {
         if (need <= 0 || s.itemId !== i.itemId) continue;
         if (ITEMS[i.itemId]?.category === "ranged") { rounds = s.count; s.itemId = ""; s.count = 0; need--; continue; }

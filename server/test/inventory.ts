@@ -388,6 +388,52 @@ async function partB() {
   check(ti.pack[0]?.count === 2 && ti.banked === (await inv()).banked, "selling more units than the stack holds is refused");
   a.send({ t: "trade", op: "close", id: "" }); await sleep(100);
 
+  // bench: a gun that sits in the PACK is one weapon, not "rounds" (regression: the overbore recipe used to eat one round and keep the gun)
+  await jump(3);
+  await api("clearinv", { player: a.id });
+  {
+    const bench = (await api("midrun")).stalls.find((s: Json) => s.kind === "bench");
+    check(!!bench, "floor 3 has a bench");
+    await api("give", { player: a.id, item: "rivet_gun", count: 5 });
+    await api("give", { player: a.id, item: "scrap_copper", count: 4 });
+    await sleep(150);
+    const gi = a.self.hotbar.findIndex((s) => s.itemId === "rivet_gun");
+    await move({ z: "hotbar", i: gi }, { z: "pack", i: a.self.pack.length });
+    let s0 = await inv();
+    check(s0.pack.some((s) => s.itemId === "rivet_gun" && s.count === 5) && !s0.hotbar.some((s) => s.itemId === "rivet_gun"), "rivet gun (5 rounds) now rides in the pack");
+    await api("teleport", { player: a.id, x: bench.x + 1.2, z: bench.z, yaw: 0 }); await sleep(200);
+    if (!(await api("world")).powered) { await api("power"); await sleep(200); }
+    a.send({ t: "action", kind: "interact", slot: 0, dir: [0, 0, -1] }); await sleep(300);
+    a.send({ t: "trade", op: "craft", id: "overbore" }); await sleep(300);
+    s0 = await inv();
+    check(!s0.pack.some((s) => s.itemId === "rivet_gun") && !s0.pack.some((s) => s.itemId === "scrap_copper"), `overbore consumes the packed gun AND the scrap (${JSON.stringify(s0.pack)})`);
+    check(s0.hotbar.filter((s) => s.itemId === "rivet_gun_plus").length === 1 && s0.hotbar.find((s) => s.itemId === "rivet_gun_plus")!.count === 5, "the upgraded gun keeps the packed gun's 5 rounds");
+    // no gun left anywhere: the recipe must refuse and keep the scrap
+    await api("give", { player: a.id, item: "scrap_copper", count: 4 });
+    a.send({ t: "trade", op: "craft", id: "overbore" }); await sleep(300);
+    check((await inv()).pack.some((s) => s.itemId === "scrap_copper" && s.count === 4), "without a gun the overbore recipe refuses and keeps the scrap");
+    a.send({ t: "trade", op: "close", id: "" }); await sleep(100);
+  }
+
+  // a dropped tool whose toolbar is full is not stranded: it is picked up into the pack
+  await jump(4);
+  await api("clearinv", { player: a.id });
+  await api("give", { player: a.id, item: "noise_maker", count: 1 });
+  await sleep(150);
+  await move({ z: "hotbar", i: a.self.hotbar.findIndex((s) => s.itemId === "noise_maker") }, { z: "pack", i: 0 });
+  for (const id of ["med_kit", "rx_pills", "battery"]) await api("give", { player: a.id, item: id, count: 1 });
+  await sleep(150);
+  check(a.self.hotbar.every((s) => s.itemId !== ""), "toolbar is full");
+  await sleep(1700);
+  a.send({ t: "drop", slot: a.self.pack.findIndex((s) => s.itemId === "noise_maker"), from: "pack" });
+  await waitFor(() => a.snap!.items.some((i) => i.id.startsWith("d") && i.itemId === "noise_maker"), 2500, "tool dropped from the pack");
+  await sleep(1700);
+  const dt = a.snap!.items.find((i) => i.id.startsWith("d") && i.itemId === "noise_maker")!;
+  await api("teleport", { player: a.id, x: dt.pos[0], z: dt.pos[2] + 0.4, yaw: 0 }); await sleep(200);
+  a.send({ t: "action", kind: "interact", slot: 0, dir: [0, 0, -1] });
+  await waitFor(() => a.self.pack.some((s) => s.itemId === "noise_maker"), 2500, "tool picked up into the pack " + a.notices.slice(-3) + JSON.stringify(a.self.hotbar) + JSON.stringify(dt));
+  check(!a.snap!.items.some((i) => i.id === dt.id), "the dropped tool left the floor");
+
   // extraction conserves value: payout = banked + carried x multiplier, stacks included
   await api("clearinv", { player: a.id });
   await api("bank", { player: a.id, value: 100 });
