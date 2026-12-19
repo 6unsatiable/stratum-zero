@@ -259,9 +259,11 @@ export class Hud {
     // prompt / crosshair
     const p = s.prompt;
     const showP = !!p && s.state === "alive";
-    this.setClass("pr", this.promptEl, "hidden", !showP || this.mobile);
+    const breakHint = showP && /: (Break \(pickaxe\)|needs a pickaxe)$/.test(p!);
+    // touch uses the interact button for real prompts, but a break hint has no button (nothing to press), so it is shown as text
+    this.setClass("pr", this.promptEl, "hidden", !showP || (this.mobile && !breakHint));
     if (showP) {
-      const progress = /^(Applying|Stabilising)|: (Break \(pickaxe\)|needs a pickaxe)$/.test(p); // status/hint lines: no [E] badge
+      const progress = breakHint || /^(Applying|Stabilising)/.test(p!); // status/hint lines: no [E] badge
       this.setText("pt", this.promptEl.querySelector(".pt") as HTMLElement, p);
       this.setClass("pk", this.promptEl, "progress", progress);
     }
