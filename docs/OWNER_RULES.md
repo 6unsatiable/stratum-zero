@@ -15,6 +15,9 @@ A game-dev friend of the owner says this game can be far better than it is. The 
 ## Token efficiency (owner, 2026-12-19: be 100x more efficient)
 Usage cost matters. Follow the TOKEN BUDGET RULES in `docs/AGENT_BRIEF.md` always: grep before read, bounded command output, fast loop only, minimal screenshots, short reports, no redundant agents, no polling. Efficiency never lowers quality gates; it removes waste.
 
+## Usage limits (standing rule, owner 2026-12-19)
+If you hit a usage/rate limit, do not stop for good: commit and push your work (own branch), leave a one-line status in `docs/WORK_CLAIMS.md`, then resume automatically when the limit resets and continue from the top of `docs/IMPROVEMENT_PLAN.md` / your current package. Keep any scheduled check-in alive so work restarts without the owner. Claude: resume workflows with `resumeFromRunId`. Gemini/Antigravity: when the limit message shows a reset time, wait (sleep in tmux or schedule a `at`/cron job to relaunch `agy` with "read docs/AGENT_BRIEF.md, check ~/.stratum-comms/ADDRESSED.md, continue the current package") rather than idling.
+
 ## Working style
 - Keep replies to the owner brief and concise.
 - Do not ask the owner for approval on routine decisions. Decide, do it, report.

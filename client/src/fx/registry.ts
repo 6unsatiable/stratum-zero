@@ -27,6 +27,8 @@ export interface FxEnv {
   viewTrigger(name: string): void;
   /** per-frame inputs for the atmosphere layer (floor, collapse, lucidity, lamp battery, theme) */
   atmo(): AtmoFrame;
+  /** local player world XZ + yaw (optional in tests; used for directional damage arcs) */
+  playerPose?(): { x: number; z: number; yaw: number };
 }
 export interface FxCtx { m: FxMsg; pos: Vec3 | undefined; d: number; env: FxEnv }
 export type FxHandler = (c: FxCtx) => void;

@@ -41,6 +41,7 @@ import { AuthScreen, type AuthOutcome } from "../ui/auth";
 import { prefs, applyPrefsToDom } from "./prefs";
 import { dispatchFx, runFrameHooks, type FxEnv } from "../fx/registry";
 import { installFeedback, juice, noteHp } from "../fx/feedback";
+import { haptic } from "../fx/haptics";
 import { installAtmosphere, type AtmoFrame } from "../fx/atmosphere";
 import { THEMES } from "@stratum/shared";
 import { Objective } from "../ui/objective";
@@ -815,6 +816,7 @@ export class Game {
       tossOrigin: (at: Vec3) => this.tossOrigin(at),
       viewTrigger: (name: string) => { this.view3d.trigger(name as never); },
       atmo: (): AtmoFrame => ({ floor: this.floor, collapse01: clamp((0.5 - (this.snap?.collapse ?? 1)) / 0.5, 0, 1), lucidity: this.snap?.self?.lucidity ?? 100, lamp01: this.snap?.self?.lamp, theme: this.theme }),
+      playerPose: () => ({ x: this.pred?.x ?? this.camera.position.x, z: this.pred?.z ?? this.camera.position.z, yaw: this.yaw }),
     };
   }
 
@@ -1116,7 +1118,7 @@ export class Game {
         this.cooldownUntil = nowMs + (COOLDOWN[item] ?? 300);
         this.send({ t: "action", kind: "primary", slot: sel, dir }); this.lastActionAt = nowMs;
         if (def?.category === "melee") { this.view3d.trigger("swing"); this.audio.weapon(item, "swing"); }
-        else if (ranged) { this.view3d.trigger("fire"); this.audio.weapon(item, "fire"); this.renderer.flashScreen(item === "rusty_revolver" ? 0.3 : 0.15, "#ffd890"); this.shake = Math.max(this.shake, item === "rusty_revolver" ? 0.35 : 0.15); }
+        else if (ranged) { this.view3d.trigger("fire"); this.audio.weapon(item, "fire"); this.renderer.flashScreen(item === "rusty_revolver" ? 0.3 : 0.15, "#ffd890"); this.shake = Math.max(this.shake, item === "rusty_revolver" ? 0.35 : 0.15); if ((stack?.count ?? 0) <= 1) haptic("last_round"); }
         else { this.view3d.trigger("use"); this.audio.weapon(item, "use"); }
       }
     } else if (s.secondary && item && ready) {

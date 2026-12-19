@@ -17,3 +17,6 @@ Push checklist: `npm run typecheck && npm run build && npm run test:quick`; chan
 8. Reuse: before writing code, grep for an existing helper. Copy patterns from neighbouring files instead of studying the whole subsystem.
 9. Mechanical work (renames, docs, test scaffolds, changelog) goes to the cheapest/lowest-effort model; save top effort for design and hard bugs.
 10. Stop when the acceptance check passes. No extra polish passes unless the plan asks.
+
+## Usage limits
+If a usage/rate limit hits: push your branch, note status in `docs/WORK_CLAIMS.md`, and RESUME when it resets (schedule the relaunch; never wait for the owner). Continue the current package, then the next in `docs/IMPROVEMENT_PLAN.md`.

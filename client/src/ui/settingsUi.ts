@@ -91,6 +91,7 @@ export function settingsPanel(onChange: () => void, opts: { startTab?: TabId } =
     head("Photosensitivity"),
     toggle("s-flicker", "Reduce flicker and flashing", "Steadier lamp, dimmer screen flashes, no strobing", () => p.reducedFlicker, (v) => (p.reducedFlicker = v), commitPrefs),
     toggle("s-shake", "Reduce camera shake", "Calmer hits, tremors and roars", () => p.reducedShake, (v) => (p.reducedShake = v), commitPrefs),
+    toggle("s-haptics", "Haptics and vibration", "Tactile pulses on hits, damage, pickups and low health", () => p.haptics, (v) => (p.haptics = v), commitPrefs),
     head("Scares"),
     choice<"0" | "1" | "2">("s-scare", "Jump scares", SCARE_HELP[normScare(p.scare)]!, [["0", SCARE_LABELS[0]!], ["1", SCARE_LABELS[1]!], ["2", SCARE_LABELS[2]!]],
       () => String(normScare(p.scare)) as "0" | "1" | "2", (v) => prefs.setScare(normScare(Number(v))), () => { onChange(); descScare(); }),
