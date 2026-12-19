@@ -97,6 +97,12 @@ try {
     const cardTitle = await G(page, "document.querySelector('#note-card .nt')?.textContent");
     check("note enters the journal data", await waitFor(page, `g.journal.hasNote(${JSON.stringify(note.noteId)})`, 4000, "journal note"));
     await shot(page, `p17-${tag}-note-card`);
+    if (await G(page, "!document.querySelector('#note-card').classList.contains('hidden')")) {
+      const ncBox = await page.evaluate(() => { const r = document.querySelector("#note-close")?.getBoundingClientRect(); return r ? { w: Math.round(r.width), h: Math.round(r.height) } : null; });
+      check("note close X is >= 44x44px", !!ncBox && ncBox.w >= 44 && ncBox.h >= 44);
+      if (mobile) await page.tap("#note-close"); else await page.click("#note-close");
+      check("note close X dismisses note card", await waitFor(page, "document.querySelector('#note-card').classList.contains('hidden')", 3000, "note closed"));
+    }
     // journal screen: the Wall notes list names the note just read
     let listed = false;
     for (let k = 0; k < 3 && !listed; k++) { await G(page, "g.shell.openLogs()"); listed = await waitFor(page, "!!document.querySelector('.modal:not(.hidden) #notes-list .wnote')", 4000, "notes list"); }

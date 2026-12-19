@@ -85,7 +85,8 @@ export class Tutorial {
     const s = STEPS[this.i]!, last = this.i === STEPS.length - 1;
     add(this.el, [
       h("div", { class: "tu-head" }, h("span", { class: "k" }, `TRAINING ${this.i + 1}/${STEPS.length}`),
-        h("span", { class: "dots" }, ...STEPS.map((_, k) => h("i", { class: k < this.i ? "done" : k === this.i ? "now" : "" })))),
+        h("span", { class: "dots" }, ...STEPS.map((_, k) => h("i", { class: k < this.i ? "done" : k === this.i ? "now" : "" }))),
+        h("button", { class: "tu-close", id: "tutorial-close", type: "button", "aria-label": "Close training", on: { click: () => this.skip() } }, "×")),
       h("div", { class: "tu-title" }, s.title), h("div", { class: "tu-body" }, s.body()),
       s.hint ? h("div", { class: "tu-hint" }, h("span", { class: "tu-pulse" }), s.hint()) : null,
       h("div", { class: "tu-btns" },

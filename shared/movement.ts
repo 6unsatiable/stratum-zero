@@ -2,6 +2,7 @@ import { CELL_SIZE, FLOOD_SPEED_MULT } from "./constants";
 import { isFlooded } from "./features";
 import type { Level, Room } from "./levelGen";
 import { isWalkable } from "./levelGen";
+import { propCollidersAt } from "./props";
 import type { Vec3 } from "./types";
 
 /**
@@ -49,14 +50,40 @@ export function solidAt(level: Level, cx: number, cy: number, blocked?: BlockFn)
 }
 
 export function resolveCollision(level: Level, x: number, z: number, r: number, blocked?: BlockFn): [number, number] {
-  const [cx, cy] = worldToCell(x, z);
   for (let pass = 0; pass < 2; pass++) {
+    const [cx, cy] = worldToCell(x, z);
+    const props = propCollidersAt(level, cx, cy);
+    if (props) {
+      for (const p of props) {
+        if (p.kind === "circle") {
+          const ddx = x - p.cx, ddz = z - p.cz, minD = r + p.r;
+          const d2 = ddx * ddx + ddz * ddz;
+          if (d2 >= minD * minD) continue;
+          if (d2 < 1e-9) { x = p.cx + minD; }
+          else { const d = Math.sqrt(d2); x = p.cx + (ddx / d) * minD; z = p.cz + (ddz / d) * minD; }
+        } else {
+          const minX = p.cx - p.hx, maxX = p.cx + p.hx, minZ = p.cz - p.hz, maxZ = p.cz + p.hz;
+          const px = Math.max(minX, Math.min(x, maxX)), pz = Math.max(minZ, Math.min(z, maxZ));
+          const ddx = x - px, ddz = z - pz;
+          const d2 = ddx * ddx + ddz * ddz;
+          if (d2 >= r * r) continue;
+          if (d2 < 1e-9) {
+            const l = x - minX, rr = maxX - x, t = z - minZ, b = maxZ - z, m = Math.min(l, rr, t, b);
+            if (m === l) x = minX - r; else if (m === rr) x = maxX + r; else if (m === t) z = minZ - r; else z = maxZ + r;
+          } else {
+            const d = Math.sqrt(d2);
+            x = px + (ddx / d) * r; z = pz + (ddz / d) * r;
+          }
+        }
+      }
+    }
+    const [wcx, wcy] = worldToCell(x, z);
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-      const ix = cx + dx, iy = cy + dy;
+      const ix = wcx + dx, iy = wcy + dy;
       if (!solidAt(level, ix, iy, blocked)) continue;
       const minX = ix * CELL_SIZE, maxX = minX + CELL_SIZE, minZ = iy * CELL_SIZE, maxZ = minZ + CELL_SIZE;
       const px = Math.max(minX, Math.min(x, maxX)), pz = Math.max(minZ, Math.min(z, maxZ));
-      let ddx = x - px, ddz = z - pz;
+      const ddx = x - px, ddz = z - pz;
       const d2 = ddx * ddx + ddz * ddz;
       if (d2 >= r * r) continue;
       if (d2 < 1e-9) { // center inside solid cell: push out along nearest face

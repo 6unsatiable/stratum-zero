@@ -130,6 +130,7 @@ export class Avatar {
   private handAnchor!: THREE.Group;
   private blinkMat?: THREE.MeshBasicMaterial;
   private held: ItemModel | null = null;
+  private heldItemId: string | null = null;
   private holdK = 0;
   private idleT = 0;
   private armL = new THREE.Group(); private armR = new THREE.Group();
@@ -219,7 +220,14 @@ export class Avatar {
     this.torso.rotation.z = Math.sin(this.idleT * 0.7) * 0.015 * idle;
     this.armL.rotation.z = -0.03 - Math.sin(this.idleT * 1.9) * 0.02 * idle;
     this.armR.rotation.z = 0.03 + Math.sin(this.idleT * 1.9) * 0.02 * idle;
-    if (this.holdK > 0.01) { this.armR.rotation.x = THREE.MathUtils.lerp(this.armR.rotation.x, -1.25 + Math.sin(this.idleT * 1.4) * 0.03, this.holdK); this.armL.rotation.x = THREE.MathUtils.lerp(this.armL.rotation.x, -0.5, this.holdK * 0.6); }
+    if (this.holdK > 0.01) {
+      this.armR.rotation.x = THREE.MathUtils.lerp(this.armR.rotation.x, 1.05 + Math.sin(this.idleT * 1.4) * 0.03, this.holdK);
+      this.armR.rotation.z = THREE.MathUtils.lerp(this.armR.rotation.z, -0.14, this.holdK);
+      const twoHand = this.heldItemId === "sledgehammer" || this.heldItemId === "blast_charge";
+      this.armL.rotation.x = THREE.MathUtils.lerp(this.armL.rotation.x, twoHand ? 0.85 : 0.25, this.holdK * 0.7);
+      if (twoHand) this.armL.rotation.z = THREE.MathUtils.lerp(this.armL.rotation.z, 0.22, this.holdK);
+    }
+    this.held?.update(dt, this.t);
     for (const w of this.swayers) { const v = Math.sin(this.idleT * w.speed + w.ph) * w.amp + this.speed * 0.04 * Math.sin(this.phase * 2 + w.ph); if (w.axis === "x") w.o.rotation.x = v; else w.o.rotation.z = v; }
     if (this.blinkMat) this.blinkMat.color.setRGB(Math.sin(this.idleT * 5) > 0.55 ? 1 : 0.15, 0.1, 0.05);
     // head follows pitch
@@ -240,15 +248,24 @@ export class Avatar {
     // headlamp points where the head looks; beam is a child of head so it follows pitch
   }
 
-  /** Put an item in the right hand (shown when `hold` is set in update). null clears it. */
+  /** Put an item in the right hand (shown when `hold` is set in update). null clears it. Safe to call every frame. */
   setHeld(id: string | null) {
+    const next = id || null;
+    if (next === this.heldItemId) return;
     this.held?.group.removeFromParent(); this.held?.dispose(); this.held = null;
-    if (!id) return;
-    const m = buildItemModel(id); this.held = m;
-    m.group.rotation.set(-Math.PI / 2, 0, 0); m.group.position.set(0, -0.02, 0); m.group.scale.setScalar(0.85);
-    this.handAnchor.add(m.group);
+    this.heldItemId = next;
+    if (next) {
+      const m = buildItemModel(next); this.held = m;
+      const cat = ITEMS[next]?.category;
+      if (cat === "melee") { m.group.rotation.set(-0.32, 0, 0); m.group.position.set(0, -0.02, 0.22); m.group.scale.setScalar(0.92); }
+      else if (cat === "ranged") { m.group.rotation.set(-1.05, 0, 0); m.group.position.set(0, -0.04, 0.04); m.group.scale.setScalar(1.0); }
+      else if (next === "road_flare" || next === "smoke_flare") { m.group.rotation.set(-0.55, 0, 0); m.group.position.set(0, -0.02, 0.06); m.group.scale.setScalar(1.0); }
+      else { m.group.rotation.set(-1.05, 0, 0); m.group.position.set(0, -0.04, -0.04); m.group.scale.setScalar(1.1); }
+      this.handAnchor.add(m.group);
+    }
+    this.group.userData.mirrorVer = ((this.group.userData.mirrorVer as number | undefined) ?? 0) + 1;
   }
-  get heldId() { return this.held ? true : false; }
+  get heldId(): string | null { return this.heldItemId; }
 
   /** Reflection helper: world matrix source for MirrorRig. */
   get object(): THREE.Object3D { return this.group; }
@@ -448,34 +465,34 @@ interface Grip { at: Vec3; pos: Vec3; rot: Vec3; scale?: number; two?: Vec3; lq?
 const FIST: Vec3 = [0, 0, -0.03];
 const PI = Math.PI;
 const GRIPS: Record<string, Grip> = {
-  pickaxe: { at: [0, 0, 0.03], pos: FIST, rot: [0.85, -0.35, 0], two: [0, 0, -0.34], lq: 0.45, root: [0.04, -0.04, 0] },
-  shovel: { at: [0, 0, 0.12], pos: FIST, rot: [0.85, 0.16, 0], two: [0, 0, -0.3], lq: 0.45, root: [-0.05, 0.02, 0] },
-  sledgehammer: { at: [0, 0, 0.1], pos: FIST, rot: [0.95, 0.18, 0], two: [0, 0, -0.3], lq: 0.45, root: [-0.05, 0.02, 0] },
-  flare_gun: { at: [0, -0.06, 0.01], pos: FIST, rot: [0.1, 0, 0] },
-  rivet_gun: { at: [0, -0.09, 0.03], pos: FIST, rot: [0.08, 0, 0] },
-  rivet_gun_plus: { at: [0, -0.09, 0.03], pos: FIST, rot: [0.08, 0, 0] },
-  scrap_copper: { at: [0, 0, 0], pos: [0, 0.06, -0.05], rot: [0.3, 0.4, 0], scale: 1.1 },
-  ore_chunk: { at: [0, 0, 0], pos: [0, 0.06, -0.05], rot: [0.2, 0.3, 0], scale: 1.1 },
-  gem_geode: { at: [0, 0, 0], pos: [0, 0.06, -0.05], rot: [0.2, 0.5, 0], scale: 1.1 },
-  rusty_revolver: { at: [0, -0.05, 0.05], pos: FIST, rot: [0.12, 0, 0] },
-  blast_charge: { at: [0.02, -0.03, 0.09], pos: FIST, rot: [0.12, 0.05, 0], two: [0.04, -0.03, -0.26], lq: 0.4, root: [-0.04, 0.02, 0] },
-  road_flare: { at: [0, 0, 0.02], pos: FIST, rot: [0.75, 0, 0], two: [0, 0, -0.2], lq: 0.2 },
-  smoke_flare: { at: [0, 0, -0.02], pos: FIST, rot: [0.75, 0, 0], two: [0, 0, -0.22], lq: 0.2 },
-  rx_pills: { at: [0, 0, 0], pos: [0, 0.01, -0.04], rot: [0.1, PI, 0], scale: 1.3 },
-  pocket_watch: { at: [0, 0.0, 0.0], pos: [0, 0.045, -0.04], rot: [-0.5, PI, 0], scale: 1.7 },
-  med_kit: { at: [0, 0, 0], pos: [0, 0.09, -0.05], rot: [0.25, PI, 0], two: [0, 0.07, 0], lq: 0.2, root: [-0.03, 0.04, 0] },
-  noise_maker: { at: [0, 0, 0], pos: [0, 0.07, -0.04], rot: [0.2, PI, 0], scale: 1.2 },
-  chalk_ward: { at: [0, 0, 0], pos: [0, 0.05, -0.04], rot: [0.5, PI, 0] },
-  battery: { at: [0, 0, 0], pos: [0, 0.08, -0.04], rot: [0.1, PI, 0], scale: 1.3 },
-  gas_mask: { at: [0, 0, 0], pos: [0, 0.1, -0.07], rot: [0.15, PI, 0], scale: 0.75 },
-  key_rust: { at: [0, 0.0, 0], pos: [0, 0.05, -0.05], rot: [0.3, 0.5, -0.2], scale: 1.5 },
-  key_brass: { at: [0, 0.0, 0], pos: [0, 0.05, -0.05], rot: [0.3, 0.5, -0.2], scale: 1.5 },
-  fuse: { at: [0, 0, 0], pos: [0, 0.08, -0.04], rot: [0.15, 0, 0] },
-  mine_log: { at: [0, 0, 0], pos: [0, 0.05, -0.08], rot: [-0.9, 0, 0], scale: 0.9 },
-  survey_compass: { at: [0, 0, 0], pos: [0, 0.05, -0.05], rot: [-0.7, PI, 0], scale: 1.1 },
-  obsidian_eye: { at: [0, 0, 0], pos: [0, 0.08, -0.07], rot: [0, PI, 0], scale: 0.9 },
-  quartz_cluster: { at: [0, 0, 0], pos: [0, 0.07, -0.05], rot: [0.3, 0, 0] },
-  shrine_idol: { at: [0, 0.05, 0], pos: [0, 0.03, -0.05], rot: [0.15, PI, 0] },
+  pickaxe: { at: [0, 0, -0.12], pos: [0.01, -0.01, -0.04], rot: [0.52, -0.32, -0.14], scale: 0.86, root: [0.0, 0.02, 0] },
+  shovel: { at: [0, 0, -0.08], pos: [0.01, -0.02, -0.04], rot: [0.48, -0.26, -0.12], scale: 0.84, root: [0.0, 0.0, 0] },
+  sledgehammer: { at: [0, 0, -0.06], pos: [0.01, -0.01, -0.04], rot: [0.54, -0.34, -0.14], scale: 0.86, two: [0, 0, -0.26], lq: 0.25, root: [0.0, 0.0, 0] },
+  flare_gun: { at: [0, -0.06, 0.01], pos: [0, 0.02, -0.04], rot: [0.06, 0.14, -0.04], scale: 1.15 },
+  rivet_gun: { at: [0, -0.09, 0.03], pos: [0, 0.01, -0.04], rot: [0.05, 0.12, -0.04], scale: 1.12 },
+  rivet_gun_plus: { at: [0, -0.09, 0.03], pos: [0, 0.01, -0.04], rot: [0.05, 0.12, -0.04], scale: 1.12 },
+  rusty_revolver: { at: [0, -0.05, 0.05], pos: [0, 0.03, -0.04], rot: [0.06, 0.18, -0.05], scale: 1.38 },
+  blast_charge: { at: [0.02, -0.03, 0.08], pos: [0, 0.03, -0.04], rot: [0.06, 0.18, -0.04], scale: 1.12, two: [0.02, -0.04, -0.26], lq: 0.25, root: [0.02, 0.02, 0] },
+  road_flare: { at: [0, 0, 0.06], pos: [0, 0.02, -0.04], rot: [0.55, -0.2, -0.1], scale: 1.15 },
+  smoke_flare: { at: [0, 0, 0.04], pos: [0, 0.02, -0.04], rot: [0.55, -0.2, -0.1], scale: 1.15 },
+  rx_pills: { at: [0, 0, 0], pos: [0, 0.06, -0.05], rot: [0.12, PI - 0.2, -0.05], scale: 1.45 },
+  pocket_watch: { at: [0, 0.0, 0.0], pos: [0, 0.08, -0.06], rot: [-0.35, PI - 0.18, 0], scale: 1.85 },
+  med_kit: { at: [0, 0, 0], pos: [0, 0.085, -0.06], rot: [0.15, PI - 0.24, -0.06], scale: 1.12, root: [0.02, 0.02, 0] },
+  noise_maker: { at: [0, 0, 0], pos: [0, 0.075, -0.05], rot: [0.18, PI - 0.2, 0], scale: 1.25 },
+  chalk_ward: { at: [0, 0, 0], pos: [0, 0.065, -0.05], rot: [0.4, PI - 0.2, 0], scale: 1.15 },
+  battery: { at: [0, 0, 0], pos: [0, 0.085, -0.05], rot: [0.12, PI - 0.2, 0], scale: 1.35 },
+  gas_mask: { at: [0, 0, 0], pos: [0, 0.1, -0.07], rot: [0.12, PI - 0.2, 0], scale: 0.85 },
+  key_rust: { at: [0, 0.0, 0], pos: [0, 0.07, -0.05], rot: [0.18, 0.42, -0.22], scale: 1.65 },
+  key_brass: { at: [0, 0.0, 0], pos: [0, 0.07, -0.05], rot: [0.18, 0.42, -0.22], scale: 1.65 },
+  fuse: { at: [0, 0, 0], pos: [0, 0.085, -0.05], rot: [0.15, 0.2, -0.1], scale: 1.2 },
+  scrap_copper: { at: [0, 0, 0], pos: [0, 0.075, -0.06], rot: [0.25, 0.4, 0], scale: 1.15 },
+  ore_chunk: { at: [0, 0, 0], pos: [0, 0.075, -0.06], rot: [0.2, PI - 0.35, 0], scale: 1.25 },
+  gem_geode: { at: [0, 0, 0], pos: [0, 0.08, -0.06], rot: [0.15, PI - 0.3, 0], scale: 1.2 },
+  mine_log: { at: [0, 0, 0], pos: [0, 0.08, -0.07], rot: [1.05, -0.18, 0.06], scale: 1.15 },
+  survey_compass: { at: [0, 0, 0], pos: [0, 0.085, -0.06], rot: [0.95, -0.15, 0], scale: 1.55 },
+  obsidian_eye: { at: [0, 0, 0], pos: [0, 0.085, -0.06], rot: [0.05, PI - 0.15, 0], scale: 1.15 },
+  quartz_cluster: { at: [0, 0, 0], pos: [0, 0.075, -0.06], rot: [0.25, 0.2, 0], scale: 1.1 },
+  shrine_idol: { at: [0, 0.05, 0], pos: [0, 0.045, -0.05], rot: [0.12, PI - 0.2, 0], scale: 1.15 },
 };
 const DEFAULT_GRIP: Grip = { at: [0, 0, 0], pos: [0, 0.07, -0.06], rot: [0.25, 0, 0] };
 const DUR: Record<string, number> = { swing: 0.42, charge: 0.6, fire: 0.28, use: 0.9, equip: 0.35, check: 1.5, hurt: 0.32, dry: 0.22 };
@@ -516,13 +533,13 @@ export class ViewModel {
   // scratch (no per-frame allocation)
   private v1 = new THREE.Vector3(); private v2 = new THREE.Vector3(); private v3 = new THREE.Vector3(); private v4 = new THREE.Vector3();
   private q1 = new THREE.Quaternion(); private q2 = new THREE.Quaternion(); private e1 = new THREE.Euler();
-  private readonly rBase = new THREE.Vector3(0.25, -0.31, -0.5);
-  private readonly lBase = new THREE.Vector3(-0.28, -0.34, -0.48);
+  private readonly rBase = new THREE.Vector3(0.24, -0.28, -0.5);
+  private readonly lBase = new THREE.Vector3(-0.32, -0.37, -0.5);
   private xK = 1; private scaleK = 1; private lift = 0;
   /** dev/e2e: extra viewmodel drop in metres (added to the built-in lowering) */ dropOverride = 0;
   private readonly lQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.05, 0.22, 0.05));
   private readonly Z = new THREE.Vector3(0, 0, 1);
-  private readonly lShoulder = new THREE.Vector3(-0.45, -1.1, 0.3);
+  private readonly lShoulder = new THREE.Vector3(-0.92, -0.48, 0.22);
 
   constructor(cfg: CharacterConfig) {
     const k = this.kit, coat = col(cfg.coatColor, "#5a6b4a");
@@ -536,9 +553,9 @@ export class ViewModel {
       k.box(arm, 0.1, 0.1, 0.42, mSleeve, [0, -0.02, 0.28], [0.12, 0, 0]);
       k.box(arm, 0.112, 0.112, 0.07, mCuff, [0, -0.005, 0.06], [0.12, 0, 0]);
       const hand = new THREE.Group(); hand.position.set(0, 0.005, 0); arm.add(hand);
-      k.box(hand, 0.095, 0.05, 0.11, mGlove, [0, 0, -0.03]);
-      for (let i = 0; i < 4; i++) k.box(hand, 0.022, 0.032, 0.075, mGlove, [-0.034 + i * 0.023, -0.004, -0.115], [side === 1 ? 0.35 : 0.25, 0, 0]);
-      k.box(hand, 0.026, 0.03, 0.06, mGlove, [side * -0.06, 0.01, -0.055], [0, side * 0.6, 0]);
+      k.box(hand, 0.095, 0.055, 0.105, mGlove, [0, 0, -0.03]);
+      for (let i = 0; i < 4; i++) k.box(hand, 0.022, 0.03, 0.068, mGlove, [-0.034 + i * 0.023, -0.012, -0.098], [side === 1 ? 0.85 : 0.72, 0, 0]);
+      k.box(hand, 0.026, 0.03, 0.058, mGlove, [side * -0.056, 0.014, -0.052], [0.2, side * 0.55, 0]);
       return hand;
     };
     this.rightRoot.position.copy(this.rBase);
@@ -724,7 +741,7 @@ export class ViewModel {
     // apply right arm
     const R = this.rightRoot, rh = this.rightHand, hp = this.itemHolder;
     const root = g.root;
-    R.position.set(this.rBase.x * this.xK + px + (root ? root[0] : 0), this.rBase.y + py + (root ? root[1] : 0), this.rBase.z + pz + (root ? root[2] : 0));
+    R.position.set(this.rBase.x * this.xK + px + (root ? root[0] * this.xK : 0), this.rBase.y + py + (root ? root[1] : 0), this.rBase.z + pz + (root ? root[2] : 0));
     // big rotations are shared: the forearm only takes part of it, the wrist the rest (so the sleeve never swings across the lens)
     // the elbow stays put: when the fist rises/moves sideways the forearm tilts about it (and the wrist cancels the tilt so the item keeps its pose)
     const tx = Math.max(-0.4, Math.min(0.7, py * 2.2)), ty = Math.max(-0.5, Math.min(0.5, -px * 2.2));
@@ -805,22 +822,24 @@ function parallel(a: THREE.Object3D, b: THREE.Object3D, out: Array<[THREE.Object
 export class MirrorRig {
   readonly root = new THREE.Group();
   private planes: MirrorPlane[] = [];
-  private tracked = new Map<THREE.Object3D, { proxies: Proxy[]; hideSource: boolean }>();
+  private tracked = new Map<THREE.Object3D, { proxies: Proxy[]; hideSource: boolean; ver: number }>();
   constructor(scene: THREE.Scene) { this.root.name = "mirrorRig"; scene.add(this.root); }
   setPlanes(planes: MirrorPlane[]) {
     this.clearProxies(); this.planes = planes;
   }
-  track(src: THREE.Object3D, opts: { hideSource?: boolean } = {}) { this.tracked.set(src, { proxies: [], hideSource: !!opts.hideSource }); }
+  track(src: THREE.Object3D, opts: { hideSource?: boolean } = {}) { this.tracked.set(src, { proxies: [], hideSource: !!opts.hideSource, ver: -1 }); }
   untrack(src: THREE.Object3D) { const t = this.tracked.get(src); if (!t) return; t.proxies.forEach((p) => p.root.removeFromParent()); this.tracked.delete(src); }
-  private clearProxies() { for (const t of this.tracked.values()) { t.proxies.forEach((p) => p.root.removeFromParent()); t.proxies = []; } }
+  private clearProxies() { for (const t of this.tracked.values()) { t.proxies.forEach((p) => p.root.removeFromParent()); t.proxies = []; t.ver = -1; } }
   update() {
     const wp = new THREE.Vector3();
     for (const [src, t] of [...this.tracked]) {
       if (!src.parent) { this.untrack(src); continue; } // disposed avatars drop out automatically
       src.updateWorldMatrix(true, false);
       wp.setFromMatrixPosition(src.matrixWorld);
-      if (t.proxies.length !== this.planes.length) {
+      const ver = (src.userData.mirrorVer as number | undefined) ?? 0;
+      if (t.proxies.length !== this.planes.length || t.ver !== ver) {
         t.proxies.forEach((p) => p.root.removeFromParent()); t.proxies = [];
+        t.ver = ver;
         for (const plane of this.planes) {
           const prevVis = src.visible; src.visible = true;
           const root = src.clone(true);

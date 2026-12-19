@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { ViewModel, viewmodelAspect, buildItemModel } from "../src/world/characterMesh";
+import { Avatar, MirrorRig, ViewModel, viewmodelAspect, buildItemModel } from "../src/world/characterMesh";
 import { ITEMS } from "@stratum/shared";
 
 let fails = 0;
@@ -45,6 +45,32 @@ for (const id of Object.keys(ITEMS)) {
     if (mt.vertexColors) check(!!mesh.geometry.getAttribute("color"), `${id}: overlay mesh has baked vertex colours`);
   });
   im.dispose();
+}
+// Avatar.setHeld deduplicates, updates mirrorVer, and MirrorRig rebuilds reflected proxies on held-item switch
+{
+  const scene = new THREE.Scene();
+  const av = new Avatar(cfg, { beam: false });
+  scene.add(av.group);
+  const rig = new MirrorRig(scene);
+  rig.setPlanes([{ kind: "elevator", point: [0, 0, -2], normal: [0, 0, 1], region: { minX: -10, maxX: 10, minZ: -10, maxZ: 10 } }]);
+  rig.track(av.group, { hideSource: true });
+  const countMeshes = (o: THREE.Object3D) => { let n = 0; o.traverse((c) => { if ((c as THREE.Mesh).isMesh) n++; }); return n; };
+  rig.update();
+  const baseMeshes = countMeshes(rig.root);
+  av.setHeld("pickaxe");
+  const ver1 = av.group.userData.mirrorVer as number;
+  av.setHeld("pickaxe"); // no-op
+  check(av.group.userData.mirrorVer === ver1 && av.heldId === "pickaxe", "Avatar.setHeld deduplicates identical id");
+  rig.update();
+  const pickMeshes = countMeshes(rig.root);
+  check(pickMeshes > baseMeshes, "MirrorRig proxy gains held pickaxe meshes");
+  av.setHeld("med_kit");
+  rig.update();
+  check(av.heldId === "med_kit" && av.group.userData.mirrorVer === ver1 + 1, "Avatar.setHeld switches item and bumps mirrorVer");
+  av.setHeld(null);
+  rig.update();
+  check(countMeshes(rig.root) === baseMeshes && av.heldId === null, "MirrorRig proxy drops held item meshes on clear");
+  rig.dispose(); av.dispose();
 }
 if (fails) { console.error(fails, "failures"); process.exit(1); }
 console.log("viewmodel tests ok");

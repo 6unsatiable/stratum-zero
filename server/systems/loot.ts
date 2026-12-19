@@ -1,5 +1,5 @@
 import {
-  CELL_SIZE, Cell, HOTBAR_SLOTS, ITEMS, TICK_MS, LOOT_IDS, LOOT_WEIGHTS, bfs, entranceCells, floorSeed, mulberry32, rngInt, rngShuffle, stillConnected, tuningFor,
+  CELL_SIZE, Cell, HOTBAR_SLOTS, ITEMS, TICK_MS, LOOT_IDS, LOOT_WEIGHTS, bfs, entranceCells, floorSeed, mulberry32, resolveCollision, rngInt, rngShuffle, stillConnected, tuningFor,
   type InventorySlot, type Level, type Rng,
 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
@@ -97,9 +97,12 @@ export function populateFloor(level: Level, runSeed: number, floor: number, tuni
       let id = weightedPick(rng, lootEntries);
       if (sealedRooms.has(ri) && k === 0 && rng() < 0.5) id = rng() < 0.5 ? "survey_compass" : "mine_log";
       const cx = r.x + rngInt(rng, 0, r.w - 1), cy = r.y + rngInt(rng, 0, r.h - 1);
+      let [ix, iz] = resolveCollision(level, (cx + 0.2 + rng() * 0.6) * CELL_SIZE, (cy + 0.2 + rng() * 0.6) * CELL_SIZE, 0.35);
+      // second pass from slightly closer to cell center if nudged against a wall-hugged prop
+      [ix, iz] = resolveCollision(level, ix, iz, 0.35);
       items.push({
         id: nid("l"), itemId: id, kind: "loot", value: Math.round((ITEMS[id]!.value ?? 0) * tuning.lootMult),
-        x: (cx + 0.2 + rng() * 0.6) * CELL_SIZE, y: 0.35, z: (cy + 0.2 + rng() * 0.6) * CELL_SIZE,
+        x: ix, y: 0.35, z: iz,
       });
     }
   });
@@ -109,9 +112,10 @@ export function populateFloor(level: Level, runSeed: number, floor: number, tuni
   const placeTool = (cx: number, cy: number) => {
     if (blockedCell.has(cy * level.w + cx)) return;
     const [itemId, , [lo, hi]] = weightedPick(rng, TOOL_WEIGHTS.filter((t) => t[3] <= floor).map((t) => [t, t[1]] as [typeof t, number]));
+    const [ix, iz] = resolveCollision(level, (cx + 0.3 + rng() * 0.4) * CELL_SIZE, (cy + 0.3 + rng() * 0.4) * CELL_SIZE, 0.28);
     items.push({
       id: nid("t"), itemId, kind: "tool", count: rngInt(rng, lo, hi),
-      x: (cx + 0.3 + rng() * 0.4) * CELL_SIZE, y: 0.35, z: (cy + 0.3 + rng() * 0.4) * CELL_SIZE,
+      x: ix, y: 0.35, z: iz,
     });
   };
   for (const r of level.rooms) if (r.kind === "alcove" && rng() < 0.55) placeTool(r.x, r.y + rngInt(rng, 0, r.h - 1));

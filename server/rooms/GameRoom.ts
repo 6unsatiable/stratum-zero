@@ -977,6 +977,8 @@ export class GameRoom {
     for (const o of this.players.values()) {
       if (o === p) continue;
       const pl: SnapshotMsg["players"][number] = { id: o.id, pos: [round2(o.x), 0, round2(o.z)], yaw: round2(o.yaw), pitch: round2(o.pitch), headlamp: o.headlamp, crouch: o.crouch, state: o.state };
+      const held = o.hotbar[o.sel]?.itemId;
+      if (held) pl.held = held;
       const dist = this.lucidity.distortionFor(p, o);
       if (dist !== undefined) pl.distortion = dist;
       others.push(pl);
