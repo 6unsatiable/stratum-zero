@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CELL_SIZE, CEILING_HEIGHT, isFlooded, isWalkable, mulberry32, type FloorFeatures, type ItemView, type Level, type Room, type RoomVariant } from "@stratum/shared";
+import { CELL_SIZE, CEILING_HEIGHT, computeFloorProps, isFlooded, isWalkable, mulberry32, type FloorFeatures, type ItemView, type Level, type Room, type RoomVariant } from "@stratum/shared";
 
 /**
  * Visuals for the floor-feature layer: room-variant dressing and flooded cells (static, built from the shared level) and
@@ -152,40 +152,48 @@ export class FeatureVisuals {
     if (!f) return;
     const steel = this.lambert("steel", 0x4a4e52), rust = this.lambert("rustmetal", 0x6b4a32), dark = this.lambert("dark", 0x26231f);
     const wood = this.lambert("wood", 0x6b5230);
+    const props = computeFloorProps(l);
+    // Solid room-variant props (exact coordinates shared with shared/props.ts)
+    for (const mp of props.machines) {
+      const mach = new THREE.Group();
+      mach.add(this.mesh(this.box, steel, 1.2, 1.3, 0.9).translateY(0.65));
+      mach.add(this.mesh(this.box, rust, 0.5, 0.7, 0.5).translateY(1.65).translateX(0.2));
+      mach.add(this.mesh(this.box, this.basic("lampA", { color: 0xe0a030 }), 0.1, 0.1, 0.05).translateY(1.1).translateX(-0.35).translateZ(0.46));
+      mach.position.set(mp.x, 0, mp.z); mach.rotation.y = mp.yaw;
+      this.group.add(mach);
+    }
+    for (const wb of props.wallBenches) {
+      const bench = this.mesh(this.box, wood, wb.sx, 0.12, wb.sz);
+      bench.position.set(wb.x, 0.9, wb.z); this.group.add(bench);
+      const alongZ = wb.sz > wb.sx;
+      for (const o of [-1.0, 1.0]) {
+        const leg = this.mesh(this.box, wood, 0.1, 0.9, 0.1);
+        leg.position.set(wb.x + (alongZ ? 0 : o), 0.45, wb.z + (alongZ ? o : 0)); this.group.add(leg);
+      }
+    }
+    if (props.pumpTanks.length) {
+      const tankGeo = new THREE.CylinderGeometry(0.75, 0.75, 1.9, 10); this.disposables.push(tankGeo);
+      const wheelGeo = new THREE.TorusGeometry(0.28, 0.05, 6, 10); this.disposables.push(wheelGeo);
+      const tankMat = this.lambert("tank", 0x3d4c4a), wheelMat = this.lambert("wheel", 0x8a2a1c);
+      for (const pt of props.pumpTanks) {
+        const t = new THREE.Mesh(tankGeo, tankMat); t.position.set(pt.x, 0.95, pt.z); this.group.add(t);
+        const wheel = new THREE.Mesh(wheelGeo, wheelMat); wheel.position.set(pt.x, 1.2, pt.z + 0.78); this.group.add(wheel);
+      }
+    }
     l.rooms.forEach((r, i) => {
       const v: RoomVariant = f.variants[i] ?? "plain";
       if (v === "plain") return;
       const rng = mulberry32((l.seed ^ Math.imul(i + 1, 0x9e3779b1)) >>> 0);
       switch (v) {
-        case "machine_shop": {
-          for (const [x, z] of this.roomSpots(r, rng, 2 + (r.w * r.h > 4 ? 1 : 0))) {
-            const mach = new THREE.Group();
-            mach.add(this.mesh(this.box, steel, 1.2, 1.3, 0.9).translateY(0.65));
-            mach.add(this.mesh(this.box, rust, 0.5, 0.7, 0.5).translateY(1.65).translateX(0.2));
-            mach.add(this.mesh(this.box, this.basic("lampA", { color: 0xe0a030 }), 0.1, 0.1, 0.05).translateY(1.1).translateX(-0.35).translateZ(0.46));
-            mach.position.set(x, 0, z); mach.rotation.y = rng() * Math.PI;
-            this.group.add(mach);
-          }
-          for (const wf of this.wallFaces(r).slice(0, 2)) {
-            const bench = this.mesh(this.box, wood, wf.dx ? 0.7 : 2.8, 0.12, wf.dx ? 2.8 : 0.7);
-            const [wx, wz] = [(wf.cx + 0.5) * CELL_SIZE + wf.dx * 1.5, (wf.cy + 0.5) * CELL_SIZE + wf.dy * 1.5];
-            bench.position.set(wx, 0.9, wz); this.group.add(bench);
-            for (const o of [-1.1, 1.1]) { const leg = this.mesh(this.box, wood, 0.1, 0.9, 0.1); leg.position.set(wx + (wf.dx ? 0 : o), 0.45, wz + (wf.dx ? o : 0)); this.group.add(leg); }
-          }
+        case "machine_shop":
           break;
-        }
         case "pump_room": {
           const pipe = this.lambert("pipe", 0x55503f);
           const cyl = new THREE.CylinderGeometry(0.16, 0.16, 1, 8); this.disposables.push(cyl);
-          const tank = new THREE.CylinderGeometry(0.75, 0.75, 1.9, 10); this.disposables.push(tank);
-          const [tx, tz] = this.roomSpots(r, rng, 1)[0]!;
-          const t = new THREE.Mesh(tank, this.lambert("tank", 0x3d4c4a)); t.position.set(tx, 0.95, tz); this.group.add(t);
           for (let k = 0; k < 3; k++) {
             const p = new THREE.Mesh(cyl, pipe); p.rotation.z = Math.PI / 2; p.scale.set(1, r.w * CELL_SIZE, 1);
             p.position.set((r.x + r.w / 2) * CELL_SIZE, 2.4 + k * 0.35, (r.y + 0.3 + (k + 0.5) * (r.h - 0.6) / 3) * CELL_SIZE); this.group.add(p);
           }
-          const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.05, 6, 10), this.lambert("wheel", 0x8a2a1c)); this.disposables.push(wheel.geometry);
-          wheel.position.set(tx, 1.2, tz + 0.78); this.group.add(wheel);
           break;
         }
         case "shrine": {
@@ -209,15 +217,16 @@ export class FeatureVisuals {
           break;
         }
         case "collapsed_hall": {
+          // Low scattered stone rubble + flat fallen timber on floor (visibly step-overable, non-solid)
           const rub = this.lambert("rubble", 0x57524a);
           for (const [x, z] of this.roomSpots(r, rng, 3)) {
-            for (let k = 0; k < 9; k++) {
-              const s = 0.25 + rng() * 0.6, b = this.mesh(this.box, rub, s, s * (0.5 + rng() * 0.7), s);
-              b.position.set(x + (rng() - 0.5) * 1.8, s * 0.3, z + (rng() - 0.5) * 1.8); b.rotation.set(rng() * 0.8, rng() * 3, rng() * 0.8); this.group.add(b);
+            for (let k = 0; k < 7; k++) {
+              const s = 0.16 + rng() * 0.24, b = this.mesh(this.box, rub, s, s * (0.35 + rng() * 0.35), s);
+              b.position.set(x + (rng() - 0.5) * 1.8, s * 0.2, z + (rng() - 0.5) * 1.8); b.rotation.set(rng() * 0.4, rng() * 3, rng() * 0.4); this.group.add(b);
             }
           }
-          const beam = this.mesh(this.box, wood, 0.28, 0.28, 3.4);
-          const [bx, bz] = this.roomSpots(r, rng, 1)[0]!; beam.position.set(bx, 1.1, bz); beam.rotation.set(0.5, rng() * 3, 0.2); this.group.add(beam);
+          const beam = this.mesh(this.box, wood, 0.22, 0.16, 2.6);
+          const [bx, bz] = this.roomSpots(r, rng, 1)[0]!; beam.position.set(bx, 0.08, bz); beam.rotation.set(0, rng() * 3, 0); this.group.add(beam);
           break;
         }
         default: break;

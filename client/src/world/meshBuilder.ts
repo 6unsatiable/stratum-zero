@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import {
-  Cell, CELL_SIZE, CEILING_HEIGHT, hasFreightElevator, isWalkable, mulberry32, roomCenterWorld,
+  Cell, CELL_SIZE, CEILING_HEIGHT, computeFloorProps, hasFreightElevator, isWalkable, mulberry32, roomCenterWorld,
   type Biome, type Level, type Rng, type Room, type Vec3,
 } from "@stratum/shared";
 import { applyPS1 } from "../engine/renderer";
@@ -341,8 +341,9 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
     B(key, pos[0], pos[2], { shadow: opts.shadow ?? true }).add(BOX, pos, size, rot, 1.5);
   const addCyl = (key: MatKey, pos: Vec3, r: number, len: number, rot: Vec3 = [0, 0, 0], seg: 6 | 8 = 6, opts: { shadow?: boolean } = {}) =>
     B(key, pos[0], pos[2], { shadow: opts.shadow ?? true }).add(seg === 6 ? CYL6 : CYL8, pos, [r, len, r], rot, 1.5);
+  const floorProps = computeFloorProps(level, biome);
   const addRock = (key: MatKey, pos: Vec3, r: number) => {
-    B(key, pos[0], pos[2], { shadow: true }).add(ROCK, pos, [r * rnd(0.8, 1.4), r * rnd(0.5, 0.9), r * rnd(0.8, 1.3)], [rnd(0, 6), rnd(0, 6), rnd(0, 0.6)], 1.2);
+    B(key, pos[0], pos[2], { shadow: true }).add(ROCK, pos, [r * rnd(0.8, 1.3), r * rnd(0.32, 0.55), r * rnd(0.8, 1.2)], [rnd(0, 6), rnd(0, 6), rnd(0, 0.4)], 1.2);
   };
   const crate = (x: number, y: number, z: number, s = 0.8, yaw = 0) => {
     addBoxAt("crate", [x, y + s / 2, z], [s, s, s], [0, yaw, 0]);
@@ -444,8 +445,8 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
         B("lampWarm", x, z, { name: `tube${gi}`, mat: mats.getTube(gi), reflect: true }).add(BOX, [x, H - 0.17, z], along ? [0.1, 0.05, 1.35] : [1.35, 0.05, 0.1], [0, 0, 0], 1);
         if (r() < 0.7) lamp([x, H - 0.5, z], 0xdfeaff, 14 + r() * 5, 11, (tt) => tubeFlicker(gi, tt));
       }
-      if (r() < 0.06) { // pooled debris / conduit stub
-        addCyl("rust", [x + rnd(-1, 1), 0.2, z + rnd(-1, 1)], 0.13, 1.2, [0, 0, Math.PI / 2], 8);
+      if (r() < 0.06) { // low floor conduit scrap (visibly step-overable)
+        addCyl("rust", [x + rnd(-1, 1), 0.09, z + rnd(-1, 1)], 0.09, 1.1, [0, 0, Math.PI / 2], 8);
       }
     }
     // breaker boxes + conduits on wall faces
@@ -467,34 +468,36 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
   }
 
   if (biome === "scribble_core") {
+    for (const s of floorProps.coalSlabs) {
+      B("coal", s.x, s.z, { shadow: true }).add(PRISM, [s.x, s.h * 0.48, s.z], [s.r, s.h, s.r], [s.rx, s.ry, s.rz], 1.5);
+    }
     for (let cy = 0; cy < level.h; cy++) for (let cx = 0; cx < level.w; cx++) {
       if (!walk(cx, cy)) continue;
       const r = cellRng(cx, cy, 7);
       const x = cx * C + C / 2, z = cy * C + C / 2;
-      if (r() < 0.18) { // leaning coal slabs / shard stacks
-        const n = rint(2, 4);
-        for (let k = 0; k < n; k++) B("coal", x, z, { shadow: true }).add(PRISM, [x + rnd(-1.5, 1.5), 0.5 + rnd(0, 0.5), z + rnd(-1.5, 1.5)], [rnd(0.2, 0.4), rnd(0.8, 1.8), rnd(0.2, 0.4)], [rnd(-0.3, 0.3), rnd(0, 6), rnd(-0.4, 0.4)], 1.5);
-      }
-      if (r() < 0.12) for (let k = 0; k < 4; k++) addBoxAt("timber", [x + rnd(-1.3, 1.3), 0.1 + k * 0.06, z + rnd(-1.3, 1.3)], [rnd(1, 1.8), 0.06, 0.2], [0, rnd(0, 6), 0]);
+      if (r() < 0.12) for (let k = 0; k < 4; k++) addBoxAt("timber", [x + rnd(-1.3, 1.3), 0.05 + k * 0.04, z + rnd(-1.3, 1.3)], [rnd(1, 1.8), 0.05, 0.2], [0, rnd(0, 6), 0]);
     }
   }
 
-  // ── generic debris/crates (all biomes) ──
+  // ── solid corridor crates & barrels (exact coordinates shared with shared/props.ts) ──
+  for (const c of floorProps.corridorCrates) {
+    const top = crate(c.x, 0, c.z, c.s, c.yaw);
+    if (c.stacked) crate(c.x + c.stacked.dx, top, c.z + c.stacked.dz, c.stacked.s, c.stacked.yaw);
+  }
+  for (const b of floorProps.corridorBarrels) barrel(b.x, b.z);
+
+  // ── low non-solid floor debris (all biomes) ──
   for (let cy = 0; cy < level.h; cy++) for (let cx = 0; cx < level.w; cx++) {
     const t = cellAt(cx, cy);
     if (t !== Cell.Floor) continue;
     const r = cellRng(cx, cy, 8);
     const x = cx * C, z = cy * C;
     const roll = r();
-    if (roll < 0.1) { // rock pile along a wall
+    if (roll < 0.1) { // low floor rock scatter
       const n = rint(2, 4);
-      for (let k = 0; k < n; k++) addRock(biome === "sub_basalt" ? "concrete" : "coal", [x + rnd(0.5, 3.5), 0.15, z + rnd(0.5, 3.5)], rnd(0.2, 0.5));
-    } else if (roll < 0.15) {
-      const yy = crate(x + rnd(0.7, 3.3), 0, z + rnd(0.7, 3.3), 0.8, rnd(0, 3));
-      if (r() < 0.4) crate(x + rnd(0.7, 3.3), yy * 0, z + rnd(0.7, 3.3), 0.6, rnd(0, 3));
-    } else if (roll < 0.19) barrel(x + rnd(0.7, 3.3), z + rnd(0.7, 3.3));
-    else if (roll < 0.22 && biome === "timber_shafts") { // collapsed beam
-      addBoxAt("timber", [x + C / 2, 0.35, z + C / 2], [3.2, 0.3, 0.3], [0, rnd(0, 3), rnd(-0.2, 0.2)]);
+      for (let k = 0; k < n; k++) addRock(biome === "sub_basalt" ? "concrete" : "coal", [x + rnd(0.5, 3.5), 0.08, z + rnd(0.5, 3.5)], rnd(0.16, 0.34));
+    } else if (roll >= 0.19 && roll < 0.22 && biome === "timber_shafts") { // low fallen timber on floor (step-overable)
+      addBoxAt("timber", [x + C / 2, 0.09, z + C / 2], [2.4, 0.16, 0.22], [0, rnd(0, 3), 0]);
     }
   }
 
@@ -622,30 +625,25 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
     mirrors.push({ kind: "water", point: [0, 0.01, 0], normal: [0, 1, 0], region: { minX: -1, maxX: level.w * C + 1, minZ: -1, maxZ: level.h * C + 1 } });
   }
 
-  // loot rooms and alcoves decor
+  // loot rooms and alcoves decor (solid crates, barrels, tables come from shared/props.ts)
+  for (const c of floorProps.lootCrates) {
+    const top = crate(c.x, 0, c.z, c.s, c.yaw);
+    if (c.stacked) crate(c.x + c.stacked.dx, top, c.z + c.stacked.dz, c.stacked.s, c.stacked.yaw);
+    if (c.barrel) barrel(c.barrel.x, c.barrel.z);
+  }
+  for (const tb of floorProps.alcoveTables) {
+    addBoxAt("timber", [tb.x, 0.5, tb.z], [tb.w, 1.0, tb.d], [0, tb.yaw, 0]);
+    if (tb.barrel) barrel(tb.barrel.x, tb.barrel.z);
+  }
   for (const room of level.rooms) {
-    if (room.kind !== "loot" && room.kind !== "alcove") continue;
+    if (room.kind !== "loot") continue;
     const rx = room.x * C, rz = room.y * C, rw = room.w * C, rh = room.h * C;
-    if (room.kind === "loot") {
-      const n = rint(2, 4);
-      for (let k = 0; k < n; k++) {
-        const corner = rint(0, 3);
-        const px = rx + (corner % 2 ? rw - 0.8 - rnd(0, 0.5) : 0.8 + rnd(0, 0.5));
-        const pz = rz + (corner < 2 ? 0.8 + rnd(0, 0.5) : rh - 0.8 - rnd(0, 0.5));
-        const top = crate(px, 0, pz, rnd(0.7, 1.0), rnd(0, 3));
-        if (rng() < 0.5) crate(px + rnd(-0.1, 0.1), top, pz + rnd(-0.1, 0.1), 0.6, rnd(0, 3));
-        if (rng() < 0.4) barrel(px + (corner % 2 ? -0.9 : 0.9), pz);
-      }
-      for (let k = 0; k < 3; k++) addRock("ore", [rx + rnd(0.6, rw - 0.6), 0.12, rz + rnd(0.6, rh - 0.6)], rnd(0.15, 0.35)); // ore chunks
-      const lx = rx + rw / 2, lz = rz + rh / 2;
-      addCyl("dark", [lx, H - 0.35, lz], 0.012, 0.7);
-      B("lampWarm", lx, lz, { name: "lampWarm" }).add(BOX, [lx, H - 0.8, lz], [0.2, 0.26, 0.2], [0, 0, 0], 1);
-      addBoxAt("dark", [lx, H - 0.64, lz], [0.32, 0.07, 0.32]);
-      lamp([lx, H - 0.9, lz], 0xffc07a, 15, 12, (t) => 0.85 + 0.15 * Math.sin(t * 9.7 + lx) * Math.sin(t * 2.3));
-    } else {
-      addBoxAt("timber", [rx + rw / 2, 0.5, rz + rh / 2], [0.9, 1.0, 1.4], [0, rnd(0, 3), 0]);
-      if (rng() < 0.5) barrel(rx + rw / 2 + 1.2, rz + rh / 2);
-    }
+    for (let k = 0; k < 3; k++) addRock("ore", [rx + rnd(0.6, rw - 0.6), 0.08, rz + rnd(0.6, rh - 0.6)], rnd(0.14, 0.28)); // low ore chunks
+    const lx = rx + rw / 2, lz = rz + rh / 2;
+    addCyl("dark", [lx, H - 0.35, lz], 0.012, 0.7);
+    B("lampWarm", lx, lz, { name: "lampWarm" }).add(BOX, [lx, H - 0.8, lz], [0.2, 0.26, 0.2], [0, 0, 0], 1);
+    addBoxAt("dark", [lx, H - 0.64, lz], [0.32, 0.07, 0.32]);
+    lamp([lx, H - 0.9, lz], 0xffc07a, 15, 12, (t) => 0.85 + 0.15 * Math.sin(t * 9.7 + lx) * Math.sin(t * 2.3));
   }
 
   // ── assemble meshes ──
