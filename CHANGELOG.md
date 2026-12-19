@@ -69,6 +69,13 @@ Gemini authored the phone-bugs, hud-calm and combat-feedback work (branches merg
 
 ### Added
 - Combat feedback (GC): directional damage edge arcs (`client/src/ui/damageArc.ts`) rotated toward the attacker's world position relative to camera yaw, capped full-screen hurt wash (`<= 0.35` opacity) with a brief desaturate pulse, and a haptics module (`client/src/fx/haptics.ts`) covering hit, crit, hurt, pickup, last round, and low-HP heartbeat with a Settings > Access toggle (`haptics`, default on) and graceful iOS fallback.
+- 60-rank unlock track modal (`60 Ranks` button on the hub rank chip) showing all earned and locked rank unlocks with a 44 px close button, backdrop tap, and Esc dismissal (B22).
+
+### Fixed
+- Hub avatar name plates now clamp cleanly inside the 3D stage rectangle so they never overlap the `CHARACTER` tab at `390px` portrait (B22).
+
+### Changed
+- Run recap now leads with killer/outcome, one actionable survival tip, haul/loss, and a prominent `DESCEND AGAIN` button above the fold, moving detailed stat tiles into a collapsible `Run breakdown` section (B24).
 
 ## [0.6.0] - 2026-12-19
 

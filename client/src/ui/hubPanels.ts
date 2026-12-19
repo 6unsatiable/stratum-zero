@@ -1,4 +1,5 @@
 import "./hubPanels.css";
+import { MAX_RANK, UNLOCKS, type UnlockDef } from "@stratum/shared";
 import { h, clear } from "./dom";
 import { meta, mutatorCatalog, togglePick, prunePicks, scoreMultOf, rankTitle, xpFill, unlockName, nextUnlockTease, MAX_PICKED_MUTATORS, type MutatorInfo } from "../game/meta";
 
@@ -17,16 +18,58 @@ export function xpBarEl(fill: number, label?: string): HTMLElement {
     h("i", { style: { width: pct(fill) } }), label ? h("span", null, label) : null);
 }
 
-/** Compact rank chip for the top of the Descend tab: rank, title, xp bar, streak flame. Accounts only (guests see a sign-in hint). */
+/** B22: Full 60-rank unlock track overlay (earned vs locked, kind badges, closes via 44px X, backdrop, or Esc). */
+export function buildRankTrack(currentRank: number, onClose?: () => void): HTMLElement {
+  const byRank = new Map<number, UnlockDef[]>();
+  for (const u of UNLOCKS) {
+    const list = byRank.get(u.rank) ?? [];
+    list.push(u);
+    byRank.set(u.rank, list);
+  }
+  const rows: HTMLElement[] = [];
+  for (let r = 1; r <= MAX_RANK; r++) {
+    const items = byRank.get(r);
+    if (!items && r !== currentRank && r % 10 !== 0 && r !== 1) continue;
+    const done = r <= currentRank, now = r === currentRank;
+    rows.push(h("div", { class: `rt-row${done ? " done" : ""}${now ? " now" : ""}`, "data-rank": String(r) },
+      h("div", { class: "rt-r" }, h("b", null, `R${r}`), h("small", null, rankTitle(r))),
+      h("div", { class: "rt-items" }, ...(items ? items.map((u) =>
+        h("div", { class: "rt-u" }, h("span", { class: "rt-k" }, u.kind.replace("_", " ")), h("b", null, u.name), h("small", null, u.desc))
+      ) : [h("span", { class: "rt-mil" }, now ? "Current rank" : `Milestone — ${rankTitle(r)}`)]))));
+  }
+  const list = h("div", { class: "rt-list" }, ...rows);
+  const closeBtn = h("button", { class: "btn small rt-close", id: "rank-track-close", type: "button", "aria-label": "Close rank track", on: { click: () => onClose?.() } }, "× Close");
+  return h("div", { class: "px rt-box", role: "dialog", "aria-label": "Rank unlock track" },
+    h("div", { class: "rt-head" }, h("div", null, h("span", { class: "k" }, `PROGRESSION (1-${MAX_RANK})`), h("b", null, `RANK ${currentRank} · ${rankTitle(currentRank)}`)), closeBtn),
+    list);
+}
+
+let trackOverlay: HTMLElement | null = null;
+export function openRankTrack(currentRank: number) {
+  trackOverlay?.remove();
+  const close = () => { trackOverlay?.remove(); trackOverlay = null; window.removeEventListener("keydown", onKey, true); };
+  const onKey = (e: KeyboardEvent) => { if (e.code === "Escape") { e.stopPropagation(); close(); } };
+  const wrap = h("div", { class: "rt-overlay", id: "rank-track-modal" }, buildRankTrack(currentRank, close));
+  wrap.addEventListener("pointerdown", (e) => { if (e.target === wrap) close(); });
+  window.addEventListener("keydown", onKey, true);
+  (document.getElementById("ui") ?? document.body).append(wrap);
+  trackOverlay = wrap;
+  const cur = wrap.querySelector(`.rt-row[data-rank="${Math.max(1, currentRank)}"]`) as HTMLElement | null;
+  cur?.scrollIntoView?.({ block: "center" });
+}
+
+/** Compact rank chip for the top of the Descend tab: rank, title, xp bar, streak flame, and 60-rank track button. */
 export function rankChip(loggedIn: boolean): HTMLElement {
   const p = meta.progress;
-  if (!loggedIn) return h("div", { class: "rankchip guest" }, h("span", { class: "k" }, "RANK"), h("span", null, "Sign in to earn rank and unlocks"));
+  const trackBtn = h("button", { class: "rt-btn", id: "rank-track-btn", type: "button", on: { click: () => openRankTrack(loggedIn ? p.rank : 0) } }, "60 Ranks");
+  if (!loggedIn) return h("div", { class: "rankchip guest" }, h("div", { class: "rc-top" }, h("span", { class: "k" }, "RANK"), h("span", null, "Sign in to earn rank and unlocks"), trackBtn));
   const tease = nextUnlockTease(p.rank);
   const st = p.streak && p.streak.n > 0 ? p.streak : null;
   return h("div", { class: "rankchip" },
     h("div", { class: "rc-top" },
       h("b", { class: "rc-rank" }, `RANK ${p.rank}`), h("span", { class: "rc-title" }, rankTitle(p.rank)),
-      st ? h("span", { class: "rc-streak", title: `Daily streak (best ${st.best})` }, `${st.n}d streak`) : null),
+      st ? h("span", { class: "rc-streak", title: `Daily streak (best ${st.best})` }, `${st.n}d streak`) : null,
+      trackBtn),
     xpBarEl(xpFill(p.xpInto, p.xpNeed), p.xpNeed > 0 ? `${Math.round(p.xpInto)} / ${p.xpNeed} xp` : undefined),
     tease ? h("div", { class: "rc-next" }, `Next unlock: rank ${tease.rank} - ${tease.name}`) : null);
 }

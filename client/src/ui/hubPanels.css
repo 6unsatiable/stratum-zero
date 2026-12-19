@@ -47,6 +47,32 @@
 @media (prefers-reduced-motion: reduce) { .stamp { animation: none; } .xpbar.flash { animation: none; } .xpbar i { transition: none; } }
 @media (max-height: 460px), (max-width: 480px) { .rxp-src { display: none; } .mp-grid { grid-template-columns: repeat(auto-fill, minmax(7em, 1fr)); } }
 
+/* B22: 60-rank unlock track modal */
+.rt-btn { margin-left: auto; min-height: 44px; min-width: 44px; padding: .2em .65em; background: #1c1812; border: 2px solid var(--line); color: var(--amber); font: inherit; font-size: .78em; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; pointer-events: auto; }
+.rt-btn:hover, .rt-btn:focus-visible { border-color: var(--amber); background: #2a2210; }
+.rt-overlay { position: fixed; inset: 0; z-index: 65; background: rgba(0, 0, 0, .76); display: flex; align-items: center; justify-content: center; padding: 2vmin; pointer-events: auto; }
+.rt-box { width: min(94vw, 38em); max-height: 88vh; display: flex; flex-direction: column; padding: .8em; gap: .6em; background: rgba(12, 10, 8, .96); }
+.rt-head { display: flex; justify-content: space-between; align-items: center; gap: .6em; border-bottom: 2px solid var(--line); padding-bottom: .45em; }
+.rt-head b { display: block; color: var(--amber); letter-spacing: .08em; }
+.rt-close { min-width: 44px; min-height: 44px; flex: none; }
+.rt-list { display: flex; flex-direction: column; gap: .35em; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; min-height: 0; padding-right: .2em; }
+.rt-row { display: grid; grid-template-columns: 5.5em 1fr; gap: .6em; align-items: start; padding: .4em .55em; background: #110f0c; border: 2px solid #2b2720; }
+.rt-row.done { border-color: #5c7a52; background: #121810; }
+.rt-row.now { border-color: var(--amber); background: #211a0a; }
+.rt-r b { display: block; color: var(--amber); } .rt-r small { color: var(--dim); font-size: .72em; font-weight: normal; }
+.rt-items { display: flex; flex-direction: column; gap: .25em; }
+.rt-u { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4em; }
+.rt-u b { color: var(--bone); font-size: .9em; } .rt-u small { color: var(--dim); font-size: .78em; font-weight: normal; flex-basis: 100%; }
+.rt-k { font-size: .68em; letter-spacing: .08em; text-transform: uppercase; color: var(--ice); border: 1px solid #35505a; padding: 0 .35em; }
+.rt-mil { color: var(--dim); font-size: .8em; font-weight: normal; }
+
+/* B24: concise recap tip + collapsible stats */
+.recap-tip { margin-top: .35em; padding: .35em .55em; border-left: 3px solid var(--amber); background: rgba(232, 208, 112, .08); color: #ece4cc; font-size: .85em; font-weight: normal; text-align: left; }
+.recap-details { border: 1px solid var(--faint); background: rgba(0, 0, 0, .28); padding: .35em .55em; text-align: left; }
+.recap-details > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--dim); font-size: .8em; letter-spacing: .1em; text-transform: uppercase; pointer-events: auto; }
+.recap-details[open] > summary { margin-bottom: .45em; color: var(--bone); }
+.recap-details > .rstats, .recap-details > .lucloss, .recap-details > .squadwrap { margin-top: .4em; }
+
 /* mobile declutter: the hub tab keeps only what is actionable */
 @media (max-width: 480px), (max-height: 460px) {
   .hub .play .blurb, .hub .play .kit, .hub .play .stats { display: none; }
