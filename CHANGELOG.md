@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- Layered impact audio (B30): `impact()` in `client/src/audio/sfx.ts` synthesizes 4 layers (body thump, transient crack, material resonance, debris scatter) across 5 material tables (`flesh`, `stone`, `wood`, `metal`, `dust`) with per-weapon modifiers (`pickaxe`, `shovel`, `sledgehammer`, `rivet_gun`, `rusty_revolver`) and ±8% pitch variance, wired into `AudioEngine.playFx("hit")`.
+
 ## [0.6.0] - 2026-12-19
 
 ### Fixed

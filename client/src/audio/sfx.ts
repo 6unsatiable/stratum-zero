@@ -5,6 +5,53 @@ import { crushCurve, satCurve } from "./dsp";
 /** Gritty procedural SFX built on AudioEngine's primitives (tone/burst/out). All positional voices use HRTF panners via a.out({pos}). */
 export type Surface = "dust" | "timber" | "water" | "concrete" | "metal";
 export type EnemyVoiceKind = "idle" | "alert" | "attack";
+export type ImpactMaterial = "flesh" | "stone" | "wood" | "metal" | "dust";
+
+interface ImpactSpec {
+  subHz: [number, number]; subDur: number; subGain: number;
+  crackF0: number; crackF1: number; crackQ: number; crackGain: number;
+  resType: "ring" | "knock" | "squelch"; resHz: number; resEndHz: number; resDur: number; resGain: number;
+  debrisCount: number; debrisF0: [number, number]; debrisGain: number;
+}
+const IMPACT_TABLE: Record<ImpactMaterial, ImpactSpec> = {
+  flesh: { subHz: [105, 42], subDur: 0.14, subGain: 0.72, crackF0: 1500, crackF1: 420, crackQ: 1.4, crackGain: 0.42, resType: "squelch", resHz: 260, resEndHz: 110, resDur: 0.08, resGain: 0.22, debrisCount: 2, debrisF0: [600, 1400], debrisGain: 0.12 },
+  stone: { subHz: [130, 48], subDur: 0.16, subGain: 0.7, crackF0: 2600, crackF1: 800, crackQ: 2.0, crackGain: 0.48, resType: "ring", resHz: 1950, resEndHz: 1950, resDur: 0.36, resGain: 0.2, debrisCount: 4, debrisF0: [900, 2900], debrisGain: 0.12 },
+  wood:  { subHz: [115, 52], subDur: 0.15, subGain: 0.68, crackF0: 1200, crackF1: 320, crackQ: 1.6, crackGain: 0.52, resType: "knock", resHz: 240, resEndHz: 95, resDur: 0.11, resGain: 0.28, debrisCount: 3, debrisF0: [700, 2100], debrisGain: 0.16 },
+  metal: { subHz: [155, 65], subDur: 0.15, subGain: 0.62, crackF0: 3400, crackF1: 1100, crackQ: 2.8, crackGain: 0.46, resType: "ring", resHz: 2250, resEndHz: 2250, resDur: 0.55, resGain: 0.26, debrisCount: 2, debrisF0: [1800, 4200], debrisGain: 0.1 },
+  dust:  { subHz: [88, 36], subDur: 0.13, subGain: 0.55, crackF0: 1800, crackF1: 500, crackQ: 0.9, crackGain: 0.38, resType: "squelch", resHz: 190, resEndHz: 85, resDur: 0.09, resGain: 0.14, debrisCount: 5, debrisF0: [1400, 3800], debrisGain: 0.14 },
+};
+const WEAPON_IMPACT_MOD: Record<string, { pitch: number; gain: number; ringGain: number }> = {
+  pickaxe: { pitch: 1.05, gain: 1.0, ringGain: 1.25 },
+  shovel: { pitch: 0.95, gain: 0.95, ringGain: 0.9 },
+  sledgehammer: { pitch: 0.72, gain: 1.25, ringGain: 1.4 },
+  rivet_gun: { pitch: 1.2, gain: 0.85, ringGain: 1.3 },
+  rusty_revolver: { pitch: 1.15, gain: 0.9, ringGain: 0.8 },
+};
+
+/** B30: 4-layer impact synthesis (body thump + transient crack + material resonance + debris) with +/-8% pitch variance. */
+export function impact(a: AudioEngine, mat: ImpactMaterial = "stone", pos?: XYZ, weaponId?: string): number {
+  const c = a.ctx;
+  if (!c) return 1;
+  const spec = IMPACT_TABLE[mat] ?? IMPACT_TABLE.stone;
+  const wmod = (weaponId && WEAPON_IMPACT_MOD[weaponId]) || { pitch: 1, gain: 1, ringGain: 1 };
+  const pitchVar = 0.92 + Math.random() * 0.16; // +/-8%
+  const p = pitchVar * wmod.pitch;
+  const t = c.currentTime;
+  const o = a.out({ pos, rev: mat === "metal" ? 0.65 : 0.4, gain: wmod.gain });
+  // 1) body thump
+  a.tone(spec.subHz[0] * p, "sine", t, spec.subDur, spec.subGain, o, spec.subHz[1] * p);
+  // 2) transient crack
+  a.burst(t, 0.065, o, { f0: spec.crackF0 * p, f1: spec.crackF1 * p, q: spec.crackQ, gain: spec.crackGain, attack: 0.001 });
+  // 3) material resonance
+  if (spec.resType === "ring") ring(a, t, spec.resHz * p, spec.resDur, spec.resGain * wmod.ringGain, o);
+  else if (spec.resType === "knock") a.tone(spec.resHz * p, "square", t, spec.resDur, spec.resGain, o, spec.resEndHz * p);
+  else a.tone(spec.resHz * p, "triangle", t, spec.resDur, spec.resGain, o, spec.resEndHz * p);
+  // 4) debris scatter
+  for (let i = 0; i < spec.debrisCount; i++) {
+    a.burst(t + 0.03 + i * rr(0.02, 0.055), 0.038, o, { f0: rr(spec.debrisF0[0], spec.debrisF0[1]) * p, q: 2.8, gain: spec.debrisGain });
+  }
+  return pitchVar;
+}
 
 const rr = (a: number, b: number) => a + Math.random() * (b - a);
 let crush: Float32Array<ArrayBuffer> | null = null, dist: Float32Array<ArrayBuffer> | null = null;
@@ -87,13 +134,11 @@ export function breath(a: AudioEngine, intensity: number) {
 export function weapon(a: AudioEngine, id: string, kind: string, pos?: XYZ): boolean {
   const c = a.ctx!, t = c.currentTime, o = a.out({ pos, rev: 0.4 });
   switch (id) {
-    case "pickaxe": case "shovel": {
-      const pick = id === "pickaxe";
-      if (kind === "swing" || kind === "charge") a.burst(t, kind === "charge" ? 0.34 : 0.22, o, { f0: 250, f1: 1800, q: 0.9, gain: kind === "charge" ? 0.38 : 0.27, attack: 0.08 });
+    case "pickaxe": case "shovel": case "sledgehammer": {
+      const heavy = id === "sledgehammer";
+      if (kind === "swing" || kind === "charge") a.burst(t, kind === "charge" || heavy ? 0.34 : 0.22, o, { f0: heavy ? 170 : 250, f1: heavy ? 1100 : 1800, q: 0.9, gain: kind === "charge" ? 0.38 : 0.27, attack: 0.08 });
       else if (kind === "hit") {
-        a.tone(125, "sine", t, 0.16, 0.7, o, 45); a.burst(t, 0.08, o, { f0: 2400, q: 2, gain: 0.4 });
-        for (let i = 0; i < 4; i++) a.burst(t + 0.05 + i * rr(0.03, 0.08), 0.04, o, { f0: rr(800, 2800), q: 3, gain: 0.1 }); // gravel sprinkle
-        if (pick) ring(a, t, 1900, 0.4, 0.2, o); else { a.tone(420, "square", t, 0.09, 0.12, o, 300); a.burst(t + 0.02, 0.25, o, { f0: 900, f1: 300, q: 1, gain: 0.2 }); } // shovel scrape clank
+        impact(a, id === "shovel" ? "dust" : "stone", pos, id);
       } else return false;
       return true; }
     case "rusty_revolver":
