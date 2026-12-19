@@ -28,6 +28,10 @@ export function waveComposition(kind: WaveKind, floor: number, players: number):
   return out;
 }
 /** Seeded stream for scripted event rolls: a daily run shows every squad the same events at the same relative times. */
+/** B07: floor-1 grace for accounts with fewer than this many completed runs. */
+export const GRACE_RUNS = 3, GRACE_MOVE_M = 15, GRACE_MAX_MS = 90_000, GRACE_HUSK_WAKE_M = 10, GRACE_DAMAGE_SCALE = 0.4;
+const room1 = (r: { floor: number }): boolean => r.floor === 1;
+
 export function directorRng(runSeed: number, floor: number): () => number {
   return mulberry32(((runSeed >>> 0) ^ Math.imul(Math.max(1, floor), 0x9e3779b1) ^ 0xd1ec7) >>> 0);
 }
@@ -58,6 +62,13 @@ export class Director {
   readonly pacing: Pacing;
   /** Set before reset() when the squad includes a first-timer (D passes the join flag). */
   newbie = false;
+  // ── B07 newbie grace (floor 1, accounts with < GRACE_RUNS completed runs; veterans and floors 2+ untouched) ──
+  graceActive = false;
+  private graceStart: Map<string, { x: number; z: number; items: number }> = new Map();
+  private graceUntil = 0;
+  graceHit = false;
+  /** the first Husk of a grace floor sleeps until a player is within GRACE_HUSK_WAKE_M */
+  graceHuskId = "";
   constructor(private readonly room: GameRoom) { this.pacing = new Pacing(room); }
 
   get blackoutActive(): boolean { return this.room.tick < this.blackoutUntil; }
@@ -75,6 +86,8 @@ export class Director {
     this.ambush2At = -1; this.ambush2Pos = null;
     this.startPending = true;
     this.pacing.reset(this.newbie);
+    this.graceActive = room.floor === 1 && room.mode !== "daily" && room.players.size > 0 && [...room.players.values()].every((p) => (p.meta?.profile?.runs ?? 0) < GRACE_RUNS);
+    this.graceStart.clear(); this.graceUntil = now + ticks(GRACE_MAX_MS); this.graceHit = false; this.graceWindow = false; this.graceHuskId = "";
     const total = room.collapseTotalMs; // already includes the Epoch-4 shortening (roomTuning)
     const r = (a: number, b: number) => a + rng() * (b - a);
     const pBlack = t.blackout; // floor 7's 0.70 lives in the table row
@@ -87,7 +100,44 @@ export class Director {
   }
 
   /** Director-spawned hunters are allowed (false during the floor-9 rest stop). */
-  get spawnsAllowed(): boolean { return this.room.tick >= this.restUntil; }
+  get spawnsAllowed(): boolean { return this.room.tick >= this.restUntil && !this.graceActive; }
+
+  /** Items a player holds (hotbar + pack): any increase counts as a pickup. */
+  private itemCount(p: { hotbar: unknown[]; pack: unknown[] }): number { return (p.hotbar?.length ?? 0) + (p.pack?.length ?? 0); }
+
+  /** True while hostile AI must hold still: grace window, or the grace Husk before a player is within GRACE_HUSK_WAKE_M. */
+  holdsHostile(e: { id: string; scope: string }): boolean {
+    if (this.graceActive) return e.scope === "shared";
+    if (this.graceHuskId !== e.id) return false;
+    const en = this.room.enemies.enemies.find((x) => x.id === e.id);
+    if (!en) return false;
+    for (const p of this.room.enemies.alive) if (Math.hypot(p.x - en.x, p.z - en.z) < GRACE_HUSK_WAKE_M) { this.graceHuskId = ""; return false; }
+    return true;
+  }
+
+  /** First hostile contact of a grace floor lands at GRACE_DAMAGE_SCALE. */
+  graceDamageScale(): number {
+    if (room1(this.room) && this.graceWindow && !this.graceHit) { this.graceHit = true; return GRACE_DAMAGE_SCALE; }
+    return 1;
+  }
+  private graceWindow = false;
+
+  private graceTick(): void {
+    const room = this.room, alive = room.enemies.alive;
+    if (alive.length === 0 || room.floor !== 1) return;
+    if (this.graceStart.size === 0) for (const p of alive) this.graceStart.set(p.id, { x: p.x, z: p.z, items: this.itemCount(p) });
+    if (!this.graceActive) return;
+    let go = room.tick >= this.graceUntil;
+    for (const p of alive) {
+      const st = this.graceStart.get(p.id);
+      if (!st) { this.graceStart.set(p.id, { x: p.x, z: p.z, items: this.itemCount(p) }); continue; }
+      if (Math.hypot(p.x - st.x, p.z - st.z) >= GRACE_MOVE_M || this.itemCount(p) > st.items || (p.stats?.lootValue ?? 0) > 0) go = true;
+    }
+    if (!go) return;
+    this.graceActive = false; this.graceWindow = true;
+    const husk = room.enemies.enemies.find((e) => e.archetype === "static_husk" && e.scope === "shared" && !e.removed);
+    if (husk) this.graceHuskId = husk.id;
+  }
 
   /** The Occupant fired: start the 60 s RELAX, reset every shock budget (P4 calls this at `fire`). */
   noteJolt(): void { this.pacing.noteJolt(); }
@@ -145,6 +195,7 @@ export class Director {
       room.broadcast({ t: "event", kind: "power_flicker", ms: 0, text: "Power stable." });
     }
     if (!this.bossAnnounced && tick % 10 === 0) this.checkBoss();
+    this.graceTick();
     this.pacing.update();
   }
 

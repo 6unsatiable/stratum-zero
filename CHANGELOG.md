@@ -168,3 +168,5 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - Monorepo skeleton with shared schemas, seeded deterministic level generation and shared movement sim.
 - Authoritative 20 Hz server with split-reality systems and all enemy archetypes.
 - Vite and Three.js client with a low-res dithered renderer, input and audio engines.
+
+- Newbie grace (B07): on floor 1, accounts/guests with fewer than 3 completed runs get no director spawns or hostile AI until they travel 15 m, pick up an item, or 90 s pass; the first hostile hit lands at 40% and the first Husk sleeps until a player is within 10 m. Veterans and floors 2+ unchanged.
