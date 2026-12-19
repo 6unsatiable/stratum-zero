@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mulberry32, ENEMY_STATS, type CharacterConfig, type EnemyId, type ItemView, type Rng, type Vec3 } from "@stratum/shared";
 import { Avatar, buildItemModel, type ItemModel } from "./characterMesh";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { generateTexture } from "./textures";
 import { inkState } from "../engine/renderer";
 import { quality } from "../fx/quality";
@@ -919,15 +920,16 @@ export class EntityRenderer {
       case "barricade": {
         // A solid, cell-filling timber bulwark (the cell is impassable): dark core so there are no see-through gaps, four boarded
         // faces with a diagonal brace each (reads as "nailed shut, break it"), plank ends splintered at uneven lengths.
+        const tmp = new THREE.Group();
         const wood = this.itemMat(0xd8c4a8, { map: this.woodTex });
         const dark = this.itemMat(0x6a5238, { map: this.woodTex });
         const nail = this.itemMat(0x3a3a3e);
         let s = (Math.abs(iv.pos[0] * 31 + iv.pos[2] * 17) | 0) >>> 0;
         const r = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
         const H = 2.7, HALF = 1.92; // cell is 4.0; leave a sliver so it never z-fights with neighbours
-        const core = new THREE.Mesh(this.boxGeo, dark); core.scale.set(HALF * 2 - 0.1, H, HALF * 2 - 0.1); core.position.y = H / 2; group.add(core);
+        const core = new THREE.Mesh(this.boxGeo, dark); core.scale.set(HALF * 2 - 0.1, H, HALF * 2 - 0.1); core.position.y = H / 2; tmp.add(core);
         for (let face = 0; face < 4; face++) {
-          const f = new THREE.Group(); f.rotation.y = (face * Math.PI) / 2; group.add(f); // local +z is the face normal
+          const f = new THREE.Group(); f.rotation.y = (face * Math.PI) / 2; tmp.add(f); // local +z is the face normal
           const rows = 7;
           for (let i = 0; i < rows; i++) {
             const len = HALF * 2 * (0.82 + r() * 0.18);
@@ -941,7 +943,12 @@ export class EntityRenderer {
           }
         }
         // jagged top boards
-        for (let i = 0; i < 5; i++) { const t = new THREE.Mesh(this.boxGeo, wood); t.scale.set(0.2, 0.9 + r() * 0.7, 0.16); t.position.set((r() - 0.5) * 3, H + 0.2, (r() - 0.5) * 3); t.rotation.set((r() - 0.5) * 0.5, r() * 3, (r() - 0.5) * 0.5); group.add(t); }
+        for (let i = 0; i < 5; i++) { const t = new THREE.Mesh(this.boxGeo, wood); t.scale.set(0.2, 0.9 + r() * 0.7, 0.16); t.position.set((r() - 0.5) * 3, H + 0.2, (r() - 0.5) * 3); t.rotation.set((r() - 0.5) * 0.5, r() * 3, (r() - 0.5) * 0.5); tmp.add(t); }
+        // Bake the ~100 boards/nails into one mesh per material (3 draw calls per barricade instead of ~100).
+        tmp.updateMatrixWorld(true);
+        const buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
+        tmp.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; const g = this.boxGeo.clone(); g.applyMatrix4(m.matrixWorld); const k = m.material as THREE.Material; (buckets.get(k) ?? buckets.set(k, []).get(k)!).push(g); });
+        for (const [mat, geos] of buckets) { const mg = mergeGeometries(geos, false); geos.forEach((g) => g.dispose()); if (!mg) continue; vis.extraDispose.push(() => mg.dispose()); group.add(new THREE.Mesh(mg, mat)); }
         break; }
       case "flare": {
         const body = new THREE.Mesh(this.boxGeo, this.itemMat(0xb3201a, { emissive: 0.4 })); body.scale.set(0.05, 0.05, 0.3); body.position.y = 0.04; body.rotation.y = 0.5; group.add(body);
