@@ -699,7 +699,7 @@ async function scenarioMenu(S, browser) {
   await page.click("#warn-reduce"); await sleep(400);
   const prefs0 = await page.evaluate(() => JSON.parse(localStorage.getItem("stratum-zero/prefs/v1")));
   check("reduce-flashing choice is persisted", prefs0.photoAck === true && prefs0.reducedFlicker === true && prefs0.reducedShake === true, JSON.stringify(prefs0));
-  check("title menu is shown with every entry", (await page.locator(".title:not(.hidden)").count()) === 1 && (await page.locator(".tmenu .tbtn").count()) === 8);
+  check("title menu is shown with every entry", (await page.locator(".title:not(.hidden)").count()) === 1 && (await page.locator(".tmenu .tbtn").count()) === 9);
   await sleep(1200); await shot(page, "61-title");
   // keyboard navigation of the menu
   await page.keyboard.press("ArrowDown"); await sleep(100);
