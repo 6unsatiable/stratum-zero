@@ -143,6 +143,8 @@ export const profileRank = (p: ProfileData): number => Math.max(0, Math.floor(p.
 /** Cosmetic collection progress the client tracks itself (mine logs, "c_*" achievements and their counters, per-creature encounter counts). */
 export interface JournalData {
   logs: string[];
+  /** wall notes found (P17); optional so older saves and clients keep working */
+  notes?: string[];
   ach: Record<string, number>;
   progress: Record<string, number>;
   seen: Record<string, { count: number; first: number; floor: number }>;
@@ -156,6 +158,7 @@ export function sanitizeJournal(raw: unknown): JournalData {
   const o = raw as Record<string, unknown>;
   const num = (v: unknown, hi: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(hi, v)) : 0);
   if (Array.isArray(o.logs)) for (const x of o.logs.slice(0, 64)) if (typeof x === "string" && ID_RE.test(x) && !out.logs.includes(x)) out.logs.push(x);
+  if (Array.isArray(o.notes)) { out.notes = []; for (const x of o.notes.slice(0, 96)) if (typeof x === "string" && ID_RE.test(x) && !out.notes.includes(x)) out.notes.push(x); }
   for (const [k, v] of Object.entries(o.ach && typeof o.ach === "object" ? (o.ach as object) : {}).slice(0, 96)) if (ID_RE.test(k) && k.startsWith("c_")) out.ach[k] = num(v, 4e12);
   for (const [k, v] of Object.entries(o.progress && typeof o.progress === "object" ? (o.progress as object) : {}).slice(0, 96)) if (ID_RE.test(k)) out.progress[k] = num(v, 1e6);
   for (const [k, v] of Object.entries(o.seen && typeof o.seen === "object" ? (o.seen as object) : {}).slice(0, 24)) {

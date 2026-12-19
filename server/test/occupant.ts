@@ -5,7 +5,7 @@
  *   leak rules (hidden before reveal in every serialized frame, den_tell <= 24 m, jolt <= 3.2 m).
  *   npx tsx server/test/occupant.ts
  */
-import { CELL_SIZE, JOLT, TICK_MS, bfs, computeDens, generateLevel, tuningFor, type Den, type Level } from "@stratum/shared";
+import { CELL_SIZE, JOLT, TICK_MS, bfs, computeDens, generateLevel, midrunCells, tuningFor, type Den, type Level } from "@stratum/shared";
 import { populateFloor } from "../systems/loot";
 import { EnemyManager } from "../systems/enemyAI";
 import { OccupantSystem } from "../systems/occupant";
@@ -20,7 +20,7 @@ const FLOOR = 6;
 function findLevel(floor: number, want: "locker" | "vent"): { seed: number; level: Level; den: Den } {
   for (let seed = 1; seed < 400; seed++) {
     const level = generateLevel(seed, floor);
-    const den = computeDens(level).find((d) => d.kind === want);
+    const den = computeDens(level, midrunCells(level)).find((d) => d.kind === want);
     if (den) return { seed, level, den };
   }
   throw new Error("no level with a " + want);
@@ -102,7 +102,7 @@ console.log("Arming");
     if (a.length > 1) allValid = false;
     const dist = bfs(level, level.spawn.x, level.spawn.y);
     for (const d of a) {
-      const den = computeDens(level).find((x) => x.id === d.id)!;
+      const den = computeDens(level, midrunCells(level)).find((x) => x.id === d.id)!;
       if (dist[den.cy * level.w + den.cx]! < JOLT.denBfsMin || (den.kind !== "locker" && den.kind !== "vent") || (den.kind === "vent" && floor < 4)) allValid = false;
       if (d.variant !== 0 && d.variant !== 1) variantsOk = false;
       if (w.occ.hiddenIds().size !== a.length) allValid = false;
@@ -300,7 +300,7 @@ console.log("Scare settings, duds, abandoned tells");
   // a cooldown row from a real jolt: two armed dens, the second stays quiet inside the squad cooldown
   const b = baseline();
   runFor(b.w, 40_000, () => b.w.jolts.n === 1);
-  b.w.occ.armForTest(computeDens(base.level).find((d) => d.id !== base.den.id)!);
+  b.w.occ.armForTest(computeDens(base.level, midrunCells(base.level)).find((d) => d.id !== base.den.id)!);
   runFor(b.w, 60_000);
   check(b.w.jolts.n === 1, "squad cooldown holds after a real jolt (150 s)");
 }

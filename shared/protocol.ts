@@ -149,6 +149,8 @@ export type ServerMsg =
   | { t: "achievement"; id: string; name: string; description: string }
   | { t: "bestiary"; id: EnemyId; how: "seen" | "killed"; /** mutation idx newly seen / killed on this archetype */ mut?: number }
   /** Trader / bench / altar panel. open=false closes it (walked away, collapse closed the trader, or a `close`). cash = run cash available to spend (banked + carried). */
+  /** A wall note the receiving player just read (owner only). `first` = not read earlier this run. The text lives in shared/notes.ts. */
+  | { t: "note_read"; id: string; first: boolean }
   | { t: "trade_state"; open: boolean; kind?: "trader" | "bench" | "altar"; stock?: TradeLine[]; cash: number; /** why a panel closed or an action failed (toast text) */ note?: string }
   | { t: "notice"; text: string }
   | { t: "pong_keepalive"; ts: number };

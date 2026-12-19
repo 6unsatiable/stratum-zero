@@ -19,6 +19,8 @@ import { buildMods, ELITE } from "../systems/mutations";
  *   GET /__test/occ?room                              -> armed dens, their state, and the gate reason currently blocking a jolt
  *   GET /__test/hp?room&player&value                 -> set hp (0 downs the player through the normal damage path)
  *   GET /__test/give?room&player&item[&count]        -> loot into the pack / tool into the hotbar
+ *   GET /__test/midrun?room                          -> trader / bench / altar stalls, trader stock, wall notes, open panels (P17)
+ *   GET /__test/bank?room&player&value               -> set banked run cash
  *   GET /__test/collapse?room&ms                     -> set the remaining collapse timer (ms)
  *   GET /__test/enemies?room[&clear=1]               -> list (and optionally remove) shared enemies with positions
  *   GET /__test/spawnshared?room&arch&x&z[&yaw&mu=1,2&el=1] -> add a shared enemy (static_husk, spiral_hound, ...), optionally mutated / elite
@@ -130,6 +132,19 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
       if (def.category === "loot") for (let i = 0; i < n; i++) p.pack.push({ itemId: id, count: 1 });
       else addToHotbar(p, id, n);
       return out(200, { pack: p.pack.length });
+    }
+    case "clearinv": { // empty the pack and every hotbar slot but the pickaxe
+      const p = player("player");
+      if (!p) return out(404, { error: "no player" });
+      p.pack = []; p.hotbar = p.hotbar.map((s, i) => (i === 0 ? s : { itemId: "", count: 0 }));
+      return out(200, {});
+    }
+    case "midrun": return out(200, room.midrun.debug());
+    case "bank": { // set banked run cash
+      const p = player("player");
+      if (!p) return out(404, { error: "no player" });
+      p.banked = Math.max(0, num("value", 0));
+      return out(200, { banked: p.banked });
     }
     case "collapse": {
       room.collapseMsLeft = Math.max(0, num("ms", 0));

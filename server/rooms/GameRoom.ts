@@ -5,7 +5,7 @@ import {
   hasLineOfSight, isFinalFloor, needsBreaker, pushMultiplier, solidAt, spawnWorldPos, stepPlayer, tuningFor, worldToCell, CARD_BY_ID, CARD_DRAFT_MS, offerCards, themeFor, MAX_TIER,
   DEFAULT_MUTATOR_FLAGS, epochFor, epochRules, mutatorFlagsFor, type EpochRules, type FloorTuning, mutatorScoreMult, profileRank,
   type ClientMsg, type MutatorFlags, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunMode, type RunPhase, type ServerMsg, type Vec3,
-  type ItemView, type Room,
+  inSafeZone, midrunSafeCells, type ItemView, type Room,
 } from "@stratum/shared";
 import {
   EMPTY_SLOT, carriedValue, createPlayer, packCapFor, pingRange, resetPlayerForRun, round2, sprintCostMult, staminaRegenMult,
@@ -360,7 +360,8 @@ export class GameRoom {
     this.zones = []; this.noises = [];
     const secretRooms = (this.level.features?.secrets ?? []).map((s) => this.level.rooms[s.room]!);
     prepareFloorEvolution(this); // P3 seam: stash spawn context (runSeed, mode, rank, style) for spawnForFloor
-    this.enemies.spawnForFloor(this.level, this.floor, this.players.size, (x, y) => secretRooms.some((r) => x >= r.x - 1 && x <= r.x + r.w && y >= r.y - 1 && y <= r.y + r.h), this.tuning);
+    const safeCells = midrunSafeCells(this.level); // no hostile spawns within 14 m of the trader / bench
+    this.enemies.spawnForFloor(this.level, this.floor, this.players.size, (x, y) => secretRooms.some((r) => x >= r.x - 1 && x <= r.x + r.w && y >= r.y - 1 && y <= r.y + r.h) || inSafeZone(safeCells, (x + 0.5) * CELL_SIZE, (y + 0.5) * CELL_SIZE), this.tuning);
     this.split.reset(); this.lucidity.reset();
     this.occupant.reset(); this.midrun.reset();
     this.occupant.onFloorStart(); this.midrun.onFloorStart(); // P4 / P17
@@ -619,11 +620,13 @@ export class GameRoom {
 
   private findInteract(p: Player, dir?: [number, number, number]):
     | { kind: "item"; item: WorldItem } | { kind: "revive"; target: Player } | { kind: "clasp"; target: Player } | { kind: "feature"; feat: FeatureInteract } | { kind: "exit" } | null {
+    const atStall = this.midrun.interactFor(p, 2.0); // standing at the trader / bench / altar outranks loose pickups
+    if (atStall) return { kind: "feature", feat: atStall };
     let best: WorldItem | null = null, bs = Infinity;
     const fx = dir ? dir[0] : -Math.sin(p.yaw), fz = dir ? dir[2] : -Math.cos(p.yaw);
     const fl = Math.hypot(fx, fz) || 1;
     for (const it of this.items.values()) {
-      if (it.kind === "flare" || pickupLocked(this, p, it)) continue;
+      if (it.kind === "flare" || pickupLocked(this, p, it) || (it.kind === "note" && this.midrun.hasRead(p, it))) continue;
       const dx = it.x - p.x, dz = it.z - p.z;
       const d = Math.hypot(dx, dz);
       if (d > PICKUP_RANGE) continue;
@@ -643,7 +646,7 @@ export class GameRoom {
     for (const o of this.players.values()) {
       if (o !== p && o.state === "down" && Math.hypot(o.x - p.x, o.z - p.z) < 2.4) return { kind: "revive", target: o };
     }
-    const feat = this.world.interactFor(p);
+    const feat = this.midrun.interactFor(p) ?? this.world.interactFor(p); // P17: trader / bench / altar prompts first
     if (feat) return { kind: "feature", feat };
     // the exit/elevator panel outranks a handshake: a squad gathers in the exit room, and the descend key must not be eaten by "Clasp hands"
     if (this.inExit(p)) return { kind: "exit" };
@@ -901,6 +904,7 @@ export class GameRoom {
       if (near(z.x, z.z)) out.push({ id: z.id, itemId: z.kind === "road_flare" ? "road_flare" : "flare_gun", kind: "flare", pos: [round2(z.x), 0.2, round2(z.z)], value: Math.max(0, z.expiresTick - this.tick) });
     }
     for (const v of this.world.views(viewer, near)) out.push(v);
+    for (const v of this.midrun.views(viewer, near)) out.push(v); // P17 stalls (public: the trader shop is shared)
     for (const v of this.split.itemsFor(viewer)) out.push(v);
     return out;
   }

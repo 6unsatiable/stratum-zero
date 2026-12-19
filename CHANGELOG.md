@@ -5,6 +5,20 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [Unreleased]
+
+### Added
+- Mid-run trader (P17). The Lamplighter keeps a stall on trader floors (2, 5, 8, 9 and every even endless floor) in a quiet side room: no hostile spawns within 14 m, no Occupant jolt, no den props in the room. Seeded stock (med kit, battery, flares always, plus two seeded extras; blast charge and revolver on tier-2 floors for rank 10+). Prices scale with depth (+5% per floor). Purchases spend banked cash first, then carried relics cheapest-first (change goes back to banked); relics sell at 60% straight into your bank, so carry-versus-spend is a real choice and buy/sell loops always lose money. Server checks distance (3.2 m), funds, hotbar room, stock and a 12-transaction cap per visit; he leaves when the collapse passes 80% (under 20% left).
+- The cursed line: a Chalk Idol at 80% off. It is a 520-value relic with a Lucidity drain, it can never be sold back, and it calls a Whisper Storm on the squad 30 seconds after you buy it (counts for the Bad Trade mark).
+- Workbench (floors 3, 6, 9 and odd endless floors, needs the breaker restored): five recipes (scrap copper to noise-makers, quartz + flare to smoke flares, ore to a battery, mine log + pills to a chalk ward, Overbored Rivet Gun) and a headlamp cell refill. Hammering is heard 8 m away.
+- Idol Altar (seeded, floor 3+): one offering per altar for a Dread Card boon. Pay cash (clean) or offer your nerve (free, but you drop to the fractured Lucidity band and a private shadow answers; never visible to teammates).
+- Wall notes: 2-4 per floor, 40 short lore scraps. Some are warnings tied to what is really on the floor (hound-pack note only on floors with hounds, sump note only with flooded cells). Reading shows a note card, adds the note to a new Wall notes list in the Journal and counts toward the Lorekeeper mark; each squadmate reads their own copy.
+- Trade panel UI (desktop right-hand panel with 1-9 shortcuts, touch layouts for 390x844 and 844x390 with 44 px targets), low-poly stall, bench, altar and note props with no extra lights.
+- New `note_read` server message (journal blob gains an optional `notes` list); server tests `server/test/trade.ts`, shared `midrun.test.ts`, e2e `e2e/midrun.mjs`.
+
+### Deferred
+- Weapon durability and per-weapon repair, the Sealed Vault, Collapsed Cart and Radio Room event rooms, the timed 4 s craft and 1.2 s note read, recipe discovery by notes, hub trader-discount upgrades.
+
 ## [0.5.0] - 2026-12-19
 
 ### Security

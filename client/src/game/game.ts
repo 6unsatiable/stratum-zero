@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import {
-  ACHIEVEMENTS as SERVER_ACHS, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, hasLineOfSight, isWalkable, pushMultiplier, themeFor, worldToCell,
+  ACHIEVEMENTS as SERVER_ACHS, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, pushMultiplier, themeFor, worldToCell,
   type RunRewards, type ScarePref,
   type Biome, type CharacterConfig, type ClientMsg, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunPhase,
   type ServerMsg, type Vec3,
@@ -20,6 +20,7 @@ import { WsClient, clearSession, loadSession, type NetStatus } from "../net/wsCl
 import { Hud, biomeName, subtitleFor, type HudState, type MarkerView, type TagView, type TargetView } from "../ui/hud";
 import { Lobby, type RoomView } from "../ui/lobby";
 import { CardDraft } from "../ui/cards";
+import { TradePanel } from "../ui/tradePanel";
 import { ElevatorPanel, Modal, PausePanel, type ElevatorData } from "../ui/overlays";
 import { Social } from "../ui/social";
 import { itemIconHtml } from "../ui/icons";
@@ -79,6 +80,7 @@ export class Game {
   private root: HTMLElement;
   private hud = new Hud();
   private elevator = new ElevatorPanel();
+  private trade = new TradePanel(); // P17: Lamplighter / bench / altar panel + wall note card
   private cardDraft = new CardDraft();
   private pause = new PausePanel();
   private modal = new Modal();
@@ -231,7 +233,7 @@ export class Game {
     this.objective.onComplete = () => { this.audio.playFx("banked"); this.hud.flash("#ffe08a", 320); this.shake = Math.max(this.shake, 0.15); };
     window.addEventListener("keydown", () => this.hud.dismissFloorCard()); canvas.addEventListener("pointerdown", () => this.hud.dismissFloorCard());
     this.feat = new FeatureLayer(this.featureHost(), root);
-    root.append(this.dust, this.elevator.el, this.cardDraft.el, this.pause.el, this.modal.el, this.lockHint, this.connBanner, this.pauseBtn, this.boot);
+    root.append(this.dust, this.elevator.el, this.trade.el, this.trade.noteEl, this.cardDraft.el, this.pause.el, this.modal.el, this.lockHint, this.connBanner, this.pauseBtn, this.boot);
     root.append(...this.shell.elements);
     this.boot.classList.add("hidden");
 
@@ -317,6 +319,7 @@ export class Game {
   // ───────────────────────── wiring ─────────────────────────
   private wireUi() {
     this.elevator.onChoice = (c) => this.net.send({ t: "elevator", choice: c });
+    this.trade.onOp = (op, id) => this.net.trade(op, id);
     this.cardDraft.onVote = (id) => this.net.send({ t: "card_vote", id });
     this.runEnd.onLobby = () => { this.net.send({ t: "return_hub" }); this.runEnd.hide(); this.clearRun(); this.enterHubView(); this.lobby.setRoom(this.roomView()); this.shell.resetRun(); this.celebrateRewards(); };
     this.runEnd.onLeave = () => { this.leaveRoom(); };
@@ -518,7 +521,7 @@ export class Game {
   private clearRun() {
     this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null;
     this.entities.sync([], [], 0); this.entities.resetFloor(); this.feat.clear(); setDenList([]);
-    juice.reset(); this.hud.setTarget(null); this.tradeOpen = false; this.themeId = "";
+    juice.reset(); this.hud.setTarget(null); this.tradeOpen = false; this.trade.hide(); this.themeId = "";
     this.interpP.clear(); this.interpE.clear();
     this.snap = null; this.floorSeed = -1; this.elevData = null; this.pings = [];
     for (const a of this.avatars.values()) a.dispose();
@@ -572,7 +575,12 @@ export class Game {
       case "event": if (m.kind === "lull" || m.kind === "swell") dispatchFx({ t: "fx", kind: m.kind as never, value: m.ms, text: m.text }, this.fxEnv(), 99); this.feat.onMsg(m); break;
       case "floor_state": case "achievement": this.feat.onMsg(m); break;
       case "bestiary": this.feat.onMsg(m); break; // journal.onServerMsg already ran via shell.onServerMsg above (seen/killed + mutation idx)
-      case "trade_state": this.tradeOpen = m.open; if (m.note) this.hud.notice(m.note, "info"); break; // open trader = safe music scene (panel UI lands with P17)
+      case "trade_state":
+        this.tradeOpen = m.open; this.trade.update(m);
+        if (m.open && !isMobileDevice) this.input.exitPointerLock(); // free the mouse for the panel (digits 1-9 also buy)
+        else if (!m.open && m.note && this.mode === "run") this.hud.notice(m.note, "info");
+        break;
+      case "note_read": this.trade.showNote(m.id, m.first); if (journal.noteFound(m.id)) this.audio.playFx("pickup"); break;
       case "contract_done":
         if (this.mode === "run") { this.audio.playFx("banked"); this.hud.notice(`Order complete: ${m.name} (+${money(m.reward)})`, "good"); rankToast({ title: "ORDER COMPLETE", sub: m.name, kind: "contract" }); }
         break;
@@ -627,7 +635,7 @@ export class Game {
     if (!first) { this.shell.tutorial.stop(); void this.shell.screens.blip({ title: `FLOOR ${m.floor}`, sub: biomeName(m.biome) }, 900); }
     this.fm?.dispose(); this.fm = null;
     this.entities.sync([], [], 0); this.entities.resetFloor(); // frees pose canvases, mark textures, death ghosts; clears the previous floor's den props
-    juice.reset(); this.hud.setTarget(null); this.tradeOpen = false;
+    juice.reset(); this.hud.setTarget(null); this.tradeOpen = false; this.trade.hide();
     this.interpP.clear(); this.interpE.clear();
     this.snap = null; this.barricades.clear(); this.pings = []; this.elevData = null;
     const level = generateLevel(m.seed, m.floor);
@@ -644,8 +652,8 @@ export class Game {
     this.fm = buildFloorMesh(level, biome);
     this.scene.add(this.fm.group);
     this.feat.onFloor(level, biome, meta.data.upgrades.ore_scanner ?? 0);
-    // Occupant dens: EVERY den is drawn as a decoy prop (armed or not), ids come from the same pure computeDens the server uses (no trader cells excluded until P17 lands)
-    const dens = computeDens(level); this.entities.buildDens(dens); setDenList(dens);
+    // Occupant dens: EVERY den is drawn as a decoy prop (armed or not), ids come from the same pure computeDens the server uses; midrun cells (trader / bench / altar) are excluded on both sides
+    const dens = computeDens(level, midrunCells(level)); this.entities.buildDens(dens); setDenList(dens);
     this.mirrors.setPlanes(this.fm.mirrors);
     if (!this.pred) this.pred = new Prediction(level, m.spawn[0], m.spawn[2]); else this.pred.setLevel(level, m.spawn[0], m.spawn[2]);
     this.pred.setBlocker((cx, cy) => this.barricades.has(cy * level.w + cx));
@@ -823,7 +831,7 @@ export class Game {
   private onLockChange() {
     const locked = document.pointerLockElement === this.canvas;
     if (this.mode !== "run") return;
-    if (!locked && !this.pause.visible && !this.modal.isOpen && !this.elevatorOpen && !isMobileDevice && !this.lockWanted) this.showPause();
+    if (!locked && !this.pause.visible && !this.modal.isOpen && !this.elevatorOpen && !this.tradeOpen && !isMobileDevice && !this.lockWanted) this.showPause();
     this.lockWanted = false;
   }
 
@@ -843,6 +851,10 @@ export class Game {
     }
     if (this.mode === "run") {
       if (e.code === "Escape" && this.pause.visible && !this.modal.isOpen) { this.resume(); return; }
+      if (this.trade.isOpen && !this.uiBlock && !e.repeat) {
+        if (e.code === "Escape") { this.net.trade("close"); return; }
+        if (this.trade.key1to9(e.code)) return;
+      }
       if (this.elevatorOpen && !e.repeat && !this.uiBlock) {
         if (e.code === "KeyB") this.net.send({ t: "elevator", choice: "bank" });
         else if (e.code === "KeyN") this.net.send({ t: "elevator", choice: "push" });
@@ -1022,8 +1034,9 @@ export class Game {
     // ── HUD (after render so projection matrices are current) ──
     this.updateHud(dt, s, self, snap, selIdx, state, level);
     this.updateElevatorPanel();
+    if (self) this.trade.setWallet(self.banked, self.carried);
     this.pings = this.pings.filter((p) => p.until > performance.now());
-    const showHint = !isMobileDevice && !this.uiBlock && document.pointerLockElement !== this.canvas && !this.elevatorOpen && this.mode === "run" && !this.shell.wheel.open;
+    const showHint = !isMobileDevice && !this.uiBlock && document.pointerLockElement !== this.canvas && !this.elevatorOpen && !this.tradeOpen && this.mode === "run" && !this.shell.wheel.open;
     this.lockHint.classList.toggle("hidden", !showHint);
     if (this.net.status === "reconnecting" && this.reconnectAt && performance.now() - this.reconnectAt > 1200 && !this.shell.reconnect.visible) { this.shell.reconnect.show(); this.input.exitPointerLock(); this.updateBlocking(); }
     if (state === "dead" && !this.deathCard && !this.runEnd.visible && self) {
