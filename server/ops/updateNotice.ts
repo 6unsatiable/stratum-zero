@@ -13,7 +13,8 @@ export function startUpdateNotice(rooms: () => Iterable<GameRoom>, file = proces
   let lastAt = 0;
   const t = setInterval(() => {
     try {
-      if (!existsSync(file) || statSync(file).size > 1024) { last = ""; return; }
+      const st = existsSync(file) ? statSync(file) : null;
+      if (!st || st.size > 1024 || Date.now() - st.mtimeMs > 30 * 60_000) { last = ""; return; } // stale file from a killed updater: ignore
       const text = (readFileSync(file, "utf8").split("\n")[0] ?? "").slice(0, 160).trim();
       if (!text) return;
       const now = Date.now();

@@ -30,16 +30,24 @@ install -d -o "$USER_" -g "$USER_" -m 700 "$DATA_DIR"
 exec 9>/run/stratum-update.lock; flock -n 9 || exit 0
 
 BAD=/var/lib/stratum-bad-commit   # stays outside DATA_DIR so restores/backups never carry it
+# Set while a deploy (or rollback) is in flight; still present at the start of a run = the last run was killed or its rollback
+# failed, so HEAD may not match what is built/running. Then redeploy fully (npm ci, build, restart) instead of trusting the diff.
+INCOMPLETE=/var/lib/stratum-deploy-incomplete
+RECOVER=0; [ -f "$INCOMPLETE" ] && RECOVER=1
+rm -f "$DATA_DIR/update-pending"   # a killed run must not leave "server updating" notices looping forever
 OLD=$(run git rev-parse HEAD)
 # Cheap poll: one ls-remote round trip, nothing else when the branch tip is unchanged (or is the remembered bad commit).
 REMOTE=$(run git ls-remote origin "refs/heads/$BRANCH" 2>/dev/null | cut -f1 | head -1) || REMOTE=""
 [ -n "$REMOTE" ] || exit 0   # offline / transient git error: try again on the next tick
-[ "$OLD" = "$REMOTE" ] && [ "${FORCE:-0}" != 1 ] && exit 0
-[ -f "$BAD" ] && [ "$(cat "$BAD")" = "$REMOTE" ] && [ "${FORCE:-0}" != 1 ] && exit 0
+[ "$OLD" = "$REMOTE" ] && [ "${FORCE:-0}" != 1 ] && [ $RECOVER = 0 ] && exit 0
+[ -f "$BAD" ] && [ "$(cat "$BAD")" = "$REMOTE" ] && [ "${FORCE:-0}" != 1 ] && [ $RECOVER = 0 ] && exit 0
 run git fetch -q origin "$BRANCH"
 NEW=$(run git rev-parse "origin/$BRANCH")
-[ "$OLD" = "$NEW" ] && [ "${FORCE:-0}" != 1 ] && exit 0
-[ -f "$BAD" ] && [ "$(cat "$BAD")" = "$NEW" ] && [ "${FORCE:-0}" != 1 ] && exit 0
+[ "$OLD" = "$NEW" ] && [ "${FORCE:-0}" != 1 ] && [ $RECOVER = 0 ] && exit 0
+if [ -f "$BAD" ] && [ "$(cat "$BAD")" = "$NEW" ] && [ "${FORCE:-0}" != 1 ]; then
+  [ $RECOVER = 0 ] && exit 0
+  NEW=$OLD   # recovering, and the tip is the known-bad commit: rebuild the commit we are on instead
+fi
 echo "[$(date -Is)] updating $OLD -> $NEW"
 # safety net: snapshot player data before replacing code (best effort; /usr/local/bin/stratum-backup from install-backup.sh)
 command -v stratum-backup >/dev/null && DATA_DIR="$DATA_DIR" stratum-backup pre-update || true
@@ -130,7 +138,7 @@ notify() { # message
 MODE=full; NPM_CI=1; NGINX_STEP=1; WAIT_ROOMS=1; USE_PREBUILT=1
 classify() { # old new
   MODE=full; NPM_CI=1; NGINX_STEP=1
-  [ "${FORCE:-0}" = 1 ] && return 0
+  [ "${FORCE:-0}" = 1 ] || [ "$RECOVER" = 1 ] && return 0
   local files f; files=$(run git diff --name-only "$1" "$2" 2>/dev/null) || return 0   # unknown diff: do everything
   MODE=none; NPM_CI=0; NGINX_STEP=0
   while IFS= read -r f; do
@@ -177,8 +185,8 @@ fetch_prebuilt() { # commit
   local want got; want=$(awk '{print $1; exit}' "$tmp/sum"); got=$(sha256sum "$tmp/dist.tgz" | awk '{print $1}')
   [ -n "$want" ] && [ "$want" = "$got" ] || { echo "prebuilt client: checksum mismatch, building locally"; rm -rf "$tmp"; return 1; }
   # refuse absolute paths, .. and links; then extract as the service user and check the commit marker
-  if tar -tzf "$tmp/dist.tgz" | grep -qE '(^/|(^|/)\.\.(/|$))' || tar -tvzf "$tmp/dist.tgz" | grep -qE '^[lh]'; then echo "prebuilt client: unsafe archive, building locally"; rm -rf "$tmp"; return 1; fi
-  dir="$tmp/out"; mkdir "$dir"; tar -xzf "$tmp/dist.tgz" -C "$dir" || { rm -rf "$tmp"; return 1; }
+  if tar -tzf "$tmp/dist.tgz" | grep -qE '(^/|(^|/)\.\.(/|$))' || tar -tvzf "$tmp/dist.tgz" | grep -qvE '^[-d]'; then echo "prebuilt client: unsafe archive, building locally"; rm -rf "$tmp"; return 1; fi
+  dir="$tmp/out"; mkdir "$dir"; tar -xzf "$tmp/dist.tgz" --no-same-owner --no-same-permissions -C "$dir" || { rm -rf "$tmp"; return 1; }
   chown -R "$USER_:$USER_" "$dir" 2>/dev/null || true
   [ -f "$dir/index.html" ] && [ "$(cat "$dir/BUILD_COMMIT" 2>/dev/null)" = "$1" ] || { echo "prebuilt client: wrong or incomplete build, building locally"; rm -rf "$tmp"; return 1; }
   rm -rf "$APP/client/dist.old"; [ -d "$APP/client/dist" ] && mv "$APP/client/dist" "$APP/client/dist.old"
@@ -241,9 +249,13 @@ selfupdate() {  # keep the installed copies of the deploy scripts in sync with t
   command -v stratum-backup >/dev/null || { [ -f "$APP/deploy/install-backup.sh" ] && APP="$APP" bash "$APP/deploy/install-backup.sh" || true; }
 }
 classify "$OLD" "$NEW"
+[ "$RECOVER" = 1 ] && echo "previous deploy did not finish cleanly: full redeploy"
+# [urgent] in the commit subject (e.g. a security fix): restart at once instead of waiting for games to end
+run git log -1 --format=%s "$NEW" 2>/dev/null | grep -qiF '[urgent]' && WAIT_ROOMS=0
+touch "$INCOMPLETE"
 echo "deploy mode: $MODE (npm ci: $NPM_CI, nginx: $NGINX_STEP)"
 if deploy "$NEW"; then
-  echo "deployed $NEW ($MODE)"; selfupdate
+  rm -f "$INCOMPLETE"; echo "deployed $NEW ($MODE)"; selfupdate
   write_status true "$NEW"
   notify "Stratum Zero deploy OK: ${NEW:0:8}"
 else
@@ -253,7 +265,7 @@ else
   clear_pending
   # rollback always takes the full path: npm ci, full build, restart, no waiting for rooms
   MODE=full; NPM_CI=1; NGINX_STEP=1; WAIT_ROOMS=0; USE_PREBUILT=0
-  deploy "$OLD" || echo "rollback failed" >&2
+  if deploy "$OLD"; then rm -f "$INCOMPLETE"; else echo "rollback failed (next run redeploys fully)" >&2; fi
   CHECKS_JSON=$FAIL_CHECKS; LAST_ERROR=$FAIL_ERROR
   write_status false "$NEW"
   notify "Stratum Zero deploy FAILED: ${NEW:0:8} rolled back to ${OLD:0:8}. ${FAIL_ERROR}"

@@ -72,3 +72,9 @@ Reference (dev container, 1 vCPU share): 160 bots / 40 rooms → worst tick 3 ms
 ## Troubleshooting
 - Players report disconnect storms: `journalctl -u stratum -o cat | jq 'select(.level!="info")'`; check `stratum_event_loop_lag_ms` and `stratum_tick_ms_max`.
 - `/health` 503 → shutting down; loops of `FAILED, rolling back` in `journalctl -u stratum-update` → bad commit is remembered in `/var/lib/stratum-bad-commit`.
+
+### Updater safety notes
+- `/var/lib/stratum-deploy-incomplete` exists while a deploy or rollback is running. If it is still there at the start of a run (updater killed, or rollback failed) the next run does a full redeploy (npm ci, build, restart) instead of trusting `git diff`.
+- Put `[urgent]` in a commit subject to skip the wait for rooms to empty (security fixes). Otherwise a restart waits up to `RESTART_MAX_WAIT` (600 s).
+- A stale `update-pending` file (older than 30 min) is ignored by the server and removed at the start of each updater run.
+- Prebuilt client: the checksum and `BUILD_COMMIT` marker come from the same GitHub release, so they guard against corruption and wrong builds, not against someone who can publish releases. For a private repo the plain release URL does not accept a token, so the updater falls back to a local build.
