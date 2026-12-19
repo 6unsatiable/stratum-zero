@@ -314,3 +314,13 @@ body:has(#reconnect-screen:not(.hidden)) .hud .conn { display: none; }
 .pause-cd.hidden { display: none; }
 .pause.cd { background: rgba(0, 0, 0, .35); pointer-events: none; }
 .pause.cd .pausebox { display: none; }
+/* soul: Wren / dispatch / crew line, bottom-left, one at a time (hidden during scares, panels and a room pause) */
+.ivoice { position: fixed; left: 2vmin; bottom: 10vmin; z-index: 23; pointer-events: none; max-width: 46vw; font-size: .95em; }
+body.mobile .ivoice { bottom: 34vmin; max-width: 40vw; }
+.iv { background: rgba(0, 0, 0, .55); padding: .15em .7em; border-left: 3px solid #e8b030; color: #f0e4c0; transition: opacity .6s; text-shadow: 0 1px 2px #000; }
+.iv.out { opacity: 0; }
+.iv-wren { font-style: italic; border-left-color: #e8b030; }
+.iv-intrusive { font-weight: 300; letter-spacing: .04em; color: #b8c8d0; border-left-color: #5a7080; text-shadow: 1px 0 #3a6070, -1px 0 #703a3a; }
+.iv-radio { font-family: monospace; color: #cfe8e0; border-left-color: #7cc0a0; }
+.iv-crew { color: #e8e0c8; border-left-color: #8a8a8a; }
+body.scare-window .ivoice, body.panel-open .ivoice, body.inv-open .ivoice, body.room-paused .ivoice { opacity: 0 !important; visibility: hidden !important; }

@@ -43,7 +43,8 @@ export class AudioEngine {
   private threat = 0; private threatS = 0; private foreDist = Infinity; private hush = 0; private hushS = 0; private tinn = 0; private fracPan = 0;
   private thr: { sub: GainNode; subLfo: OscillatorNode; dis: GainNode; amb: BiquadFilterNode } | null = null;
   /** Hookup: (x,z) -> true when a wall blocks the line to the listener (shared hasLineOfSight). Positional sfx get lowpassed. */
-  occluder: ((x: number, z: number) => boolean) | null = null;
+  /** Walls between the listener and (x,z); 0 = open air. Set by game.ts (cached grid raycast). */
+  occluder: ((x: number, z: number) => number) | null = null;
   private muffleAmt = 0;
   private volume = 0.8; private musicVol = 0.7; private sfxVol = 1; private muted = false; private forceReady = false;
   /** adaptive score (created on unlock). */
@@ -139,7 +140,8 @@ export class AudioEngine {
     if (opts.pos) {
       const pp = xyz(opts.pos);
       const p = this.makePanner(pp);
-      if (this.occluder && this.occluder(pp[0], pp[2])) { const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 650; lp.Q.value = 0.5; g.gain.value *= 0.7; g.connect(lp); lp.connect(p); }
+      const walls = this.occluder ? this.occluder(pp[0], pp[2]) : 0;
+      if (walls > 0) { const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = sfx.wallOcclusionCutoff(walls); lp.Q.value = 0.5; g.gain.value *= walls >= 2 ? 0.6 : 0.8; g.connect(lp); lp.connect(p); }
       else g.connect(p);
       tail = p;
     }

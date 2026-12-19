@@ -233,6 +233,9 @@ export class Game {
   constructor(canvas: HTMLCanvasElement, root: HTMLElement) {
     this.canvas = canvas; this.root = root;
     soul.configure(() => this.soulBase(), () => this.soulQuiet());
+    soul.setSink((x) => this.shell.voice.show(x, prefs.data.scare));
+    this.audio.occluder = (x, z) => this.wallsTo(x, z);
+    soul.on((ev, ctx) => this.soulAudio(ev, ctx.lucidity));
     document.body.classList.toggle("mobile", isMobileDevice);
     this.renderer = new Renderer(canvas);
     this.camera = this.renderer.createCamera();
@@ -542,7 +545,7 @@ export class Game {
     const sc = this.hubScene.scene;
     sc.add(this.camera); sc.add(this.renderer.ambient);
     this.renderer.applyBiome(sc, "timber_shafts");
-    this.audio.setBiome("timber_shafts");
+    this.audio.setBiome("timber_shafts"); this.audio.setDepth(0); this.audio.setRoomSpace("room");
     this.audio.resetMusicArea(); this.audio.setMusicState({ biome: "hub", floor: 1, lucidity: 100, collapse: 0, threat: 0, inElevator: false, down: false, chase: false }); this.enemyAudio.reset();
     this.camera.fov = 36; this.camera.updateProjectionMatrix();
     this.view3d.group.visible = false;
@@ -712,7 +715,7 @@ export class Game {
     this.endRoomPause();
     this.cardDraft.hide(); this.leaveWarn.set(null, "");
     this.shell.toasts.holdFor(5000); // the floor card owns the centre of the screen for ~4.6 s; mark/journal toasts wait their turn
-    const first = this.mode !== "run";
+    const first = this.mode !== "run"; const prevFloor = this.floor;
     if (first) {
       this.cashApplied = false;
       this.enterRunView();
@@ -758,6 +761,8 @@ export class Game {
     if (!first) this.hud.notice(`Floor ${m.floor}`, "info");
     this.hud.evolution(m.evo?.tier ?? m.tier ?? 0); // one-line flavour per tier change (carries no spawn info)
     this.soulCollapse = 1; this.soulLamp = true; this.soulMates.clear(); if (first) soul.reset();
+    this.audio.setDepth(m.floor); this.spaceCell = -1; this.occCache.clear(); // Sound+Depth: low-end pressure bed deepens with the floor; re-derive the room space
+    if (!first && m.floor > prevFloor) this.audio.playLiftDescent(m.floor);
     soul.emit({ k: "floor_start" });
     if (!isMobileDevice) { try { this.plock.acquire(); } catch { /* needs a gesture */ } }
     this.updateBlocking();
@@ -822,6 +827,39 @@ export class Game {
     this.fakeAmmo = s.hudOverride?.fakeAmmo;
     this.soulOnSnapshot(s);
     if (s.self.maxHp > 0 && s.self.state === "alive") noteHp(this.fxEnv(), s.self.hp / s.self.maxHp);
+  }
+
+  // ───────────────────────── Sound+Depth: room space + wall occlusion (cheap, cached per cell) ─────────────────────────
+  private spaceCell = -1; private readonly occCache = new Map<number, number>();
+  /** Update the reverb room-size class only when the listener changes cell: open cells in the 7x7 around it (tunnel <= 18, room <= 34, else cavern). */
+  private audioSpace(px: number, pz: number) {
+    const lv = this.level; if (!lv || this.mode !== "run") return;
+    const [cx, cy] = worldToCell(px, pz), key = cy * lv.w + cx;
+    if (key === this.spaceCell) return;
+    this.spaceCell = key; this.occCache.clear();
+    let open = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (isWalkable(lv, cx + dx, cy + dy)) open++;
+    this.audio.setRoomSpace(open <= 18 ? "tunnel" : open <= 34 ? "room" : "cavern");
+  }
+  /** Rock walls (runs of solid cells) between the listener and a world point: 0 open, 1, 2+. Grid line walk, cached per source cell until the listener moves a cell. */
+  private wallsTo(x: number, z: number): number {
+    const lv = this.level; if (!lv || this.mode !== "run") return 0;
+    const [tx, ty] = worldToCell(x, z), tk = ty * lv.w + tx, hit = this.occCache.get(tk); if (hit !== undefined) return hit;
+    const [lx, ly] = worldToCell(this.camera.position.x, this.camera.position.z);
+    const n = Math.max(Math.abs(tx - lx), Math.abs(ty - ly)); let walls = 0, inWall = false;
+    if (n > 0 && n <= 48) for (let i = 1; i < n; i++) {
+      const wall = !isWalkable(lv, Math.round(lx + ((tx - lx) * i) / n), Math.round(ly + ((ty - ly) * i) / n));
+      if (wall && !inWall) walls++; inWall = wall;
+    }
+    if (this.occCache.size > 256) this.occCache.clear();
+    this.occCache.set(tk, walls); return walls;
+  }
+  /** Soul -> audio: Reality Check tuning fork, the squad's Settling groan, Wren's hummed motif at the lift and run end, a faint gear tick as the lift shuts. Quiet/Scares gating does not apply (audio only; jolts already honour Scares). */
+  private soulAudio(ev: { k: string; cause?: string }, lucidity: number) {
+    if (this.roomPause) return;
+    if (ev.k === "check_clear" || ev.k === "check_real" || ev.k === "check_dissolved") this.audio.tuningFork();
+    else if (ev.k === "settling" && prefs.data.scare !== 2) this.audio.settlingGroan();
+    else if (ev.k === "lift_open" || (ev.k === "run_end" && ev.cause === "extract")) this.audio.humMotif(lucidity);
+    else if (ev.k === "lift_close") this.audio.gearTick(biomeForFloor(this.floor));
   }
 
   // ───────────────────────── soul hook (docs/SOUL_HOOKS.md): local-state providers + edge detectors ─────────────────────────
@@ -1196,7 +1234,7 @@ export class Game {
     this.renderer.setLucidity(luc); this.audio.setLucidity(luc);
     this.renderer.setBreathing(snap?.hudOverride?.breathingWallIntensity ?? 0);
     const blurring = (self?.blurMs ?? 0) > 0;
-    this.renderer.setBlur(blurring ? 1 : 0); this.audio.setMuffle(blurring || this.roomPause ? 1 : 0); // a paused room low-passes the music and ambience
+    this.renderer.setBlur(blurring ? 1 : 0); document.body.classList.toggle("room-paused", !!this.roomPause); this.audio.setMuffle(blurring || this.roomPause ? 1 : 0); // a paused room low-passes the music and ambience
     this.renderer.lamp.setOn(s.headlamp && state !== "dead");
     this.renderer.lamp.setCold(luc < 25 ? (25 - luc) / 25 * 0.8 : 0);
     this.flickerT -= dt;
@@ -1254,7 +1292,7 @@ export class Game {
 
     // ── audio ──
     const quiet = (this.myCfg.trait === "quiet_step" ? 0.65 : 1) * (s.sprint ? 1 - 0.18 * (meta.data.upgrades.boots ?? 0) : 1);
-    this.audio.setListener(this.camera.position, this.camera.rotation.y); this.audio.update(dt);
+    this.audio.setListener(this.camera.position, this.camera.rotation.y); this.audio.update(dt); this.audioSpace(this.camera.position.x, this.camera.position.z);
     if (alive && allow) this.audio.moveUpdate(dt, this.speed, crouch, s.sprint && this.speed > 1, quiet);
 
     this.renderer.setDetailBoost(1);
