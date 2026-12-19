@@ -1,3 +1,4 @@
+import { testEnv } from "./seed.js";
 /**
  * Server tick cost with 4 players + full enemy table + Foreman chase + pacing. Prints avg/max step ms (budget 50 ms @ 20 Hz).
  *   npx tsx server/test/aibench.ts
@@ -12,7 +13,7 @@ import type { CharacterConfig } from "@stratum/shared";
 const PORT = 21000 + Math.floor(Math.random() * 900), ROOM = "AIBENCH";
 const CHAR: CharacterConfig = { bodyBuild: 1, headStyle: 0, hairStyle: 0, skinTone: "#d9b99b", helmet: 0, lampTint: "#fff2cc", outerwear: 0, coatColor: "#6b4f2a", gloveStyle: 0, charm: 0, trait: "skeptic" };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const server = spawn(process.execPath, ["--import", "tsx", "index.ts"], { cwd: new URL("..", import.meta.url).pathname, env: { ...process.env, PORT: String(PORT), STRATUM_TEST: "1", DATA_DIR: mkdtempSync(join(tmpdir(), "sz-bench-")) }, stdio: ["ignore", "pipe", "inherit"] });
+const server = spawn(process.execPath, ["--import", "tsx", "index.ts"], { cwd: new URL("..", import.meta.url).pathname, env: { ...process.env, PORT: String(PORT), ...testEnv(), DATA_DIR: mkdtempSync(join(tmpdir(), "sz-bench-")) }, stdio: ["ignore", "pipe", "inherit"] });
 let up = false; server.stdout!.on("data", (d) => { if (String(d).includes("server on")) up = true; });
 const api = async (cmd: string, q: Record<string, string | number> = {}) => (await fetch(`http://127.0.0.1:${PORT}/__test/${cmd}?` + new URLSearchParams({ room: ROOM, ...Object.fromEntries(Object.entries(q).map(([k, v]) => [k, String(v)])) }))).json() as Promise<any>;
 for (let i = 0; i < 150 && !up; i++) await sleep(100);

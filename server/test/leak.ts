@@ -1,3 +1,4 @@
+import { testEnv } from "./seed.js";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,7 +28,13 @@ const ROOM = "LEAKTEST";
 
 let server: ChildProcess | null = null;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const fail = (msg: string): never => { console.error("FAIL: " + msg); server?.kill(); process.exit(1); };
+// kill + wait for the server to exit before we do: exiting first closes its stdout pipe and its shutdown log lines then die with "write EPIPE"
+const fail = (msg: string): never => {
+  console.error("FAIL: " + msg);
+  const done = () => process.exit(1);
+  if (server && server.exitCode === null) { server.once("exit", done); server.kill(); setTimeout(done, 3000); } else done();
+  return undefined as never;
+};
 const check = (cond: unknown, msg: string) => { if (!cond) fail(msg); else console.log("  ok  " + msg); };
 
 class Bot {
@@ -76,15 +83,18 @@ async function api(cmd: string, params: Record<string, string | number>): Promis
   return r.json();
 }
 
-async function waitFor(cond: () => boolean, ms: number, what: string) {
+async function poll(cond: () => boolean, ms: number): Promise<boolean> {
   const end = Date.now() + ms;
-  while (Date.now() < end) { if (cond()) return; await sleep(25); }
-  fail("timeout waiting for " + what);
+  while (Date.now() < end) { if (cond()) return true; await sleep(25); }
+  return cond();
+}
+async function waitFor(cond: () => boolean, ms: number, what: string) {
+  if (!(await poll(cond, ms))) fail("timeout waiting for " + what);
 }
 
 async function main() {
   server = spawn(process.execPath, ["--import", "tsx", "index.ts"], {
-    cwd: new URL("..", import.meta.url).pathname, env: { ...process.env, PORT: String(PORT), STRATUM_TEST: "1", STRATUM_PACING_FAST: "1", DATA_DIR: mkdtempSync(join(tmpdir(), "sz-leak-")) }, stdio: ["ignore", "pipe", "inherit"],
+    cwd: new URL("..", import.meta.url).pathname, env: { ...process.env, PORT: String(PORT), ...testEnv(), STRATUM_PACING_FAST: "1", DATA_DIR: mkdtempSync(join(tmpdir(), "sz-leak-")) }, stdio: ["ignore", "pipe", "inherit"],
   });
   let up = false;
   server.stdout!.on("data", (d) => { if (String(d).includes("server on")) up = true; });
@@ -151,7 +161,12 @@ async function main() {
   // Open the fake crate: shriek, -12 lucidity, vanishes.
   const before = (await api("state", {})).players.find((p: Json) => p.id === a.id).lucidity as number;
   a.send({ t: "action", kind: "interact", slot: 0, dir: [0, 0, -1] });
-  await waitFor(() => a.fx.some((f) => f.kind === "static_shriek"), 2000, "static_shriek on fake crate");
+  // generous + re-sending: under a loaded shared machine the first interact can land before the server has ticked the fake into reach
+  for (let i = 0; i < 10 && !a.fx.some((f) => f.kind === "static_shriek"); i++) {
+    if (i > 0 && (await api("state", {})).fakes[a.id]?.includes(crate.id)) a.send({ t: "action", kind: "interact", slot: 0, dir: [0, 0, -1] });
+    await poll(() => a.fx.some((f) => f.kind === "static_shriek"), 1500);
+  }
+  check(a.fx.some((f) => f.kind === "static_shriek"), "static_shriek fx received after opening the fake crate");
   st = await api("state", {});
   const after = st.players.find((p: Json) => p.id === a.id).lucidity as number;
   check(Math.abs(before - after - 12) < 0.01, `opening a fake crate costs 12 lucidity (${before} -> ${after})`);

@@ -1,3 +1,4 @@
+import { testEnv } from "./seed.js";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,7 +22,7 @@ async function run(full: boolean): Promise<{ bytesPerSec: number; itemBytesPerSe
   const port = 21000 + Math.floor(Math.random() * 900);
   const server: ChildProcess = spawn(process.execPath, ["--import", "tsx", "index.ts"], {
     cwd: new URL("..", import.meta.url).pathname,
-    env: { ...process.env, PORT: String(port), STRATUM_TEST: "1", DATA_DIR: mkdtempSync(join(tmpdir(), "sz-bench-")), STRATUM_FULL_ITEMS: full ? "1" : "0" }, stdio: ["ignore", "pipe", "inherit"],
+    env: { ...process.env, PORT: String(port), ...testEnv(), DATA_DIR: mkdtempSync(join(tmpdir(), "sz-bench-")), STRATUM_FULL_ITEMS: full ? "1" : "0" }, stdio: ["ignore", "pipe", "inherit"],
   });
   await new Promise<void>((res) => server.stdout!.on("data", (d) => { if (String(d).includes("server on")) res(); }));
   const room = "BENCH";

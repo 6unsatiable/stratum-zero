@@ -11,6 +11,16 @@ export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const OUT = join(ROOT, "e2e", "out");
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// ───────────── fixed run seed + failure reporting ─────────────
+/** Every e2e run uses one fixed run seed (override: STRATUM_SEED=n) so a failure reproduces; on a non-zero exit the seed and a rerun command are printed. */
+export const SEED = process.env.STRATUM_SEED ? Number(process.env.STRATUM_SEED) >>> 0 : 424242;
+process.on("exit", (code) => {
+  if (!code) return;
+  const script = process.argv[1] ? process.argv[1].replace(ROOT + "/", "") : "e2e/playthrough.mjs";
+  const rest = [process.env.SHARD ? `SHARD=${process.env.SHARD}` : "", process.env.E2E_SOAK_MS ? `E2E_SOAK_MS=${process.env.E2E_SOAK_MS}` : ""].filter(Boolean).join(" ");
+  console.error(`\n[seed] ${script} FAILED (exit ${code}) with run seed ${SEED}\n[seed] rerun: STRATUM_SEED=${SEED} ${rest ? rest + " " : ""}node ${script} ${process.argv.slice(2).join(" ")}`.trimEnd());
+});
+
 function resolvePlaywright() {
   const tries = [ROOT + "/", "/opt/node-tools/node_modules/", process.cwd() + "/"];
   for (const base of tries) {
@@ -59,7 +69,7 @@ export async function startStack({ dist = process.env.E2E_DIST } = {}) {
   const webPort = await freePort();
   // `node --import tsx` (no wrapper process) so killing the child really frees the port
   const srv = spawn(process.execPath, ["--import", "tsx", "server/index.ts"], {
-    cwd: ROOT, env: { ...process.env, PORT: String(serverPort), STRATUM_TEST: "1", ALLOWED_ORIGIN: "", DATA_DIR: mkdtempSync(join(tmpdir(), "stratum-e2e-data-")) }, stdio: ["ignore", "pipe", "pipe"],
+    cwd: ROOT, env: { ...process.env, PORT: String(serverPort), STRATUM_TEST: "1", STRATUM_SEED: String(SEED), ALLOWED_ORIGIN: "", DATA_DIR: mkdtempSync(join(tmpdir(), "stratum-e2e-data-")) }, stdio: ["ignore", "pipe", "pipe"],
   });
   let serverLog = "";
   srv.stdout.on("data", (d) => (serverLog += d));

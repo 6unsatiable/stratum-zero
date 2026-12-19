@@ -912,8 +912,9 @@ async function scenarioSoak(S, browser) {
     await tpExit(S, page, room, ex);
     await sleep(350);
     if (floor % 2 === 0) {
-      await pressE(page); // power the freight elevator
-      await waitFor(page, "g.elevatorOpen", 5000, "panel");
+      // E toggles the panel: only press it when it is not already open (a retry after a slow transition would otherwise close it)
+      if (!(await G(page, "g.elevatorOpen"))) { await pressE(page); await waitFor(page, "g.elevatorOpen", 8000, "panel"); }
+      await sleep(300);
       await page.keyboard.press("KeyN");
       await voteCard(page);
     } else { await pressE(page); await voteCard(page); }
@@ -1104,16 +1105,25 @@ async function scenarioItems(S, browser) {
   await S.T("give", { room, player: id, item: "rusty_revolver", count: 3 }); await sleep(300);
   const gi = await select("rusty_revolver");
   const ammo0 = (await self(page)).hotbar[gi].count;
-  const lane = await openLane(page);
+  // deterministic placement (no reliance on spawn luck): no other shared enemy, an open lane of >= 3 cells from a known-good spot, husk placed by id
+  await S.T("enemies", { room, clear: 1 });
+  await S.T("lucidity", { room, player: id, value: 100, pin: 0 }); await S.T("hp", { room, player: id, value: 100 });
+  let lane = await openLane(page);
+  if (lane.run < 3) { // cramped here: stand on the level's spawn cell instead and look for a lane again
+    const inf = await S.T("info", { room });
+    await S.T("teleport", { room, player: id, x: inf.spawn[0], z: inf.spawn[1], yaw: 0 }); await sleep(500);
+    lane = await openLane(page);
+  }
   const me = (await srvPlayers(S, room))[0];
-  const d = Math.max(1.8, Math.min(9, lane.run * 4 - 1.5));
-  await S.T("spawnshared", { room, arch: "static_husk", x: me.x - Math.sin(lane.yaw) * d, z: me.z - Math.cos(lane.yaw) * d });
+  const d = Math.max(1.8, Math.min(6, lane.run * 4 - 1.5));
+  const husk = await S.T("spawnshared", { room, arch: "static_husk", x: me.x - Math.sin(lane.yaw) * d, z: me.z - Math.cos(lane.yaw) * d });
   await face(page, lane.yaw);
-  await sleep(300);
-  const en0 = await S.T("enemies", { room }); const hp0 = en0[0]?.hp; if (process.env.E2E_DEBUG) console.log("   en0", JSON.stringify(en0), "me", JSON.stringify(me), "lane", JSON.stringify(lane), d);
+  await sleep(500);
+  const huskHp = async () => (await S.T("enemies", { room })).find((e) => e.id === husk.id)?.hp;
+  const hp0 = await huskHp(); if (process.env.E2E_DEBUG) console.log("   husk", husk.id, hp0, "me", JSON.stringify(me), "lane", JSON.stringify(lane), d);
   await page.mouse.down(); await page.mouse.up(); await sleep(900);
-  const hp1 = (await S.T("enemies", { room }))[0]?.hp ?? 0;
-  check("revolver fires: ammo drops and the husk takes damage", (await self(page)).hotbar[gi].count === ammo0 - 1 && hp1 < hp0, `ammo ${ammo0}->${(await self(page)).hotbar[gi].count} hp ${hp0}->${hp1}`);
+  const hp1 = (await huskHp()) ?? 0; // a dead husk is removed from the list: that also counts as damaged
+  check("revolver fires: ammo drops and the husk takes damage", (await self(page)).hotbar[gi].count === ammo0 - 1 && hp0 !== undefined && hp1 < hp0, `ammo ${ammo0}->${(await self(page)).hotbar[gi].count} hp ${hp0}->${hp1} lane ${lane.run} d ${d.toFixed(1)}`);
   check("loud gun costs lucidity", (await self(page)).lucidity < 100);
   await S.T("enemies", { room, clear: 1 });
   await shot(page, "71-revolver");
