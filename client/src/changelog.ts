@@ -3,6 +3,34 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.6.1",
+    "date": "2026-12-19",
+    "sections": [
+      {
+        "title": "Visuals",
+        "items": [
+          "Art polish by Gemini (branch gemini/art-audio-polish), reviewed and merged by Claude: the fixes below. Reviewed with before/after sandbox screenshots (every biome, props, all 9 creatures at 3 m and 16 m, 1280x720 and 390x844). Claude adjustments: concrete and coal walls keep close to their old brightness (the darker take lost wall detail on phones in seepage/scribble), and creature emissive lift still rises back to the old level at 18 m+ so far silhouettes do not dim. No collision, barricade, draw-call (+0 to +2 per floor), texture-count or dispose changes.",
+          "Fixed seepage overhead pipes and sub_basalt wall conduits sticking horizontally across corridors on W/E walls (cylinder Euler rotation bug).",
+          "Fixed scribble_core graphite wall hatch and floor strokes rendering in random pastel RGB colors instead of monochrome charcoal/graphite.",
+          "Fixed static decor crates sampling misaligned world-space UVs; crates now use per-face local UVs with enriched wooden slats, diagonal braces, and iron corner plates.",
+          "Fixed the floating-head neck gap on avatars (and gas-mask hood skirt) between torso and head without shifting creator thumbnail framing.",
+          "Framed sub_basalt breaker cabinets with oxidized steel bezels and proper vertical toggle levers so they stand out cleanly from concrete walls, and framed the spawn lift console screen.",
+          "Lowered flat sprite emissive lift so ink-black creatures keep deep dark silhouettes while pale chalk rims, eyes, smiles, and searchlights still pop clearly; enriched eye_cluster contrast and occupant mask shading.",
+          "Refined procedural wall, floor, and mirror textures (coal, timber, concrete, rust, copper, floor_dirt, floor_mud, mirror) to reduce repeating seams and headlamp glare."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "Wall notes never sit inside a cave-in / gas / timber hazard zone any more. Reading a note next to a cave-in arming cell dropped the roof on the reader (-34 hp, -5 Lucidity, knocked away from the note); this was also the cause of the flaky midrun \"note prompt\" / \"note card\" e2e checks (the knockback moved the player off the note). Covered by a new shared unit check.",
+          "Phones: \"Mark earned\" / journal toasts are queued while a trade, bench or altar panel or a wall note card is open (they used to overlap the trader text) and show once it closes. The touch interact button label auto-fits (\"Trade\" instead of an overflowing \"TRADE WITH THE LAMPLIGHTER\").",
+          "Trade / bench / altar panel: rows no longer squash and overlap on small screens, the panel is opaque (touch buttons bled through), and it sits below the top HUD buttons at 844x390 and 360x640.",
+          "Journal: the Wall notes list is styled (title, author, text), and e2e/midrun.mjs now checks it."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.6.0",
     "date": "2026-12-19",
     "sections": [

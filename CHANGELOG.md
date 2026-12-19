@@ -5,7 +5,7 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## Unreleased
+## [0.6.1] - 2026-12-19
 
 ### Visuals
 - Art polish by Gemini (branch `gemini/art-audio-polish`), reviewed and merged by Claude: the fixes below. Reviewed with before/after sandbox screenshots (every biome, props, all 9 creatures at 3 m and 16 m, 1280x720 and 390x844). Claude adjustments: `concrete` and `coal` walls keep close to their old brightness (the darker take lost wall detail on phones in seepage/scribble), and creature emissive lift still rises back to the old level at 18 m+ so far silhouettes do not dim. No collision, barricade, draw-call (+0 to +2 per floor), texture-count or dispose changes.
