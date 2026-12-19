@@ -12,6 +12,9 @@ A game-dev friend of the owner says this game can be far better than it is. The 
 - Go fast: parallelize everything independent, ship small, playtest immediately, never wait for permission, cut scope before cutting quality. Keep `docs/IMPROVEMENT_PLAN.md` (the ranked plan) current and pull work from the top of it.
 - Never trade correctness for speed: authority, leaks, mobile perf and the test gate still apply.
 
+## Token efficiency (owner, 2026-12-19: be 100x more efficient)
+Usage cost matters. Follow the TOKEN BUDGET RULES in `docs/AGENT_BRIEF.md` always: grep before read, bounded command output, fast loop only, minimal screenshots, short reports, no redundant agents, no polling. Efficiency never lowers quality gates; it removes waste.
+
 ## Working style
 - Keep replies to the owner brief and concise.
 - Do not ask the owner for approval on routine decisions. Decide, do it, report.
