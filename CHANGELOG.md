@@ -16,6 +16,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - Flaky checks: the touch hotbar long-press timer can no longer turn a tap into a drop when the page stalls (the release and slide-off are now judged by their own timestamps / a grace window); `music_scribble_core` bass floor failed on about 3 in 10 composition seeds (swells and fragments now sit on a soft sub-root); the `features` ore-vein check polls instead of sleeping a fixed 700 ms.
 
 - Trader review fixes: the cursed Chalk Idol no longer counts as spendable cash (buying it and paying with it, then pocketing the change, was a cash dupe); a downed teammate in reach now outranks the stall prompt (revive wins); the altar's nerve offer gate matches the panel's Lucidity requirement; dens are recomputed with the mid-run cells on a floor swap.
+- Floor swap could throw ("reading 'dispose' of undefined") when a level-2 chalk mark texture was built before a level-1 one (sparse array): mark texture tracking and disposal now skip empty slots.
 
 ### Changed
 - Squad balance: creature counts grow 35% (was 20%) and creature hp 15% per extra miner. The new `test:balance` sim (floors 6-8, squads of 1-4, scripted bots on the real server/AI) showed a pair losing about half the hp per head a solo does.
