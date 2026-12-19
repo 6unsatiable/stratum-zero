@@ -2,6 +2,8 @@ import type { Vec3 } from "@stratum/shared";
 import { registerFrame, type FxEnv } from "./registry";
 import { prefs } from "../game/prefs";
 import { h } from "../ui/dom";
+import { DamageArcLayer } from "../ui/damageArc";
+import { haptic, resetHaptics } from "./haptics";
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
@@ -38,6 +40,7 @@ export const juice = {
     this.hitstopT = 0; this.fovKick = 0;
     for (const n of live) n.el.style.display = "none";
     live.length = 0; comboN = 0; comboAt = 0; lowHp = false;
+    arcLayer?.clear(); resetHaptics();
   },
 };
 
@@ -47,6 +50,19 @@ const MAX_NUMS = 14;
 const pool: Num[] = [];
 const live: Num[] = [];
 let layer: HTMLElement | null = null;
+let arcLayer: DamageArcLayer | null = null;
+
+function ensureArcLayer(env: FxEnv): DamageArcLayer {
+  if (!arcLayer) arcLayer = new DamageArcLayer();
+  if (arcLayer.el.parentElement !== env.hud.el) env.hud.el.append(arcLayer.el);
+  return arcLayer;
+}
+/** Show a directional edge arc from attacker world position `pos` (no-op if playerPose unavailable). */
+export function triggerDamageArc(env: FxEnv, pos: Vec3, opts: { phantom?: boolean; strength?: number } = {}): number | null {
+  const pose = env.playerPose?.();
+  if (!pose) return null;
+  return ensureArcLayer(env).show(pose.x, pose.z, pose.yaw, pos[0], pos[2], opts);
+}
 
 function numLayer(env: FxEnv): HTMLElement {
   if (!layer || !layer.isConnected) {
@@ -70,6 +86,7 @@ const tmp: Vec3 = [0, 0, 0];
 export function installJuiceFrame(): void {
   registerFrame((env, dt) => {
     juice.hitstopT = Math.max(0, juice.hitstopT - dt); // frame hooks get the real dt
+    arcLayer?.tick(dt);
     for (let i = live.length - 1; i >= 0; i--) {
       const n = live[i]!; n.age += dt;
       if (n.age >= n.life) { n.el.style.display = "none"; live.splice(i, 1); pool.push(n); continue; }
@@ -102,7 +119,7 @@ let lowHp = false;
 /** Call once per snapshot with hp/maxHp. Plays a single rising "release" cue when hp recovers above 40% after dropping below 20%.
  *  The heartbeat/low-pass stays in the music engine (director review item 8). */
 export function noteHp(env: FxEnv, hp01: number): void {
-  if (hp01 < 0.2) { lowHp = true; return; }
+  if (hp01 < 0.2) { lowHp = true; haptic("heartbeat"); return; }
   if (lowHp && hp01 > 0.4) {
     lowHp = false;
     env.audio.playFx("revive");

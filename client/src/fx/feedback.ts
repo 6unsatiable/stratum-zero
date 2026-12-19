@@ -1,7 +1,8 @@
 import { registerFx } from "./registry";
 import { prefs } from "../game/prefs";
 import { money } from "../ui/dom";
-import { juice, floatText, installJuiceFrame, pickupCombo } from "./juice";
+import { juice, floatText, installJuiceFrame, pickupCombo, triggerDamageArc } from "./juice";
+import { haptic, setHapticFallback } from "./haptics";
 import { denIdAt } from "../game/featureLayer";
 
 export { juice, noteHp, popup } from "./juice";
@@ -16,12 +17,21 @@ let lastTellAt = 0, lastVariant = 0;
  */
 export function installFeedback() {
   installJuiceFrame();
+  setHapticFallback((kind) => {
+    if (kind === "hurt" || kind === "crit") {
+      const el = document.querySelector(".hud .cross") as HTMLElement | null;
+      if (el) { el.classList.remove("hit"); void el.offsetWidth; el.classList.add("hit"); }
+    }
+  });
 
-  registerFx("hurt", ({ m, env }) => {
+  registerFx("hurt", ({ m, pos, env }) => {
     const dmg = m.value ?? 10; const phantom = m.text === "phantom";
     env.hud.hurt(phantom ? 12 : Math.max(8, dmg)); if (m.text !== "bleed") env.viewTrigger("hurt"); env.trauma(clamp(dmg / 30, 0.25, 1));
-    env.renderer.flashScreen(phantom ? 0.35 : clamp(0.3 + dmg / 60, 0.3, 0.9), phantom ? "#7cffc0" : "#ff2a1a");
-    if (m.text !== "bleed") env.audio.hurt(phantom ? 8 : dmg);
+    // B10: cap full-screen hurt wash at 0.35 opacity; pair with directional damage arc when attacker pos is present
+    const wash = Math.min(0.35, phantom ? 0.25 : clamp(0.16 + dmg / 110, 0.16, 0.35));
+    env.renderer.flashScreen(wash, phantom ? "#7cffc0" : "#ff2a1a");
+    if (pos && m.text !== "bleed") triggerDamageArc(env, pos, { phantom, strength: clamp(0.45 + dmg / 40, 0.45, 0.85) });
+    if (m.text !== "bleed") { env.audio.hurt(phantom ? 8 : dmg); haptic("hurt"); }
   });
   registerFx("hit", ({ m, pos, d, env }) => {
     const barricade = m.text === "barricade";
@@ -36,6 +46,7 @@ export function installFeedback() {
     if (own && !barricade) { // hit-confirm: only the player's own strikes
       juice.hitstop(crit ? 0.09 : 0.065); juice.kick(env, 2, 120);
       env.trauma(0.18 * k * (crit ? 1.5 : 1));
+      haptic(crit ? "crit" : "hit");
     }
   });
   registerFx("shatter", ({ m, pos, d, env }) => {
@@ -68,6 +79,7 @@ export function installFeedback() {
   });
   registerFx("pickup", ({ m, pos, d, env }) => {
     env.audio.playFx("pickup", pos);
+    if (d < 3) haptic("pickup");
     if (pos && (m.value ?? 0) > 0 && d < 3) pickupCombo(env, pos, m.value!);
     if (m.text) env.hud.notice(`+ ${m.text}${m.value ? ` (${money(m.value)})` : ""}`, "good");
   });

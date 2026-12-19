@@ -117,7 +117,7 @@ export class Hud {
   private cache = new Map<string, unknown>();
   /** accessibility: scales the full-screen colour flashes (0 = off) */
   flashScale = 1;
-  private hurtT = 0; private t = 0; private eyeT = 0; private lastLuc = 100;
+  private hurtT = 0; private desatT = 0; private t = 0; private eyeT = 0; private lastLuc = 100;
   private nameT = 0; private lastSel = -1; private dtLast = 0.016;
 
   constructor() {
@@ -159,7 +159,15 @@ export class Hud {
   private setClass(key: string, el: HTMLElement, cls: string, on: boolean) { const k = key + cls; if (this.cache.get(k) !== on) { this.cache.set(k, on); el.classList.toggle(cls, on); } }
 
   // ───────── transient events ─────────
-  hurt(amount: number) { this.hurtT = Math.min(1, 0.35 + amount / 40); this.vignette.style.opacity = String(this.hurtT); }
+  /** B10: cap full-screen hurt wash at 0.35 opacity + brief desaturate pulse (honours reducedFlicker). */
+  hurt(amount: number) {
+    this.hurtT = Math.min(0.35, 0.14 + amount / 120);
+    this.vignette.style.opacity = String(this.hurtT);
+    if (!prefs.data.reducedFlicker) {
+      this.desatT = 0.22;
+      document.body.classList.add("hurt-desat");
+    }
+  }
   flash(color: string, ms = 160) { this.flashEl.style.transition = "none"; this.flashEl.style.background = color; this.flashEl.style.opacity = String(0.55 * this.flashScale); requestAnimationFrame(() => { this.flashEl.style.transition = `opacity ${ms}ms linear`; this.flashEl.style.opacity = "0"; }); }
   subtitle(text: string) {
     const d = h("div", { class: "sub" }, `[${text}]`);
@@ -207,8 +215,12 @@ export class Hud {
 
   // ───────── per-frame ─────────
   update(dt: number, s: HudState) {
-    this.dtLast = dt; this.t += dt; this.hurtT = Math.max(0, this.hurtT - dt * 1.6);
+    this.dtLast = dt; this.t += dt; this.hurtT = Math.max(0, this.hurtT - dt * 1.4);
     this.vignette.style.opacity = String(this.hurtT);
+    if (this.desatT > 0) {
+      this.desatT = Math.max(0, this.desatT - dt);
+      if (this.desatT <= 0) document.body.classList.remove("hurt-desat");
+    }
     const hpF = s.maxHp > 0 ? s.hp / s.maxHp : 0;
     this.lowvig.style.opacity = s.state === "alive" && hpF < 0.3 ? String(0.25 + Math.sin(this.t * (4 + (0.3 - hpF) * 14)) * 0.15 + (0.3 - hpF)) : "0";
 

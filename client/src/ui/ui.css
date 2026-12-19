@@ -393,3 +393,10 @@ body.reduce-flicker .lamppip.low i { animation: none; }
 .leavewarn .lw-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: var(--amber); transform-origin: left; transform: scaleX(var(--p, 1)); }
 .ebtn.armed { border-color: #ff7a5a; box-shadow: 0 0 0 2px #ff7a5a; }
 body.mobile .leavewarn { top: 9%; font-size: .85em; }
+
+/* B10: directional damage edge arcs + short hurt desaturate */
+.dmg-arcs { position: fixed; inset: 0; pointer-events: none; z-index: 22; overflow: hidden; }
+.dmg-arc { position: absolute; left: 50%; top: 50%; width: min(64vmin, 420px); height: min(64vmin, 420px); display: none; pointer-events: none; will-change: opacity, transform; }
+.dmg-arc::before { content: ""; position: absolute; left: 50%; top: 0; width: 42%; height: 14px; transform: translateX(-50%); background: linear-gradient(180deg, rgba(215, 34, 24, .92) 0%, rgba(215, 34, 24, 0) 100%); border-top: 3px solid #ff5a4a; border-radius: 50% 50% 0 0 / 100% 100% 0 0; box-shadow: 0 0 12px rgba(200, 20, 12, .55); }
+.dmg-arc.phantom::before { background: linear-gradient(180deg, rgba(124, 255, 192, .85) 0%, rgba(124, 255, 192, 0) 100%); border-top-color: #9effd2; box-shadow: 0 0 12px rgba(80, 220, 150, .45); }
+body.hurt-desat #game { filter: saturate(0.55) contrast(1.06); }

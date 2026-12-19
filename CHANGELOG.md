@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- Combat feedback (GC): directional damage edge arcs (`client/src/ui/damageArc.ts`) rotated toward the attacker's world position relative to camera yaw, capped full-screen hurt wash (`<= 0.35` opacity) with a brief desaturate pulse, and a haptics module (`client/src/fx/haptics.ts`) covering hit, crit, hurt, pickup, last round, and low-HP heartbeat with a Settings > Access toggle (`haptics`, default on) and graceful iOS fallback.
+
 ## [0.6.0] - 2026-12-19
 
 ### Fixed
