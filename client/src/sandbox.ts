@@ -174,6 +174,8 @@ requestAnimationFrame(frame);
   ascii: () => renderAscii(level),
   load, camera, renderer, scene, entities, view, audio, input, interp: new Interpolator(),
   place,
+  setDemoEnts: (e: EntityView[]) => { demoOn = true; demoEnts.length = 0; demoEnts.push(...e); },
+  setDemoItems: (items: ItemView[]) => { demoOn = true; demoItems = items; },
   memory: () => ({ geometries: renderer.gl.info.memory.geometries, textures: renderer.gl.info.memory.textures }),
   async swapTest() {
     const base = [];

@@ -5,6 +5,13 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- Held scrap copper rendered as a black blob in first person (missing baked vertex colours on the overlay geometry); mine log, ore chunk and gem geode are brighter and readable in hand.
+- Avatar and Mimic headlamp beam no longer shows as a flat grey disc at range in the dither pass (beam now fades to nothing at its open end).
+- Hanging mine lamps get a dark shade and a warmer bulb so they no longer read as a floating tan card.
+
 ## [0.4.0] - 2026-12-19
 
 ### Added

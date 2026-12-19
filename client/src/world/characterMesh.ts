@@ -96,6 +96,8 @@ export class Kit {
     this.buckets.clear();
   }
   adopt(g: THREE.BufferGeometry) { this.geos.push(g); return g; }
+  /** add an arbitrary geometry through the same path as box/cyl (so overlay materials get their baked vertex colours). */
+  geo(parent: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material, p: Vec3 = [0, 0, 0], r: Vec3 = [0, 0, 0]) { return this.add(g, m, parent, p, r); }
   dispose() {
     this.geos.forEach((g) => g.dispose()); this.mats.forEach((m) => m.dispose()); this.texs.forEach((t) => t.dispose());
     this.geos = []; this.mats.clear(); this.texs = [];
@@ -170,8 +172,11 @@ export class Avatar {
     if (withBeam) {
       const geo = this.kit.adopt(new THREE.ConeGeometry(1.2, 6.5, 10, 1, true));
       geo.translate(0, -3.25, 0); geo.rotateX(Math.PI / 2); // apex at origin, opens toward -Z
-      geo.scale(1, 1, 1);
-      this.beamMat = new THREE.MeshBasicMaterial({ color: this.lampBase, transparent: true, opacity: 0.014, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      // fade to black at the open end: a flat additive base disc quantises to a visible grey plate in the dark dither pass
+      const pos = geo.attributes.position!, col = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) { const k = Math.max(0, 1 - Math.abs(pos.getZ(i)) / 6.5); col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = k; }
+      geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+      this.beamMat = new THREE.MeshBasicMaterial({ color: this.lampBase, vertexColors: true, transparent: true, opacity: 0.02, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
       this.beam = new THREE.Mesh(geo, this.beamMat); this.beam.position.set(lampPos[0], lampPos[1], lampPos[2] - 0.05);
       this.beam.rotation.x = 0; this.beam.renderOrder = 5; this.beam.frustumCulled = false;
       this.head.add(this.beam);
@@ -231,7 +236,7 @@ export class Avatar {
     let k = on ? 1 : 0.08;
     if (dist > 0.2 && Math.sin(this.t * 31) * Math.sin(this.t * 7.3) > 0.55) k *= 0.2;
     this.lampMat.color.copy(this.lampBase).lerp(DISTORT_TINT, Math.min(1, dist * 1.3)).multiplyScalar(0.3 + 0.7 * k);
-    if (this.beam) { this.beam.visible = on; this.beamMat.opacity = 0.014 * (k > 0.5 ? 1 : 0.2); this.beamMat.color.copy(this.lampBase).lerp(DISTORT_TINT, Math.min(1, dist * 1.3)); }
+    if (this.beam) { this.beam.visible = on; this.beamMat.opacity = 0.02 * (k > 0.5 ? 1 : 0.2); this.beamMat.color.copy(this.lampBase).lerp(DISTORT_TINT, Math.min(1, dist * 1.3)); }
     // headlamp points where the head looks; beam is a child of head so it follows pitch
   }
 
@@ -337,7 +342,7 @@ export function buildItemModel(itemId: string, opts: { overlay?: boolean } = {})
       break; }
     case "scrap_copper": {
       const m = kit.mat("#b8693a", { emissive: 0.14 });
-      const r = kit.adopt(new THREE.IcosahedronGeometry(0.09, 0)); const mesh = new THREE.Mesh(r, m); mesh.scale.set(1.3, 0.8, 1); g.add(mesh);
+      const mesh = kit.geo(g, new THREE.IcosahedronGeometry(0.09, 0), m); mesh.scale.set(1.3, 0.8, 1);
       kit.cyl(g, 0.02, 0.03, 0.08, 5, kit.mat("#4aa38a", { emissive: 0.2 }), [0.06, 0.05, 0], [0.5, 0, 0.6]);
       break; }
     case "quartz_cluster": {
@@ -353,8 +358,8 @@ export function buildItemModel(itemId: string, opts: { overlay?: boolean } = {})
       kit.cyl(g, 0.01, 0.01, 0.03, 6, kit.mat("#c9a227"), [0, 0, -0.07], [Math.PI / 2, 0, 0]);
       break; }
     case "mine_log": {
-      kit.box(g, 0.16, 0.04, 0.22, kit.mat("#2a2420"), [0, 0, 0]);
-      kit.box(g, 0.145, 0.034, 0.205, kit.mat("#d9cfb0", { emissive: 0.2 }), [0.004, 0, 0]);
+      kit.box(g, 0.16, 0.04, 0.22, kit.mat("#4a3a2c", { emissive: 0.2 }), [0, 0, 0]);
+      kit.box(g, 0.145, 0.046, 0.205, kit.mat("#d9cfb0", { emissive: 0.2 }), [0.004, 0, 0]);
       kit.box(g, 0.1, 0.004, 0.012, kit.mat("#050505", { basic: true }), [0, 0.022, -0.04]); kit.box(g, 0.08, 0.004, 0.012, kit.mat("#050505", { basic: true }), [0, 0.022, -0.01]);
       kit.box(g, 0.1, 0.004, 0.012, kit.mat("#050505", { basic: true }), [0, 0.022, 0.03]);
       break; }
@@ -408,11 +413,11 @@ export function buildItemModel(itemId: string, opts: { overlay?: boolean } = {})
       kit.cyl(g, 0.03, 0.03, 0.015, 8, kit.mat("#8a6a30"), [0, 0.065, 0]); kit.cyl(g, 0.03, 0.03, 0.015, 8, kit.mat("#8a6a30"), [0, -0.065, 0]);
       break; }
     case "ore_chunk": {
-      kit.sph(g, 0.07, kit.mat("#3a3630"), [0, 0, 0], 6, 4);
+      kit.sph(g, 0.07, kit.mat("#5c564a", { emissive: 0.25 }), [0, 0, 0], 6, 4);
       for (const [x, y, z] of [[0.04, 0.03, -0.05], [-0.03, 0.04, -0.05], [0.0, -0.04, -0.06]] as const) kit.box(g, 0.02, 0.02, 0.02, kit.mat("#d58a52", { basic: true }), [x, y, z]);
       break; }
     case "gem_geode": {
-      kit.sph(g, 0.08, kit.mat("#5d5a4c"), [0, 0, 0], 7, 5);
+      kit.sph(g, 0.08, kit.mat("#7c7864", { emissive: 0.2 }), [0, 0, 0], 7, 5);
       kit.sph(g, 0.05, kit.mat("#a878d0", { emissive: 0.5 }), [0, 0, -0.04], 6, 4);
       break; }
     case "shrine_idol": {

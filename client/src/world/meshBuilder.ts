@@ -169,7 +169,7 @@ class MatLib {
       case "ore": mat = this.solid(0x2b2b30); break;
       case "tarp": mat = this.solid(0x2c3a33); break;
       case "pit": mat = new THREE.MeshBasicMaterial({ color: 0x000000 }); break;
-      case "lampWarm": mat = applyPS1(new THREE.MeshBasicMaterial({ color: 0xd9aa6a }), { breathe: false }); break;
+      case "lampWarm": mat = applyPS1(new THREE.MeshBasicMaterial({ color: 0xffd48a }), { breathe: false }); break;
       case "lampRed": mat = applyPS1(new THREE.MeshBasicMaterial({ color: 0xff3a22 }), { breathe: false }); break;
       case "screen": { const s = applyPS1(new THREE.MeshBasicMaterial({ color: 0x2fcf80 }), { breathe: false }); this.screen = s; mat = s; break; }
       case "chalk": mat = applyPS1(new THREE.MeshBasicMaterial({
@@ -550,6 +550,7 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
     addBoxAt("dark", [x, H - 0.1, z], [0.1, 0.1, 3.8]);
     addCyl("dark", [x, H - 0.5, z], 0.015, 0.8);
     B("lampWarm", x, z, { name: "lampWarm" }).add(BOX, [x, H - 0.95, z], [0.22, 0.2, 0.22], [0, 0, 0], 1);
+    addBoxAt("dark", [x, H - 0.81, z], [0.34, 0.07, 0.34]); // lamp shade: the bulb reads as a lamp, not a floating tan card
     addBoxAt("dark", [x + 1.4, 0.55, z - 1.4], [0.5, 1.1, 0.4]);
     B("screen", x, z, { name: "screen", mat: mats.get("screen") }).add(BOX, [x + 1.4, 0.9, z - 1.18], [0.22, 0.12, 0.04], [0, 0, 0], 1);
     lamp([x, H - 1.6, z], 0xc9dcff, 20, 16, (t) => 0.9 + 0.1 * Math.sin(t * 17) * (Math.sin(t * 3.1) > 0.8 ? 1 : 0.2));
@@ -639,6 +640,7 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
       const lx = rx + rw / 2, lz = rz + rh / 2;
       addCyl("dark", [lx, H - 0.35, lz], 0.012, 0.7);
       B("lampWarm", lx, lz, { name: "lampWarm" }).add(BOX, [lx, H - 0.8, lz], [0.2, 0.26, 0.2], [0, 0, 0], 1);
+      addBoxAt("dark", [lx, H - 0.64, lz], [0.32, 0.07, 0.32]);
       lamp([lx, H - 0.9, lz], 0xffc07a, 15, 12, (t) => 0.85 + 0.15 * Math.sin(t * 9.7 + lx) * Math.sin(t * 2.3));
     } else {
       addBoxAt("timber", [rx + rw / 2, 0.5, rz + rh / 2], [0.9, 1.0, 1.4], [0, rnd(0, 3), 0]);
