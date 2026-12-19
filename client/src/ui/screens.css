@@ -207,6 +207,7 @@ body.mobile #ui .hud .pack { right: auto; left: calc(var(--u) * 2); bottom: auto
   body.mobile #ui .hud .objective { right: calc(var(--u) * 2 + 10.2em + 26px); min-height: 28px; }
   body.mobile #ui .hud .pack { left: auto; right: calc(var(--u) * 2 + 26px); top: calc(var(--rowB) - 8px); max-width: 10em; }
   body.mobile #ui .hud .pack.open { z-index: 32; max-width: 14em; }
+  body.mobile .netq .nl { display: none; } /* portrait: only the 4 bars fit in the 26px gutter right of the pack chip; the POOR/ms label spilled over the chip's cash */
   body.mobile #ui .hud .toasts { top: calc(var(--rowB) + 36px); }
   body.mobile .hintbar { top: calc(var(--rowB) + 74px); }
 }
