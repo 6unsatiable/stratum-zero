@@ -117,8 +117,8 @@ export function installFeedback() {
     env.trauma(v * (prefs.data.reducedShake ? 0.25 : 1));
     if (!soft) { juice.kick(env, 8 * v, 180); juice.flash(env, 0.35 * v, "#e8e8f0"); }
     env.renderer.lamp.flicker(soft ? 0.3 : 0.6); // lamp flickerScale already zeroes this under reducedFlicker
-    const a = env.audio as unknown as { jolt?: (variant: number, soft: boolean) => void };
-    if (a.jolt) a.jolt(lastVariant, soft);
+    const a = env.audio as unknown as { jolt?: (variant: number, value: number) => void };
+    if (a.jolt) a.jolt(lastVariant, v); // AudioEngine.jolt(variant, value): value is the fx intensity (0.5 = soft); the engine adds the Scares pref itself
     else { // fallback until audio.jolt lands: hush, one heavy thump, then a muffled heartbeat tail (no extra shriek)
       env.audio.duck(0.9, 0.2); env.audio.playFx("break_barricade", pos); env.audio.duck(0.55, soft ? 1.5 : 3); env.audio.heartbeat(soft ? 0.25 : 0.45);
     }

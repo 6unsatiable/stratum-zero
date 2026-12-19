@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import {
-  ACHIEVEMENTS as SERVER_ACHS, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, bfs, biomeForFloor, generateLevel, hasLineOfSight, isWalkable, pushMultiplier, worldToCell,
+  ACHIEVEMENTS as SERVER_ACHS, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, hasLineOfSight, isWalkable, pushMultiplier, themeFor, worldToCell,
+  type RunRewards, type ScarePref,
   type Biome, type CharacterConfig, type ClientMsg, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunPhase,
   type ServerMsg, type Vec3,
 } from "@stratum/shared";
@@ -16,7 +17,7 @@ import { buildFloorMesh, type FloorMesh } from "../world/meshBuilder";
 import { Avatar, MirrorRig, ViewModel } from "../world/characterMesh";
 import { EntityRenderer, type EntityView } from "../world/entityVisuals";
 import { WsClient, clearSession, loadSession, type NetStatus } from "../net/wsClient";
-import { Hud, biomeName, subtitleFor, type HudState, type MarkerView, type TagView } from "../ui/hud";
+import { Hud, biomeName, subtitleFor, type HudState, type MarkerView, type TagView, type TargetView } from "../ui/hud";
 import { Lobby, type RoomView } from "../ui/lobby";
 import { CardDraft } from "../ui/cards";
 import { ElevatorPanel, Modal, PausePanel, type ElevatorData } from "../ui/overlays";
@@ -25,8 +26,11 @@ import { itemIconHtml } from "../ui/icons";
 import { h, money } from "../ui/dom";
 import { chat } from "./chat";
 import { HubScene } from "./hubScene";
-import { FeatureLayer } from "./featureLayer";
-import { selectedMode } from "../ui/modeSelect";
+import { FeatureLayer, setDenList } from "./featureLayer";
+import { selectedMode, selectedMutators, selectedTier } from "../ui/modeSelect";
+import { rankToast, rankUpToast, clearRankToasts } from "../ui/rankToast";
+import { revealUnlocks } from "../ui/unlockReveal";
+import { quality } from "../fx/quality";
 import { isBlockerKind, type ItemView } from "@stratum/shared";
 import { Shell } from "./shell";
 import { RunTracker } from "./runTracker";
@@ -35,12 +39,12 @@ import { account, type Profile } from "../net/account";
 import { AuthScreen, type AuthOutcome } from "../ui/auth";
 import { prefs, applyPrefsToDom } from "./prefs";
 import { dispatchFx, runFrameHooks, type FxEnv } from "../fx/registry";
-import { installFeedback, juice } from "../fx/feedback";
+import { installFeedback, juice, noteHp } from "../fx/feedback";
 import { installAtmosphere, type AtmoFrame } from "../fx/atmosphere";
 import { THEMES } from "@stratum/shared";
 import { Objective } from "../ui/objective";
 
-import { DEFAULT_CHARACTER, meta, sanitizeCharacter, type Settings } from "./meta";
+import { DEFAULT_CHARACTER, meta, rankTitle, sanitizeCharacter, type Settings } from "./meta";
 
 type Snap = Extract<ServerMsg, { t: "snapshot" }>;
 type PlayerSnap = Snap["players"][number] & { id: string };
@@ -122,6 +126,7 @@ export class Game {
   private hostId = "";
   private lobbyPlayers: LobbyPlayer[] = [];
   private lobbyPhase: RunPhase = "hub";
+  private lobbyMutators: string[] | undefined;
   private autoStart = false;
   private autoResume = false;
   /** exposed for tests / devtools: the journal mirrors the server profile while signed in */
@@ -168,6 +173,12 @@ export class Game {
   private auto: { path: Array<[number, number]>; i: number } | null = null;
   private autoMode: "exit" | null = null;
   private frameCount = 0;
+  private spawnXZ: [number, number] = [0, 0];
+  private themeId = "";
+  private tradeOpen = false;
+  private vmAspect = 0;
+  private lastRewards: RunRewards | undefined;
+  private tgtView: TargetView = { name: "", frac: 1, elite: 0 };
 
   constructor(canvas: HTMLCanvasElement, root: HTMLElement) {
     this.canvas = canvas; this.root = root;
@@ -182,7 +193,9 @@ export class Game {
     this.entities.setCamera(this.camera);
     this.scene.add(this.entities.group);
     this.view3d = new ViewModel(this.myCfg);
-    this.camera.add(this.view3d.group);
+    this.renderer.attachViewmodel(this.view3d.group); // own scene + depth-only second pass: no more camera.add (hands were see-through in the world pass)
+    this.view3d.setAspect(this.renderer.width / Math.max(1, this.renderer.height));
+    this.entities.setLowTier(quality.level === "low");
 
     this.social = new Social({
       net: this.net, getMode: () => this.mode, selfId: () => this.selfId, players: () => this.lobbyPlayers,
@@ -196,7 +209,7 @@ export class Game {
       logout: () => void this.logout(),
       create: () => this.startRoom(randCode(5), false, this.social.createPublic),
       join: (code) => this.startRoom(code, false),
-      start: () => this.net.send({ t: "start", mode: selectedMode() }),
+      start: () => this.net.startRun({ mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators() }),
       leave: () => this.leaveRoom(),
       openSettings: () => this.openSettings(),
       openHelp: () => this.openHelp(),
@@ -208,6 +221,7 @@ export class Game {
     chat.transport = { send: (p) => this.net.sendQuickChat(p.preset) };
     this.input.padSource = () => this.shell.pad.frame();
     prefs.subscribe(() => this.applySettings());
+    prefs.onScare((sc) => { this.net.setScare(sc as ScarePref); this.applyJoltPrefs(); }); // live: server clamps/rate-limits; the room remembers it for reconnects
     this.lobby.mount(root);
     this.hud.mount(root);
     installFeedback(); installAtmosphere();
@@ -255,7 +269,7 @@ export class Game {
       this.authDecided = true;
       this.boot.classList.remove("hidden");
       this.joining = true;
-      this.net.join({ roomCode: s.roomCode, name: this.lobby.name, character: meta.data.character, sessionToken: account.token || undefined }, s.token);
+      this.net.join({ roomCode: s.roomCode, name: this.lobby.name, character: meta.data.character, sessionToken: account.token || undefined, scare: prefs.data.scare as ScarePref }, s.token);
       return;
     }
     // invite link: ?join=CODE joins that room (after the sign-in / guest choice)
@@ -302,7 +316,7 @@ export class Game {
   private wireUi() {
     this.elevator.onChoice = (c) => this.net.send({ t: "elevator", choice: c });
     this.cardDraft.onVote = (id) => this.net.send({ t: "card_vote", id });
-    this.runEnd.onLobby = () => { this.net.send({ t: "return_hub" }); this.runEnd.hide(); this.clearRun(); this.enterHubView(); this.lobby.setRoom(this.roomView()); this.shell.resetRun(); };
+    this.runEnd.onLobby = () => { this.net.send({ t: "return_hub" }); this.runEnd.hide(); this.clearRun(); this.enterHubView(); this.lobby.setRoom(this.roomView()); this.shell.resetRun(); this.celebrateRewards(); };
     this.runEnd.onLeave = () => { this.leaveRoom(); };
     this.runEnd.onSpectate = () => { this.runEnd.hide(); this.updateBlocking(); };
     this.pause.onResume = () => this.resume();
@@ -314,6 +328,15 @@ export class Game {
     this.modal.onClose = () => { this.updateBlocking(); const r = this.modalReturn; this.modalReturn = null; if (r && document.contains(r)) r.focus({ preventScroll: true }); };
     this.pauseBtn.addEventListener("click", () => this.showPause());
     this.pauseBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
+  }
+
+  /** Back in the hub after a run: stamp new unlocks one by one, then the rank-up toast (the recap already animated the XP bar). Guests / old servers send no rewards. */
+  private celebrateRewards() {
+    const r = this.lastRewards; this.lastRewards = undefined;
+    if (!r) return;
+    const up = r.rankTo > r.rankFrom;
+    const toast = () => { if (up) rankUpToast(r.rankTo, rankTitle(r.rankTo), () => this.audio.playFx("banked")); };
+    if (r.unlocks.length) revealUnlocks(r.unlocks, { sound: () => this.audio.playFx("banked"), onDone: toast }); else toast();
   }
 
   private openSettings() { this.shell.openSettings(); }
@@ -334,7 +357,10 @@ export class Game {
     if (this.mode === "run") { this.camera.fov = p.fov; this.camera.updateProjectionMatrix(); }
     this.input.setTuning({ bindings: p.bindings, invertY: p.invertY, sprintToggle: p.sprintToggle, crouchHold: p.crouchHold, realityToggle: p.realityToggle, leftHanded: p.leftHanded, buttonSize: p.buttonSize });
     applyPrefsToDom(p);
+    this.applyJoltPrefs();
   }
+  /** Scares / reduced-motion feed the Occupant sting (scare 2 = silent, 1 = soft, reducedFlicker/Shake trim the flash and thump). */
+  private applyJoltPrefs() { const p = prefs.data; this.audio.setJoltPrefs({ scare: p.scare as ScarePref, reducedFlicker: p.reducedFlicker, reducedShake: p.reducedShake }); }
 
   /** Floor-feature layer (ore, doors, hazards, scripted events) talks to the game only through this adapter. */
   private featureHost() {
@@ -415,7 +441,7 @@ export class Game {
 
   private roomView(): RoomView | null {
     if (!this.selfId || !this.roomCode) return null;
-    return { code: this.roomCode, hostId: this.hostId, selfId: this.selfId, players: this.lobbyPlayers, public: this.roomPublic };
+    return { code: this.roomCode, hostId: this.hostId, selfId: this.selfId, players: this.lobbyPlayers, public: this.roomPublic, mutators: this.lobbyMutators };
   }
 
   // ───────────────────────── session control ─────────────────────────
@@ -428,7 +454,7 @@ export class Game {
     void this.shell.screens.cover({ title: solo ? "DESCENDING" : "JOINING", sub: solo ? (this.forceTutorial ? "Training descent" : "Solo descent") : `Room ${code}`, progress: true }, 380);
     this.shell.screens.setProgress(0.25);
     this.myCfg = sanitizeCharacter(meta.data.character, meta.data.upgrades);
-    this.net.join({ roomCode: code, name: this.lobby.name, character: this.myCfg, sessionToken: account.token || undefined, public: isPublic });
+    this.net.join({ roomCode: code, name: this.lobby.name, character: this.myCfg, sessionToken: account.token || undefined, public: isPublic, scare: prefs.data.scare as ScarePref });
   }
 
   private leaveRoom() {
@@ -437,7 +463,7 @@ export class Game {
   }
 
   private toHubOffline(err: string) {
-    this.selfId = ""; this.roomCode = ""; this.hostId = ""; this.lobbyPlayers = []; this.lobbyPhase = "hub"; this.autoStart = false; this.autoResume = false; this.joining = false;
+    this.selfId = ""; this.roomCode = ""; this.hostId = ""; this.lobbyPlayers = []; this.lobbyMutators = undefined; this.lobbyPhase = "hub"; this.autoStart = false; this.autoResume = false; this.joining = false;
     this.social.reset(); this.runEnd.hide(); this.pause.show(false); this.elevator.update(null); this.hud.show(false); this.input.exitPointerLock();
     this.shell.tutorial.stop(); this.shell.resetRun(); this.shell.endScreen.hide(); this.shell.confirm.dismiss(); this.deathCard = false;
     if (this.shell.screens.isActive) void this.shell.screens.reveal(300);
@@ -454,7 +480,7 @@ export class Game {
     sc.add(this.camera); sc.add(this.renderer.ambient);
     this.renderer.applyBiome(sc, "timber_shafts");
     this.audio.setBiome("timber_shafts");
-    this.audio.setMusicState({ biome: "hub", lucidity: 100, collapse: 0, threat: 0, inElevator: false, down: false, chase: false }); this.enemyAudio.reset();
+    this.audio.resetMusicArea(); this.audio.setMusicState({ biome: "hub", floor: 1, lucidity: 100, collapse: 0, threat: 0, inElevator: false, down: false, chase: false }); this.enemyAudio.reset();
     this.camera.fov = 36; this.camera.updateProjectionMatrix();
     this.view3d.group.visible = false;
     this.renderer.lamp.setOn(false); this.renderer.lamp.setUpgradeLevel(0); this.renderer.lamp.setConeScale(1); this.renderer.lamp.setCold(0);
@@ -489,7 +515,8 @@ export class Game {
 
   private clearRun() {
     this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null;
-    this.entities.sync([], [], 0); this.feat.clear();
+    this.entities.sync([], [], 0); this.entities.resetFloor(); this.feat.clear(); setDenList([]);
+    juice.reset(); this.hud.setTarget(null); this.tradeOpen = false; this.themeId = "";
     this.interpP.clear(); this.interpE.clear();
     this.snap = null; this.floorSeed = -1; this.elevData = null; this.pings = [];
     for (const a of this.avatars.values()) a.dispose();
@@ -499,9 +526,10 @@ export class Game {
   }
 
   private rebuildView() {
-    this.view3d.dispose();
+    this.renderer.detachViewmodel(this.view3d.group); this.view3d.dispose();
     this.view3d = new ViewModel(this.myCfg);
-    this.camera.add(this.view3d.group);
+    this.view3d.bobScale = prefs.data.viewBob; this.view3d.setAspect(this.renderer.width / Math.max(1, this.renderer.height));
+    this.renderer.attachViewmodel(this.view3d.group);
     this.selfAvatar?.dispose();
     this.selfAvatar = new Avatar(this.myCfg, { beam: false });
     this.scene.add(this.selfAvatar.group);
@@ -540,13 +568,18 @@ export class Game {
         else { this.lobby.setError(m.text); if (this.shell.screens.isActive && !this.autoStart) void this.shell.screens.reveal(300); }
         break;
       case "event": if (m.kind === "lull" || m.kind === "swell") dispatchFx({ t: "fx", kind: m.kind as never, value: m.ms, text: m.text }, this.fxEnv(), 99); this.feat.onMsg(m); break;
-      case "floor_state": case "achievement": case "bestiary": this.feat.onMsg(m); break;
+      case "floor_state": case "achievement": this.feat.onMsg(m); break;
+      case "bestiary": this.feat.onMsg(m); break; // journal.onServerMsg already ran via shell.onServerMsg above (seen/killed + mutation idx)
+      case "trade_state": this.tradeOpen = m.open; if (m.note) this.hud.notice(m.note, "info"); break; // open trader = safe music scene (panel UI lands with P17)
+      case "contract_done":
+        if (this.mode === "run") { this.audio.playFx("banked"); this.hud.notice(`Order complete: ${m.name} (+${money(m.reward)})`, "good"); rankToast({ title: "ORDER COMPLETE", sub: m.name, kind: "contract" }); }
+        break;
       case "pong_keepalive": break;
     }
   }
 
   private onLobby(m: Extract<ServerMsg, { t: "lobby" }>) {
-    this.hostId = m.hostId; this.lobbyPlayers = m.players; this.lobbyPhase = m.phase; this.roomPublic = !!m.public;
+    this.hostId = m.hostId; this.lobbyPlayers = m.players; this.lobbyPhase = m.phase; this.roomPublic = !!m.public; this.lobbyMutators = m.mutators;
     this.tracker.setNames(new Map(m.players.map((p) => [p.id, p.name] as [string, string])));
     this.shell.screens.setProgress(0.8);
     const me = m.players.find((p) => p.id === this.selfId);
@@ -556,7 +589,11 @@ export class Game {
     if (m.phase === "hub") {
       if (this.mode === "run") { this.runEnd.hide(); this.clearRun(); this.elevator.update(null); this.enterHubView(); }
       this.lobby.setRoom(this.roomView()); // (while reading the run summary we stay on it until the player chooses)
-      if (this.autoStart && m.hostId === this.selfId) { this.autoStart = false; this.net.send({ t: "start", mode: "normal", resume: this.autoResume }); this.autoResume = false; }
+      if (this.autoStart && m.hostId === this.selfId) { this.autoStart = false; 
+        // solo / training: honour the hub picker (mode, Dread tier, mutators); training and resume stay plain. The server re-validates tier + mutators against rank.
+        const plain = this.forceTutorial || this.autoResume;
+        this.net.startRun(plain ? { mode: "normal", resume: this.autoResume } : { mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators() }); this.autoResume = false;
+      }
     } else if (m.phase === "ended" && this.mode === "hub") {
       this.net.send({ t: "return_hub" }); // we missed the run_end (reconnect); just go back to the lobby
     }
@@ -586,7 +623,8 @@ export class Game {
     this.tracker.onFloor(m.floor);
     if (!first) { this.shell.tutorial.stop(); void this.shell.screens.blip({ title: `FLOOR ${m.floor}`, sub: biomeName(m.biome) }, 900); }
     this.fm?.dispose(); this.fm = null;
-    this.entities.sync([], [], 0);
+    this.entities.sync([], [], 0); this.entities.resetFloor(); // frees pose canvases, mark textures, death ghosts; clears the previous floor's den props
+    juice.reset(); this.hud.setTarget(null); this.tradeOpen = false;
     this.interpP.clear(); this.interpE.clear();
     this.snap = null; this.barricades.clear(); this.pings = []; this.elevData = null;
     const level = generateLevel(m.seed, m.floor);
@@ -594,10 +632,17 @@ export class Game {
     const biome = (["timber_shafts", "seepage", "sub_basalt", "scribble_core"].includes(m.biome) ? m.biome : biomeForFloor(m.floor)) as Biome;
     this.biome = biome;
     this.renderer.applyBiome(this.scene, biome);
-    this.audio.setBiome(biome); this.audio.setMusicState({ biome }); this.enemyAudio.reset();
+    this.themeId = THEMES.some((x) => x.id === m.theme) ? m.theme! : "";
+    this.spawnXZ = [m.spawn[0], m.spawn[2]];
+    this.audio.setBiome(biome); this.enemyAudio.reset();
+    // area music: palette from the floor theme, deep-floor drift from the floor number, next floor's tonic for the lift lullaby; per-area flags restart cleared
+    this.audio.resetMusicArea();
+    this.audio.setMusicState({ biome, theme: this.themeId as never, floor: m.floor, nextBiome: biomeForFloor(m.floor + 1), nextTheme: (m.final ? "" : themeFor(m.seed, m.floor + 1).id) as never });
     this.fm = buildFloorMesh(level, biome);
     this.scene.add(this.fm.group);
     this.feat.onFloor(level, biome, meta.data.upgrades.ore_scanner ?? 0);
+    // Occupant dens: EVERY den is drawn as a decoy prop (armed or not), ids come from the same pure computeDens the server uses (no trader cells excluded until P17 lands)
+    const dens = computeDens(level); this.entities.buildDens(dens); setDenList(dens);
     this.mirrors.setPlanes(this.fm.mirrors);
     if (!this.pred) this.pred = new Prediction(level, m.spawn[0], m.spawn[2]); else this.pred.setLevel(level, m.spawn[0], m.spawn[2]);
     this.pred.setBlocker((cx, cy) => this.barricades.has(cy * level.w + cx));
@@ -606,6 +651,7 @@ export class Game {
     this.camera.position.set(m.spawn[0], EYE_HEIGHT, m.spawn[2]);
     this.hud.floorCard(m.floor, biome, (m.mode === "daily" ? `DAILY ${m.dailyId} - ` : m.mode === "endless" ? "ENDLESS - " : m.final ? "THE BOTTOM - " : "") + (m.breaker ? "Restore the elevator breaker" : m.hasElevator ? "Find the Freight Elevator" : "Find the Descent Lift"));
     if (!first) this.hud.notice(`Floor ${m.floor}`, "info");
+    this.hud.evolution(m.evo?.tier ?? m.tier ?? 0); // one-line flavour per tier change (carries no spawn info)
     if (!isMobileDevice) { try { this.input.requestPointerLock(); } catch { /* needs a gesture */ } }
     this.updateBlocking();
     if (first) this.finishLoading(m.floor);
@@ -666,6 +712,7 @@ export class Game {
     if (prev && s.self.hp < prev.hp - 0.5 && prev.state === "alive") { /* hurt handled by fx; this covers silent bleed */ }
     if (performance.now() > this.selUntil || s.self.sel === this.selLocal) { this.selLocal = s.self.sel; }
     this.fakeAmmo = s.hudOverride?.fakeAmmo;
+    if (s.self.maxHp > 0 && s.self.state === "alive") noteHp(this.fxEnv(), s.self.hp / s.self.maxHp);
   }
 
   private onHallu(m: Extract<ServerMsg, { t: "hallucination_audio" }>) {
@@ -734,6 +781,7 @@ export class Game {
     if (m.kind === "static_shriek") this.shell.hintFakeCrate();
     if (m.kind === "pickup" && d < 3) { this.shell.tutorial.noteLoot(); this.shell.hintFirstPickup(); }
     if (m.kind === "hurt" && m.text !== "bleed") this.shell.pad.rumble(clamp((m.value ?? 10) / 40, 0.25, 1), 180);
+    if (m.kind === "den_tell" && pos && (m.value ?? 0) > 0) this.audio.joltTell(pos, clamp(1 - (m.value ?? 0) / 6000, 0, 1)); // den scratching + held breath (silent under Scares: Off)
     dispatchFx(m, this.fxEnv(), d);
   }
 
@@ -742,7 +790,7 @@ export class Game {
     this.mode = "ended";
     const extracted = m.reason === "extract";
     if (!this.cashApplied) { this.cashApplied = true; if (!account.loggedIn) meta.recordRun({ extracted, floor: m.floor, earned: m.earned }); } // accounts: the server folds the run into the persisted career
-    this.hud.show(false); this.elevator.update(null); this.pause.show(false);
+    this.hud.show(false); this.elevator.update(null); this.pause.show(false); this.lastRewards = m.rewards; clearRankToasts();
     this.input.exitPointerLock(); this.lockHint.classList.add("hidden");
     this.dust.style.opacity = "0";
     this.audio.playFx(extracted ? "banked" : "down");
@@ -755,7 +803,7 @@ export class Game {
     for (const id of m.achievements ?? []) journal.onServerMsg({ t: "achievement", id });
     for (const id of m.bestiary ?? []) journal.noteSeen(id, m.floor);
     this.shell.tutorial.stop(); this.shell.hints.clear(); this.shell.wheel.close(); this.shell.scoreboard.show(false); this.shell.spectBarHide();
-    this.runEnd.show({ kind: m.reason, floor: m.floor, earned: m.earned, banked: m.banked, carried: m.carried, stash: meta.data.cash, summary: sm, stats: m.stats, marks: (m.achievements ?? []).map((id) => SERVER_ACHS.find((a) => a.id === id)?.name ?? id) }, true);
+    this.runEnd.show({ kind: m.reason, floor: m.floor, earned: m.earned, banked: m.banked, carried: m.carried, stash: meta.data.cash, summary: sm, stats: m.stats, marks: (m.achievements ?? []).map((id) => SERVER_ACHS.find((a) => a.id === id)?.name ?? id), rewards: m.rewards, score: m.score }, true);
     this.updateBlocking();
   }
 
@@ -805,6 +853,7 @@ export class Game {
     this.renderer.resize(window.innerWidth, window.innerHeight);
     this.camera.aspect = this.renderer.width / this.renderer.height;
     this.camera.updateProjectionMatrix();
+    this.view3d.setAspect(this.renderer.width / Math.max(1, this.renderer.height)); // portrait rule: hands stay in frame at 390x844 / 844x390
   }
 
   private frame(now: number) {
@@ -919,7 +968,16 @@ export class Game {
     this.audio.setTremor(clamp(tremor + roar * 0.4, 0, 1));
     { // adaptive score: shared-enemy pressure, foreman chase, collapse, elevator, downed
       const pr = this.enemyAudio.update(dt, snap?.entities ? this.sampleEntities() : [], px, pz, this.audio);
-      this.audio.setMusicState({ lucidity: luc, collapse: clamp((0.5 - collapse) / 0.5, 0, 1), threat: pr.threat, chase: pr.chase || roar > 0, inElevator: this.elevatorOpen, down: state === "down" });
+      // area flags are raw here: the music engine debounces them (boss/chase on at once, off after 5 s / 2 s; safe/dark on 0.5 s, off 4 s) and gates safe/dark by elevator + downed
+      const st = self?.status, fs = this.feat.floorState;
+      const flooded = this.themeId === "flooded_shaft" || !!st?.includes("flooded");
+      const powerless = !!st?.includes("blackout") || (!!fs && fs.breaker && !fs.powered);
+      const nearSpawn = this.floorT < 30 && Math.hypot(px - this.spawnXZ[0], pz - this.spawnXZ[1]) < 6;
+      const safe = alive && !pr.chase && !pr.boss && (this.tradeOpen || (nearSpawn && pr.threat < 0.2));
+      this.audio.setMusicState({
+        lucidity: luc, collapse: clamp((0.5 - collapse) / 0.5, 0, 1), threat: pr.threat, chase: pr.chase || roar > 0, inElevator: this.elevatorOpen, down: state === "down",
+        boss: pr.boss, boss2: pr.boss2, foreman: pr.foreman, safe, flooded, powerless,
+      });
     }
     this.dust.style.opacity = String(clamp(tremor * 0.55 + roar * 0.25, 0, 0.7));
     this.dustT -= dt;
@@ -930,6 +988,9 @@ export class Game {
     }
 
     // ── viewmodel / hotbar ──
+    const asp = this.renderer.width / Math.max(1, this.renderer.height);
+    if (asp !== this.vmAspect) { this.vmAspect = asp; this.view3d.setAspect(asp); } // the renderer can resize itself between window events
+    this.hud.setTarget(alive ? this.aimedTarget(px, pz) : null);
     const selIdx = performance.now() < this.selUntil ? this.selLocal : (self?.sel ?? 0);
     const held = self?.hotbar[selIdx]?.itemId || null;
     if (held !== this.viewItem) { this.viewItem = held ?? ""; this.view3d.setItem(held); if (held) this.audio.weapon(held, "equip"); }
@@ -1082,6 +1143,32 @@ export class Game {
   private spectateName: string | undefined;
   private snapIds = new Set<string>();
 
+  /**
+   * The shared (real) enemy under the crosshair for the reticle bar: within 16 m, in line of sight, ray passes within ~0.7 m of it at a height it occupies.
+   * Private (hallucinated) entities never qualify, the Foreman is unkillable, and entities without hp info are skipped, so the bar can never tell real from fake.
+   */
+  private aimedTarget(px: number, pz: number): TargetView | null {
+    const lvl = this.level; if (!lvl) return null;
+    const cp = Math.cos(this.pitch), dx = -Math.sin(this.yaw) * cp, dy = Math.sin(this.pitch), dz = -Math.cos(this.yaw) * cp;
+    const flat = Math.hypot(dx, dz); if (flat < 1e-3) return null;
+    const ex = this.eyeY;
+    let best: EntityView | null = null, bt = 16;
+    for (const e of this.sampleEntities()) {
+      if (e.scope === "private" || e.archetype === "foreman" || !e.maxHp || e.hp === undefined || e.hp <= 0) continue;
+      const rx = e.pos[0] - px, rz = e.pos[2] - pz;
+      const t = (rx * dx + rz * dz) / (flat * flat); // param along the ray in units where |dir|=1 (horizontal projection)
+      if (t <= 0.3 || t >= bt) continue;
+      const perp = Math.abs(rx * dz - rz * dx) / flat; if (perp > 0.75) continue;
+      const yAt = ex + dy * t; if (yAt < -0.2 || yAt > 2.9) continue;
+      if (!hasLineOfSight(lvl, px, pz, e.pos[0], e.pos[2])) continue;
+      best = e; bt = t;
+    }
+    if (!best) return null;
+    const tv = this.tgtView;
+    tv.name = bestiaryDef(best.archetype)?.name ?? best.archetype; tv.frac = best.hp! / best.maxHp!; tv.elite = best.el === 2 ? 2 : best.el === 1 ? 1 : 0;
+    return tv;
+  }
+
   private updateRemote(dt: number, px: number, pz: number) {
     const snap = this.snap; if (!snap) return;
     this.snapIds = new Set(snap.players.map((p) => p.id));
@@ -1223,6 +1310,7 @@ export class Game {
       this.fm = buildFloorMesh(lv, biome);
       this.scene.add(this.fm.group);
       this.feat.onFloor(lv, biome, 0); // feature visuals (per-floor canvas textures) are swapped with the floor too
+      this.entities.resetFloor(); { const dn = computeDens(lv); this.entities.buildDens(dn); setDenList(dn); } // pose canvases / ghosts / den props swap with the floor too
       this.mirrors.setPlanes(this.fm.mirrors);
       this.renderer.render(this.scene, this.camera, 0.016);
       const m = this.renderer.info();
