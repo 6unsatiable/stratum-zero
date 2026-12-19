@@ -1,13 +1,20 @@
 import {
-  CELL_SIZE, Cell, ITEMS, LOOT_IDS, LOOT_WEIGHTS, bfs, entranceCells, floorSeed, mulberry32, rngInt, rngShuffle, stillConnected, tuningFor,
+  CELL_SIZE, Cell, HOTBAR_SLOTS, ITEMS, TICK_MS, LOOT_IDS, LOOT_WEIGHTS, bfs, entranceCells, floorSeed, mulberry32, rngInt, rngShuffle, stillConnected, tuningFor,
   type InventorySlot, type Level, type Rng,
 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
+import { cancelChannel } from "./combat";
 import { packCapFor, slotValue, type Barricade, type Player, type WorldItem } from "../rooms/state";
 import { carriedValue } from "../rooms/state";
 
 export const BARRICADE_HP = 56;
 export const PICKUP_RANGE = 2.2;
+/** Dropper can't re-grab their own drop for this long (ms); teammates can pick it up immediately. */
+export const DROP_PICKUP_COOLDOWN_MS = 1500;
+const DROP_RATE_MS = 300;
+const DROP_REACH = 1.0;
+/** Max live player-dropped items per room; the oldest are recycled so drop spam can't bloat snapshots. */
+const MAX_DROPPED = 64;
 
 /** [itemId, weight, [minCount, maxCount], minFloor] */
 const TOOL_WEIGHTS: Array<[string, number, [number, number], number]> = [
@@ -156,7 +163,14 @@ export function tryPickup(room: GameRoom, p: Player, item: WorldItem): boolean {
   }
   if (item.kind === "tool") {
     const want = item.count ?? 1;
+    const had = p.hotbar.some((sl) => sl.itemId === item.itemId);
     const added = addToHotbar(p, item.itemId, want);
+    // an empty gun (0 rounds) dropped by its owner is still a gun: placing it counts as a successful pickup
+    if (added <= 0 && want <= 0 && !had && p.hotbar.some((sl) => sl.itemId === item.itemId)) {
+      room.fx(p, "pickup", [item.x, item.y, item.z], 0, itemName(item.itemId));
+      room.items.delete(item.id);
+      return true;
+    }
     if (added <= 0) { room.notice(p, "Can't carry more " + itemName(item.itemId)); return false; }
     room.fx(p, "pickup", [item.x, item.y, item.z], added, itemName(item.itemId));
     if (added >= want || ITEMS[item.itemId]?.category === "ranged") { room.items.delete(item.id); return true; }
@@ -212,3 +226,54 @@ export function promptForItem(item: WorldItem): string {
   if (item.kind === "crate") return `Recover ${item.ownerHint ?? "dropped"} pack (${item.value ?? 0})`;
   return `Pick up ${itemName(item.itemId)}`;
 }
+
+/** True while `p` is still locked out of re-grabbing their own drop. */
+export function pickupLocked(room: GameRoom, p: Player, it: WorldItem): boolean {
+  return it.droppedBy === p.id && (it.noPickupUntil ?? 0) > room.tick;
+}
+
+/**
+ * Server-authoritative drop. Moves one hotbar slot (whole stack) or one pack item out of the player's inventory and into
+ * the world as an ordinary item with a server-owned id, so item delta sync, pickup, weight and bank/extract accounting
+ * all keep working unchanged: pack loot leaves `carriedValue` the moment it is dropped.
+ */
+export function dropItem(room: GameRoom, p: Player, slot: number, from: "hotbar" | "pack"): boolean {
+  if (p.state !== "alive") return false;
+  if (room.tick < p.nextDropTick) return false;
+  if (!Number.isInteger(slot) || slot < 0) return false;
+  const list = from === "pack" ? p.pack : p.hotbar;
+  if (slot >= (from === "pack" ? list.length : HOTBAR_SLOTS)) { room.notice(p, "Nothing to drop"); return false; }
+  const s = list[slot];
+  if (!s || !s.itemId || !ITEMS[s.itemId]) { room.notice(p, "Nothing to drop"); return false; }
+  p.nextDropTick = room.tick + Math.max(1, Math.ceil(DROP_RATE_MS / TICK_MS));
+
+  // don't let the item land inside a wall: clamp the toss to the first solid cell ahead
+  const dx = -Math.sin(p.yaw), dz = -Math.cos(p.yaw);
+  const reach = Math.max(0, Math.min(DROP_REACH, room.rayDistance(p.x, p.z, dx, dz, DROP_REACH, false) - 0.25));
+  const x = p.x + dx * reach, z = p.z + dz * reach;
+  const common = { x, y: 0.35, z, droppedBy: p.id, noPickupUntil: room.tick + Math.ceil(DROP_PICKUP_COOLDOWN_MS / TICK_MS) };
+  let it: WorldItem;
+  if (from === "pack") {
+    it = { id: room.nextId("d"), itemId: s.itemId, kind: "loot", value: slotValue(s), ...common };
+    p.pack.splice(slot, 1);
+  } else {
+    if (p.channel?.kind === "medkit" && p.channel.itemSlot === slot) cancelChannel(room, p, "Interrupted");
+    it = { id: room.nextId("d"), itemId: s.itemId, kind: "tool", count: s.count, ...common };
+    list[slot] = { itemId: "", count: 0 };
+  }
+  room.items.set(it.id, it);
+  // recycle the oldest dropped items beyond the cap
+  let dropped = 0;
+  for (const w of room.items.values()) if (w.droppedBy) dropped++;
+  if (dropped > MAX_DROPPED) {
+    for (const w of room.items.values()) {
+      if (!w.droppedBy || w.id === it.id) continue;
+      room.items.delete(w.id);
+      if (--dropped <= MAX_DROPPED) break;
+    }
+  }
+  room.fxAll("drop", [round2(x), 0.35, round2(z)], 0, s.itemId);
+  room.notice(p, `Dropped ${itemName(s.itemId)}`);
+  return true;
+}
+const round2 = (n: number) => Math.round(n * 100) / 100;

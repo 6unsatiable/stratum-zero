@@ -277,6 +277,7 @@ type EntVis = SpriteVis | AvatarVis | WhispVis;
 interface ItemVis {
   group: THREE.Group; model?: ItemModel; kindv: ItemView["kind"]; glint?: THREE.Mesh; base: Vec3; fake: boolean; seed: number;
   flareGlow?: THREE.Mesh; extraDispose: Array<() => void>;
+  born: number; toss?: { from: Vec3; k: number };
 }
 
 const DEFAULT_CFG: CharacterConfig = { bodyBuild: 1, headStyle: 0, hairStyle: 1, skinTone: "#c68642", helmet: 0, lampTint: "#fff2cc", outerwear: 0, coatColor: "#5a6b4a", gloveStyle: 0, charm: 0, trait: "skeptic" };
@@ -492,9 +493,20 @@ export class EntityRenderer {
     const m = new THREE.MeshLambertMaterial({ color, ...(o.map ? { map: o.map } : {}), emissive: new THREE.Color(color).multiplyScalar(o.emissive ?? 0.06) });
     this.mats.push(m); return m;
   }
+  /** a recent player drop: arc the matching world item from `from` (hand) to `target` instead of popping in */
+  private tosses: Array<{ target: Vec3; from: Vec3; until: number }> = [];
+  registerToss(target: Vec3, from: Vec3) {
+    const now = performance.now();
+    this.tosses = this.tosses.filter((q) => q.until > now);
+    for (const v of this.items.values()) {
+      if (v.toss || now - v.born > 700 || Math.hypot(v.base[0] - target[0], v.base[2] - target[2]) > 0.3) continue;
+      v.toss = { from, k: 0 }; return;
+    }
+    this.tosses.push({ target, from, until: now + 800 });
+  }
   private makeItem(iv: ItemView): ItemVis {
     const group = new THREE.Group();
-    const vis: ItemVis = { group, kindv: iv.kind, base: [iv.pos[0], iv.pos[1], iv.pos[2]], fake: !!iv.fake, seed: Math.random() * 100, extraDispose: [] };
+    const vis: ItemVis = { group, kindv: iv.kind, base: [iv.pos[0], iv.pos[1], iv.pos[2]], fake: !!iv.fake, seed: Math.random() * 100, extraDispose: [], born: performance.now() };
     const addGlint = (y: number, sc: number) => {
       const m = new THREE.MeshBasicMaterial({ map: this.glintTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, color: 0xfff0c0, side: THREE.DoubleSide });
       vis.extraDispose.push(() => m.dispose());
@@ -546,12 +558,22 @@ export class EntityRenderer {
       seen.add(iv.id);
       let v = this.items.get(iv.id);
       if (v && (v.kindv !== iv.kind || v.fake !== !!iv.fake)) { this.removeItem(iv.id); v = undefined; }
-      if (!v) { v = this.makeItem(iv); this.items.set(iv.id, v); }
+      if (!v) {
+        v = this.makeItem(iv); this.items.set(iv.id, v);
+        const ti = this.tosses.findIndex((q) => Math.hypot(q.target[0] - iv.pos[0], q.target[2] - iv.pos[2]) < 0.3 && q.until > performance.now());
+        if (ti >= 0) { v.toss = { from: this.tosses[ti]!.from, k: 0 }; this.tosses.splice(ti, 1); }
+      }
       v.base = [iv.pos[0], iv.pos[1], iv.pos[2]];
       const t = this.t + v.seed;
       let jx = 0, jz = 0, jy = 0;
       if (iv.fake) { const st = Math.floor(this.t * 14); const h = Math.sin(st * 12.9898 + v.seed) * 43758.5453; jx = ((h % 1) - 0.5) * 0.05; jz = (((h * 3.1) % 1) - 0.5) * 0.05; jy = (((h * 7.7) % 1) - 0.5) * 0.03; }
       v.group.position.set(v.base[0] + jx, v.base[1] + jy, v.base[2] + jz);
+      if (v.toss) {
+        v.toss.k = Math.min(1, v.toss.k + dt / 0.38);
+        const k = v.toss.k, e = 1 - (1 - k) * (1 - k), f = v.toss.from;
+        v.group.position.set(f[0] + (v.base[0] - f[0]) * e, f[1] + (v.base[1] - f[1]) * e + Math.sin(Math.PI * k) * 0.55, f[2] + (v.base[2] - f[2]) * e);
+        if (k >= 1) v.toss = undefined;
+      }
       if (v.model) {
         v.model.update(dt, this.t);
         if (iv.kind === "loot") { v.model.group.rotation.y = this.watch && !iv.fake ? v.model.group.rotation.y : v.model.group.rotation.y + dt * 0.9; v.model.group.position.y = 0.22 + (this.watch ? 0 : Math.sin(t * 2) * 0.03); }

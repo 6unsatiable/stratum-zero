@@ -42,6 +42,8 @@ export interface InputState {
   secondary: boolean;
   interact: boolean;
   ping: boolean;
+  /** drop request this poll: the held hotbar item (from "hotbar", slot omitted), the newest pack item ("pack"), or an explicit hotbar slot (mobile long-press) */
+  drop?: { from: "hotbar" | "pack"; slot?: number };
   /** requested hotbar slot 0..3 (keys 1-4, scroll, hotbar tap) */
   hotbar?: number;
   /** reality check / watch held (RMB / eye button) */
@@ -66,6 +68,7 @@ export const ITEM_ABBR: Record<string, string> = {
 };
 
 const ICONS: Record<string, string[]> = {
+  drop: ["........", "...##...", "...##...", "...##...", ".######.", "..####..", "...##...", "........"],
   eye: ["........", "..####..", ".#....#.", "#..##..#", "#.####.#", ".#.##.#.", "..####..", "........"],
   bulb: ["..####..", ".######.", ".######.", ".######.", "..####..", "..#..#..", "..####..", "...##..."],
   crouch: ["........", "..##....", "..##....", ".####...", ".#.##...", "...####.", "...#..#.", "..##..##"],
@@ -97,6 +100,7 @@ const CSS = `
 .sz-interact span{font-size:calc(var(--u)*2.5);max-width:calc(var(--u)*16);text-align:center;line-height:1.1;overflow:hidden;max-height:calc(var(--u)*7)}
 .sz-lamp{width:calc(var(--u)*11);height:calc(var(--u)*11);right:calc(var(--u)*3 + env(safe-area-inset-right,0px));top:calc(var(--u)*3 + env(safe-area-inset-top,0px))}
 .sz-crouch{width:calc(var(--u)*13);height:calc(var(--u)*13);right:calc(var(--u)*26 + env(safe-area-inset-right,0px));bottom:calc(var(--u)*17 + env(safe-area-inset-bottom,0px))}
+.sz-drop{width:calc(var(--u)*9.5);height:calc(var(--u)*9.5);left:calc(50% + var(--u)*27.4);bottom:calc(var(--u)*2.4 + env(safe-area-inset-bottom,0px));font-size:calc(var(--u)*2.2);color:#d8c9a0}
 .sz-hotbar{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--u)*2 + env(safe-area-inset-bottom,0px));display:flex;gap:calc(var(--u)*1.2);pointer-events:none}
 .sz-slot{pointer-events:auto;position:relative;width:calc(var(--u)*12);height:calc(var(--u)*12);display:flex;align-items:center;justify-content:center;color:#cfc7a8;background:rgba(18,16,12,.55);
  border:calc(var(--u)*.6) solid #5d5a4c;box-shadow:calc(var(--u)*.6) calc(var(--u)*.6) 0 #000;font-size:calc(var(--u)*2.6)}
@@ -134,6 +138,7 @@ export class Input {
   private crouchToggle = false; private crouchHold = false;
   private lamp = true; private lampEdge = false;
   private hotbarReq: number | undefined;
+  private dropReq: { from: "hotbar" | "pack"; slot?: number } | undefined;
   private hotbarSel = 0;
   private hotbarSlots: HotbarSlotView[] = [];
   private locked = false;
@@ -146,7 +151,7 @@ export class Input {
   private zone?: HTMLDivElement;
   private stickBase?: HTMLDivElement; private stickKnob?: HTMLDivElement; private stickIdle?: HTMLDivElement;
   private interactBtn?: HTMLDivElement; private interactLabel?: HTMLSpanElement;
-  private lampBtn?: HTMLDivElement; private crouchBtn?: HTMLDivElement; private primaryBtn?: HTMLDivElement; private eyeBtn?: HTMLDivElement;
+  private dropBtn?: HTMLDivElement; private lampBtn?: HTMLDivElement; private crouchBtn?: HTMLDivElement; private primaryBtn?: HTMLDivElement; private eyeBtn?: HTMLDivElement;
   private slotEls: HTMLDivElement[] = [];
   private stickId = -1; private stickOrigin: [number, number] = [0, 0]; private stickVec: [number, number] = [0, 0]; private stickSprint = false; private stickR = 60;
   private lookId = -1; private lookLast: [number, number] = [0, 0];
@@ -156,7 +161,7 @@ export class Input {
     this.element = opts.element;
     this.isMobile = opts.forceMobile ?? isMobileDevice;
     this.sensitivity = opts.sensitivity ?? 0.0022;
-    this.setTuning({ bindings: { forward: "KeyW", back: "KeyS", left: "KeyA", right: "KeyD", sprint: "ShiftLeft", crouch: "KeyC", lamp: "KeyF", interact: "KeyE", use: "KeyQ", ping: "KeyV", slot1: "Digit1", slot2: "Digit2", slot3: "Digit3", slot4: "Digit4" } });
+    this.setTuning({ bindings: { forward: "KeyW", back: "KeyS", left: "KeyA", right: "KeyD", sprint: "ShiftLeft", crouch: "KeyC", lamp: "KeyF", interact: "KeyE", use: "KeyQ", ping: "KeyV", slot1: "Digit1", slot2: "Digit2", slot3: "Digit3", slot4: "Digit4", drop: "KeyZ" } });
     this.element.style.touchAction = "none";
     if (this.isMobile) this.buildTouch(opts.container ?? document.body);
     else this.bindDesktop();
@@ -261,10 +266,10 @@ export class Input {
     const s: InputState = {
       move: [mx, mf], yawDelta: this.yaw, pitchDelta: this.pitch, sprint, crouch, headlamp: this.lamp, headlampToggled: this.lampEdge,
       primary: this.primaryEdge, primaryHeld: this.primaryDown || !!pad?.primaryHeld, secondary: this.secondaryEdge, interact: this.interactEdge, ping: this.pingEdge,
-      hotbar: this.hotbarReq, realityCheck: this.realityDown || !!pad?.realityHeld, realityCheckPressed: this.realityEdge,
+      hotbar: this.hotbarReq, drop: this.dropReq, realityCheck: this.realityDown || !!pad?.realityHeld, realityCheckPressed: this.realityEdge,
     };
     this.yaw = this.pitch = 0; this.primaryEdge = this.secondaryEdge = this.interactEdge = this.pingEdge = this.realityEdge = this.lampEdge = false;
-    this.hotbarReq = undefined;
+    this.hotbarReq = undefined; this.dropReq = undefined;
     return s;
   }
 
@@ -290,6 +295,7 @@ export class Input {
         case "interact": this.interactEdge = true; break;
         case "use": this.secondaryEdge = true; break;
         case "ping": this.pingEdge = true; break;
+        case "drop": this.dropReq = { from: e.shiftKey ? "pack" : "hotbar" }; break;
         case "crouch": if (!this.crouchHold_) this.crouchToggle = !this.crouchToggle; break;
         case "sprint": if (this.sprintToggle) { this.sprintLatch = !this.sprintLatch; this.latchAt = performance.now(); } break;
         case "slot1": this.hotbarReq = 0; break;
@@ -342,16 +348,25 @@ export class Input {
     this.interactLabel = this.interactBtn.querySelector("span") as HTMLSpanElement;
     this.lampBtn = mkBtn("sz-lamp", pixIcon("bulb"));
     this.crouchBtn = mkBtn("sz-crouch", pixIcon("crouch"));
+    this.dropBtn = mkBtn("sz-drop", pixIcon("drop"));
     const hb = document.createElement("div"); hb.className = "sz-hotbar"; root.appendChild(hb);
     for (let i = 0; i < 4; i++) {
       const s = document.createElement("div"); s.className = "sz-slot"; s.innerHTML = `<i>${i + 1}</i>`; hb.appendChild(s); this.slotEls.push(s);
+      // tap = select / use; long-press (>=550ms) = drop that slot
+      let timer = 0, longPressed = false;
       this.hold(s, () => {
+        longPressed = false;
+        timer = window.setTimeout(() => { longPressed = true; this.dropReq = { from: "hotbar", slot: i }; navigator.vibrate?.(15); }, 550);
+      }, () => {
+        window.clearTimeout(timer);
+        if (longPressed) return;
         if (i === this.hotbarSel) this.secondaryEdge = true; else this.hotbarReq = i;
       });
     }
     this.hold(this.primaryBtn, () => { this.primaryEdge = true; this.primaryDown = true; }, () => { this.primaryDown = false; });
     this.hold(this.eyeBtn, () => { this.realityDown = this.realityToggle ? !this.realityDown : true; this.realityEdge = true; }, () => { if (!this.realityToggle) this.realityDown = false; });
     this.hold(this.interactBtn, () => { this.interactEdge = true; });
+    this.hold(this.dropBtn, () => { this.dropReq = { from: "hotbar" }; });
     this.hold(this.lampBtn, () => { this.lamp = !this.lamp; this.lampEdge = true; this.syncButtons(); });
     this.hold(this.crouchBtn, () => { this.crouchToggle = !this.crouchToggle; this.syncButtons(); });
 

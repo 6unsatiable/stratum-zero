@@ -93,6 +93,11 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
       };
     }
     case "hotbar": return { t: "hotbar", slot: int(o.slot, 0, HOTBAR_SLOTS - 1, 0) };
+    case "drop": {
+      const slot = int(o.slot, -1, 63, -1);
+      if (slot < 0) return null;
+      return { t: "drop", slot, from: o.from === "pack" ? "pack" : "hotbar" };
+    }
     case "elevator": {
       const c = o.choice;
       return c === "bank" || c === "push" || c === "extract" ? { t: "elevator", choice: c } : null;
