@@ -45,8 +45,9 @@ export class SplitReality {
   entitiesFor(viewer: Player): SnapshotEntity[] {
     const out: SnapshotEntity[] = [];
     const tick = this.room.tick;
+    const hidden = this.room.occupant.hiddenIds(); // the Occupant before its reveal exists for nobody (P4)
     for (const e of this.room.enemies.enemies) {
-      if (e.removed) continue;
+      if (e.removed || hidden.has(e.id)) continue;
       if (e.scope === "private" && e.ownerId !== viewer.id) continue;
       // Interest management: far-off entities are invisible anyway (fog/walls); the Foreman is always sent (collapse chase cues).
       if (e.archetype !== "foreman" && (Math.abs(e.x - viewer.x) > ENTITY_VIEW_RANGE || Math.abs(e.z - viewer.z) > ENTITY_VIEW_RANGE)) continue;

@@ -62,3 +62,50 @@ export const PACING = {
   /** mean ms between clear-band micro events by floor (1..4+) */
   microMeanMs: (floor: number): number => Math.max(70_000, 180_000 - (floor - 1) * 36_700),
 } as const;
+
+/**
+ * The Occupant jump scare (P4, enemies.md 6). Pure data shared by the server gate, the tests and the client copy.
+ * Fairness contract: it never reduces hp, it is telegraphed (tellMs), gated (hp / lucidity / recent damage / hunters / pacing)
+ * and fully resolved (fire -> removed) inside `resolveMaxMs`.
+ */
+export const JOLT = {
+  /** no jolt while a non-hallucination enemy is hunting/investigating within this many metres of a player in range */
+  noHunterWithinM: 20,
+  /** no jolt within this many metres of a trader / bench (midrun safe zone) */
+  safeZoneM: 14,
+  minFloor: 3,
+  /** the Occupant never appears on this floor (boss floor) */
+  noFloor: 12,
+  cooldownSquadMs: 150_000,
+  cooldownPlayerMs: 300_000,
+  quietAfterDamageMs: 8000,
+  /** quiet window after a foreman roar / ambush / blackout */
+  quietAfterEventMs: 20_000,
+  /** no jolt once the collapse meter is below this fraction */
+  collapseMinFrac: 0.25,
+  tellMs: [3000, 6000] as readonly [number, number],
+  dudChance: 0.12,
+  hpMin: 0.4,
+  lucMin: 20,
+  runCap: 4,
+  /** endless mode: +1 jolt per this many floors beyond floor 12 */
+  runCapEndlessEvery: 6,
+  /** armed chance by floor band (3-4, 5-8, 9+) */
+  armChance: (floor: number): number => (floor < 3 ? 0 : floor <= 4 ? 0.35 : floor <= 8 ? 0.55 : 0.65),
+  armedDensMax: (floor: number, endless: boolean): number => (endless && floor >= 10 ? 2 : 1),
+  /** armed den path rules (BFS cells from spawn) */
+  denBfsMin: 12, denBfsMax: 40,
+  /** gates distances */
+  primedRangeM: 12, primedGazeDeg: 40, primedHeardM: 5,
+  fireRangeM: 2.4, fireGazeDeg: 60, fireCloseM: 3,
+  hitRangeM: 3.2, softMinDistM: 2.0, aheadM: 1.1,
+  /** tell sound / fx range, den_open range */
+  tellRangeM: 24, openRangeM: 30, giveUpM: 16, offDisableM: 25,
+  lampTickM: 10,
+  /** timings */
+  lungeMs: 350, lingerMs: 300, retreatMs: 1400, resolveMaxMs: 2500, staggerMs: 400,
+  slowMs: 900, slowK: 0.35, softSlowK: 0.2,
+  lucDrain: 8, softDrain: 4,
+  maxTellsPerDen: 2, primedHoldMs: 20_000,
+  rewardMult: 1.5, rewardMedKitChance: 0.25,
+} as const;

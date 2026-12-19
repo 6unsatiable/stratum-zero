@@ -306,6 +306,21 @@ async function main() {
   const rawBNew = b.raw.slice(rawB0).join("\n");
   check([...newIdsA].every((id) => !rawBNew.includes(`"${id}"`)), "no private id from A appears in B's frames during micro events");
 
+  // ── P4 Occupant: whatever happened during the run, the hidden figure never reaches a client before its reveal ──
+  console.log("occupant audit");
+  for (const bot of [a, b]) {
+    let revealed = false, early = 0, seen = 0;
+    for (const r of bot.raw) {
+      if (r.startsWith('{"t":"fx"') && r.includes('"den_open"')) revealed = true;
+      if (!r.startsWith('{"t":"snapshot"') || !r.includes('"occupant"')) continue;
+      for (const e of (JSON.parse(r) as Snap).entities) if (e.archetype === "occupant") { seen++; if (!revealed) early++; }
+    }
+    check(early === 0, `${bot.name}: no occupant entity in any frame before a den_open (${seen} after)`);
+    const tells = bot.fx.filter((f) => f.kind === "den_tell"), jolts = bot.fx.filter((f) => f.kind === "jolt");
+    check(tells.every((f) => !f.pos || !f.at || Math.hypot(f.pos[0]! - f.at[0]!, f.pos[2]! - f.at[1]!) <= 25), `${bot.name}: den_tell only within 24 m of the recipient (${tells.length})`);
+    check(jolts.every((f) => !f.pos || !f.at || Math.hypot(f.pos[0]! - f.at[0]!, f.pos[2]! - f.at[1]!) <= 4.5), `${bot.name}: jolt fx only near the recipient (${jolts.length})`);
+  }
+
   console.log("PASS (split-reality leak test)");
   a.ws.close(); b.ws.close();
   // wait for the server to finish its graceful shutdown so its last log lines do not hit a closed pipe
