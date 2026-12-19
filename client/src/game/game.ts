@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import {
-  ACHIEVEMENTS as SERVER_ACHS, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, pushMultiplier, themeFor, worldToCell,
+  ACHIEVEMENTS as SERVER_ACHS, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, stackMax, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, pushMultiplier, themeFor, worldToCell,
   type RunRewards, type ScarePref,
   type Biome, type CharacterConfig, type ClientMsg, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunPhase,
   type ServerMsg, type Vec3,
@@ -21,6 +21,7 @@ import { Hud, biomeName, subtitleFor, type HudState, type MarkerView, type TagVi
 import { Lobby, type RoomView } from "../ui/lobby";
 import { CardDraft } from "../ui/cards";
 import { TradePanel } from "../ui/tradePanel";
+import { InventoryPanel } from "../ui/inventoryPanel";
 import { ElevatorPanel, LeaveWarn, Modal, PausePanel, type ElevatorData } from "../ui/overlays";
 import { Social } from "../ui/social";
 import { itemIconHtml } from "../ui/icons";
@@ -110,6 +111,7 @@ export class Game {
   private hud = new Hud();
   private elevator = new ElevatorPanel();
   private trade = new TradePanel(); // P17: Lamplighter / bench / altar panel + wall note card
+  private inv = new InventoryPanel(); // I key: hotbar + pack screen (the game keeps running; movement is never blocked)
   private leaveWarn = new LeaveWarn();
   private cardDraft = new CardDraft();
   private pause = new PausePanel();
@@ -263,7 +265,7 @@ export class Game {
     this.objective.onComplete = () => { this.audio.playFx("banked"); this.hud.flash("#ffe08a", 320); this.shake = Math.max(this.shake, 0.15); };
     window.addEventListener("keydown", () => this.hud.dismissFloorCard()); canvas.addEventListener("pointerdown", () => this.hud.dismissFloorCard());
     this.feat = new FeatureLayer(this.featureHost(), root);
-    root.append(this.dust, this.elevator.el, this.leaveWarn.el, this.trade.el, this.trade.noteEl, this.cardDraft.el, this.pause.el, this.modal.el, this.lockHint, this.connBanner, this.pauseBtn, this.boot);
+    root.append(this.dust, this.elevator.el, this.leaveWarn.el, this.trade.el, this.trade.noteEl, this.inv.el, this.cardDraft.el, this.pause.el, this.modal.el, this.lockHint, this.connBanner, this.pauseBtn, this.boot);
     root.append(...this.shell.elements);
     this.boot.classList.add("hidden");
 
@@ -350,6 +352,12 @@ export class Game {
   private wireUi() {
     this.elevator.onChoice = (c) => this.net.send({ t: "elevator", choice: c });
     this.trade.onOp = (op, id) => this.net.trade(op, id);
+    this.inv.onMove = (from, to, count, item) => { this.net.invMove(from, to, count, item); };
+    this.inv.onSplit = (from, count, item) => { this.net.invSplit(from, count, item); };
+    this.inv.onSort = () => { this.net.invSort(); };
+    this.inv.onDrop = (pos, count) => { this.net.drop(pos.i, pos.z, count); };
+    this.inv.onClose = () => this.closeInventory();
+    this.hud.onOpenInventory = () => this.toggleInventory(true);
     this.cardDraft.onVote = (id) => this.net.send({ t: "card_vote", id });
     this.runEnd.onLobby = () => { this.net.send({ t: "return_hub" }); this.runEnd.hide(); this.clearRun(); this.enterHubView(); this.lobby.setRoom(this.roomView()); this.shell.resetRun(); this.celebrateRewards(); };
     this.runEnd.onLeave = () => { this.leaveRoom(); };
@@ -601,6 +609,7 @@ export class Game {
       case "cards_offer": if (this.mode === "run") this.cardDraft.show(m, this.selfId, new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string]))); break;
       case "run_end": this.cardDraft.hide(); this.onRunEnd(m); break;
       case "notice":
+        if (this.inv.isOpen && /pack|toolbar|slot|stack|split|count|already|nothing|changed/i.test(m.text)) this.inv.setNote(m.text);
         if (this.mode === "run" || this.mode === "ended") this.hud.notice(m.text, /down|died|dead|collapse|bleed|empty|spent|snaps|locked|gas|flood/i.test(m.text) ? "warn" : "info");
         else { this.lobby.setError(m.text); if (this.shell.screens.isActive && !this.autoStart) void this.shell.screens.reveal(300); }
         break;
@@ -868,7 +877,8 @@ export class Game {
   private onLockChange() {
     const locked = document.pointerLockElement === this.canvas;
     if (this.mode !== "run") return;
-    if (!locked && !this.pause.visible && !this.modal.isOpen && !this.elevatorOpen && !this.tradeOpen && !this.trade.noteOpen && !isMobileDevice && !this.lockWanted) this.showPause();
+    if (!locked && !this.pause.visible && !this.modal.isOpen && !this.elevatorOpen && !this.tradeOpen && !this.trade.noteOpen && !this.inv.isOpen && !isMobileDevice && !this.lockWanted) this.showPause();
+    if (locked && this.inv.isOpen) this.closeInventory(false); // clicking back into the game closes the inventory
     this.lockWanted = false;
   }
 
@@ -881,7 +891,38 @@ export class Game {
     if (!isMobileDevice) { this.lockWanted = true; try { this.input.requestPointerLock(); } catch { /* ignore */ } }
   }
 
+  private invSnap(): { hotbar: InventorySlot[]; pack: InventorySlot[]; packCap: number; carried: number; sel: number } | null {
+    const s = this.snap?.self;
+    return s ? { hotbar: s.hotbar, pack: s.pack, packCap: s.packCap, carried: s.carried, sel: s.sel } : null;
+  }
+  /** I key / bag button / PACK readout. Opens the inventory (frees the mouse on desktop); the game keeps running. */
+  private toggleInventory(open = !this.inv.isOpen) {
+    if (this.mode !== "run") return;
+    if (!open) { this.closeInventory(); return; }
+    if (this.inv.isOpen || this.uiBlock || this.snap?.self.state !== "alive") return;
+    this.inv.open(this.invSnap());
+    if (!isMobileDevice) { this.lockWanted = true; this.input.exitPointerLock(); }
+  }
+  private closeInventory(relock = true) {
+    if (!this.inv.isOpen) return;
+    this.inv.close();
+    if (relock && !isMobileDevice && this.mode === "run" && !this.uiBlock) { this.lockWanted = true; try { this.input.requestPointerLock(); } catch { /* needs a gesture */ } }
+  }
+  /** Z / Shift+Z while the inventory is open: drop the SELECTED slot (one unit of a stack; Shift = the whole stack). */
+  private dropSelected(whole: boolean) {
+    const sel = this.inv.selected, s = this.snap?.self;
+    if (!sel || !s) { this.hud.notice("Select an item first", "warn"); return; }
+    const sl = sel.z === "hotbar" ? s.hotbar[sel.i] : s.pack[sel.i];
+    if (!sl?.itemId) return;
+    this.net.drop(sel.i, sel.z, !whole && stackMax(sl.itemId) > 1 && sl.count > 1 ? 1 : undefined);
+  }
+
   private onKey(e: KeyboardEvent) {
+    if (this.mode === "run" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement | null)?.tagName ?? "")) {
+      if (e.code === "KeyI" && !this.pause.visible && !this.modal.isOpen && !this.runEnd.visible && !this.shell?.blocking) { this.toggleInventory(); e.preventDefault(); return; }
+      if (this.inv.isOpen && e.code === "Escape") { this.closeInventory(); e.preventDefault(); e.stopPropagation(); return; }
+      if (this.inv.isOpen && (e.code === "KeyZ" || e.code === "Delete" || e.code === "Backspace")) { this.dropSelected(e.shiftKey); e.preventDefault(); return; }
+    }
     if (e.code === "KeyM" && !e.repeat && !e.ctrlKey && !e.metaKey && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement | null)?.tagName ?? "")) {
       const st = meta.data.settings; st.muted = !st.muted; meta.save(); this.applySettings(st);
       if (this.mode === "run") this.hud.notice(st.muted ? "Audio muted (M)" : "Audio on", "good");
@@ -1080,7 +1121,11 @@ export class Game {
     if (self) this.trade.setWallet(self.banked, self.carried);
     this.leaveWarn.tick();
     this.pings = this.pings.filter((p) => p.until > performance.now());
-    const showHint = !isMobileDevice && !this.uiBlock && document.pointerLockElement !== this.canvas && !this.elevatorOpen && !this.tradeOpen && this.mode === "run" && !this.shell.wheel.open;
+    if (this.inv.isOpen) {
+      if (this.uiBlock || state !== "alive" || !self) this.closeInventory(false);
+      else { const is = this.invSnap(); if (is) this.inv.update(is); }
+    }
+    const showHint = !isMobileDevice && !this.uiBlock && !this.inv.isOpen && document.pointerLockElement !== this.canvas && !this.elevatorOpen && !this.tradeOpen && this.mode === "run" && !this.shell.wheel.open;
     this.lockHint.classList.toggle("hidden", !showHint);
     if (this.net.status === "reconnecting" && this.reconnectAt && performance.now() - this.reconnectAt > 1200 && !this.shell.reconnect.visible) { this.shell.reconnect.show(); this.input.exitPointerLock(); this.updateBlocking(); }
     if (state === "dead" && !this.deathCard && !this.runEnd.visible && self) {
@@ -1136,7 +1181,7 @@ export class Game {
       this.view3d.trigger("check"); this.audio.playFx("flash");
       if (item === "pocket_watch") this.watchUntil = nowMs + 2200;
     }
-    if (s.drop) this.requestDrop(s.drop, sel, self);
+    if (s.drop && !this.inv.isOpen) this.requestDrop(s.drop, sel, self); // with the inventory open Z drops the selected slot instead (onKey)
     if (s.interact) this.send({ t: "action", kind: "interact", slot: sel, dir });
     if (s.ping) this.send({ t: "action", kind: "ping", slot: sel, dir });
   }

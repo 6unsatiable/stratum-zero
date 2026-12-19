@@ -1,10 +1,10 @@
 import {
-  CELL_SIZE, Cell, HOTBAR_SLOTS, ITEMS, TICK_MS, LOOT_IDS, LOOT_WEIGHTS, bfs, entranceCells, floorSeed, mulberry32, resolveCollision, rngInt, rngShuffle, stillConnected, tuningFor,
+  CELL_SIZE, Cell, HOTBAR_SLOTS, ITEMS, invRemove, isLootId, packAdd, packAddSlot, packBankLoot, TICK_MS, LOOT_IDS, LOOT_WEIGHTS, bfs, entranceCells, floorSeed, mulberry32, resolveCollision, rngInt, rngShuffle, stillConnected, tuningFor,
   type InventorySlot, type Level, type Rng,
 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { cancelChannel } from "./combat";
-import { packCapFor, slotValue, type Barricade, type Player, type WorldItem } from "../rooms/state";
+import { applyInv, invView, packCapFor, slotValue, type Barricade, type Player, type WorldItem } from "../rooms/state";
 import { carriedValue } from "../rooms/state";
 
 export const BARRICADE_HP = 56;
@@ -164,11 +164,16 @@ export function addToHotbar(p: Player, itemId: string, count: number): number {
 /** Attempt to pick up a world item. Returns true if the item was fully taken (removed from the world). */
 export function tryPickup(room: GameRoom, p: Player, item: WorldItem): boolean {
   if (item.kind === "loot") {
-    if (p.pack.length >= packCapFor(p)) { room.notice(p, "Pack full"); return false; }
-    p.pack.push({ itemId: item.itemId, count: 1, value: item.value });
-    room.fx(p, "pickup", [item.x, item.y, item.z], item.value, itemName(item.itemId));
-    room.items.delete(item.id);
-    return true;
+    const want = Math.max(1, item.count ?? 1);
+    const total = item.value ?? (ITEMS[item.itemId]?.value ?? 0) * want;
+    const r = packAdd(p.pack, packCapFor(p), item.itemId, want, total);
+    if (r.added <= 0) { room.notice(p, "Pack full"); return false; }
+    room.fx(p, "pickup", [item.x, item.y, item.z], r.value, itemName(item.itemId));
+    if (r.added >= want) { room.items.delete(item.id); return true; }
+    // a dropped stack that only partly fits: what did not fit stays on the floor (value and count both shrink, nothing is lost)
+    item.count = want - r.added; item.value = total - r.value;
+    room.notice(p, "Pack full, some left on the ground");
+    return false;
   }
   if (item.kind === "note") return room.midrun.readNote(p, item);
   if (item.kind === "key" || item.kind === "fuse") {
@@ -196,7 +201,8 @@ export function tryPickup(room: GameRoom, p: Player, item: WorldItem): boolean {
     const left: InventorySlot[] = [];
     let taken = 0;
     for (const s of item.contents ?? []) {
-      if (p.pack.length < cap) { p.pack.push(s); taken++; } else left.push(s);
+      const rest = packAddSlot(p.pack, cap, s);
+      if (!rest) taken += s.count; else { if (rest.count < s.count) taken += s.count - rest.count; left.push(rest); }
     }
     if (taken === 0) { room.notice(p, "Pack full"); return false; }
     room.fx(p, "pickup", [item.x, item.y, item.z], taken, "Recovered loot");
@@ -212,8 +218,9 @@ export function tryPickup(room: GameRoom, p: Player, item: WorldItem): boolean {
 /** Death drops the unbanked backpack as a physical crate. */
 export function dropCrate(room: GameRoom, p: Player): void {
   if (p.pack.length === 0) return;
-  const contents = p.pack;
+  const contents = p.pack.filter((s) => s.itemId && s.count > 0);
   p.pack = [];
+  if (!contents.length) return;
   const crate: WorldItem = {
     id: room.nextId("c"), itemId: "crate", kind: "crate", x: p.x, y: 0.3, z: p.z,
     contents, value: contents.reduce((a, s) => a + slotValue(s), 0), ownerHint: p.name,
@@ -223,9 +230,8 @@ export function dropCrate(room: GameRoom, p: Player): void {
 
 /** Bank carried loot: returns value added to p.banked. */
 export function bankCarried(p: Player, multiplier: number): number {
-  const v = Math.round(carriedValue(p) * multiplier);
+  const v = Math.round(packBankLoot(p.pack) * multiplier); // loot only: tools stored in the pack stay with the player
   p.banked += v;
-  p.pack = [];
   return v;
 }
 
@@ -250,9 +256,10 @@ export function pickupLocked(room: GameRoom, p: Player, it: WorldItem): boolean 
 /**
  * Server-authoritative drop. Moves one hotbar slot (whole stack) or one pack item out of the player's inventory and into
  * the world as an ordinary item with a server-owned id, so item delta sync, pickup, weight and bank/extract accounting
- * all keep working unchanged: pack loot leaves `carriedValue` the moment it is dropped.
+ * all keep working unchanged: pack loot leaves `carriedValue` the moment it is dropped. `count` drops part of a stack
+ * (default: the whole slot); a dropped loot stack lands as ONE world item carrying its count and exact share of the value.
  */
-export function dropItem(room: GameRoom, p: Player, slot: number, from: "hotbar" | "pack"): boolean {
+export function dropItem(room: GameRoom, p: Player, slot: number, from: "hotbar" | "pack", count?: number): boolean {
   if (p.state !== "alive") return false;
   if (room.tick < p.nextDropTick) return false;
   if (!Number.isInteger(slot) || slot < 0) return false;
@@ -260,6 +267,10 @@ export function dropItem(room: GameRoom, p: Player, slot: number, from: "hotbar"
   if (slot >= (from === "pack" ? list.length : HOTBAR_SLOTS)) { room.notice(p, "Nothing to drop"); return false; }
   const s = list[slot];
   if (!s || !s.itemId || !ITEMS[s.itemId]) { room.notice(p, "Nothing to drop"); return false; }
+  const view = invView(p);
+  const taken = invRemove(view, { z: from, i: slot }, count);
+  if (typeof taken === "string") { room.notice(p, taken); return false; }
+  applyInv(p, view);
   p.nextDropTick = room.tick + Math.max(1, Math.ceil(DROP_RATE_MS / TICK_MS));
 
   // don't let the item land inside a wall: clamp the toss to the first solid cell ahead
@@ -268,14 +279,9 @@ export function dropItem(room: GameRoom, p: Player, slot: number, from: "hotbar"
   const x = p.x + dx * reach, z = p.z + dz * reach;
   const common = { x, y: 0.35, z, droppedBy: p.id, noPickupUntil: room.tick + Math.ceil(DROP_PICKUP_COOLDOWN_MS / TICK_MS) };
   let it: WorldItem;
-  if (from === "pack") {
-    it = { id: room.nextId("d"), itemId: s.itemId, kind: "loot", value: slotValue(s), ...common };
-    p.pack.splice(slot, 1);
-  } else {
-    if (p.channel?.kind === "medkit" && p.channel.itemSlot === slot) cancelChannel(room, p, "Interrupted");
-    it = { id: room.nextId("d"), itemId: s.itemId, kind: "tool", count: s.count, ...common };
-    list[slot] = { itemId: "", count: 0 };
-  }
+  if (isLootId(taken.itemId)) it = { id: room.nextId("d"), itemId: taken.itemId, kind: "loot", value: slotValue(taken), ...(taken.count > 1 ? { count: taken.count } : {}), ...common };
+  else it = { id: room.nextId("d"), itemId: taken.itemId, kind: "tool", count: taken.count, ...common };
+  if (from === "hotbar" && p.channel?.kind === "medkit" && p.channel.itemSlot === slot) cancelChannel(room, p, "Interrupted");
   room.items.set(it.id, it);
   // a player recycles their OWN oldest drops first, so spamming drops cannot erase a teammate's dropped loot
   let mine = 0;

@@ -105,7 +105,7 @@ export class AccountService {
     if (!p.accountId) return;
     const a = this.store.get(p.accountId);
     if (!a) return;
-    const copy = (l: InventorySlot[]) => l.map((s) => ({ itemId: s.itemId, count: s.count }));
+    const copy = (l: InventorySlot[]) => l.map((s) => (s.value === undefined ? { itemId: s.itemId, count: s.count } : { itemId: s.itemId, count: s.count, value: s.value }));
     a.run = { runId, runSeed, floor, mode, dailyId, hp: Math.round(p.hp), lucidity: Math.round(p.lucidity), hotbar: copy(p.hotbar), pack: copy(p.pack), banked: p.banked, carried, cards: cards.length ? [...cards] : undefined, tier: tier || undefined, mutators: mutators.length ? [...mutators] : undefined, collapseLeft: collapseLeft < 1 ? Math.round(Math.max(0, collapseLeft) * 1000) / 1000 : undefined, savedAt: Date.now() };
     this.store.touch();
   }

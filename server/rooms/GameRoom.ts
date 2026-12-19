@@ -5,7 +5,7 @@ import {
   hasLineOfSight, isFinalFloor, needsBreaker, pushMultiplier, solidAt, spawnWorldPos, stepPlayer, tuningFor, worldToCell, CARD_BY_ID, CARD_DRAFT_MS, offerCards, themeFor, MAX_TIER,
   DEFAULT_MUTATOR_FLAGS, epochFor, epochRules, mutatorFlagsFor, type EpochRules, type FloorTuning, mutatorScoreMult, profileRank,
   type ClientMsg, type MutatorFlags, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunMode, type RunPhase, type ServerMsg, type Vec3,
-  inSafeZone, midrunSafeCells, type ItemView, type Room,
+  inSafeZone, midrunSafeCells, packHasLoot, type ItemView, type Room,
 } from "@stratum/shared";
 import {
   EMPTY_SLOT, carriedValue, createPlayer, packCapFor, pingRange, resetPlayerForRun, round2, sprintCostMult, staminaRegenMult,
@@ -15,6 +15,7 @@ import { accounts } from "../accounts/service";
 import { allowedTier, beginRun, bindJoin, checkpointAll, checkpointOne, handleProfileMsg, releaseSeat, sendProfile, settleRun } from "../accounts/roomHooks";
 import { maxHpFor } from "./state";
 import { EnemyManager } from "../systems/enemyAI";
+import { handleInventoryMsg } from "../systems/inventory";
 import { bankCarried, dropCrate, dropItem, pickupLocked, extractPayout, populateFloor, promptForItem, tryPickup, PICKUP_RANGE } from "../systems/loot";
 import { cancelChannel, handleAction, startHandRevive, updateStatus } from "../systems/combat";
 import { LucidityManager } from "../systems/lucidity";
@@ -35,6 +36,8 @@ export const MAX_PLAYERS = 4;
 export const MSG_GAP_TICKS: Readonly<Record<string, number>> = {
   ping: 6, set_character: 4, journal_sync: 20, buy_upgrade: 2, ready: 4, room_opts: 4, kick: 10, mute: 4,
   card_vote: 2, return_hub: 10, start: 10, elevator: 4, set_loadout: 2,
+  inv_move: 2, inv_split: 2, inv_sort: 6, // inventory screen: 10 moves/s, 3 sorts/s per player
+
 };
 const TICK_S = TICK_MS / 1000;
 /** Window in which a second PUSH / EXTRACT / lift press confirms a squad-dragging descent, and the double-tap debounce on the same player. */
@@ -278,7 +281,8 @@ export class GameRoom {
       case "action": this.handleActionMsg(p, msg); return;
       case "elevator": this.handleElevator(p, msg.choice, msg.targetId); return;
       case "card_vote": this.handleCardVote(p, msg.id); return;
-      case "drop": if (this.phase === "run") dropItem(this, p, msg.slot, msg.from ?? "hotbar"); return;
+      case "drop": if (this.phase === "run") dropItem(this, p, msg.slot, msg.from ?? "hotbar", msg.count); return;
+      case "inv_move": case "inv_split": case "inv_sort": if (this.phase === "run") handleInventoryMsg(this, p, msg); return;
       case "prefs":
         if (this.tick >= p.nextPrefsTick) { p.nextPrefsTick = this.tick + 10; p.scarePref = msg.scare; } // 2/s; affects the Occupant gate + jolt intensity (enemies.md 6.2)
         return;
@@ -774,7 +778,7 @@ export class GameRoom {
     if (choice === "bank") {
       let any = false;
       for (const q of this.players.values()) {
-        if (q.state !== "alive" || !this.inExit(q) || q.pack.length === 0) continue;
+        if (q.state !== "alive" || !this.inExit(q) || !packHasLoot(q.pack)) continue;
         const v = bankCarried(q, mult);
         any = true;
         this.fx(q, "banked", [q.x, 1, q.z], v, `+${v} banked`);
@@ -939,7 +943,7 @@ export class GameRoom {
       if (!near(it.x, it.z)) continue;
       out.push({
         id: it.id, itemId: it.itemId, kind: it.kind === "flare" ? "flare" : it.kind,
-        pos: [round2(it.x), round2(it.y), round2(it.z)], value: it.value,
+        pos: [round2(it.x), round2(it.y), round2(it.z)], value: it.value, ...(it.count !== undefined && it.count > 1 && (it.kind === "loot" || it.kind === "tool") ? { n: it.count } : {}),
       });
     }
     for (const b of this.barricades.values()) {

@@ -1,5 +1,6 @@
 import type { CharacterConfig, EnemyId, EvoTier, InventorySlot, Vec3 } from "./types";
 import type { RunMode } from "./constants";
+import type { InvPos } from "./inventory";
 import type { JournalData, ProfileData, QuestState, RunStats, StreakState } from "./achievements";
 
 /** WS contract between client and server. Any change here MUST update server handlers and client/src/net/wsClient.ts. */
@@ -55,6 +56,8 @@ export const BLOCKER_KINDS: ReadonlySet<string> = new Set(["barricade", "door", 
 export const isBlockerKind = (k: string): boolean => BLOCKER_KINDS.has(k);
 export interface ItemView {
   id: string; itemId: string; pos: Vec3; kind: ItemKind; fake?: boolean; value?: number;
+  /** units in a dropped loot / tool stack (omitted when 1). `value` is then the whole stack's value. */
+  n?: number;
   /** kind-specific phase: hazard (0 armed, 1 warning, 2 spent), ore tier, door lock index, ... */
   state?: number;
   /** ore veins seen through the rock thanks to the Ore Scanner */
@@ -88,8 +91,18 @@ export type ClientMsg =
   | { t: "trade"; op: "buy" | "sell" | "craft" | "repair" | "close"; id: string }
   /** Reserved (perks + starting item, account players). Clamped to the account's unlocks; hub phase only. */
   | { t: "set_loadout"; perks: string[]; startItem: string | null }
-  /** Drop one inventory slot as a normal world item in front of the player. from defaults to "hotbar". */
-  | { t: "drop"; slot: number; from?: "hotbar" | "pack" }
+  /** Drop an inventory slot as a normal world item in front of the player. from defaults to "hotbar"; count (default: the whole slot) drops part of a stack. */
+  | { t: "drop"; slot: number; from?: "hotbar" | "pack"; count?: number }
+  /**
+   * Inventory screen (I key). Run phase, alive only, rate limited (~10/s). inv_move: move count (default all) of a slot onto another slot:
+   * empty slot = place, same stackable item = merge up to its stack cap, other item = whole-slot swap. A pack index >= pack length means "an empty
+   * pack slot". inv_split: split count (default half) off a stack into a new pack slot. inv_sort: merge, group and order the pack (idempotent).
+   * `item` (optional) is the itemId the client saw in the source slot; a mismatch is a harmless no-op. Keys and fuses are team counters, not items: they can never be moved.
+   * The next snapshot carries the result (self.hotbar / self.pack); failures come back as a `notice`.
+   */
+  | { t: "inv_move"; from: InvPos; to: InvPos; count?: number; item?: string }
+  | { t: "inv_split"; from: InvPos; count?: number; item?: string }
+  | { t: "inv_sort" }
   | { t: "elevator"; choice: "bank" | "push" | "extract" | "recall"; targetId?: string /* recall: dead mate to bring back */ }
   | { t: "card_vote"; id: string }                   // vote for a Dread Card during the post-floor draft
   | { t: "return_hub" }                              // after run_end

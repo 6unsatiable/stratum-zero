@@ -10,7 +10,7 @@
  */
 import {
   ALTAR_FRACTURE_AT, ALTAR_LUCIDITY, ALTAR_MIN_LUCIDITY, CARDS, CELL_SIZE, CURSED_STORM_DELAY_S, ITEMS, MIDRUN_SAFE_RADIUS, NOTE_BY_ID, RECIPES, TICK_MS, TRADER_TX_CAP,
-  TRADE_RANGE, TRADE_WALKAWAY, altarCash, beatData, buildStock, inSafeZone, lampRefillPrice, placeMidrun, pickNotes, profileRank, sellPrice, traderPrice,
+  TRADE_RANGE, TRADE_WALKAWAY, altarCash, beatData, buildStock, inSafeZone, lampRefillPrice, placeMidrun, pickNotes, profileRank, sellPrice, traderPrice, packAdd, packTake, packTakeAt, packUnits, share,
   type ClientMsg, type ItemView, type MidrunPlacement, type NoteFact, type StockDef, type TradeLine,
 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
@@ -232,7 +232,10 @@ export class MidrunRuntime {
       p.pack.forEach((s, i) => {
         const def = ITEMS[s.itemId];
         if (!def || def.category !== "loot" || s.itemId === "shrine_idol") return;
-        out.push({ id: `sell:${i}:${s.itemId}`, op: "sell", itemId: s.itemId, label: def.name, price: sellPrice(slotValue(s)), desc: `Worth ${slotValue(s)} carried. 60% now, banked and safe.` });
+        if (s.count > 1) {
+          out.push({ id: `sell:${i}:${s.itemId}:1`, op: "sell", itemId: s.itemId, label: `${def.name} (1 of ${s.count})`, price: sellPrice(share(slotValue(s), s.count, 1)), desc: `One unit. 60% now, banked and safe.` });
+          out.push({ id: `sell:${i}:${s.itemId}`, op: "sell", itemId: s.itemId, label: `${def.name} x${s.count} (all)`, price: sellPrice(slotValue(s)), desc: `Worth ${slotValue(s)} carried. 60% now, banked and safe.` });
+        } else out.push({ id: `sell:${i}:${s.itemId}`, op: "sell", itemId: s.itemId, label: def.name, price: sellPrice(slotValue(s)), desc: `Worth ${slotValue(s)} carried. 60% now, banked and safe.` });
       });
     } else if (kind === "bench") {
       for (const r of RECIPES) {
@@ -261,7 +264,7 @@ export class MidrunRuntime {
   /** count of an item across pack (loot) and hotbar (tools) */
   private count(p: Player, itemId: string): number {
     let n = 0;
-    for (const s of p.pack) if (s.itemId === itemId) n++;
+    n += packUnits(p.pack, itemId);
     for (const s of p.hotbar) if (s.itemId === itemId) n += ITEMS[itemId]?.category === "ranged" ? 1 : s.count;
     return n;
   }
@@ -294,15 +297,19 @@ export class MidrunRuntime {
     const room = this.room;
     if ((this.txCount.get(p.id) ?? 0) >= TRADER_TX_CAP) return "The Lamplighter has had enough of you for one visit.";
     if (msg.op === "sell") {
-      const m = /^sell:(\d{1,3}):([a-z_]{1,32})$/.exec(msg.id);
+      const m = /^sell:(\d{1,3}):([a-z_]{1,32})(?::(\d{1,3}))?$/.exec(msg.id);
       if (!m) return undefined;
       const i = Number(m[1]), s = p.pack[i];
       if (!s || s.itemId !== m[2] || ITEMS[s.itemId]?.category !== "loot" || s.itemId === "shrine_idol") return "He will not buy that.";
-      const price = sellPrice(slotValue(s));
-      p.pack.splice(i, 1); p.banked += price;
+      // no suffix = the whole stack; ":n" = n units (60% of their exact share of the slot's value, so a stack sold piecemeal never out-earns the stack)
+      const n = m[3] === undefined ? s.count : Number(m[3]);
+      if (!(n >= 1) || n > s.count) return "He will not buy that.";
+      const sold = packTakeAt(p.pack, i, n);
+      const price = sellPrice(sold);
+      p.banked += price;
       this.txCount.set(p.id, (this.txCount.get(p.id) ?? 0) + 1);
-      room.fx(p, "pickup", [st.x, 1.2, st.z], price, `Sold ${itemName(s.itemId)}`);
-      return `Sold ${itemName(s.itemId)} for $${price} (banked).`;
+      room.fx(p, "pickup", [st.x, 1.2, st.z], price, `Sold ${itemName(s.itemId)}${n > 1 ? ` x${n}` : ""}`);
+      return `Sold ${itemName(s.itemId)}${n > 1 ? ` x${n}` : ""} for $${price} (banked).`;
     }
     if (msg.op !== "buy") return undefined;
     const s = this.stock.find((x) => x.id === msg.id);
@@ -314,8 +321,7 @@ export class MidrunRuntime {
     const snap = { pack: p.pack.map((x) => ({ ...x })), banked: p.banked };
     if (!this.pay(p, price)) return `Not enough cash ($${price}).`;
     if (s.cursed) {
-      if (p.pack.length >= packCapFor(p)) { p.pack = snap.pack; p.banked = snap.banked; return "Pack full."; }
-      p.pack.push({ itemId: s.itemId, count: 1, value: ITEMS[s.itemId]!.value });
+      if (packAdd(p.pack, packCapFor(p), s.itemId, 1, ITEMS[s.itemId]!.value).added < 1) { p.pack = snap.pack; p.banked = snap.banked; return "Pack full."; }
       p.stats.cursedBuys++;
       if (this.stormAtTick < 0) this.stormAtTick = room.tick + secToTicks(CURSED_STORM_DELAY_S);
       room.broadcastNotice(`${p.name} took the Lamplighter's cursed idol. The walls are listening.`);
@@ -347,7 +353,7 @@ export class MidrunRuntime {
     let rounds = 0;
     for (const i of r.inputs) {
       let need = i.n;
-      for (let k = p.pack.length - 1; k >= 0 && need > 0; k--) if (p.pack[k]!.itemId === i.itemId) { p.pack.splice(k, 1); need--; }
+      need -= packTake(p.pack, i.itemId, need).taken;
       for (const s of p.hotbar) {
         if (need <= 0 || s.itemId !== i.itemId) continue;
         if (ITEMS[i.itemId]?.category === "ranged") { rounds = s.count; s.itemId = ""; s.count = 0; need--; continue; }

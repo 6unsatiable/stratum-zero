@@ -5,6 +5,17 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- Stackable pack: identical ore, gem, mineral and scrap loot now share ONE pack slot with an `xN` badge (scrap 10, quartz 8, rich ore 6, gem geode 5 per slot; overflow opens the next slot). Relics, cursed idols, weapons and the gas mask never stack. Pack capacity counts SLOTS (the Backpack/Harness upgrades and the hauler trait are slots), so stacking is the reward for carrying a lot of the same thing. Each loot slot stores the exact TOTAL value of its units, so splitting, merging, dropping, selling, banking, the death crate and extraction can never create or lose a coin.
+- Inventory screen on `I` (and a 44px BAG button plus a tap on the PACK counter on phones): hotbar + pack grid, click-then-click or drag to move/swap, tap-select-then-tap on touch, Shift-click or Split to halve a stack, Drop 1 / Drop all (also `Z` / `Shift+Z` while it is open), Sort (merges stacks, ores together, relics, tools). The game keeps running and movement is never blocked; `I`, Esc or X closes it and Esc no longer opens the pause menu while it is open. Tools and healing can ride in the pack; loot can never go on the hotbar.
+- Protocol (additive): `inv_move`, `inv_split`, `inv_sort` (strict slot/count validation, per-player rate limit, run phase + alive only, stale requests are no-ops), `drop.count`, `ItemView.n` for dropped stacks. Dropped loot stacks land as one world item carrying their count and exact value; a partial pickup tops the pack up and leaves the rest on the floor.
+
+### Changed
+- Trader: a stack offers "sell 1" and "sell all (xN)" lines, each paying 60% of the exact share of the slot's value. Banking at the elevator only banks loot (tools carried in the pack stay with you). Bench crafting takes units out of stacks.
+- Saved run checkpoints keep each slot's exact value.
+
 ## [0.7.0] - 2026-12-19
 
 Gemini authored the phone-bugs, hud-calm and combat-feedback work (branches merged and reviewed by Claude).

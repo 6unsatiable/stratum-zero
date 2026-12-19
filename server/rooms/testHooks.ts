@@ -1,7 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { GameRoom } from "./GameRoom";
 import type { PrivateArchetype } from "../systems/splitReality";
-import { CELL_SIZE, ITEMS, isWalkable, veinWorld, worldToCell } from "@stratum/shared";
+import { CELL_SIZE, ITEMS, isWalkable, packAdd, veinWorld, worldToCell } from "@stratum/shared";
+import { carriedValue, packCapFor } from "./state";
 import { addToHotbar } from "../systems/loot";
 import { buildMods, ELITE } from "../systems/mutations";
 import { sendProfile } from "../accounts/roomHooks";
@@ -153,15 +154,20 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
       const id = q("item"), def = ITEMS[id];
       if (!def) return out(400, { error: "unknown item" });
       const n = Math.max(1, num("count", 1));
-      if (def.category === "loot") for (let i = 0; i < n; i++) p.pack.push({ itemId: id, count: 1 });
+      if (def.category === "loot") packAdd(p.pack, packCapFor(p), id, n, q("value") ? num("value", 0) : undefined); // stacks like a real pickup (value = TOTAL for n units, default base value each)
       else addToHotbar(p, id, n);
-      return out(200, { pack: p.pack.length });
+      return out(200, { pack: p.pack.length, units: p.pack.reduce((a, s) => a + s.count, 0) });
     }
     case "clearinv": { // empty the pack and every hotbar slot but the pickaxe
       const p = player("player");
       if (!p) return out(404, { error: "no player" });
       p.pack = []; p.hotbar = p.hotbar.map((s, i) => (i === 0 ? s : { itemId: "", count: 0 }));
       return out(200, {});
+    }
+    case "pack": { // the server-side inventory (exact slot values), for the inventory test
+      const p = player("player");
+      if (!p) return out(404, { error: "no player" });
+      return out(200, { pack: p.pack, hotbar: p.hotbar, cap: packCapFor(p), carried: carriedValue(p), banked: p.banked, sel: p.sel });
     }
     case "midrun": return out(200, room.midrun.debug());
     case "bank": { // set banked run cash
