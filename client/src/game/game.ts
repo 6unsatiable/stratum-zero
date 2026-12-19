@@ -1021,7 +1021,10 @@ export class Game {
     const ents = this.sampleEntities();
     this.entities.sync(ents, this.vanillaItems(snap?.items), dt);
     this.feat.sync(snap?.items ?? [], dt, this.camera.position); this.feat.update(self);
-    if (this.selfAvatar) this.selfAvatar.update(dt, { pos: [px, 0, pz], yaw: this.yaw, pitch: this.pitch, headlamp: s.headlamp, crouch, state });
+    if (this.selfAvatar) {
+      this.selfAvatar.setHeld(held);
+      this.selfAvatar.update(dt, { pos: [px, 0, pz], yaw: this.yaw, pitch: this.pitch, headlamp: s.headlamp, crouch, state, hold: !!held });
+    }
     this.mirrors.update();
     fm.update(dt, this.tAbs, this.camera.position);
 
@@ -1199,7 +1202,8 @@ export class Game {
         a = new Avatar(cfg, { beam: true });
         this.scene.add(a.group); this.mirrors.track(a.group); this.avatars.set(p.id, a);
       }
-      a.update(dt, { pos: [p.pos[0], 0, p.pos[2]], yaw: p.yaw, pitch: p.pitch ?? 0, headlamp: p.headlamp, crouch: p.crouch, state: p.state, distortion: p.distortion });
+      a.setHeld(p.held ?? null);
+      a.update(dt, { pos: [p.pos[0], 0, p.pos[2]], yaw: p.yaw, pitch: p.pitch ?? 0, headlamp: p.headlamp, crouch: p.crouch, state: p.state, distortion: p.distortion, hold: !!p.held });
       // teammate footsteps (positional)
       const last = this.lastFootPos.get(p.id);
       if (last && p.state === "alive") {

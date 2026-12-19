@@ -46,7 +46,9 @@ let mates: Avatar[] = [];
 
 const HOTBAR = ["pickaxe", "rusty_revolver", "road_flare", "pocket_watch"];
 let sel = 0;
-view.setItem(q.get("item") ?? HOTBAR[0]!);
+let curItem: string | null = q.get("item") ?? HOTBAR[0]!;
+view.setItem(curItem);
+selfAvatar.setHeld(curItem);
 input.setHotbar(HOTBAR.map((id) => ({ itemId: id, count: 1 })), 0);
 
 let floorNo = Number(q.get("floor") ?? 1);
@@ -98,6 +100,8 @@ function setupDemo() {
   ];
   mates.forEach((m) => m.dispose());
   mates = [new Avatar(mate1), new Avatar(mate2)];
+  mates[0]!.setHeld("pickaxe");
+  mates[1]!.setHeld("rusty_revolver");
   mates.forEach((m) => { scene.add(m.group); mirrors.track(m.group); });
 }
 
@@ -137,7 +141,7 @@ function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now; t += dt;
   const s = input.poll();
   yaw += s.yawDelta; pitch = Math.max(-1.45, Math.min(1.45, pitch + s.pitchDelta));
-  if (s.hotbar !== undefined) { sel = s.hotbar; view.setItem(HOTBAR[sel] ?? null); input.setHotbar(HOTBAR.map((id) => ({ itemId: id, count: 1 })), sel); }
+  if (s.hotbar !== undefined) { sel = s.hotbar; curItem = HOTBAR[sel] ?? null; view.setItem(curItem); selfAvatar.setHeld(curItem); input.setHotbar(HOTBAR.map((id) => ({ itemId: id, count: 1 })), sel); }
   if (s.headlampToggled) audio.headlampClick(s.headlamp);
   renderer.lamp.setOn(s.headlamp);
   pred.apply({ move: s.move, yaw, pitch, headlamp: s.headlamp, crouch: s.crouch, sprint: s.sprint }, dt);
@@ -159,8 +163,8 @@ function frame(now: number) {
   view.update(dt, { speed, sprint: s.sprint, crouch: s.crouch, yawDelta: s.yawDelta, pitchDelta: s.pitchDelta });
   input.setInteractPrompt(demoOn ? "Loot Quartz" : null);
   audio.setListener(camera.position, yaw); audio.update(dt); audio.moveUpdate(dt, speed, s.crouch, s.sprint);
-  selfAvatar.update(dt, { pos: [px, 0, pz], yaw, pitch, headlamp: s.headlamp, crouch: s.crouch, state: "alive" });
-  mates.forEach((m, i) => { const sp = fm!.spawnPos; m.update(dt, { pos: [sp[0] + (i ? 2.2 : -2.2), 0, sp[2] + 0.5 - (i ? 0.3 : 0)], yaw: i ? 0.8 : -0.8 + Math.PI, pitch: 0, headlamp: true, crouch: i === 1, state: "alive", distortion: i === 0 ? 0.7 : 0 }); });
+  selfAvatar.update(dt, { pos: [px, 0, pz], yaw, pitch, headlamp: s.headlamp, crouch: s.crouch, state: "alive", hold: !!curItem });
+  mates.forEach((m, i) => { const sp = fm!.spawnPos; m.update(dt, { pos: [sp[0] + (i ? 2.2 : -2.2), 0, sp[2] + 0.5 - (i ? 0.3 : 0)], yaw: i ? 0.8 : -0.8 + Math.PI, pitch: 0, headlamp: true, crouch: i === 1, state: "alive", distortion: i === 0 ? 0.7 : 0, hold: !!m.heldId }); });
   mirrors.update();
   fm!.update(dt, t, camera.position);
   entities.sync(demoOn ? demoEnts : [], demoOn ? demoItems : [], dt);

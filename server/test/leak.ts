@@ -336,6 +336,28 @@ async function main() {
     check(jolts.every((f) => !f.pos || !f.at || Math.hypot(f.pos[0]! - f.at[0]!, f.pos[2]! - f.at[1]!) <= 4.5), `${bot.name}: jolt fx only near the recipient (${jolts.length})`);
   }
 
+  // ── Held hotbar item sync (shared real inventory only; updates on hotbar switch, omitted when empty) ──
+  console.log("held item sync");
+  {
+    const aSlot0 = a.snap!.self.hotbar[0]?.itemId || "";
+    check(!!aSlot0, `A starts with an item in slot 0 (${aSlot0})`);
+    await waitFor(() => b.snap?.players.find((p) => p.id === a.id)?.held === aSlot0, 2000, "B sees A's slot-0 held item");
+    check(b.snap?.players.find((p) => p.id === a.id)?.held === aSlot0, `B snapshot reports A.held=${aSlot0}`);
+    const otherSlot = a.snap!.self.hotbar.findIndex((sl, idx) => idx > 0 && sl.itemId && sl.itemId !== aSlot0);
+    if (otherSlot >= 0) {
+      const want = a.snap!.self.hotbar[otherSlot]!.itemId;
+      a.send({ t: "hotbar", slot: otherSlot });
+      await waitFor(() => b.snap?.players.find((p) => p.id === a.id)?.held === want, 2000, "B sees A's switched held item");
+      check(b.snap?.players.find((p) => p.id === a.id)?.held === want, `B snapshot updates A.held=${want} on hotbar switch`);
+    }
+    const emptySlot = a.snap!.self.hotbar.findIndex((sl) => !sl.itemId);
+    if (emptySlot >= 0) {
+      a.send({ t: "hotbar", slot: emptySlot });
+      await waitFor(() => b.snap?.players.find((p) => p.id === a.id)?.held === undefined, 2000, "B sees A.held omitted on empty slot");
+      check(b.snap?.players.find((p) => p.id === a.id)?.held === undefined, "B snapshot omits A.held on empty slot");
+    }
+  }
+
   console.log("PASS (split-reality leak test)");
   a.ws.close(); b.ws.close();
   // wait for the server to finish its graceful shutdown so its last log lines do not hit a closed pipe

@@ -130,6 +130,7 @@ export class Avatar {
   private handAnchor!: THREE.Group;
   private blinkMat?: THREE.MeshBasicMaterial;
   private held: ItemModel | null = null;
+  private heldItemId: string | null = null;
   private holdK = 0;
   private idleT = 0;
   private armL = new THREE.Group(); private armR = new THREE.Group();
@@ -219,7 +220,14 @@ export class Avatar {
     this.torso.rotation.z = Math.sin(this.idleT * 0.7) * 0.015 * idle;
     this.armL.rotation.z = -0.03 - Math.sin(this.idleT * 1.9) * 0.02 * idle;
     this.armR.rotation.z = 0.03 + Math.sin(this.idleT * 1.9) * 0.02 * idle;
-    if (this.holdK > 0.01) { this.armR.rotation.x = THREE.MathUtils.lerp(this.armR.rotation.x, -1.25 + Math.sin(this.idleT * 1.4) * 0.03, this.holdK); this.armL.rotation.x = THREE.MathUtils.lerp(this.armL.rotation.x, -0.5, this.holdK * 0.6); }
+    if (this.holdK > 0.01) {
+      this.armR.rotation.x = THREE.MathUtils.lerp(this.armR.rotation.x, 1.05 + Math.sin(this.idleT * 1.4) * 0.03, this.holdK);
+      this.armR.rotation.z = THREE.MathUtils.lerp(this.armR.rotation.z, -0.14, this.holdK);
+      const twoHand = this.heldItemId === "sledgehammer" || this.heldItemId === "blast_charge";
+      this.armL.rotation.x = THREE.MathUtils.lerp(this.armL.rotation.x, twoHand ? 0.85 : 0.25, this.holdK * 0.7);
+      if (twoHand) this.armL.rotation.z = THREE.MathUtils.lerp(this.armL.rotation.z, 0.22, this.holdK);
+    }
+    this.held?.update(dt, this.t);
     for (const w of this.swayers) { const v = Math.sin(this.idleT * w.speed + w.ph) * w.amp + this.speed * 0.04 * Math.sin(this.phase * 2 + w.ph); if (w.axis === "x") w.o.rotation.x = v; else w.o.rotation.z = v; }
     if (this.blinkMat) this.blinkMat.color.setRGB(Math.sin(this.idleT * 5) > 0.55 ? 1 : 0.15, 0.1, 0.05);
     // head follows pitch
@@ -240,15 +248,24 @@ export class Avatar {
     // headlamp points where the head looks; beam is a child of head so it follows pitch
   }
 
-  /** Put an item in the right hand (shown when `hold` is set in update). null clears it. */
+  /** Put an item in the right hand (shown when `hold` is set in update). null clears it. Safe to call every frame. */
   setHeld(id: string | null) {
+    const next = id || null;
+    if (next === this.heldItemId) return;
     this.held?.group.removeFromParent(); this.held?.dispose(); this.held = null;
-    if (!id) return;
-    const m = buildItemModel(id); this.held = m;
-    m.group.rotation.set(-Math.PI / 2, 0, 0); m.group.position.set(0, -0.02, 0); m.group.scale.setScalar(0.85);
-    this.handAnchor.add(m.group);
+    this.heldItemId = next;
+    if (next) {
+      const m = buildItemModel(next); this.held = m;
+      const cat = ITEMS[next]?.category;
+      if (cat === "melee") { m.group.rotation.set(-0.32, 0, 0); m.group.position.set(0, -0.02, 0.22); m.group.scale.setScalar(0.92); }
+      else if (cat === "ranged") { m.group.rotation.set(-1.05, 0, 0); m.group.position.set(0, -0.04, 0.04); m.group.scale.setScalar(1.0); }
+      else if (next === "road_flare" || next === "smoke_flare") { m.group.rotation.set(-0.55, 0, 0); m.group.position.set(0, -0.02, 0.06); m.group.scale.setScalar(1.0); }
+      else { m.group.rotation.set(-1.05, 0, 0); m.group.position.set(0, -0.04, -0.04); m.group.scale.setScalar(1.1); }
+      this.handAnchor.add(m.group);
+    }
+    this.group.userData.mirrorVer = ((this.group.userData.mirrorVer as number | undefined) ?? 0) + 1;
   }
-  get heldId() { return this.held ? true : false; }
+  get heldId(): string | null { return this.heldItemId; }
 
   /** Reflection helper: world matrix source for MirrorRig. */
   get object(): THREE.Object3D { return this.group; }
@@ -805,22 +822,24 @@ function parallel(a: THREE.Object3D, b: THREE.Object3D, out: Array<[THREE.Object
 export class MirrorRig {
   readonly root = new THREE.Group();
   private planes: MirrorPlane[] = [];
-  private tracked = new Map<THREE.Object3D, { proxies: Proxy[]; hideSource: boolean }>();
+  private tracked = new Map<THREE.Object3D, { proxies: Proxy[]; hideSource: boolean; ver: number }>();
   constructor(scene: THREE.Scene) { this.root.name = "mirrorRig"; scene.add(this.root); }
   setPlanes(planes: MirrorPlane[]) {
     this.clearProxies(); this.planes = planes;
   }
-  track(src: THREE.Object3D, opts: { hideSource?: boolean } = {}) { this.tracked.set(src, { proxies: [], hideSource: !!opts.hideSource }); }
+  track(src: THREE.Object3D, opts: { hideSource?: boolean } = {}) { this.tracked.set(src, { proxies: [], hideSource: !!opts.hideSource, ver: -1 }); }
   untrack(src: THREE.Object3D) { const t = this.tracked.get(src); if (!t) return; t.proxies.forEach((p) => p.root.removeFromParent()); this.tracked.delete(src); }
-  private clearProxies() { for (const t of this.tracked.values()) { t.proxies.forEach((p) => p.root.removeFromParent()); t.proxies = []; } }
+  private clearProxies() { for (const t of this.tracked.values()) { t.proxies.forEach((p) => p.root.removeFromParent()); t.proxies = []; t.ver = -1; } }
   update() {
     const wp = new THREE.Vector3();
     for (const [src, t] of [...this.tracked]) {
       if (!src.parent) { this.untrack(src); continue; } // disposed avatars drop out automatically
       src.updateWorldMatrix(true, false);
       wp.setFromMatrixPosition(src.matrixWorld);
-      if (t.proxies.length !== this.planes.length) {
+      const ver = (src.userData.mirrorVer as number | undefined) ?? 0;
+      if (t.proxies.length !== this.planes.length || t.ver !== ver) {
         t.proxies.forEach((p) => p.root.removeFromParent()); t.proxies = [];
+        t.ver = ver;
         for (const plane of this.planes) {
           const prevVis = src.visible; src.visible = true;
           const root = src.clone(true);

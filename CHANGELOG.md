@@ -8,6 +8,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ## Unreleased
 
 ### Fixed
+- Teammates and mirror/water reflections now show each miner's currently held hotbar item and update live on hotbar switch: added optional `held?: string` (real shared hotbar item only, omitted when empty) to `snapshot.players`, synced `Avatar.setHeld` for both remote players and `selfAvatar`, fixed the third-person holding arm direction and item grips, and taught `MirrorRig` to rebuild proxies when a tracked avatar's held item changes.
 - First-person viewmodel item poses across all 28 items: removed the intrusive vertical left-arm grab on one-handed items (`pickaxe`, `shovel`, `road_flare`, `smoke_flare`, `med_kit`), fixed the two-handed left shoulder angle for `sledgehammer` and `blast_charge`, oriented `survey_compass`, `mine_log`, `gem_geode`, and `ore_chunk` toward the camera, scaled small handhelds for readability, and scaled grip root X offsets with aspect ratio so melee tools stay in frame in portrait (`390x844`), landscape (`844x390`), and desktop (`1280x720`).
 
 ## [0.6.0] - 2026-12-19
