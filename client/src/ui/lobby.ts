@@ -8,8 +8,9 @@ import { itemIcon } from "./icons";
 import { isMobileDevice } from "../engine/device";
 import { Social } from "./social";
 import { account } from "../net/account";
+import { rankChip, ordersPanel, mutatorChips } from "./hubPanels";
 
-export interface RoomView { code: string; hostId: string; selfId: string; players: LobbyPlayer[]; public?: boolean }
+export interface RoomView { code: string; hostId: string; selfId: string; players: LobbyPlayer[]; public?: boolean; /** mutators the host picked (server echo) */ mutators?: string[] }
 export interface LobbyCallbacks {
   solo(): void; resume(): void; logout(): void; create(): void; join(code: string): void; start(): void; leave(): void;
   openSettings(): void; openHelp(): void; openMenu?(): void; training?(): void; gesture(): void;
@@ -133,6 +134,7 @@ export class Lobby {
     this.ro = new ResizeObserver(() => this.syncRect());
     this.ro.observe(this.stageEl);
     meta.subscribe(() => this.renderStash());
+    void meta.refreshToday();
     this.renderTabs(); this.renderBody(); this.renderStash(); this.refreshStage();
   }
 
@@ -228,6 +230,7 @@ export class Lobby {
     const s = meta.runStats();
     const busy = this.busy;
     return h("div", { class: "play" },
+      rankChip(account.loggedIn),
       h("label", { class: "field" }, h("span", null, "Miner name"), this.nameIn),
       h("div", { class: "blurb" }, "Seven minutes of rock above your head. Something wrong in the dark beside you. Bank what you can carry and trust your squad - not your eyes."),
       busy ? h("div", { class: "busy" }, h("span", { class: "spin" }), busy) : null,
@@ -242,6 +245,7 @@ export class Lobby {
         h("div", null, h("b", null, String(s.runs)), "runs"), h("div", null, h("b", null, String(s.extracts)), "extracted"),
         h("div", null, h("b", null, String(s.deepest)), "deepest floor"), h("div", null, h("b", null, money(s.totalEarned)), "lifetime")),
       h("div", { class: "kit" }, h("span", { class: "k" }, "STARTING KIT"), ...this.kitIcons()),
+      account.loggedIn ? ordersPanel() : null,
     );
   }
 
@@ -265,6 +269,7 @@ export class Lobby {
     };
     let cb1!: HTMLButtonElement, cb2!: HTMLButtonElement;
     return h("div", { class: "play room" },
+      rankChip(account.loggedIn),
       h("div", { class: "roomcode" },
         h("span", { class: "k" }, "ROOM CODE"), h("div", { class: "code-big", id: "room-code" }, r.code),
         h("div", { class: "row" },
@@ -277,7 +282,7 @@ export class Lobby {
         h("div", { class: "pn" }, h("b", null, p.name || "Miner"), h("span", null, `${p.id === r.selfId ? "you" : p.connected ? "here" : "reconnecting..."}`)),
         p.id === r.hostId ? h("span", { class: "host" }, "HOST") : h("span", { class: `rdy${p.ready ? "" : " no"}` }, p.ready ? "READY" : "not ready"),
         isHost && p.id !== r.selfId ? h("button", { class: "btn small kickb", type: "button", title: "Remove from room", on: { click: () => this.cb.kick(p.id) } }, "Kick") : null))),
-      isHost ? modeSelectEl() : null,
+      isHost ? modeSelectEl() : mutatorChips(r.mutators),
       isHost ? h("label", { class: "soc-pub" }, h("input", { type: "checkbox", checked: !!r.public, on: { change: (e) => this.cb.setPublic((e.target as HTMLInputElement).checked) } }), "List room in the public browser") : null,
       !isHost && me ? h("button", { class: `btn ${me.ready ? "" : "primary"}`, id: "ready-btn", type: "button", on: { click: () => this.cb.ready(!me.ready) } }, me.ready ? "Not Ready" : "Ready Up") : null,
       isHost && meta.resume

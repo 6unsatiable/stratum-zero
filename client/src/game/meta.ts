@@ -1,4 +1,84 @@
-import { UPGRADES, DEFAULT_CHARACTER, SKIN_TONES, COAT_COLORS, LAMP_TINTS, cosmeticLocked, sanitizeCharacterConfig, type CharacterConfig, type ProfileData } from "@stratum/shared";
+import * as shared from "@stratum/shared";
+import { UPGRADES, DEFAULT_CHARACTER, SKIN_TONES, COAT_COLORS, LAMP_TINTS, cosmeticLocked, sanitizeCharacterConfig, type CharacterConfig, type ProfileData, type QuestState, type StreakState, type LoadoutView } from "@stratum/shared";
+
+// ───────── depth / progression helpers (pure, unit-tested in meta.test.ts) ─────────
+/** Display shape of a mutator. `shared/mutators.ts` (P5) exports `MUTATORS` of this shape (a superset); until it lands the spec table below is used. */
+export interface MutatorInfo { id: string; name: string; desc: string; scoreMult: number; unlockRank: number; conflicts?: string[] }
+export const MAX_PICKED_MUTATORS = 3;
+export const FALLBACK_MUTATORS: readonly MutatorInfo[] = [
+  { id: "glass_lamp", name: "Glass Lamp", desc: "Lamp battery drains 2x; the beam burns 20% brighter.", scoreMult: 0.10, unlockRank: 2 },
+  { id: "ghost_shift", name: "Ghost Shift", desc: "No hallucinations until floor 4, then 1.5x as many.", scoreMult: 0.05, unlockRank: 3 },
+  { id: "one_pick", name: "One Pick", desc: "Only one melee weapon per run; pickaxe hits 30% harder.", scoreMult: 0.10, unlockRank: 4 },
+  { id: "pay_day", name: "Pay Day", desc: "Loot is worth 1.5x, but picking it up makes noise.", scoreMult: 0.20, unlockRank: 5 },
+  { id: "heavy_sleeper", name: "Heavy Sleeper", desc: "Lucidity drains 1.5x; pills restore 50% more.", scoreMult: 0.15, unlockRank: 6 },
+  { id: "hunted", name: "Hunted", desc: "The Foreman starts the hunt at 60% collapse remaining.", scoreMult: 0.25, unlockRank: 8 },
+];
+/** Catalog actually shown: the shared registry when present, else the fallback. Read dynamically so this file builds before and after P5 lands. */
+export function mutatorCatalog(): readonly MutatorInfo[] {
+  const m = (shared as unknown as Record<string, unknown>).MUTATORS;
+  if (Array.isArray(m) && m.length) {
+    const ok = m.filter((x): x is MutatorInfo => !!x && typeof (x as MutatorInfo).id === "string" && typeof (x as MutatorInfo).scoreMult === "number");
+    if (ok.length) return [...ok].sort((a, b) => a.unlockRank - b.unlockRank);
+  }
+  return FALLBACK_MUTATORS;
+}
+/** Score multiplier shown on the picker: 1 + sum, capped 3.0 (mirrors shared mutatorScoreMult). */
+export function scoreMultOf(ids: readonly string[], cat: readonly MutatorInfo[] = mutatorCatalog()): number {
+  let t = 0; for (const id of ids) t += cat.find((m) => m.id === id)?.scoreMult ?? 0;
+  return Math.round(Math.min(3, 1 + t) * 100) / 100;
+}
+export type PickResult = { next: string[]; why: "" | "locked" | "conflict" | "full" | "unknown" };
+/** Toggle one mutator in a pick list: enforces rank, conflicts (either direction) and the max-3 cap. Removing always works. */
+export function togglePick(picked: readonly string[], id: string, rank: number, cat: readonly MutatorInfo[] = mutatorCatalog()): PickResult {
+  if (picked.includes(id)) return { next: picked.filter((x) => x !== id), why: "" };
+  const def = cat.find((m) => m.id === id);
+  if (!def) return { next: [...picked], why: "unknown" };
+  if (def.unlockRank > rank) return { next: [...picked], why: "locked" };
+  const clash = picked.some((p) => def.conflicts?.includes(p) || cat.find((m) => m.id === p)?.conflicts?.includes(id));
+  if (clash) return { next: [...picked], why: "conflict" };
+  if (picked.length >= MAX_PICKED_MUTATORS) return { next: [...picked], why: "full" };
+  return { next: [...picked, id], why: "" };
+}
+/** Drop picks that are no longer allowed (rank fell after a wipe, catalog changed). Keeps order. */
+export function prunePicks(picked: readonly string[], rank: number, cat: readonly MutatorInfo[] = mutatorCatalog()): string[] {
+  let out: string[] = [];
+  for (const id of picked) { if (out.includes(id)) continue; const r = togglePick(out, id, rank, cat); if (!r.why) out = r.next; }
+  return out;
+}
+const RANK_BANDS: Array<[number, string]> = [[0, "Greenhorn"], [3, "Digger"], [6, "Hand"], [10, "Timberman"], [15, "Shift Lead"], [20, "Deep Hand"], [30, "Foreman"], [40, "Veteran Foreman"], [50, "Lamplighter"], [60, "Stratum Zero"]];
+export function rankTitle(rank: number): string {
+  let t = RANK_BANDS[0]![1]; for (const [r, n] of RANK_BANDS) if (rank >= r) t = n; return t;
+}
+/** 0..1 fill of the xp bar. */
+export const xpFill = (into: number, need: number): number => (need > 0 ? Math.max(0, Math.min(1, into / need)) : 0);
+/** Rank-gate text for a Dread tier. Mirrors the server rule loosely (server is authoritative): I = rank 6 or one extraction, II = rank 12, III = rank 20, each also needing the previous tier cleared. */
+export const TIER_RANK_GATE = [0, 6, 12, 20] as const;
+export function tierGate(tier: number, rank: number, career: Pick<ProfileData, "extractions" | "maxTier"> | null): { ok: boolean; text: string } {
+  if (tier <= 0) return { ok: true, text: "" };
+  const t = Math.min(3, Math.floor(tier));
+  const cleared = career ? (career.extractions > 0 ? Math.min(3, (career.maxTier ?? 0) + 1) : 0) : 0;
+  const need = TIER_RANK_GATE[t]!;
+  if (t === 1) return rank >= need || cleared >= 1 ? { ok: true, text: "" } : { ok: false, text: `Rank ${need} or one extraction` };
+  if (rank < need) return { ok: false, text: `Rank ${need} required` };
+  if (cleared < t) return { ok: false, text: `Extract on ${["", "Dread I", "Dread II"][t - 1]} first` };
+  return { ok: true, text: "" };
+}
+/** Pretty name for an unlock id (UNLOCKS from P5 when present, else title-cased id). */
+export function unlockName(id: string): string {
+  const u = (shared as unknown as Record<string, unknown>).UNLOCKS;
+  if (Array.isArray(u)) { const f = u.find((x) => x && (x as { id?: string }).id === id) as { name?: string } | undefined; if (f?.name) return f.name; }
+  return id.replace(/[_:.-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+/** Unlocks reached at exactly this rank range, for the "next unlock" tease (P5 `unlockedAt`; absent -> null). */
+export function nextUnlockTease(rank: number): { rank: number; name: string } | null {
+  const arr = (shared as unknown as Record<string, unknown>).UNLOCKS;
+  if (!Array.isArray(arr)) return null;
+  let best: { rank: number; name: string } | null = null;
+  for (const x of arr as Array<{ rank: number; name: string }>) if (typeof x?.rank === "number" && x.rank > rank && (!best || x.rank < best.rank)) best = { rank: x.rank, name: x.name };
+  return best;
+}
+export interface Progress { rank: number; xp: number; xpInto: number; xpNeed: number; unlocks: string[]; quests: QuestState | null; streak: StreakState | null; loadout: LoadoutView | null }
+export const NO_PROGRESS: Readonly<Progress> = Object.freeze({ rank: 0, xp: 0, xpInto: 0, xpNeed: 0, unlocks: [] as string[], quests: null, streak: null, loadout: null });
 
 /** Persistent meta-progression + preferences, stored in localStorage. */
 export interface Settings {
@@ -80,6 +160,20 @@ class MetaStore {
   resume: { floor: number; mode?: string } | null = null;
   /** Persisted career (stats, achievements, bestiary) from the server profile; null for guests. */
   career: ProfileData | null = null;
+  /** Server-owned progression spine (rank / xp / unlocks / orders / streak). Zeroed for guests. */
+  progress: Progress = { ...NO_PROGRESS, unlocks: [] };
+  /** Today's server-announced mutators (GET /api/today, best effort; empty offline). */
+  today: { dayId: string; mutators: string[]; weekId?: string; weeklyMutators?: string[] } | null = null;
+  /** Best-effort fetch of today's mutators for the hub headline; failures are silent. */
+  async refreshToday(): Promise<void> {
+    try {
+      const r = await fetch("/api/today", { cache: "no-store" }); if (!r.ok) return;
+      const j = (await r.json()) as { dayId?: unknown; mutators?: unknown; weekId?: unknown; weeklyMutators?: unknown };
+      const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 3) : []);
+      this.today = { dayId: typeof j.dayId === "string" ? j.dayId : "", mutators: ids(j.mutators), weekId: typeof j.weekId === "string" ? j.weekId : undefined, weeklyMutators: ids(j.weeklyMutators) };
+      this.subs.forEach((f) => f());
+    } catch { /* offline / endpoint not deployed yet */ }
+  }
   /** Wired by Game: purchases and character edits go to the server. */
   buyHandler: (id: string) => Promise<boolean> = async () => false;
   characterHandler: (c: CharacterConfig) => void = () => {};
@@ -99,8 +193,14 @@ class MetaStore {
     return this.buyHandler(id);
   }
   /** Apply the server-owned profile (cash, upgrades, character). Never written to localStorage. */
-  applyProfile(p: { cash: number; upgrades: Record<string, number>; character: CharacterConfig | null; hasRunSave: boolean; resumeFloor?: number; resumeMode?: string; career?: ProfileData }) {
+  applyProfile(p: { cash: number; upgrades: Record<string, number>; character: CharacterConfig | null; hasRunSave: boolean; resumeFloor?: number; resumeMode?: string; career?: ProfileData; rank?: number; xp?: number; xpInto?: number; xpNeed?: number; unlocks?: string[]; quests?: QuestState; streak?: StreakState; loadout?: LoadoutView }) {
     this.career = p.career ?? null;
+    const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, v) : 0);
+    this.progress = {
+      rank: Math.floor(n(p.rank ?? p.career?.rank)), xp: n(p.xp ?? p.career?.xp), xpInto: n(p.xpInto), xpNeed: n(p.xpNeed),
+      unlocks: Array.isArray(p.unlocks) ? p.unlocks.filter((x) => typeof x === "string").slice(0, 200) : [],
+      quests: p.quests ?? null, streak: p.streak ?? null, loadout: p.loadout ?? null,
+    };
     this.data.cash = clampInt(p.cash, 0, 1e9, 0);
     this.data.upgrades = sanitizeUpgrades(p.upgrades);
     if (p.character) this.data.character = sanitizeCharacter(p.character, this.data.upgrades);
