@@ -190,7 +190,9 @@ export class Shell {
     this.pad.sel = c.self ? c.self.sel : 0;
 
     this.tutorial.tick();
-    this.hints.suppressed = this.tutorial.active || this.screens.isCovered;
+    const scare = run && this.scareActive;
+    document.body.classList.toggle("scare-window", scare);
+    this.hints.suppressed = this.tutorial.active || this.screens.isCovered || scare;
     this.hints.tick(dt);
 
     // scoreboard (hold / toggle)
@@ -215,10 +217,19 @@ export class Shell {
     if (mp && this.menuActive()) this.nav.pad(mp);
   }
 
-  /** Contextual one-time hints driven by the snapshot. */
+  private scareUntil = 0;
+  /** B06: true while a hostile is within 12 m or was seen in the last 6 s. */
+  get scareActive(): boolean { return performance.now() < this.scareUntil; }
+  noteHostileSeen(now = performance.now()) { this.scareUntil = Math.max(this.scareUntil, now + 6000); }
   onSnapshot(s: Snap, ctx: { headlamp: boolean; dt: number; roster: number; exhausted: boolean }) {
     const self = s.self, hp = this.hints;
+    const now = performance.now();
+    for (const e of s.entities) {
+      if (e.archetype === "whisperer") continue;
+      if (Math.hypot(e.pos[0] - self.pos[0], e.pos[2] - self.pos[2]) <= 12) { this.noteHostileSeen(now); break; }
+    }
     if (!ctx.headlamp && self.state === "alive") { this.darkFor += ctx.dt; if (this.darkFor > 6) hp.trigger("dark", `Darkness drains your Lucidity. Press ${keyLabel(prefs.data.bindings.lamp)} to relight your headlamp.`); } else this.darkFor = 0;
+    if (self.lucidity < 70) hp.trigger("reality_hint", isMobileDevice ? "Hold the Eye button to Reality Check suspicious sights with a clear-minded teammate." : "Hold Right Mouse to Reality Check suspicious sights with a clear-minded teammate.");
     if (self.lucidity < 55) hp.trigger("low_luc", "Your Lucidity is falling. Stay near your squad, stand in flare light, or take Rx Pills.");
     if (self.lucidity < 30) hp.trigger("psychosis", "Psychosis: some of what you see is not there. Ask a teammate to Reality Check it before you trust it.");
     if (self.hp / self.maxHp < 0.35 && self.state === "alive") hp.trigger("low_hp", "You are badly hurt. A Med Kit heals you: select it and use it.");
@@ -228,13 +239,15 @@ export class Shell {
     if (ctx.exhausted) hp.trigger("stamina", "Out of stamina. Walk or crouch to recover before you sprint again.");
     for (const e of s.entities) {
       const b = BEAST_BY_ID.get(e.archetype as EnemyId);
-      if (b) hp.trigger(`beast_${b.id}`, `${b.name}: ${b.hint}`);
+      // B08: never spoil a brand-new archetype's name or counter on first sight; wait until revealed
+      if (b && journal.isRevealed(b.id)) hp.trigger(`beast_${b.id}`, `${b.name}: ${b.hint}`);
     }
     for (const p of s.players) {
       if (p.state === "down" && !this.seenTeammateDown.has(p.id)) { this.seenTeammateDown.add(p.id); hp.trigger("mate_down", `A teammate is down. Stand over them and hold ${keyLabel(prefs.data.bindings.interact)} with a Med Kit to bring them back.`); }
     }
     if (ctx.roster > 0) hp.trigger("squad_chat", `Teammates around? Hold ${keyLabel(prefs.data.bindings.chat)} for the quick-chat wheel, or press ${keyLabel(prefs.data.bindings.ping)} to ping.`);
   }
+  hintBreaker() { this.hints.trigger("breaker", isMobileDevice ? "Find the breaker fuse and seat it at the panel to unlock the exit." : `Find the breaker fuse and press ${keyLabel(prefs.data.bindings.interact)} at the panel to unlock the exit.`); }
   /** C4 onboarding: four non-blocking event toasts (first pickup / sighting / low stamina / lucidity < 60). */
   hintFirstPickup() { this.hints.trigger("ob_pickup", `Loot goes in your pack. Only banked loot is safe: the elevator banks it.`); }
   markOnboardSeen() { for (const id of ["ob_pickup", "ob_sight", "ob_stamina", "ob_luc"]) prefs.markHint(id); }
@@ -246,7 +259,7 @@ export class Shell {
   hintElevator() { this.hints.trigger("elevator", isMobileDevice ? "Freight Elevator: Bank saves your loot, Push goes deeper for a bigger multiplier, Extract ends the run with your haul. Unbanked loot dies with you." : "Freight Elevator: B banks your loot, N pushes deeper, X extracts. Unbanked loot dies with you."); this.tutorial.noteElevator(); }
   hintFakeCrate() { this.hints.trigger("fake_crate", "That crate was a hallucination. A Pocket Watch makes fake loot jitter before you open it."); }
   spectBarHide() { this.spect.classList.add("hidden"); }
-  resetRun() { this.seenTeammateDown.clear(); this.darkFor = 0; this.watchingWhileDown = false; this.sbToggle = false; this.feed.clear(); this.captions.clear(); this.wheel.close(); this.hints.clear(); }
+  resetRun() { this.seenTeammateDown.clear(); this.darkFor = 0; this.scareUntil = 0; document.body.classList.remove("scare-window"); journal.beginRun(); this.watchingWhileDown = false; this.sbToggle = false; this.feed.clear(); this.captions.clear(); this.wheel.close(); this.hints.clear(); }
 
   // ───────── captions ─────────
   private captionMode() { return meta.data.settings.subtitles ? prefs.data.captions : "off"; }
@@ -273,7 +286,7 @@ export class Shell {
   // ───────── notices ─────────
   private onNotice(n: UnlockNotice) {
     this.toasts.drop = () => this.recap.visible || this.endScreen.visible;
-    this.toasts.hold = () => this.screens.isActive || !!document.querySelector(".pause:not(.hidden), .modal:not(.hidden)") /* never float over the pause menu or a dialog */
+    this.toasts.hold = () => this.scareActive || this.screens.isActive || !!document.querySelector(".pause:not(.hidden), .modal:not(.hidden)") /* never float over a scare, pause menu, or dialog */
     this.toasts.show(n);
   }
   /** server pushes (achievement / bestiary / chat) are accepted structurally */

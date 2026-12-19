@@ -1183,8 +1183,9 @@ export class Game {
       best = e; bt = t;
     }
     if (!best) return null;
+    if (best.hp! < best.maxHp!) journal.reveal(best.archetype);
     const tv = this.tgtView;
-    tv.name = bestiaryDef(best.archetype)?.name ?? best.archetype; tv.frac = best.hp! / best.maxHp!; tv.elite = best.el === 2 ? 2 : best.el === 1 ? 1 : 0;
+    tv.name = bestiaryDef(best.archetype)?.name ?? best.archetype; tv.frac = best.hp! / best.maxHp!; tv.elite = best.el === 2 ? 2 : best.el === 1 ? 1 : 0; tv.unknown = !journal.isRevealed(best.archetype);
     return tv;
   }
 
@@ -1258,6 +1259,7 @@ export class Game {
       noise: self?.noise, lamp: self?.lamp, rtt: this.net.rtt, fps: this.fps, showStats: meta.data.settings.showStats, checking: s.realityCheck,
       spectating: this.spectateName, offline: this.net.status !== "open", hasElevator: this.hasElevator,
     };
+    this.hud.setScareWindow(this.shell.scareActive);
     this.hud.update(dt, hs);
     if (this.input.isMobile) this.input.setInteractPrompt(state === "dead" ? "Next" : /^(Applying|Stabilising)|: (Break \(pickaxe\)|needs a pickaxe)$/.test(hs.prompt) ? null : shortPrompt(hs.prompt));
   }

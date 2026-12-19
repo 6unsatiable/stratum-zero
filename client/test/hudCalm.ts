@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+
+// Minimal DOM stub so client UI/game modules run headlessly in tsx.
+class FakeEl {
+  tagName: string;
+  id = "";
+  className = "";
+  textContent = "";
+  style: Record<string, any> = { setProperty: (k: string, v: string) => { this.style[k] = v; } };
+  children: FakeEl[] = [];
+  parent: FakeEl | null = null;
+  attrs: Record<string, string> = {};
+  offsetWidth = 10;
+  classList = {
+    add: (...cs: string[]) => { const s = new Set(this.className.split(/\s+/).filter(Boolean)); cs.forEach((c) => s.add(c)); this.className = [...s].join(" "); },
+    remove: (...cs: string[]) => { const s = new Set(this.className.split(/\s+/).filter(Boolean)); cs.forEach((c) => s.delete(c)); this.className = [...s].join(" "); },
+    toggle: (c: string, v?: boolean) => { const has = this.classList.contains(c); const on = v === undefined ? !has : !!v; if (on) this.classList.add(c); else this.classList.remove(c); return on; },
+    contains: (c: string) => this.className.split(/\s+/).includes(c),
+  };
+  constructor(tag: string) { this.tagName = tag.toUpperCase(); }
+  append(...kids: Array<FakeEl | string>) {
+    for (const k of kids) {
+      if (typeof k === "string") { this.textContent += k; continue; }
+      k.parent = this; this.children.push(k);
+    }
+  }
+  remove() { if (this.parent) { this.parent.children = this.parent.children.filter((c) => c !== this); this.parent = null; } }
+  removeChild(c: FakeEl) { this.children = this.children.filter((x) => x !== c); c.parent = null; return c; }
+  get firstChild() { return this.children[0] ?? null; }
+  get firstElementChild() { return this.children[0] ?? null; }
+  setAttribute(k: string, v: string) { this.attrs[k] = v; if (k === "id") this.id = v; if (k === "class") this.className = v; }
+  addEventListener() {}
+  querySelector(sel: string): FakeEl | null {
+    const cls = sel.startsWith(".") ? sel.slice(1).split(/\s+/)[0] : "";
+    for (const c of this.children) {
+      if (cls && c.classList.contains(cls)) return c;
+      if (sel.includes(" i") && c.tagName === "I") return c;
+      const deep = c.querySelector(sel);
+      if (deep) return deep;
+    }
+    return null;
+  }
+  getContext() { return { clearRect() {}, fillRect() {}, beginPath() {}, arc() {}, fill() {}, stroke() {}, fillStyle: "", strokeStyle: "" }; }
+}
+
+const store = new Map<string, string>();
+(globalThis as any).localStorage = {
+  getItem: (k: string) => store.get(k) ?? null,
+  setItem: (k: string, v: string) => { store.set(k, v); },
+  removeItem: (k: string) => { store.delete(k); },
+};
+(globalThis as any).location = { search: "" };
+(globalThis as any).window = { matchMedia: () => ({ matches: false }), addEventListener() {}, removeEventListener() {} };
+(globalThis as any).matchMedia = (globalThis as any).window.matchMedia;
+Object.defineProperty(globalThis, "navigator", { value: { maxTouchPoints: 0, userAgent: "node" }, configurable: true });
+(globalThis as any).document = {
+  body: new FakeEl("body"),
+  head: new FakeEl("head"),
+  createElement: (t: string) => new FakeEl(t),
+  createTextNode: (s: string) => s,
+  getElementById: () => null,
+};
+
+const { Tutorial, TUTORIAL_STEP_COUNT } = await import("../src/game/tutorial");
+const { Hints } = await import("../src/game/hints");
+const { prefs } = await import("../src/game/prefs");
+const { journal } = await import("../src/game/journal");
+const { Hud } = await import("../src/ui/hud");
+
+// 1) B25: Training reaches "done" in exactly 4 do-steps
+assert.equal(TUTORIAL_STEP_COUNT, 4, "training has exactly 4 do-steps");
+const tut = new Tutorial();
+let finishedWith: boolean | null = null;
+tut.onFinish = (ok) => { finishedWith = ok; };
+tut.start();
+assert.equal(tut.active, true);
+for (let i = 0; i < 4; i++) tut.next();
+assert.equal(tut.active, false, "training finishes after 4 steps");
+assert.equal(finishedWith, true, "training marks completed=true");
+
+// 2) B06: Hints suppress immediately during scare window, drop stale (>15s), and persist seen ids
+const hints = new Hints();
+hints.suppressed = true;
+assert.equal(hints.trigger("h_stale", "old tip", 1000), true);
+assert.equal(hints.trigger("h_fresh", "fresh tip", 12000), true);
+hints.tick(0.1, 13000);
+assert.equal(hints.shown.length, 0, "no hint shown while suppressed");
+hints.suppressed = false;
+hints.tick(0.1, 18000); // h_stale is 17s old (>15s) -> dropped; h_fresh is 6s old -> shown
+assert.deepEqual(hints.shown, ["h_fresh"], "stale hint dropped and fresh hint shown after scare");
+assert.equal(prefs.hintSeen("h_fresh"), true, "shown hint id persisted as seen");
+assert.equal(hints.trigger("h_fresh", "dup", 19000), false, "seen hint id never re-triggers");
+
+// 3) B08: Unnamed first sight until first hit/kill
+journal.beginRun();
+assert.equal(journal.isRevealed("static_husk"), false, "unseen archetype starts unrevealed");
+journal.noteSeen("static_husk", 1);
+assert.equal(journal.isRevealed("static_husk"), false, "first sight alone does not reveal name/bar");
+journal.reveal("static_husk");
+assert.equal(journal.isRevealed("static_husk"), true, "first hit reveals archetype");
+
+// 4) B06 + B08: Hud 1-slot toast queue + scare-window suppression + unknown target mode
+const hud = new Hud();
+hud.setScareWindow(true);
+hud.notice("stale toast", "info", 1000);
+hud.notice("queued 1", "info", 14000);
+hud.notice("queued 2", "good", 14500);
+assert.equal(hud.currentToastText, null, "no toast displayed during scare window");
+hud.setScareWindow(false);
+hud.tickToasts(0.016, 15000); // stale toast (14s old) dropped; queued 1 shows alone
+assert.equal(hud.currentToastText, "queued 1", "first non-stale queued toast shows after scare");
+assert.equal(hud.queuedToasts, 1, "second toast waits in 1-slot queue");
+hud.tickToasts(5.0, 20000); // expires queued 1, advances to queued 2
+assert.equal(hud.currentToastText, "queued 2", "second toast drains after first expires");
+
+hud.setTarget({ name: "Static Husk", frac: 1, unknown: true });
+const tgtEl = (hud as any).tgt as FakeEl;
+const tgtName = (hud as any).tgtName as FakeEl;
+assert.equal(tgtEl.classList.contains("unknown"), true, "unknown target gets .unknown class (hides health bar)");
+assert.equal(tgtName.textContent, "something", "unknown target displays 'something'");
+hud.setTarget({ name: "Static Husk", frac: 0.7, unknown: false });
+assert.equal(tgtEl.classList.contains("unknown"), false, "revealed target clears .unknown class");
+assert.equal(tgtName.textContent, "Static Husk", "revealed target displays real name");
+
+console.log("hudCalm tests ok (4-step training, scare-window queue, unnamed first sight)");
