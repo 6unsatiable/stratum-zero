@@ -151,16 +151,17 @@ export class Lobby {
   setRoom(r: RoomView | null) {
     const changed = (!!r) !== (!!this.room);
     this.room = r;
-    this.creator.setLocked(!!r, "You are in a room. Leave the room to change your character.");
+    // the server accepts set_character while the room is in its hub phase (and shows it to the squad), so the locker stays editable in a room
+    this.creator.setLocked(false);
     if (changed && r) this.tab = "play";
     this.syncCreatorStage();
     this.renderTabs(); this.renderBody(); this.refreshStage();
   }
   setBusy(msg: string | null) { this.busy = msg; this.renderBody(); }
   setError(msg: string) { this.errEl.textContent = msg; this.errEl.classList.toggle("show", !!msg); if (msg) { clearTimeout((this.errEl as unknown as { _t?: number })._t); (this.errEl as unknown as { _t?: number })._t = window.setTimeout(() => this.errEl.classList.remove("show"), 6000); } }
-  setTab(t: Tab) { this.tab = t; this.syncCreatorStage(); this.renderTabs(); this.renderBody(); }
+  setTab(t: Tab) { this.tab = t; this.syncCreatorStage(); this.renderTabs(); this.renderBody(); this.refreshStage(); }
   private syncCreatorStage() {
-    const on = this.tab === "character" && !this.room && !this.el.classList.contains("hidden");
+    const on = this.tab === "character" && !this.el.classList.contains("hidden");
     this.creator.setActive(on); this.stageEl.classList.toggle("creating", on); this.el.classList.toggle("is-creator", this.tab === "character");
   }
 
@@ -172,7 +173,8 @@ export class Lobby {
 
   private refreshStage() {
     const list: StageEntry[] = [];
-    if (this.room) for (const p of this.room.players) list.push({ id: p.id, cfg: p.character, self: p.id === this.room.selfId, connected: p.connected });
+    // in the locker the stage shows only your own (live, unsent-yet) look, even inside a room
+    if (this.room && this.tab !== "character") for (const p of this.room.players) list.push({ id: p.id, cfg: p.character, self: p.id === this.room.selfId, connected: p.connected });
     else list.push({ id: "me", cfg: meta.data.character, self: true });
     this.hub.setEntries(list);
     // name plates
@@ -181,8 +183,8 @@ export class Lobby {
     list.forEach((l) => {
       let el = this.plateEls.get(l.id);
       if (!el) { el = h("div", { class: "plate" }); this.plates.append(el); this.plateEls.set(l.id, el); }
-      const nm = this.room ? this.room.players.find((p) => p.id === l.id)?.name ?? "" : this.name;
-      const host = this.room && this.room.hostId === l.id;
+      const nm = this.room && this.tab !== "character" ? this.room.players.find((p) => p.id === l.id)?.name ?? "" : this.name;
+      const host = this.room && this.tab !== "character" && this.room.hostId === l.id;
       el.className = `plate${l.self ? " self" : ""}${l.connected === false ? " away" : ""}`;
       el.textContent = (host ? "* " : "") + nm;
     });

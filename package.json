@@ -20,6 +20,7 @@
     "test:e2e": "node e2e/playthrough.mjs",
     "test:e2e:features": "node e2e/features.mjs",
     "test:e2e:juice": "node e2e/juice.mjs",
+    "test:e2e:touch-creator": "node e2e/touch-creator.mjs",
     "test:e2e:parallel": "node scripts/e2e-parallel.mjs",
     "worktree": "bash scripts/worktree.sh",
     "test:e2e:drop": "node e2e/drop.mjs",
