@@ -1,6 +1,6 @@
 import { RUN_MODES, TIER_NAMES, dailyId, type RunMode } from "@stratum/shared";
 import { h } from "./dom";
-import { meta, tierGate } from "../game/meta";
+import { meta, mutatorCatalog, scoreMultOf, tierGate } from "../game/meta";
 import { mutatorPicker, selectedMutators as pickedMutators } from "./hubPanels";
 
 /** Host-side run setup shown above the Start button: mode, Dread tier (with rank gates spelled out), mutators. State lives here so it survives lobby re-renders. */
@@ -24,6 +24,16 @@ export function modeSelectEl(): HTMLElement {
   const tierRow = h("div", { class: "tiersel" });
   const tierNote = h("div", { class: "hint" }, "");
   const mutHost = h("div", { class: "mutwrap", style: { width: "100%" } });
+  const contractSummary = h("div", { class: "hint" }, "");
+  const paintContracts = () => {
+    const picked = pickedMutators();
+    const mult = scoreMultOf(picked, mutatorCatalog());
+    contractSummary.textContent = mode === "daily"
+      ? "Daily contract terms are fixed by the Foreman."
+      : picked.length
+        ? `${picked.length} active contract term${picked.length > 1 ? "s" : ""} · payout x${mult.toFixed(2).replace(/0$/, "").replace(/\.0$/, "")}`
+        : "Optional hazard terms increase cash & XP payout.";
+  };
   const paint = () => {
     row.textContent = "";
     for (const m of RUN_MODES) {
@@ -34,7 +44,7 @@ export function modeSelectEl(): HTMLElement {
       }, name));
     }
     const [, d] = LABEL[mode];
-    desc.textContent = mode === "daily" ? `${d} (${dailyId()} UTC) Mutators are set for the day.` : d;
+    desc.textContent = mode === "daily" ? `${d} (${dailyId()} UTC) Contracts are set for the day.` : d;
     // Dread tier: locked tiers stay visible and say why instead of silently disabling
     tierRow.textContent = ""; tierNote.textContent = "";
     if (mode === "daily") tier = 0;
@@ -52,10 +62,12 @@ export function modeSelectEl(): HTMLElement {
       if (firstLocked > 0) tierNote.textContent = `${TIER_NAMES[firstLocked]}: ${tierGate(firstLocked, rank, meta.career).text}`;
     }
     mutHost.textContent = "";
-    if (mode !== "daily") mutHost.append(mutatorPicker());
+    if (mode !== "daily") mutHost.append(mutatorPicker(() => paintContracts()));
+    paintContracts();
   };
   paint();
   return h("div", { class: "modesel", style: { display: "flex", flexDirection: "column", gap: "6px", alignItems: "center", margin: ".5em 0" } },
     h("span", { class: "k" }, "RUN MODE"), row, desc,
-    h("span", { class: "k" }, "DREAD"), tierRow, tierNote, mutHost);
+    h("span", { class: "k" }, "DREAD"), tierRow, tierNote,
+    h("span", { class: "k" }, "CONTRACTS (HAZARD TERMS)"), contractSummary, mutHost);
 }

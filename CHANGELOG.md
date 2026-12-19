@@ -79,6 +79,8 @@ Gemini authored the phone-bugs, hud-calm and combat-feedback work (branches merg
 - Layered impact audio (B30): `impact()` in `client/src/audio/sfx.ts` synthesizes 4 layers (body thump, transient crack, material resonance, debris scatter) across 5 material tables (`flesh`, `stone`, `wood`, `metal`, `dust`) with per-weapon modifiers (`pickaxe`, `shovel`, `sledgehammer`, `rivet_gun`, `rusty_revolver`) and ±8% pitch variance, wired into `AudioEngine.playFx("hit")`.
 ### Changed
 - Real blackout & Foreman telegraph (G2a): `blackout` fx (B14) now toggles music `powerless` state, triggers a spatialized unseen prop shift + dust puff in the dark, and restores power when the lamp returns; Foreman proximity (B15) triggers a 3 s pre-burst silence on approach plus distance-scaled falling dust, lamp flicker, and camera tremor (honouring `reducedFlicker` / `reducedShake`).
+### Changed
+- Loot pop & tier glints + Contracts framing (G2e): floor loot now scales glint colour and size across 4 value tiers (`0xfff0c0` -> `0xffe3b0` -> `0xffb347` -> `0xffd23a`) with a 0.28 s spawn pop-in, and mutators are surfaced as `CONTRACTS (HAZARD TERMS)` with live payout multiplier summary in `modeSelect.ts` / `lobby.ts`.
 
 ## [0.6.0] - 2026-12-19
 
