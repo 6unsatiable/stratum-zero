@@ -345,7 +345,7 @@ console.log("lampwise");
   const lvl = arena(); const p = mkP("p", ...at(10, 16));
   const run = (muts: number[], recoils: number) => {
     const s2 = stubRoom(lvl, [p, mkP("q", ...at(10, 17))]);
-    const h = new StaticHusk("h", 1, 1); [h.x, h.z] = at(10, 10); h.muts = muts; h.evolved = true; (h as any).litRecoils = recoils; h.mode = undefined as never; (h as any).mode = "hunt"; (h as any).target = p;
+    const h = new StaticHusk("h", 1, 1); [h.x, h.z] = at(10, 10); h.muts = muts; h.evolved = true; (h as any).litRecoils = recoils; (h as any).mode = "hunt"; (h as any).target = p;
     s2.em.add(h); s2.room.zones = [{ x: h.x, z: h.z, radius: 3 }];
     tickN(s2.room, s2.em, 2);
     return h;
