@@ -6,10 +6,11 @@ import { prefs } from "./prefs";
  * once per device (Settings > Access > "Replay training and hints" clears them). Hints are queued so two never overlap.
  */
 export class Hints {
-  readonly el = h("div", { class: "hintbar hidden", role: "status" }, h("span", { class: "k" }, "HINT"), h("span", { class: "ht" }));
+  readonly el = h("div", { class: "hintbar hidden", role: "status", title: "Tap to dismiss" }, h("span", { class: "k" }, "TIP"), h("span", { class: "ht" }));
   private text = this.el.querySelector(".ht") as HTMLElement;
   private queue: Array<{ id: string; text: string }> = [];
   private showing = false; private cool = 0; private t = 0;
+  private fading = false;
   /** true while the tutorial owns the screen */
   suppressed = false;
   shown: string[] = [];
@@ -20,15 +21,23 @@ export class Hints {
     this.queue.push({ id, text });
     return true;
   }
+  constructor() { this.el.addEventListener("pointerdown", (e) => { e.stopPropagation(); this.dismiss(); }); }
+  /** tap / click on the tip folds it away now (it is already marked as seen, so it never comes back) */
+  dismiss() { if (this.showing) this.t = Math.min(this.t, 0.35); }
   tick(dt: number) {
     this.t = Math.max(0, this.t - dt); this.cool = Math.max(0, this.cool - dt);
-    if (this.showing) { if (this.t <= 0) { this.showing = false; this.el.classList.add("hidden"); this.cool = 2.5; } return; }
+    if (this.showing) {
+      const fade = this.t < 0.35; // fade-out window (CSS transition), then hide
+      if (fade !== this.fading) { this.fading = fade; this.el.classList.toggle("out", fade); }
+      if (this.t <= 0) { this.showing = false; this.fading = false; this.el.classList.add("hidden"); this.el.classList.remove("out"); this.cool = 1.5; }
+      return;
+    }
     if (this.suppressed || this.cool > 0 || !this.queue.length) return;
     const n = this.queue.shift()!;
     prefs.markHint(n.id); this.shown.push(n.id);
     this.text.textContent = n.text; this.el.classList.remove("hidden");
     this.el.style.animation = "none"; void this.el.offsetWidth; this.el.style.animation = "";
-    this.showing = true; this.t = Math.min(9, 3.5 + n.text.length / 18);
+    this.showing = true; this.t = Math.min(6.5, 2.6 + n.text.length / 24);
   }
-  clear() { this.queue = []; this.showing = false; this.el.classList.add("hidden"); }
+  clear() { this.queue = []; this.showing = false; this.fading = false; this.el.classList.add("hidden"); this.el.classList.remove("out"); }
 }

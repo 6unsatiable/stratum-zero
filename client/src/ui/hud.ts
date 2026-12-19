@@ -82,6 +82,9 @@ export class Hud {
   private packGrid = h("div", { class: "packgrid" });
   private cashRow = h("div", { class: "cashrow" });
   private packKey = "";
+  private chipCash = h("b", { class: "pchipcash" }, "$0");
+  private packCount = h("span", { class: "pcount" });
+  private packOpenT = 0;
   // top
   private floorEl = h("div", { class: "floorinfo" });
   private collapseEl = h("div", { class: "collapse" });
@@ -139,7 +142,9 @@ export class Hud {
       this.hotbar.append(root); this.slotEls.push({ root, icon, cnt, key });
     }
     this.hotbar.append(this.itemName);
-    this.packEl.append(h("div", { class: "packh" }, h("span", { class: "k" }, "PACK"), h("span", { class: "pcount" })), this.packGrid, this.cashRow);
+    // phones: the pack is a small corner chip (PACK n/m + carried cash) that expands on tap and folds itself away again
+    this.packEl.append(h("div", { class: "packh", role: this.mobile ? "button" : undefined, "aria-expanded": "false" }, h("span", { class: "k" }, "PACK"), this.packCount, this.chipCash), this.packGrid, this.cashRow);
+    if (this.mobile) this.packEl.addEventListener("click", () => this.togglePack());
     this.collapseEl.append(h("div", { class: "cbar" }, this.collapseFill), this.collapseTxt);
     this.promptEl.append(h("span", { class: "pk" }, "E"), h("span", { class: "pt" }));
     this.downEl.append(this.downTitle, h("div", { class: "dbar" }, this.downBar), this.downSub);
@@ -147,7 +152,7 @@ export class Hud {
       this.floorEl, this.collapseEl, this.roster, this.net, this.toasts, this.card, this.downEl, this.conn, this.vitals, this.hotbar, this.packEl);
   }
   mount(parent: HTMLElement) { parent.append(this.el); }
-  show(v: boolean) { this.el.classList.toggle("hidden", !v); if (!v) { this.subs.textContent = ""; this.toasts.textContent = ""; this.lastTier = 0; this.setTarget(null); } }
+  show(v: boolean) { this.el.classList.toggle("hidden", !v); if (!v) { this.togglePack(false); this.subs.textContent = ""; this.toasts.textContent = ""; this.lastTier = 0; this.setTarget(null); } }
 
   private setText(key: string, el: HTMLElement, v: string) { if (this.cache.get(key) !== v) { this.cache.set(key, v); el.textContent = v; } }
   private setStyle(key: string, el: HTMLElement, prop: string, v: string) { const k = key + prop; if (this.cache.get(k) !== v) { this.cache.set(k, v); el.style.setProperty(prop, v); } }
@@ -241,6 +246,7 @@ export class Hud {
     this.updatePack(s);
 
     // top
+    this.setStyle("fn", this.el, "--floor", `"${Math.max(0, Math.round(s.floor))}"`); // objective line's F<n> tag
     this.setText("floor", this.floorEl, `FLOOR ${s.floor}  ${s.biomeName}`);
     const cf = Math.max(0, Math.min(1, s.collapse));
     this.setStyle("cf", this.collapseFill, "width", `${cf * 100}%`);
@@ -351,9 +357,15 @@ export class Hud {
         if (sl?.itemId) c.append(itemIcon(sl.itemId));
         this.packGrid.append(c);
       }
-      (this.packEl.querySelector(".pcount") as HTMLElement).textContent = `${s.pack.length}/${s.packCap}`;
+      this.packCount.textContent = `${s.pack.length}/${s.packCap}`;
     }
     this.tweenCash(s.carried, s.banked);
+    if (this.packOpenT > 0 && (this.packOpenT -= this.dtLast) <= 0) this.togglePack(false);
+  }
+  private togglePack(open = !this.packEl.classList.contains("open")) {
+    this.packEl.classList.toggle("open", open);
+    this.packEl.firstElementChild?.setAttribute("aria-expanded", String(open));
+    this.packOpenT = open ? 7 : 0;
   }
 
   // cash count-up tween, +$ popups and the BANKED card
@@ -376,11 +388,12 @@ export class Hud {
       const sh = this.cashShown, d = t[key] - sh[key];
       sh[key] = reduce || Math.abs(d) < 1 ? t[key] : sh[key] + d * k;
       const txt = money(sh[key]); const el = this.cashEls[key];
-      if (el.textContent !== txt) el.textContent = txt;
+      if (el.textContent !== txt) { el.textContent = txt; if (key === "c") this.chipCash.textContent = txt; }
       el.classList.toggle("tick", Math.abs(d) >= 1);
     }
   }
   private popup(text: string, near: HTMLElement) {
+    if (this.mobile && !this.packEl.classList.contains("open")) near = this.chipCash; // cash row is folded away: pop from the chip
     const r = near.getBoundingClientRect(), hr = this.el.getBoundingClientRect();
     const d = h("div", { class: "cashpop" }, text);
     d.style.left = `${r.left - hr.left}px`; d.style.top = `${r.top - hr.top}px`;
