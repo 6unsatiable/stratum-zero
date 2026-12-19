@@ -16,7 +16,7 @@ import { isKicked, setPlayerIp, setPublic } from "./social/rooms";
 
 patchConsole();
 installProcessGuards();
-import { handleAccountsRequest } from "./accounts/http";
+import { handleAccountsRequest, clientIp } from "./accounts/http";
 
 const PORT = Number(process.env.PORT ?? 8080);
 /** Comma-separated list of allowed browser origins (the PUBLIC origin, as the browser sends it, also behind a proxy). */
@@ -62,8 +62,8 @@ function getOrCreateRoom(code: string): GameRoom | null {
 wss.on("connection", (ws: WebSocket, req) => {
   counters.connections++;
   if (wss.clients.size > MAX_CONNECTIONS) { counters.rejections++; ws.close(1013, "Server busy"); return; }
-  const fwd = TRUST_PROXY ? String(req.headers["x-forwarded-for"] ?? "").split(",")[0]?.trim() : "";
-  const ip = fwd || req.socket.remoteAddress || "?";
+  // same resolver as the HTTP API: X-Real-IP / the LAST X-Forwarded-For hop (set by our own proxy). The FIRST XFF entry is client-supplied and spoofable.
+  const ip = clientIp(req);
   if (MAX_CONN_PER_IP > 0) {
     const n = (ipCounts.get(ip) ?? 0) + 1;
     if (n > MAX_CONN_PER_IP) { ws.close(1013, "Too many connections"); return; }

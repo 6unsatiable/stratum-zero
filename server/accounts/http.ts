@@ -6,8 +6,8 @@ import { accounts, type AccountService } from "./service";
 
 const MAX_BODY = 4 * 1024;
 
-export interface Limits { authMax: number; authWindowMs: number; registerMax: number; registerWindowMs: number; apiMax: number; apiWindowMs: number }
-export const DEFAULT_LIMITS: Limits = { authMax: 10, authWindowMs: 60_000, registerMax: 5, registerWindowMs: 3600_000, apiMax: 120, apiWindowMs: 60_000 };
+export interface Limits { authMax: number; authWindowMs: number; registerMax: number; registerWindowMs: number; apiMax: number; apiWindowMs: number; /** password attempts per username across all IPs (slows distributed brute force) */ userMax?: number; userWindowMs?: number }
+export const DEFAULT_LIMITS: Limits = { authMax: 10, authWindowMs: 60_000, registerMax: 5, registerWindowMs: 3600_000, apiMax: 120, apiWindowMs: 60_000, userMax: 20, userWindowMs: 900_000 };
 
 class RateLimiter {
   private hits = new Map<string, number[]>();
@@ -93,6 +93,7 @@ export function createAccountsHandler(svc: () => AccountService, limits: Limits 
       }
       case "/api/login": case "/api/key-login": {
         if (!rl.allow(`auth:${ip}`, limits.authMax, limits.authWindowMs)) return send(res, 429, { error: "Too many attempts, try later" });
+        if (path === "/api/login" && typeof body.username === "string" && !rl.allow(`user:${body.username.toLowerCase().slice(0, 32)}`, limits.userMax ?? 20, limits.userWindowMs ?? 900_000)) return send(res, 429, { error: "Too many attempts, try later" });
         const r = path === "/api/login" ? await s.login(body.username, body.password) : s.keyLogin(body.key);
         return r.ok ? send(res, 200, out(r)) : send(res, r.status, { error: r.error });
       }

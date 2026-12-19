@@ -12,10 +12,22 @@ import type { AccountMeta } from "./store";
 /** Resolve a join's session token. Returns the account id bound (or "" for guest), or null if the account is already in this room. */
 export function bindJoin(room: GameRoom, p: Player, sessionToken: string | undefined): { ok: true } | { ok: false; reason: string } {
   const a = sessionToken ? accounts().accountFor(sessionToken) : undefined;
-  if (a) for (const q of room.players.values()) if (q.accountId === a.id) return { ok: false, reason: "This account is already in the room" };
+  if (a) {
+    for (const q of room.players.values()) if (q.accountId === a.id) return { ok: false, reason: "This account is already in the room" };
+    // One live seat per account across ALL rooms: two rooms resuming the same run save would both pay it out (cash/loot dupe).
+    const live = seats.get(a.id);
+    if (live && live.room.players.get(live.player.id) === live.player) {
+      if (live.player.connected) return { ok: false, reason: "This account is already in another room" };
+      live.room.removePlayer(live.player); // a disconnected ghost still holding the seat: free it now
+    }
+    seats.set(a.id, { room, player: p });
+  }
   accounts().bind(p, a);
   return { ok: true };
 }
+const seats = new Map<string, { room: GameRoom; player: Player }>();
+/** The player's slot was freed for good (grace expired, left, kicked): release its account seat so the account can join elsewhere. */
+export function releaseSeat(p: Player) { if (p.accountId && seats.get(p.accountId)?.player === p) seats.delete(p.accountId); }
 
 export function sendProfile(room: GameRoom, p: Player) { room.send(p, accounts().profileFor(p)); }
 
