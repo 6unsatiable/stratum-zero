@@ -291,7 +291,7 @@ export class MusicEngine {
     this.buildAreaScenes(E);
     // ── ELEVATOR: calm-but-uneasy lullaby ──
     E("elev", "arp", 3.5, 8, (t) => this.elevArp(t), { first: [0.4, 1.5] });
-    E("elev", "elevpad", 14, 26, (t) => { const r = 48 + this.trans, d = this.pick<number>([[0, 40], [4, 20], [-3, 20], [2, 20]]); for (const k of [0, 4]) this.bow("elev", t, mf(r + this.semi(LYDIAN, d + k)), 3, 0.045, 3.5, 5, this.rr(-0.3, 0.3)); }, { first: [0.5, 3] });
+    E("elev", "elevpad", 14, 26, (t) => { const r = 48 + this.trans, d = this.pick<number>([[0, 40], [4, 20], [-3, 20], [2, 20]]); for (const k of [0, 4]) this.bow("elev", t, mf(r + this.semi(LYDIAN, d + k)), 3, 0.045, 3.5, 5, this.rr(-0.3, 0.3)); this.bow("elev", t, mf(r - 12 + this.semi(LYDIAN, d)), 3, 0.06, 3.5, 5, 0); /* sub root so the lullaby stays bass-led on every seed */ }, { first: [0.5, 3] });
     E("elev", "ting", 20, 42, (t) => { this.bellS("elev", t, mf(84 + this.trans - this.pick<number>([[0, 2], [5, 2], [7, 2]])), 2.5, 0.05, this.rr(-0.5, 0.5)); }, { first: [6, 14] });
     // ── CHASE: Foreman — heavy irregular percussion, low bowed ostinato, risers ──
     E("chase", "bar", 0, 0, (t) => this.chaseBar(t), { first: [0.05, 0.1], thr: 0.15 });

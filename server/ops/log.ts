@@ -10,6 +10,10 @@ function ser(v: unknown): unknown {
   return v;
 }
 
+// A parent that exits first (test harness, `| head`, journald restart) closes our pipes; the shutdown log lines then fail with "write EPIPE".
+// That is harmless noise, so swallow it instead of letting it become an uncaught 'error' event.
+for (const st of [process.stdout, process.stderr]) st.on("error", (e: NodeJS.ErrnoException) => { if (e.code !== "EPIPE") throw e; });
+
 export function log(level: Level, msg: string, fields?: Record<string, unknown>) {
   if (ORDER[level] < threshold) return;
   const rec: Record<string, unknown> = { ts: new Date().toISOString(), level, msg };

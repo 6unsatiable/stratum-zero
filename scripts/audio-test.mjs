@@ -18,6 +18,7 @@ const root = resolve(here, "..");
 const args = process.argv.slice(2);
 const OUT = args.includes("--out") ? args[args.indexOf("--out") + 1] : join(root, ".audio-test");
 const QUICK = args.includes("--quick");
+const ONLY = args.includes("--only") ? args[args.indexOf("--only") + 1] : ""; // only the music_* jobs whose name contains this (fast iteration on one scene)
 const AREA = args.includes("--area"); // only the area scenes + jolt (fast iteration): skips the generic music/sfx matrix and the long generative checks
 mkdirSync(OUT, { recursive: true });
 const require = createRequire(import.meta.url);
@@ -112,7 +113,7 @@ const check = (name, m, opt) => {
   if (opt.minBass !== undefined && m.bassFrac < opt.minBass) bad.push(`not bass-heavy (${(m.bassFrac * 100).toFixed(0)}% < 250 Hz)`);
   if (bad.length) fails.push(`${name}: ${bad.join(", ")}`);
 };
-for (const [name, state] of AREA ? [] : musicJobs) {
+for (const [name, state] of AREA ? [] : ONLY ? musicJobs.filter((j) => j[0].includes(ONLY)) : musicJobs) {
   const r = await page.evaluate((j) => window.render(j), { kind: "music", seconds: S, state });
   const L = dec(r.L), R = dec(r.R), m = analyse(L, R, r.sr); rows.push({ name, ...m, ms: r.ms, nodes: r.nodes, rt: r.ms / 1000 / S });
   writeFileSync(join(OUT, `${name}.wav`), wav(L, R, r.sr));
@@ -121,6 +122,7 @@ for (const [name, state] of AREA ? [] : musicJobs) {
   if (r.nodes > 90) fails.push(`${name}: ${r.nodes} static nodes (mobile budget 90)`);
   if (r.peakVoices > 18) fails.push(`${name}: ${r.peakVoices} simultaneous voices (> mobile cap 18)`);
 }
+if (ONLY) { await browser.close(); console.log(rows.map((r) => `${r.name} bass ${(r.bassFrac * 100).toFixed(0)}% centroid ${r.centroid.toFixed(0)} peak ${r.peakDb.toFixed(1)}`).join("\n"), fails.length ? "\nFAIL:\n  " + fails.join("\n  ") : "\nONLY PASS"); process.exit(fails.length ? 1 : 0); }
 for (const [name, secs, fn, a] of AREA ? sfxJobs.filter((j) => j[0] === "fx_foreman_roar") : sfxJobs) {
   const r = await page.evaluate((j) => window.render(j), { kind: "sfx", seconds: secs, fn, args: a, biome: "timber_shafts" });
   const L = dec(r.L), R = dec(r.R), m = analyse(L, R, r.sr); rows.push({ name, ...m, ms: r.ms });
