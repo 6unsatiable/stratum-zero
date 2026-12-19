@@ -285,7 +285,7 @@ export class GameRoom {
     if (!this.gate(p, msg.t === "action" && msg.kind === "ping" ? "ping" : msg.t)) return;
     if (isSocialMsg(msg)) { handleSocial(this, p, msg); return; }
     if (this.pause.on) { // frozen world: nothing may change it (pings, picks, drops, trades, votes, lift buttons); input is queued, closing a trade panel is harmless
-      if (msg.t === "action" || msg.t === "hotbar" || msg.t === "drop" || msg.t === "elevator" || msg.t === "card_vote" || (msg.t === "trade" && msg.op !== "close")) return;
+      if (msg.t === "action" || msg.t === "hotbar" || msg.t === "drop" || msg.t === "inv_move" || msg.t === "inv_split" || msg.t === "inv_sort" || msg.t === "elevator" || msg.t === "card_vote" || (msg.t === "trade" && msg.op !== "close")) return;
     }
     switch (msg.t) {
       case "ping_keepalive": this.send(p, { t: "pong_keepalive", ts: msg.ts }); return;

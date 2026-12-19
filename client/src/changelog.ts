@@ -101,7 +101,8 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Changed",
         "items": [
-          "Loot pop & tier glints + Contracts framing (G2e): floor loot now scales glint colour and size across 4 value tiers (0xfff0c0 -> 0xffe3b0 -> 0xffb347 -> 0xffd23a) with a 0.28 s spawn pop-in, and mutators are surfaced as CONTRACTS (HAZARD TERMS) with live payout multiplier summary in modeSelect.ts / lobby.ts."
+          "Loot pop & tier glints + Contracts framing (G2e): floor loot now scales glint colour and size across 4 value tiers (0xfff0c0 -> 0xffe3b0 -> 0xffb347 -> 0xffd23a) with a 0.28 s spawn pop-in, and mutators are surfaced as CONTRACTS (HAZARD TERMS) with live payout multiplier summary in modeSelect.ts / lobby.ts.",
+          "Dread Card pixel-art emblems, numerals, and hazard seals on the exit draft cards (client/src/ui/cardArt.ts, cardArt.css)."
         ]
       }
     ]

@@ -660,7 +660,7 @@ export class Game {
     if (!this.roomPause) this.pausedSince = now;
     this.roomPause = { by: m.by, byMe: m.byId === this.selfId, left: m.left, autoAt: m.until > 0 ? now + m.until : 0, countdownAt: m.cd ? now + m.cd : 0 };
     this.pause.setRoom(this.roomPause);
-    if (!this.pause.visible) { this.pause.show(true); this.input.exitPointerLock(); }
+    if (!this.pause.visible) { this.closeInventory(false); this.pause.show(true); this.input.exitPointerLock(); }
     this.updateBlocking();
   }
   /** Resume: game-time deadlines that kept ticking on the wall clock are pushed back by the time the room stood still. */
@@ -944,6 +944,7 @@ export class Game {
 
   private showPause() {
     if (this.mode !== "run") return;
+    this.closeInventory(false); // a paused world must not accept inventory moves (the server also drops inv_* while frozen)
     this.pause.show(true); this.input.exitPointerLock(); this.updateBlocking();
     // opening the menu asks the server to pause the whole room (only while alive; the server also enforces the co-op limits and answers with `paused` or a notice)
     if (!this.roomPause && this.snap?.self.state === "alive") { this.pauseReq = true; this.net.pause(true); }
@@ -996,6 +997,7 @@ export class Game {
       if (e.code === "KeyP" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !this.modal.isOpen && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement | null)?.tagName ?? "")) { if (this.pause.visible) this.resume(); else if (!this.shell.blocking) this.showPause(); return; }
       // E closes panels too: the browser's native Esc (pointer-lock exit / fullscreen exit) is not always ours to use.
       if (e.code === "KeyE" && !e.repeat && !this.pause.visible && !this.modal.isOpen) {
+        if (this.inv.isOpen) { this.closeInventory(); return; }
         if (this.trade.noteOpen) { this.trade.hideNote(); return; }
         if (this.trade.isOpen && !this.uiBlock) { this.net.trade("close"); return; }
       }
@@ -1005,6 +1007,9 @@ export class Game {
         if (e.code === "Escape") { this.net.trade("close"); return; }
         if (this.trade.key1to9(e.code)) return;
       }
+      // Esc with keyboard.lock active (fullscreen) is delivered as a key and does NOT release the mouse, so it must open the pause menu itself;
+      // without the lock the browser eats Esc and onLockChange opens it. Never while any panel owns Esc (handled above) or while the world is blocked.
+      if (e.code === "Escape" && !e.repeat && !this.uiBlock && !this.inv.isOpen && !this.tradeOpen && !this.trade.noteOpen && !this.elevatorOpen && !this.shell.wheel.open && document.pointerLockElement === this.canvas) { this.showPause(); return; }
       if (this.elevatorOpen && !e.repeat && !this.uiBlock) {
         if (e.code === "KeyB") this.net.send({ t: "elevator", choice: "bank" });
         else if (e.code === "KeyN") this.net.send({ t: "elevator", choice: "push" });
