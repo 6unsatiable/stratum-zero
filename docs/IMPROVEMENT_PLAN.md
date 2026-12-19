@@ -1,6 +1,6 @@
 # STRATUM ZERO - Improvement Plan (v0.6.0 -> "100x")
 
-Status: draft from the director, uncommitted. Source: 7 critic reviews plus the owner's 5 field reports.
+Status: wave 1 (B01-B11, B13, B16, B17, B21, B23, B25) merged in 0.7.0; remaining rows open. Source: 7 critic reviews plus the owner's 5 field reports.
 Paths come from the critics' reading of the code. Verify with grep before editing; do not trust them blindly.
 
 ## 1. Verdict (blunt)
@@ -25,31 +25,31 @@ Lane: C = claude, G = gemini. HOT = touches shared/protocol.ts, server/rooms/Gam
 
 | id | title | why | I | E | score | lane | paths | deps |
 |---|---|---|---|---|---|---|---|---|
-| B01 | Held-item pose and pickup-button text overflow (owner 1) | Player holds some items wrongly; pickup text runs off the button. First thing every player sees. | 9 | 2 | 4.5 | G | client/src/world/characterMesh.ts, client/src/ui/ui.css | none |
-| B02 | Props are walk-through (owner 2) | Solid props must block movement, in shared code so prediction matches the server. | 9 | 3 | 3.0 | C | shared/movement.ts, shared/features.ts, client/src/engine/prediction.ts | none |
-| B03 | Mates and reflections show held item (owner 3) | Needs a field on the replicated player state, then rendering on remote avatars. | 8 | 3 | 2.7 | C (state) + G (render) | HOT: shared/protocol.ts, server/rooms/state.ts, client/src/game/game.ts; G: characterMesh.ts | B01 for the render |
-| B04 | X (close) button on all text boxes (owner 4) | Boxes with no dismiss are a trap, worst on phone. | 8 | 2 | 4.0 | G | client/src/ui/ui.css, hud.ts / overlays.ts / helpUi.ts | none |
-| B05 | Button overlay on top of the trade window (owner 5) | z-index/layout bug blocks the trade UI. | 8 | 2 | 4.0 | G | client/src/ui/tradePanel.ts, client/src/ui/ui.css | none |
-| B06 | Scare-window UI suppression | Hide toasts, tips and extra HUD when a hostile is near or just seen; queue them for later. | 9 | 2 | 4.5 | G | client/src/ui/hud.ts, client/src/game/hints.ts, client/src/ui/screens.css | none |
-| B07 | Newbie grace on floor 1 | An idle new player died in 49 s on floor 1. Hold hostile spawns until the player has moved and looted. | 8 | 2 | 4.0 | C | server/systems/director.ts, server/systems/pacing.ts, shared/horror.ts | none |
-| B08 | Unnamed first sight ("something", no bar) | Name, bar and lore tip kill the unknown. Reveal on first hit, bestiary after the run. | 7 | 2 | 3.5 | G | client/src/ui/hud.ts, client/src/game/journal.ts | B06 (same file, same package) |
-| B09 | Ground shadow blobs for monsters and players | Billboards float. A dithered blob shadow anchors them. | 7 | 2 | 3.5 | G | client/src/world/entityVisuals.ts, characterMesh.ts | none |
-| B10 | Directional damage arcs and capped hurt wash | Flat red wash tells nothing. Arc toward the attacker, wash capped near 35%. | 9 | 3 | 3.0 | G | client/src/fx/feedback.ts, new client/src/ui/damageArc.ts, ui.css | none |
-| B11 | Light is the resource (cone, range, darker ambient) | Scarce light is the genre. Narrow the cone with battery, darker per-theme ambient. | 9 | 3 | 3.0 | G | client/src/engine/renderer.ts, client/src/fx/atmosphere.ts | none; tuning numbers go in new client/src/fx/lightTuning.ts |
+| B01 | Held-item pose and pickup-button text overflow (owner 1) **[DONE 0.7.0, merged to integ7]** | Player holds some items wrongly; pickup text runs off the button. First thing every player sees. | 9 | 2 | 4.5 | G | client/src/world/characterMesh.ts, client/src/ui/ui.css | none |
+| B02 | Props are walk-through (owner 2) **[DONE 0.7.0, merged to integ7]** | Solid props must block movement, in shared code so prediction matches the server. | 9 | 3 | 3.0 | C | shared/movement.ts, shared/features.ts, client/src/engine/prediction.ts | none |
+| B03 | Mates and reflections show held item (owner 3) **[DONE 0.7.0, merged to integ7]** | Needs a field on the replicated player state, then rendering on remote avatars. | 8 | 3 | 2.7 | C (state) + G (render) | HOT: shared/protocol.ts, server/rooms/state.ts, client/src/game/game.ts; G: characterMesh.ts | B01 for the render |
+| B04 | X (close) button on all text boxes (owner 4) **[DONE 0.7.0, merged to integ7]** | Boxes with no dismiss are a trap, worst on phone. | 8 | 2 | 4.0 | G | client/src/ui/ui.css, hud.ts / overlays.ts / helpUi.ts | none |
+| B05 | Button overlay on top of the trade window (owner 5) **[DONE 0.7.0, merged to integ7]** | z-index/layout bug blocks the trade UI. | 8 | 2 | 4.0 | G | client/src/ui/tradePanel.ts, client/src/ui/ui.css | none |
+| B06 | Scare-window UI suppression **[DONE 0.7.0, merged to integ7]** | Hide toasts, tips and extra HUD when a hostile is near or just seen; queue them for later. | 9 | 2 | 4.5 | G | client/src/ui/hud.ts, client/src/game/hints.ts, client/src/ui/screens.css | none |
+| B07 | Newbie grace on floor 1 **[DONE 0.7.0, merged to integ7]** | An idle new player died in 49 s on floor 1. Hold hostile spawns until the player has moved and looted. | 8 | 2 | 4.0 | C | server/systems/director.ts, server/systems/pacing.ts, shared/horror.ts | none |
+| B08 | Unnamed first sight ("something", no bar) **[DONE 0.7.0, merged to integ7]** | Name, bar and lore tip kill the unknown. Reveal on first hit, bestiary after the run. | 7 | 2 | 3.5 | G | client/src/ui/hud.ts, client/src/game/journal.ts | B06 (same file, same package) |
+| B09 | Ground shadow blobs for monsters and players **[DONE 0.7.0, merged to integ7]** | Billboards float. A dithered blob shadow anchors them. | 7 | 2 | 3.5 | G | client/src/world/entityVisuals.ts, characterMesh.ts | none |
+| B10 | Directional damage arcs and capped hurt wash **[DONE 0.7.0, merged to integ7]** | Flat red wash tells nothing. Arc toward the attacker, wash capped near 35%. | 9 | 3 | 3.0 | G | client/src/fx/feedback.ts, new client/src/ui/damageArc.ts, ui.css | none |
+| B11 | Light is the resource (cone, range, darker ambient) **[DONE 0.7.0, merged to integ7]** | Scarce light is the genre. Narrow the cone with battery, darker per-theme ambient. | 9 | 3 | 3.0 | G | client/src/engine/renderer.ts, client/src/fx/atmosphere.ts | none; tuning numbers go in new client/src/fx/lightTuning.ts |
 | B12 | Floor Rule cards (seeded rule per floor) | Data-only rules (Flooded, Dead Air, Sleepers...) multiply floors x rules x mutators. | 9 | 3 | 3.0 | C | shared/constants.ts, shared/mutators.ts, GameRoom.ts (banner hook) | after B03 on GameRoom.ts |
-| B13 | Haptics map and Settings toggle | One vibrate call in the whole client. Cheapest "feels real" win on Android. | 6 | 2 | 3.0 | G | new client/src/fx/haptics.ts, fx/juice.ts, game/prefs.ts, ui/settingsUi.ts | none |
+| B13 | Haptics map and Settings toggle **[DONE 0.7.0, merged to integ7]** | One vibrate call in the whole client. Cheapest "feels real" win on Android. | 6 | 2 | 3.0 | G | new client/src/fx/haptics.ts, fx/juice.ts, game/prefs.ts, ui/settingsUi.ts | none |
 | B14 | Real blackout (hear-only set-piece) | Blackout today is a dim screen plus a caption. Make it dark, audio-only, with a moved prop. | 8 | 3 | 2.7 | G | fx/atmosphere.ts, engine/audio.ts, audio/sfx.ts | after B11 (atmosphere.ts) |
 | B15 | Foreman telegraph (you hear him coming) | Dust, lamp buzz, tremor scaled by distance, then 3 s silence before the burst. | 8 | 3 | 2.7 | G | fx/atmosphere.ts, audio/music.ts, audio/enemies.ts | after B14 |
-| B16 | Phone HUD diet and viewmodel framing | Toasts stack on a tiny screen; the pickaxe is cropped off the right edge. | 8 | 3 | 2.7 | G | hud.ts, screens.css, characterMesh.ts (VM_SCALE, VM_PUSH_Z) | B01, B06 |
-| B17 | Per-biome colour ramp (LUT in the dither blit) | Floors 1/4/9 all read as grey. A per-biome palette gives each identity. | 8 | 3 | 2.7 | G | client/src/engine/renderer.ts (blit), new client/src/fx/biomePalettes.ts | none |
+| B16 | Phone HUD diet and viewmodel framing **[DONE 0.7.0, merged to integ7]** | Toasts stack on a tiny screen; the pickaxe is cropped off the right edge. | 8 | 3 | 2.7 | G | hud.ts, screens.css, characterMesh.ts (VM_SCALE, VM_PUSH_Z) | B01, B06 |
+| B17 | Per-biome colour ramp (LUT in the dither blit) **[DONE 0.7.0, merged to integ7]** | Floors 1/4/9 all read as grey. A per-biome palette gives each identity. | 8 | 3 | 2.7 | G | client/src/engine/renderer.ts (blit), new client/src/fx/biomePalettes.ts | none |
 | B18 | Typed context pings | One yellow diamond for everything. Enemy/loot/door/going-here/need-lamp. | 8 | 3 | 2.7 | C | HOT: protocol.ts, GameRoom.ts, validate.ts, game.ts | B03 |
 | B19 | 60-second scripted opening beat | Nothing scares or rewards in the first minute. Flicker, chain, glint, one glimpse. | 8 | 3 | 2.7 | C | server/systems/director.ts, pacing.ts, fx/atmosphere.ts hook | B07, B14 |
 | B20 | Squad HUD cards and Clasp prompt | Mate hp, down timer, held item, revive progress; surface Clasp. | 8 | 3 | 2.7 | G | hud.ts, ui.css, recap.ts | B03 |
-| B21 | Fix the blown-out lamp wall (falloff, AO, albedo) | The lit wall is a flat grey slab. Give it form. | 8 | 3 | 2.7 | G | renderer.ts (Headlamp), world/textures.ts, world/meshBuilder.ts | B11 |
+| B21 | Fix the blown-out lamp wall (falloff, AO, albedo) **[DONE 0.7.0, merged to integ7]** | The lit wall is a flat grey slab. Give it form. | 8 | 3 | 2.7 | G | renderer.ts (Headlamp), world/textures.ts, world/meshBuilder.ts | B11 |
 | B22 | Rank-track screen plus hub name-tag overlap fix | 60 ranks of unlocks are invisible; the tag overlaps the CHARACTER tab at 390px. | 5 | 2 | 2.5 | G | ui/hubPanels.ts, hubPanels.css, hubScene.ts | none |
-| B23 | Enemy hit-flash and stagger lean | Enemies show no hit reaction. A 90 ms white flash plus lean sells every swing. | 7 | 3 | 2.3 | G | world/entityVisuals.ts, world/monsterAnim.ts | B09 |
+| B23 | Enemy hit-flash and stagger lean **[DONE 0.7.0, merged to integ7]** | Enemies show no hit reaction. A 90 ms white flash plus lean sells every swing. | 7 | 3 | 2.3 | G | world/entityVisuals.ts, world/monsterAnim.ts | B09 |
 | B24 | Recap that says DESCEND AGAIN | A 49 s death shows 13 stat tiles. Show killer, loss, one tip, one big retry. | 7 | 3 | 2.3 | G | ui/recap.ts, screens.css, game/runTracker.ts | none |
-| B25 | Training cut to 4 do-steps plus contextual hints | 5 of 10 steps just explain; the card fights the capture prompt. | 7 | 3 | 2.3 | G | game/tutorial.ts, game/hints.ts, ui/helpUi.ts | B06 |
+| B25 | Training cut to 4 do-steps plus contextual hints **[DONE 0.7.0, merged to integ7]** | 5 of 10 steps just explain; the card fights the capture prompt. | 7 | 3 | 2.3 | G | game/tutorial.ts, game/hints.ts, ui/helpUi.ts | B06 |
 | B26 | Solo second-wind | Solo down = wipe. One earned second chance per run. | 7 | 3 | 2.3 | C | HOT: GameRoom.ts (wipe check), pacing.ts, shared/horror.ts | B07 |
 | B27 | Dread Cards 9 -> 30 with tags and set bonuses | Cards are tuning dials. Tags and stacking give builds. | 7 | 3 | 2.3 | C | shared/constants.ts (CARDS), ui/cards.ts | none |
 | B28 | Company Quota / contract per descent | Gives Bank-vs-Push a number to argue about. | 9 | 4 | 2.25 | C | HOT: shared/constants.ts, GameRoom.ts, protocol.ts, ui/objective.ts | B12 |

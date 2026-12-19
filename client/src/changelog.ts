@@ -3,6 +3,44 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.7.0",
+    "date": "2026-12-19",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Merge review: HUD scare-window no longer hides or defers critical warn alerts (down / bleeding / empty / timber / foreman); only info toasts, tips and unlock cards wait. Scares Soft/Off now also drop the hurt desaturate pulse and phantom damage arcs (real hits keep a toned-down directional arc), and Off silences the heartbeat haptic. hudCalm and combatFeedback client tests are now part of npm test -w client.",
+          "Phone HUD buttons and toasts (SQD, CHAT, pause II, headlamp, unlock/mark toasts, tip bars) now hide cleanly while trade, workbench, altar, wall note, or elevator panels are open (body.panel-open) so nothing overlaps modal panels in portrait (390x844), landscape (844x390), or desktop (1280x720).",
+          "Touch interact button labels now shorten long prompts (Take Quartz Cluster, Elevator dead: restore ..., Trade with the Lamplighter, Locked: needs the ...) and clamp cleanly inside .sz-interact with overflow: hidden so text never spills outside the button at 844x390 or 390x844.",
+          "Added visible, touch-sized (>= 44×44 px) × close buttons (plus tap-outside and Esc dismissal where missing) across popups and cards: wall note cards (#note-card), modal headers (Journal, Bestiary, Settings, Controls & Rules), trade/bench/altar panels, pause menu, confirm dialogs, contextual tip bars, training cards, unlock reveals, and the quick-chat wheel.",
+          "Solid floor props now block movement consistently on both server and client: added deterministic shared/props.ts shared by shared/movement.ts, meshBuilder.ts, featureVisuals.ts, and server/systems/loot.ts so crates, barrels, tall coal slabs, consoles, lift posts, alcove tables, machine-shop machines/benches, pump tanks, locker dens, breaker panels, and mid-run stalls (trader, workbench, altar) have matching solid colliders while leaving corridor centerlines clear and preserving floor layout hashes; non-solid floor debris (rocks, fallen timber, low rubble) stays visibly low and step-overable.",
+          "Teammates and mirror/water reflections now show each miner's currently held hotbar item and update live on hotbar switch: added optional held?: string (real shared hotbar item only, omitted when empty) to snapshot.players, synced Avatar.setHeld for both remote players and selfAvatar, fixed the third-person holding arm direction and item grips, and taught MirrorRig to rebuild proxies when a tracked avatar's held item changes.",
+          "First-person viewmodel item poses across all 28 items: removed the intrusive vertical left-arm grab on one-handed items (pickaxe, shovel, road_flare, smoke_flare, med_kit), fixed the two-handed left shoulder angle for sledgehammer and blast_charge, oriented survey_compass, mine_log, gem_geode, and ore_chunk toward the camera, scaled small handhelds for readability, and scaled grip root X offsets with aspect ratio so melee tools stay in frame in portrait (390x844), landscape (844x390), and desktop (1280x720)."
+        ]
+      },
+      {
+        "title": "Changed",
+        "items": []
+      },
+      {
+        "title": "Added",
+        "items": [
+          "Ground blob shadows under every monster and remote player: one instanced mesh (+1 draw call, no lights), dithered by the existing blit.",
+          "Monsters flash white for 90 ms and lean back briefly when their HP drops (client-side, no protocol change; misses never flash).",
+          "Newbie grace (B07): on floor 1, accounts/guests with fewer than 3 completed runs get no director spawns or hostile AI until they travel 15 m, pick up an item, or 90 s pass; the first hostile hit lands at 40% and the first Husk sleeps until a player is within 10 m. Veterans and floors 2+ unchanged."
+        ]
+      },
+      {
+        "title": "Visuals",
+        "items": [
+          "Look pass: headlamp is now a resource (new fx/lightTuning.ts): below 50% battery the cone narrows, dims and flickers, below 30% a hard 3.5-6 m range cap; spot decay 1.5 gives lit walls a visible falloff; ambient bases lowered (about 4-5).",
+          "Per-biome 5-stop colour ramps (fx/biomePalettes.ts) applied in the existing dither blit (uniforms, no extra pass); __stratum debug via Renderer.setPalette(false).",
+          "Lamp wall: darker wall albedo plus baked top/bottom/edge occlusion in wall textures so lit walls show form."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.6.1",
     "date": "2026-12-19",
     "sections": [
@@ -257,8 +295,7 @@ export const CHANGELOG: ChangelogRelease[] = [
         "items": [
           "Monorepo skeleton with shared schemas, seeded deterministic level generation and shared movement sim.",
           "Authoritative 20 Hz server with split-reality systems and all enemy archetypes.",
-          "Vite and Three.js client with a low-res dithered renderer, input and audio engines.",
-          "Newbie grace (B07): on floor 1, accounts/guests with fewer than 3 completed runs get no director spawns or hostile AI until they travel 15 m, pick up an item, or 90 s pass; the first hostile hit lands at 40% and the first Husk sleeps until a player is within 10 m. Veterans and floors 2+ unchanged."
+          "Vite and Three.js client with a low-res dithered renderer, input and audio engines."
         ]
       }
     ]
