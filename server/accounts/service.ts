@@ -101,12 +101,12 @@ export class AccountService {
   }
 
   /** Snapshot a player's run progress for later resume. */
-  checkpoint(p: Player, runId: string, runSeed: number, floor: number, carried: number, mode: RunMode = "normal", dailyId?: string) {
+  checkpoint(p: Player, runId: string, runSeed: number, floor: number, carried: number, mode: RunMode = "normal", dailyId?: string, cards: readonly string[] = [], tier = 0, mutators: readonly string[] = []) {
     if (!p.accountId) return;
     const a = this.store.get(p.accountId);
     if (!a) return;
     const copy = (l: InventorySlot[]) => l.map((s) => ({ itemId: s.itemId, count: s.count }));
-    a.run = { runId, runSeed, floor, mode, dailyId, hp: Math.round(p.hp), lucidity: Math.round(p.lucidity), hotbar: copy(p.hotbar), pack: copy(p.pack), banked: p.banked, carried, savedAt: Date.now() };
+    a.run = { runId, runSeed, floor, mode, dailyId, hp: Math.round(p.hp), lucidity: Math.round(p.lucidity), hotbar: copy(p.hotbar), pack: copy(p.pack), banked: p.banked, carried, cards: cards.length ? [...cards] : undefined, tier: tier || undefined, mutators: mutators.length ? [...mutators] : undefined, savedAt: Date.now() };
     this.store.touch();
   }
 

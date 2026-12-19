@@ -1,4 +1,5 @@
 import { modeSelectEl } from "./modeSelect";
+
 import { UPGRADES, ITEMS, type CharacterConfig, type LobbyPlayer } from "@stratum/shared";
 import { meta } from "../game/meta";
 import type { HubScene, StageEntry } from "../game/hubScene";
@@ -7,8 +8,12 @@ import { h, clear, money } from "./dom";
 import { itemIcon } from "./icons";
 import { isMobileDevice } from "../engine/device";
 import { Social } from "./social";
+
 import { account } from "../net/account";
 import { rankChip, ordersPanel, mutatorChips } from "./hubPanels";
+
+/** Hub run-setup disclosure state (module-level so it survives lobby re-renders). */
+let runSetupOpen = false;
 
 export interface RoomView { code: string; hostId: string; selfId: string; players: LobbyPlayer[]; public?: boolean; /** mutators the host picked (server echo) */ mutators?: string[] }
 export interface LobbyCallbacks {
@@ -234,7 +239,10 @@ export class Lobby {
     return h("div", { class: "play" },
       rankChip(account.loggedIn),
       h("label", { class: "field" }, h("span", null, "Miner name"), this.nameIn),
-      h("div", { class: "blurb" }, "Seven minutes of rock above your head. Something wrong in the dark beside you. Bank what you can carry and trust your squad - not your eyes."),
+      h("div", { class: "blurb" }, "Nine minutes of rock above your head. Something wrong in the dark beside you. Bank what you can carry and trust your squad - not your eyes."),
+      // Solo starts honour the same run setup as a room host (mode, Dread tier, mutators); without this the solo button could only ever start a plain campaign
+      h("details", { class: "runsetup", open: runSetupOpen, on: { toggle: (e: Event) => { runSetupOpen = (e.target as HTMLDetailsElement).open; } } },
+        h("summary", null, "Run setup: mode, Dread, mutators"), modeSelectEl()),
       busy ? h("div", { class: "busy" }, h("span", { class: "spin" }), busy) : null,
       meta.resume ? h("button", { class: "btn primary big", id: "resume-btn", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.resume(); } } }, `Resume Run (Floor ${meta.resume.floor})`) : null,
       h("button", { class: `btn big${meta.resume ? "" : " primary"}`, type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.solo(); } } }, meta.resume ? "New Solo Descent" : "Solo Descent"),

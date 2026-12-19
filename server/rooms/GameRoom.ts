@@ -11,7 +11,12 @@ import {
   EMPTY_SLOT, carriedValue, createPlayer, packCapFor, pingRange, resetPlayerForRun, round2, sprintCostMult, staminaRegenMult,
   type Barricade, type LightZone, type NoiseEvent, type Player, type SnapshotEntity, type SnapshotMsg, type WorldItem,
 } from "./state";
+<<<<<<< HEAD
 import { allowedTier, beginRun, bindJoin, checkpointAll, checkpointOne, handleProfileMsg, releaseSeat, sendProfile, settleRun } from "../accounts/roomHooks";
+=======
+import { accounts } from "../accounts/service";
+import { allowedTier, beginRun, bindJoin, checkpointAll, checkpointOne, handleProfileMsg, sendProfile, settleRun } from "../accounts/roomHooks";
+>>>>>>> claude/sweep-flow
 import { maxHpFor } from "./state";
 import { EnemyManager } from "../systems/enemyAI";
 import { bankCarried, dropCrate, dropItem, pickupLocked, extractPayout, populateFloor, promptForItem, tryPickup, PICKUP_RANGE } from "../systems/loot";
@@ -301,11 +306,12 @@ export class GameRoom {
     this.weekly = !resume && weekly && mode === "daily";
     beginRun(this, p, mode, resume, this.weekly); // mode/seed/floor (or the host's saved run), restored players (+ loadout start item), per-run stats
     this.weekly = this.weekly && this.mode === "daily";
-    this.tier = resume ? 0 : allowedTier(p, tier, this.mode, this.weekly);
-    // run mutators: unknown / locked (host account rank) / conflicting ids are dropped; daily/weekly runs use the day's fixed set (P6 seam); resume keeps none (run saves do not carry them yet)
-    this.mutators = resume ? [] : resolveRunMutators(this, mutators, p.accountId ? profileRank(p.meta.profile) : 0);
+    const saved = resume ? accounts().runOf(p) : undefined; // a resumed run keeps the Dread tier and mutators it was started with
+    this.tier = saved ? Math.max(0, Math.min(3, saved.tier ?? 0)) : allowedTier(p, tier, this.mode, this.weekly);
+    // run mutators: unknown / locked (host account rank) / conflicting ids are dropped; daily/weekly runs use the day's fixed set (P6 seam)
+    this.mutators = resolveRunMutators(this, saved ? saved.mutators ?? [] : mutators, p.accountId ? profileRank(p.meta.profile) : 0);
     this.mutatorFlags = mutatorFlagsFor(this.mutators);
-    for (const q of this.players.values()) { q.stats.mutators = [...this.mutators]; q.stats.squadSize = this.players.size; q.stats.weekly = this.weekly || undefined; }
+    for (const q of this.players.values()) { q.stats.tier = this.tier; /* beginRun stamped the PREVIOUS run's tier: Dread achievements and the maxTier unlock gate read this */ q.stats.mutators = [...this.mutators]; q.stats.squadSize = this.players.size; q.stats.weekly = this.weekly || undefined; }
     resetEvolution(this);
     this.phase = "run";
     this.startFloor();
@@ -642,10 +648,11 @@ export class GameRoom {
     }
     const feat = this.world.interactFor(p);
     if (feat) return { kind: "feature", feat };
+    // the exit/elevator panel outranks a handshake: a squad gathers in the exit room, and the descend key must not be eaten by "Clasp hands"
+    if (this.inExit(p)) return { kind: "exit" };
     for (const o of this.players.values()) {
       if (o !== p && o.state === "alive" && Math.hypot(o.x - p.x, o.z - p.z) < 1.8 && this.claspReady(p, o)) return { kind: "clasp", target: o };
     }
-    if (this.inExit(p)) return { kind: "exit" };
     return null;
   }
 

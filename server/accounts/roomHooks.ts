@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { WEEKLY_TIER, dailyId, dailySeed, weeklyId, weeklySeed, type RunMode, type RunStats } from "@stratum/shared";
+import { CARD_BY_ID, WEEKLY_TIER, dailyId, dailySeed, weeklyId, weeklySeed, type RunMode, type RunStats } from "@stratum/shared";
 import { carriedValue, resetPlayerForRun, type Player } from "../rooms/state";
 import { addToHotbar } from "../systems/loot";
 import { allowedTierFor, startItemFor } from "./progression";
@@ -66,6 +66,7 @@ export function beginRun(room: GameRoom, host: Player, mode: RunMode, resume: bo
   if (save) {
     room.runId = save.runId; room.runSeed = save.runSeed; room.floor = save.floor;
     room.mode = save.mode ?? "normal"; room.dailyId = save.dailyId;
+    room.cards = (save.cards ?? []).filter((id) => CARD_BY_ID.has(id)).slice(0, 40); // a resumed run keeps the Dread Cards it already took
   } else {
     room.runId = newRunId(); room.floor = 1; room.mode = mode;
     room.dailyId = mode === "daily" ? dailyId() : undefined;
@@ -77,6 +78,7 @@ export function beginRun(room: GameRoom, host: Player, mode: RunMode, resume: bo
     else grantStartItem(q); // the account's equipped loadout item (rank-clamped server-side); a resumed run keeps its saved inventory
   }
   room.meta.startRun(room.mode, room.dailyId);
+  if (save) for (const q of room.players.values()) q.stats.cards = [...room.cards];
 }
 
 /** Persist every account player's run state (call at floor start, after Bank, on elevator choice). */
@@ -85,7 +87,7 @@ export function checkpointAll(room: GameRoom): void {
   for (const p of room.players.values()) checkpointOne(room, p);
 }
 export function checkpointOne(room: GameRoom, p: Player): void {
-  if (room.phase === "run" && p.accountId) accounts().checkpoint(p, room.runId, room.runSeed, room.floor, carriedValue(p), room.mode, room.dailyId);
+  if (room.phase === "run" && p.accountId) accounts().checkpoint(p, room.runId, room.runSeed, room.floor, carriedValue(p), room.mode, room.dailyId, room.cards, room.tier, room.mutators);
 }
 
 /** Run over: credit cash + persist the career server-side and clear run saves. Returns achievement ids newly unlocked on the account. */

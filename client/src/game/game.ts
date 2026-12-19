@@ -158,6 +158,8 @@ export class Game {
   private flickerT = 6;
   private dustT = 0;
   private watchUntil = 0;
+  /** the campaign bottom (floor 12): the elevator offers no PUSH there */
+  private floorFinal = false;
   private elevData: ElevatorData | null = null; private elevAt = 0;
   private pings: Ping[] = [];
   private fakeAmmo: number | undefined;
@@ -323,7 +325,7 @@ export class Game {
     this.pause.onSettings = () => this.openSettings();
     this.pause.onHelp = () => this.openHelp();
     this.pause.onLeave = () => {
-      void this.shell.confirm.ask("Abandon descent?", "You will leave the mine. Unbanked loot is lost and your squad carries on without you.", "Abandon", "Stay").then((ok) => { if (ok) { this.pause.show(false); this.leaveRoom(); } else this.updateBlocking(); });
+      void this.shell.confirm.ask("Abandon descent?", account.loggedIn ? "You will leave the mine. Your run is saved: Resume Run picks it up from the start of this floor. Your squad carries on without you." : "You will leave the mine. Guests cannot resume: unbanked loot is lost and your squad carries on without you.", "Abandon", "Stay").then((ok) => { if (ok) { this.pause.show(false); this.leaveRoom(); } else this.updateBlocking(); });
     };
     this.modal.onClose = () => { this.updateBlocking(); const r = this.modalReturn; this.modalReturn = null; if (r && document.contains(r)) r.focus({ preventScroll: true }); };
     this.pauseBtn.addEventListener("click", () => this.showPause());
@@ -559,7 +561,7 @@ export class Game {
       case "reality_result": this.onReality(m); break;
       case "elevator_state":
         if (m.open && !this.elevData?.open) this.shell.hintElevator();
-        this.elevData = { open: m.open, floor: m.floor, banked: m.banked, carried: m.carried, multiplier: m.multiplier }; this.elevAt = performance.now();
+        this.elevData = { open: m.open, floor: m.floor, banked: m.banked, carried: m.carried, multiplier: m.multiplier, final: this.floorFinal }; this.elevAt = performance.now();
         break;
       case "cards_offer": if (this.mode === "run") this.cardDraft.show(m, this.selfId, new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string]))); break;
       case "run_end": this.cardDraft.hide(); this.onRunEnd(m); break;
@@ -629,7 +631,7 @@ export class Game {
     this.interpP.clear(); this.interpE.clear();
     this.snap = null; this.barricades.clear(); this.pings = []; this.elevData = null;
     const level = generateLevel(m.seed, m.floor);
-    this.level = level; this.floor = m.floor; this.floorSeed = m.seed; this.hasElevator = m.hasElevator; this.needsBreaker = !!m.breaker; this.floorT = 0; this.theme = (() => { const t = THEMES.find((x) => x.id === m.theme); return t ? { fogColor: t.fog } : null; })(); this.objective.reset();
+    this.level = level; this.floor = m.floor; this.floorSeed = m.seed; this.hasElevator = m.hasElevator; this.floorFinal = !!m.final; this.needsBreaker = !!m.breaker; this.floorT = 0; this.theme = (() => { const t = THEMES.find((x) => x.id === m.theme); return t ? { fogColor: t.fog } : null; })(); this.objective.reset();
     const biome = (["timber_shafts", "seepage", "sub_basalt", "scribble_core"].includes(m.biome) ? m.biome : biomeForFloor(m.floor)) as Biome;
     this.biome = biome;
     this.renderer.applyBiome(this.scene, biome);
@@ -650,7 +652,7 @@ export class Game {
     this.prevSim = [m.spawn[0], m.spawn[2]]; this.lastRender = [m.spawn[0], m.spawn[2]];
     this.yaw = this.openingYaw(level, m.spawn[0], m.spawn[2]); this.pitch = 0; this.acc = 0; this.auto = null;
     this.camera.position.set(m.spawn[0], EYE_HEIGHT, m.spawn[2]);
-    this.hud.floorCard(m.floor, biome, (m.mode === "daily" ? `DAILY ${m.dailyId} - ` : m.mode === "endless" ? "ENDLESS - " : m.final ? "THE BOTTOM - " : "") + (m.breaker ? "Restore the elevator breaker" : m.hasElevator ? "Find the Freight Elevator" : "Find the Descent Lift"));
+    this.hud.floorCard(m.floor, biome, (m.mode === "daily" ? `DAILY ${m.dailyId} - ` : m.mode === "endless" ? "ENDLESS - " : m.final ? "THE BOTTOM - " : "") + (m.breaker ? (m.hasElevator ? "Restore the elevator breaker" : "Restore the breaker to unlock the lift") : m.hasElevator ? "Find the Freight Elevator" : "Find the Descent Lift"));
     if (!first) this.hud.notice(`Floor ${m.floor}`, "info");
     this.hud.evolution(m.evo?.tier ?? m.tier ?? 0); // one-line flavour per tier change (carries no spawn info)
     if (!isMobileDevice) { try { this.input.requestPointerLock(); } catch { /* needs a gesture */ } }

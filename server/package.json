@@ -19,6 +19,7 @@
     "test:security": "tsx test/security.ts",
     "test:rank": "tsx test/rank.ts",
     "bench": "tsx test/netbench.ts",
+    "test:flow": "tsx test/flow.ts",
     "test:leak": "tsx test/leak.ts"
   },
   "dependencies": {

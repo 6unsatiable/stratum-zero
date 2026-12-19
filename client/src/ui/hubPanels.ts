@@ -43,9 +43,11 @@ export function ordersPanel(): HTMLElement | null {
 }
 
 /** Mutator picker: collapsed chip row with a score multiplier; expands to a grid of 44px toggles. Max 3, locked ones show their rank. */
+/** Picker disclosure state lives at module level: the lobby re-renders on every roster/profile message and used to snap the picker shut mid-selection. */
+let pickerOpen = false;
 export function mutatorPicker(onChange?: (ids: string[]) => void): HTMLElement {
   const root = h("div", { class: "mutpick" });
-  let open = false, note = "";
+  let note = "";
   const paint = () => {
     clear(root);
     const rank = meta.progress.rank;
@@ -53,12 +55,12 @@ export function mutatorPicker(onChange?: (ids: string[]) => void): HTMLElement {
     picked = prunePicks(picked, rank, cat);
     const mult = scoreMultOf(picked, cat);
     const today = meta.today?.mutators ?? [];
-    root.append(h("button", { class: `mp-head${open ? " open" : ""}`, type: "button", "aria-expanded": String(open), on: { click: () => { open = !open; note = ""; paint(); } } },
+    root.append(h("button", { class: `mp-head${pickerOpen ? " open" : ""}`, type: "button", "aria-expanded": String(pickerOpen), on: { click: () => { pickerOpen = !pickerOpen; note = ""; paint(); } } },
       h("span", { class: "k" }, "MUTATORS"),
       h("span", { class: "mp-sum" }, picked.length ? picked.map((id) => cat.find((m) => m.id === id)?.name ?? id).join(" + ") : "none"),
       h("b", { class: `mp-mult${picked.length ? " on" : ""}` }, multText(mult))));
     if (today.length) root.append(h("div", { class: "mp-today" }, "Today: " + today.map((id) => cat.find((m) => m.id === id)?.name ?? unlockName(id)).join(" + ")));
-    if (!open) return;
+    if (!pickerOpen) return;
     const grid = h("div", { class: "mp-grid" });
     for (const m of cat) grid.append(chip(m, rank));
     root.append(grid, h("div", { class: "hint mp-note" }, note || `Pick up to ${MAX_PICKED_MUTATORS}. Harder run, bigger cash and xp payout (max x3).`));
