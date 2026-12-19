@@ -3,6 +3,10 @@ import { mulberry32, ENEMY_STATS, type CharacterConfig, type EnemyId, type ItemV
 import { Avatar, buildItemModel, type ItemModel } from "./characterMesh";
 import { generateTexture } from "./textures";
 import { inkState } from "../engine/renderer";
+import { quality } from "../fx/quality";
+import { drawOccupant } from "./occupantVisual";
+import { DenLayer, type DenLike } from "./denVisuals";
+import { poseFor, deathPose, canonAnim, defaultDurMs, isThreatAnim, mutationLook, mutHas, MUT, poseCanvasPlan, buildPoseCanvas, type AnimKind, type MutationLook, type Pose, type PoseCanvasKind } from "./monsterAnim";
 
 /**
  * 2.5D charcoal/ink billboards (procedurally drawn on canvas, 4-8 FPS stepped animation with jagged jitter),
@@ -19,6 +23,8 @@ import { inkState } from "../engine/renderer";
 export interface EntityView {
   id: string; archetype: EnemyId; scope?: "shared" | "private"; pos: Vec3; yaw: number; anim?: string; frame?: number;
   hp?: number; maxHp?: number; disguise?: string; alert?: number; staggered?: boolean; boss?: boolean;
+  /** mutation bitmask (bit = mutation idx), 1 elite / 2 apex, ms of tell remaining (see shared/protocol snapshot entity) */
+  mu?: number; el?: number; tl?: number;
 }
 
 // ───────────────────────── sprite drawing ─────────────────────────
@@ -36,7 +42,6 @@ const SPECS: Record<EnemyId, Spec> = {
   grinning_man: { w: 1.4, h: 2.1, cw: 128, ch: 256, frames: 5, fps: 5, jitter: 0.03 },
   spiral_hound: { w: 1.8, h: 1.2, cw: 128, ch: 128, frames: 6, fps: 8, jitter: 0.05 },
   foreman: { w: 1.9, h: 3.4, cw: 128, ch: 256, frames: 5, fps: 4, jitter: 0.025 },
-  // P0 placeholder (compile only): P7 replaces this with the real Occupant art (occupantVisual.ts).
   occupant: { w: 1.5, h: 2.6, cw: 128, ch: 256, frames: 5, fps: 9, jitter: 0.06 },
 };
 
@@ -215,7 +220,7 @@ function drawMarks(g: G, f: number, base: Rng, j: Rng) {
 const DRAW: Record<EnemyId, (g: G, f: number, base: Rng, j: Rng) => void> = {
   shadow_tall: drawShadowTall, eye_cluster: drawEyeCluster, static_husk: drawHusk, mimic: drawSpider,
   whisperer: drawMarks, grinning_man: drawGrinner, spiral_hound: drawHound, foreman: drawForeman,
-  occupant: drawShadowTall, // P0 placeholder (compile only), replaced by P7
+  occupant: drawOccupant,
 };
 
 /** Draw one frame of an archetype's ink sketch onto a fresh canvas (journal / bestiary UI reuses the in-game art). */
@@ -234,7 +239,7 @@ function canvasTex(c: HTMLCanvasElement): THREE.CanvasTexture {
   return t;
 }
 /** Stronger silhouette (ink rim) + a second hatch layer in the lower body, clipped to the sprite alpha. */
-function enrich(src: HTMLCanvasElement, j: Rng): HTMLCanvasElement {
+function enrich(src: HTMLCanvasElement, j: Rng, soft = false): HTMLCanvasElement {
   const W = src.width, H = src.height, c = document.createElement("canvas"); c.width = W; c.height = H;
   const g = c.getContext("2d")!;
   const rim = document.createElement("canvas"); rim.width = W; rim.height = H; const rg = rim.getContext("2d")!;
@@ -247,6 +252,7 @@ function enrich(src: HTMLCanvasElement, j: Rng): HTMLCanvasElement {
   for (const [dx, dy] of [[-o, 0], [o, 0], [0, -o], [0, o], [-o, -o], [o, o], [-o, o], [o, -o]] as Pt[]) rg.drawImage(src, dx, dy);
   rg.globalCompositeOperation = "source-in"; rg.fillStyle = "#050506"; rg.fillRect(0, 0, W, H);
   g.drawImage(rim, 0, 0); g.drawImage(src, 0, 0);
+  if (soft) return c; // the Occupant keeps its smooth mask: rim only, no extra body hatching
   g.globalCompositeOperation = "source-atop";
   g.strokeStyle = "rgba(4,4,6,0.34)"; g.lineWidth = 1.4; g.lineCap = "round";
   for (let k = -H; k < W + H; k += 5) { const y0 = H * 0.42 + j() * 6; g.beginPath(); g.moveTo(k, y0); g.lineTo(k - (H - y0) * 0.7 + (j() - 0.5) * 4, H); g.stroke(); }
@@ -286,7 +292,7 @@ function makeFrames(arch: EnemyId): THREE.CanvasTexture[] {
     const g = c.getContext("2d")!;
     DRAW[arch](g, f, mulberry32(seed), mulberry32(seed + (f + 1) * 977));
     if (arch === "whisperer") { out.push(canvasTex(c)); continue; }
-    const base = enrich(c, mulberry32(seed + f * 31));
+    const base = enrich(c, mulberry32(seed + f * 31), arch === "occupant");
     out.push(canvasTex(base));
     out.push(canvasTex(shiver(base, f))); // in-between "shiver" frame: doubles the animation set
   }
@@ -310,11 +316,13 @@ function glintTexture(): THREE.CanvasTexture {
 /** Lambert billboard material with emissive highlights (white chalk, eyes, searchlight stay visible in the dark). */
 function spriteMaterial(): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ transparent: false, alphaTest: 0.3, fog: false, side: THREE.DoubleSide, emissive: 0x16161b });
-  const glow = { value: 0.55 };
-  m.userData.glow = glow;
+  const glow = { value: 0.55 }, fade = { value: 1 };
+  m.userData.glow = glow; m.userData.fade = fade;
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uGlow = glow;
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uGlow;")
+    sh.uniforms.uGlow = glow; sh.uniforms.uFade = fade;
+    // stipple fade (interleaved-gradient noise): no transparency, so no sorting / blending cost and it matches the dithered look
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uGlow;\nuniform float uFade;")
+      .replace("#include <alphatest_fragment>", "#include <alphatest_fragment>\n if (uFade < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > uFade) discard;")
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * smoothstep(0.55, 0.9, dot(diffuseColor.rgb, vec3(0.333))) * uGlow + diffuseColor.rgb * 0.3 + vec3(0.02, 0.02, 0.026);");
   };
   m.customProgramCacheKey = () => "sprite";
@@ -322,7 +330,9 @@ function spriteMaterial(): THREE.MeshLambertMaterial {
 }
 
 // ───────────────────────── EntityRenderer ─────────────────────────
-interface SpriteVis { kind: "sprite"; arch: EnemyId; mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial; seed: number; jx: number; jy: number; jr: number; js: number; lastStep: number; born: number; lastPos: Vec3; scope: string; glints?: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; nx: number; ny: number }>; blink?: number; haze?: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial } }
+interface Deco { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }
+interface Ghost { arch: EnemyId; mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial; t: number; dur: number; dir: 1 | -1; pos: Vec3; apex: boolean; dust: number; seed: number }
+interface SpriteVis { kind: "sprite"; arch: EnemyId; animRaw: string; animKind: AnimKind; animSince: number; animDur: number; ceilY: number; ember?: Deco; mark?: Deco; ashAt: number; mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial; seed: number; jx: number; jy: number; jr: number; js: number; lastStep: number; born: number; lastPos: Vec3; scope: string; glints?: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; nx: number; ny: number }>; blink?: number; haze?: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial } }
 interface AvatarVis { kind: "avatar"; avatar: Avatar; cfgKey: string; spider?: SpriteVis; born: number; lastPos: Vec3; jit: number; scope: string }
 interface MarkVis { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; life: number; max: number; vx?: number; vz?: number; smear?: boolean }
 interface WhispVis { kind: "whisper"; ghost?: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }; group: THREE.Group; marks: MarkVis[]; spawn: number; lastPos: Vec3; scope: string; born: number }
@@ -369,9 +379,18 @@ export class EntityRenderer {
   private lock = 0;
   private notes: MarkVis[] = [];
   private hazeTex = radialTexture([[0, "rgba(170,176,190,0.5)"], [0.5, "rgba(120,126,140,0.18)"], [1, "rgba(90,95,110,0)"]]);
+  private fwd = new THREE.Vector3();
+  private lowTier = quality.level === "low";
+  private poseTex = new Map<EnemyId, Map<PoseCanvasKind, THREE.CanvasTexture>>();
+  private markTexs: THREE.CanvasTexture[] = [];
+  private ghosts: Ghost[] = [];
+  private recentDeaths: Array<{ x: number; z: number; until: number }> = [];
+  /** Den props (lockers / vents / doorways) for the Occupant; see denVisuals.ts. Wire fx den_tell / den_open to `denTell` / `denOpen`. */
+  readonly dens: DenLayer;
 
   constructor() {
     this.group.name = "entities";
+    this.dens = new DenLayer(this.group, { dust: (pos, n) => this.dissolve(pos, "graphite", n) });
     for (let i = 0; i < 2; i++) { const l = new THREE.PointLight(0xff5a2a, 0, 10, 2); this.group.add(l); this.lights.push({ light: l, k: 0, src: -1 }); }
     const max = 220;
     const geo = new THREE.BufferGeometry();
@@ -432,6 +451,9 @@ export class EntityRenderer {
     for (const t of this.markTex) s.add(t);
     for (const t of this.ghostTex) s.add(t);
     s.add(this.hazeTex); if (this.smearTex) s.add(this.smearTex);
+    for (const m of this.poseTex.values()) for (const t of m.values()) s.add(t);
+    for (const t of this.markTexs) s.add(t);
+    for (const t of this.dens.ownedTextures()) s.add(t);
     return s;
   }
   dissolve(pos: Vec3, kind: "chalk" | "graphite" | "spark" = "chalk", count = 46) {
@@ -471,16 +493,18 @@ export class EntityRenderer {
     return { mesh, mat };
   }
   private releaseSprite(arch: EnemyId, s: { mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial }) {
-    s.mesh.visible = false;
+    s.mesh.visible = false; (s.mat.userData.fade as { value: number }).value = 1; s.mat.color.setScalar(1);
     let arr = this.pool.get(arch); if (!arr) { arr = []; this.pool.set(arch, arr); }
     arr.push(s);
   }
   private removeEntity(id: string, dissolveFx: boolean) {
     const v = this.ents.get(id); if (!v) return;
     if (dissolveFx) this.dissolve(v.lastPos, v.kind === "sprite" && v.arch === "eye_cluster" ? "graphite" : "chalk");
-    else if (v.kind === "sprite" && v.scope !== "private" && this.camera && Math.hypot(v.lastPos[0] - this.camera.position.x, v.lastPos[2] - this.camera.position.z) < 9) {
+    else if (v.kind === "sprite" && v.scope !== "private" && this.camera && Math.hypot(v.lastPos[0] - this.camera.position.x, v.lastPos[2] - this.camera.position.z) < 9
+      && !this.recentDeaths.some((d) => d.until > this.t && Math.hypot(d.x - v.lastPos[0], d.z - v.lastPos[2]) < 3)) {
       this.dissolve(v.lastPos, "graphite", 34); this.dissolve(v.lastPos, "chalk", 12); // death: ink bursts apart
     }
+    if (v.kind === "sprite") { for (const d of [v.ember, v.mark]) if (d) { d.mesh.removeFromParent(); d.mat.dispose(); } v.ember = v.mark = undefined; }
     if (v.kind === "sprite") { v.glints?.forEach((gl) => { gl.mesh.removeFromParent(); gl.mat.dispose(); }); v.glints = undefined; if (v.haze) { v.haze.mesh.removeFromParent(); v.haze.mat.dispose(); v.haze = undefined; } }
     if (v.kind === "sprite") this.releaseSprite(v.arch, { mesh: v.mesh, mat: v.mat });
     else if (v.kind === "avatar") { v.avatar.dispose(); if (v.spider) this.releaseSprite("mimic", { mesh: v.spider.mesh, mat: v.spider.mat }); }
@@ -495,6 +519,8 @@ export class EntityRenderer {
     const cam = this.camera?.position;
     const seen = new Set<string>();
     this.lightSrc.length = 0;
+    const fwd = this.fwd;
+    if (this.camera) this.camera.getWorldDirection(fwd);
     for (const e of entities) {
       seen.add(e.id);
       let v = this.ents.get(e.id);
@@ -506,6 +532,11 @@ export class EntityRenderer {
       const age = this.t - v.born;
       if (v.kind === "whisper") { this.updateWhisper(v, e, dt, cam); continue; }
       const yawToCam = cam ? Math.atan2(cam.x - e.pos[0], cam.z - e.pos[2]) : 0;
+      let watched = false;
+      if (cam && mutHas(e.mu, MUT.hollow)) { // local gaze within 30 degrees of the monster (the server tracks every player's gaze; this is the local tell)
+        const dx = e.pos[0] - cam.x, dz = e.pos[2] - cam.z, L = Math.hypot(dx, dz) || 1, fl = Math.hypot(fwd.x, fwd.z) || 1;
+        watched = (dx * fwd.x + dz * fwd.z) / (L * fl) > 0.866;
+      }
       if (v.kind === "avatar") {
         const cfgKey = e.disguise ?? "";
         const cfg = this.players.get(cfgKey) ?? DEFAULT_CFG;
@@ -517,45 +548,13 @@ export class EntityRenderer {
         continue;
       }
       // sprite
-      const frames = this.framesFor(v.arch);
-      const fps = spec.fps * (e.staggered ? 1.6 : 1) * (1 + (e.alert ?? 0) * 0.3);
-      const step = Math.floor(this.t * fps);
-      const idx = (step + (e.frame ?? 0) + v.seed) % frames.length;
-      v.mat.map = frames[idx]!;
-      v.mat.needsUpdate = false;
-      if (step !== v.lastStep) {
-        v.lastStep = step;
-        const jm = spec.jitter * (e.staggered ? 2.5 : 1) * (1 + (e.alert ?? 0));
-        v.jx = (Math.random() - 0.5) * jm * 2; v.jy = (Math.random() - 0.5) * jm; v.jr = (Math.random() - 0.5) * jm * 1.6; v.js = 1 + (Math.random() - 0.5) * jm * 1.4;
-      }
-      const m = v.mesh;
-      const camD = cam ? Math.hypot(cam.x - e.pos[0], cam.z - e.pos[2]) : 5;
-      const farK = 1 + Math.min(1, Math.max(0, (camD - 5) / 15)) * 0.7; // larger at distance: a 15-20 m shape must still read as a person-sized threat
-      v.mat.color.setScalar(1 - Math.min(1, Math.max(0, (camD - 4) / 26)) * 0.3); // replaces fog (off for sprites): fades, never vanishes
-      const attacking = !!e.anim && /attack|lunge|strike/.test(e.anim);
-      const alert = Math.max(e.alert ?? 0, attacking ? 1 : 0);
-      const sizeK = e.archetype === "shadow_tall" ? 1 + alert * 0.1 : 1;
-      m.position.set(e.pos[0] + Math.cos(yawToCam) * v.jx, e.pos[1] + v.jy, e.pos[2] - Math.sin(yawToCam) * v.jx);
-      m.rotation.set(0, yawToCam, v.jr + (attacking ? Math.sin(this.t * 50) * 0.03 : 0));
-      const pk = Math.min(1, age * 3.2), pop = pk < 1 ? 1 + 2.2 * Math.pow(pk - 1, 3) + 1.2 * Math.pow(pk - 1, 2) : 1; // ease-out-back overshoot on spawn
-      const lunge = attacking ? 1 : 0;
-      const bossK = e.boss ? 1.5 : 1;
-      m.scale.set(spec.w * v.js * pop * bossK * farK * (1 - lunge * 0.1), spec.h * v.js * sizeK * pop * bossK * farK * (1 + lunge * 0.12), 1);
-      this.updateHaze(v, spec, pop * bossK * farK, yawToCam, camD, alert);
-      if (attacking && cam) { const k = 0.3 * (0.5 + 0.5 * Math.sin(this.t * 22)); m.position.x += (cam.x - e.pos[0]) * k * 0.08; m.position.z += (cam.z - e.pos[2]) * k * 0.08; }
-      if (v.arch === "eye_cluster") { m.position.y = e.pos[1] + 0.2; }
-      if (v.arch === "spiral_hound") m.position.y += 0.02;
-      if (v.arch === "grinning_man") m.position.y += 0.06 + Math.sin(this.t * 1.6) * 0.03;
-      v.mat.emissive.setScalar(0.085 + Math.min(1, Math.max(0, (camD - 6) / 12)) * 0.14);
-      (v.mat.userData.glow as { value: number }).value = 0.5 + alert * 0.9 + (e.archetype === "foreman" ? 0.6 : 0) + Math.min(1, Math.max(0, (camD - 6) / 10)) * 0.9; // brighter with distance: pale figure against dark walls
-      // hallucinations flicker occasionally
-      m.visible = !(HALLUCINATIONS.has(v.arch) && v.scope === "private" && Math.sin(this.t * 13 + v.seed) * Math.sin(this.t * 3.1) > 0.97);
-      this.updateGlints(v, e, alert, yawToCam, pop);
-      if (e.archetype === "foreman") this.lightSrc.push({ pos: new THREE.Vector3(e.pos[0], 1.9, e.pos[2]), color: 0xffa030, intensity: 28, dist: 13, id: e.id });
+      this.updateSprite(v, e, spec, dt, age, yawToCam, cam, watched);
     }
     for (const id of [...this.ents.keys()]) if (!seen.has(id)) { const v = this.ents.get(id)!; this.removeEntity(id, v.scope === "private" && v.lastPos != null && HALLUCINATIONS.has(v.kind === "sprite" ? v.arch : "whisperer")); }
     inkState.edge += (this.lock - inkState.edge) * Math.min(1, dt * (this.lock > inkState.edge ? 3 : 1.2)); this.lock = 0;
     this.updateNotes(dt);
+    this.updateGhosts(dt, cam);
+    this.dens.update(dt);
     this.syncItems(items, dt);
     this.updateLights(dt);
     this.updateParticles(dt);
@@ -575,24 +574,228 @@ export class EntityRenderer {
     } else {
       const s = this.takeSprite(e.archetype);
       if ((e.scope ?? "shared") !== "private") { this.dissolve(pos, "graphite", 16); }
-      v = { kind: "sprite", arch: e.archetype, mesh: s.mesh, mat: s.mat, seed: seed % 7, jx: 0, jy: 0, jr: 0, js: 1, lastStep: -1, born: this.t, lastPos: pos, scope: e.scope ?? "shared" };
+      v = { kind: "sprite", arch: e.archetype, animRaw: "\u0000", animKind: "walk", animSince: this.t, animDur: 1000, ceilY: 2.3, ashAt: 0, mesh: s.mesh, mat: s.mat, seed: seed % 7, jx: 0, jy: 0, jr: 0, js: 1, lastStep: -1, born: this.t, lastPos: pos, scope: e.scope ?? "shared" };
     }
     this.ents.set(e.id, v);
     return v;
   }
 
-  private updateHaze(v: SpriteVis, spec: Spec, k: number, yaw: number, camD: number, alert: number) {
+  // ───── pose layer ─────
+  /** Low render tier: fewer pose canvases (tell + stagger only), no strike smear, no death canvases. */
+  setLowTier(low: boolean) { this.lowTier = low; }
+  private poseTexture(arch: EnemyId, kind: PoseCanvasKind): THREE.CanvasTexture | null {
+    if (arch === "whisperer" || !poseCanvasPlan(this.lowTier).includes(kind)) return null;
+    let m = this.poseTex.get(arch); if (!m) { m = new Map(); this.poseTex.set(arch, m); }
+    let t = m.get(kind);
+    if (!t) {
+      const fr = this.framesFor(arch);
+      const src = fr[kind === "tell2" ? Math.min(2, fr.length - 1) : 0]?.image as HTMLCanvasElement | undefined;
+      if (!src || !src.width) return null;
+      t = canvasTex(buildPoseCanvas(src, kind, arch.length * 977)); m.set(kind, t);
+    }
+    return t;
+  }
+  private disposePose() {
+    for (const m of this.poseTex.values()) for (const t of m.values()) t.dispose();
+    this.poseTex.clear();
+    for (const t of this.markTexs) t.dispose(); this.markTexs.length = 0;
+    for (const g of this.ghosts) { g.mesh.removeFromParent(); g.mat.dispose(); }
+    this.ghosts.length = 0; this.recentDeaths.length = 0;
+  }
+  /** Floor swap: free pose canvases, mark textures and ghosts (frames stay cached) and clear the den props. Call before building the next floor. */
+  resetFloor() {
+    this.disposePose(); this.dens.clear();
+  }
+  private markTexture(level: 1 | 2): THREE.CanvasTexture {
+    let t = this.markTexs[level - 1];
+    if (!t) {
+      const c = document.createElement("canvas"); c.width = 128; c.height = 24; const g = c.getContext("2d")!;
+      g.strokeStyle = level === 2 ? "#ff6a50" : CHALK; g.lineCap = "round"; g.lineWidth = level === 2 ? 3 : 2.4;
+      let sd = 17 + level; const r = () => ((sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0) / 4294967296);
+      for (let ln = 0; ln < level; ln++) {
+        const y = level === 2 ? 6 + ln * 11 : 12; g.beginPath(); g.moveTo(6, y + (r() - 0.5) * 2);
+        for (let x = 14; x <= 122; x += 12) g.lineTo(x, y + (r() - 0.5) * 3);
+        g.stroke();
+      }
+      t = canvasTex(c); this.markTexs[level - 1] = t;
+    }
+    return t;
+  }
+
+  // ───── den + death fx entry points (wired by game.ts / fx registry) ─────
+  buildDens(list: readonly DenLike[]) { this.dens.build(list); }
+  denTell(id: number | string, ms: number) { this.dens.tell(id, ms); }
+  denOpen(id: number | string, variant?: number) { this.dens.open(id, variant); }
+  /**
+   * fx `mon_death`: a pooled ghost sprite plays the death over 900 ms (apex 2 s): collapses, tilts, band-shifts and stipple-fades while graphite dust
+   * rises. Max 4 live ghosts (oldest finishes immediately). Returns the duration in ms so the caller can pair a lamp flicker with an apex death.
+   */
+  deathFx(pos: Vec3, yaw: number, archetype: string, el = 0): number {
+    const arch = archetype as EnemyId;
+    if (!(arch in SPECS) || arch === "whisperer" || arch === "occupant") return 0;
+    const apex = el === 2, dur = apex ? 2000 : 900;
+    if (this.ghosts.length >= 4) { const g = this.ghosts.shift()!; this.releaseSprite(g.arch, g); }
+    const s = this.takeSprite(arch);
+    this.ghosts.push({ arch, mesh: s.mesh, mat: s.mat, t: 0, dur, dir: yaw >= 0 ? 1 : -1, pos: [pos[0], pos[1], pos[2]], apex, dust: 0, seed: Math.floor(Math.abs(pos[0] * 31 + pos[2] * 17)) % 7 });
+    this.dissolve(pos, "graphite", this.lowTier ? 12 : 20); if (!this.lowTier) this.dissolve(pos, "chalk", 6);
+    this.recentDeaths.push({ x: pos[0], z: pos[2], until: this.t + 1.5 });
+    if (this.recentDeaths.length > 8) this.recentDeaths.shift();
+    return dur;
+  }
+  private updateGhosts(dt: number, cam: THREE.Vector3 | undefined) {
+    for (let i = this.ghosts.length - 1; i >= 0; i--) {
+      const g = this.ghosts[i]!; g.t += dt * 1000;
+      if (g.t >= g.dur) { this.releaseSprite(g.arch, g); this.ghosts.splice(i, 1); continue; }
+      const spec = SPECS[g.arch], pose = deathPose(g.t, g.dur, g.dir), yawToCam = cam ? Math.atan2(cam.x - g.pos[0], cam.z - g.pos[2]) : 0;
+      const frames = this.framesFor(g.arch);
+      let tex: THREE.Texture | null = null;
+      if (pose.deathFrame >= 2) tex = this.poseTexture(g.arch, "death");
+      if (!tex && pose.deathFrame >= 1) tex = this.poseTexture(g.arch, "stagger");
+      g.mat.map = tex ?? frames[(g.seed % spec.frames) * 2]!;
+      const k = g.apex ? 1.4 : 1, m = g.mesh;
+      m.visible = true;
+      m.position.set(g.pos[0] + Math.cos(yawToCam) * Math.sin(g.t * 0.09) * 0.03 * pose.jit, g.pos[1], g.pos[2] - Math.sin(yawToCam) * Math.sin(g.t * 0.09) * 0.03 * pose.jit);
+      m.rotation.set(0, yawToCam, pose.rz);
+      m.scale.set(spec.w * pose.sx * k, spec.h * pose.sy * k, 1);
+      g.mat.color.setScalar(1);
+      g.mat.emissive.setScalar(0.1 + pose.flash);
+      (g.mat.userData.glow as { value: number }).value = 0.6 + pose.glow;
+      (g.mat.userData.fade as { value: number }).value = pose.alpha;
+      g.dust -= dt;
+      if (g.dust <= 0) { g.dust = 0.09; this.dissolve([g.pos[0], g.pos[1] + spec.h * pose.sy * 0.4, g.pos[2]], "graphite", g.apex ? 3 : this.lowTier ? 1 : 2); }
+    }
+  }
+
+  private updateSprite(v: SpriteVis, e: EntityView, spec: Spec, dt: number, age: number, yawToCam: number, cam: THREE.Vector3 | undefined, watched: boolean) {
+    // ── anim phase tracking: reset the clock whenever the server's anim changes ──
+    const rawKey = e.anim ?? (e.staggered ? "\u0001" : "");
+    const tl = e.tl ?? 0;
+    if (v.animRaw !== rawKey) {
+      v.animRaw = rawKey; v.animKind = canonAnim(e.anim, e.staggered); v.animSince = this.t;
+      v.animDur = v.animKind === "tell" && tl > 0 ? Math.max(60, tl) : defaultDurMs(v.animKind, v.arch);
+      if (v.animKind === "ceiling" && e.pos[1] > 0.5) v.ceilY = e.pos[1];
+      if (v.animKind === "emerge" && v.scope !== "private") this.dissolve(e.pos, "graphite", 10);
+      if (v.animKind === "howl" && cam && Math.hypot(cam.x - e.pos[0], cam.z - e.pos[2]) < 25) this.dissolve([e.pos[0], e.pos[1] + 0.4, e.pos[2]], "graphite", 4);
+    }
+    const kind = v.animKind;
+    let tMs = (this.t - v.animSince) * 1000;
+    if (kind === "tell" && tl > 0) tMs = Math.max(tMs, v.animDur - tl);
+    const mu = e.mu ?? 0, el = e.el ?? 0, look = mutationLook(mu, el);
+    const side: 1 | -1 = Math.sin(e.yaw - yawToCam) >= 0 ? 1 : -1;
+    const pose = poseFor(e.anim, tMs, v.animDur, v.arch, mu, el, { time: this.t, watched, side }, !!e.staggered);
+    const threat = isThreatAnim(kind);
+
+    // ── frame choice ──
+    const frames = this.framesFor(v.arch);
+    const fps = spec.fps * pose.fpsK * (1 + (e.alert ?? 0) * 0.3);
+    const step = Math.floor(this.t * fps);
+    let tex: THREE.Texture | null = null;
+    if (pose.hold >= 0) {
+      const f = Math.min(pose.hold, spec.frames - 1) * 2;
+      tex = frames[f + (kind === "jolt" && tMs > 80 && Math.floor(this.t * 16) % 2 ? 1 : 0)] ?? frames[0]!;
+    } else {
+      if (pose.frameSet === "tell") tex = this.poseTexture(v.arch, step % 2 ? "tell2" : "tell") ?? this.poseTexture(v.arch, "tell");
+      else if (pose.frameSet === "strike") tex = this.poseTexture(v.arch, "strike");
+      else if (pose.frameSet === "stagger") tex = this.poseTexture(v.arch, "stagger");
+      if (!tex) tex = frames[(step + (e.frame ?? 0) + v.seed) % frames.length]!;
+    }
+    v.mat.map = tex as THREE.CanvasTexture;
+    v.mat.needsUpdate = false;
+    if (step !== v.lastStep) {
+      v.lastStep = step;
+      const jm = spec.jitter * (e.staggered ? 2.5 : 1) * (1 + (e.alert ?? 0)) * pose.jit * look.jit;
+      v.jx = (Math.random() - 0.5) * jm * 2; v.jy = (Math.random() - 0.5) * jm; v.jr = (Math.random() - 0.5) * jm * 1.6; v.js = 1 + (Math.random() - 0.5) * jm * 1.4;
+    }
+    if (pose.jit === 0) { v.jx = v.jy = v.jr = 0; v.js = 1; }
+
+    // ── transform ──
+    const m = v.mesh;
+    const camD = cam ? Math.hypot(cam.x - e.pos[0], cam.z - e.pos[2]) : 5;
+    const far = Math.min(1, Math.max(0, (camD - 4) / 26));
+    const farK = 1 + Math.min(1, Math.max(0, (camD - 5) / 15)) * 0.7; // larger at distance: a 15-20 m shape must still read as a person-sized threat
+    const alert = Math.max(e.alert ?? 0, threat ? 1 : 0);
+    const sizeK = e.archetype === "shadow_tall" ? 1 + alert * 0.1 : 1;
+    const emerging = kind === "emerge" || kind === "retreat";
+    const pk = Math.min(1, age * 3.2), pop = emerging ? 1 : pk < 1 ? 1 + 2.2 * Math.pow(pk - 1, 3) + 1.2 * Math.pow(pk - 1, 2) : 1; // ease-out-back overshoot on spawn
+    const bossK = Math.max(e.boss ? 1.5 : 1, look.size);
+    const sxK = spec.w * v.js * pop * bossK * farK * pose.sx * look.sx, syK = spec.h * v.js * sizeK * pop * bossK * farK * pose.sy * look.sy;
+    const rx = Math.cos(yawToCam), rz = -Math.sin(yawToCam), tx = Math.sin(yawToCam), tz = Math.cos(yawToCam);
+    const toCam = Math.min(pose.toCam * (v.arch === "occupant" ? 1 : bossK > 1 ? 1.1 : 1), camD * 0.6);
+    let baseY = e.pos[1] + v.jy + pose.oy;
+    let flipK = pose.flipY ? -1 : 1;
+    if (pose.fall >= 0) { // drop: fall from the ceiling anchor to the floor (ease-in), card-flip upright through the middle of the fall
+      const fk = Math.sqrt(pose.fall);
+      baseY = v.ceilY * (1 - pose.fall) + v.jy; flipK = fk < 0.4 ? -1 : fk > 0.7 ? 1 : -1 + 2 * ((fk - 0.4) / 0.3);
+    }
+    const sH = syK * flipK;
+    m.position.set(e.pos[0] + rx * (v.jx + pose.ox) + tx * toCam, baseY + (syK - sH) / 2, e.pos[2] + rz * (v.jx + pose.ox) + tz * toCam);
+    m.rotation.set(0, yawToCam, v.jr + pose.rz);
+    m.scale.set(sxK, sH, 1);
+    if (v.arch === "eye_cluster") m.position.y += 0.2;
+    if (v.arch === "spiral_hound") m.position.y += 0.02;
+    if (v.arch === "grinning_man") m.position.y += 0.06 + Math.sin(this.t * 1.6) * 0.03;
+
+    // ── material: tint, glow, flash, stipple fade ──
+    const df = 1 - far * 0.3; // replaces fog (off for sprites): fades, never vanishes
+    v.mat.color.setRGB(look.tint[0] * df, look.tint[1] * df * (1 - pose.tint * 0.5), look.tint[2] * df * (1 - pose.tint * 0.55));
+    v.mat.emissive.setScalar(0.085 + Math.min(1, Math.max(0, (camD - 6) / 12)) * 0.14 + pose.flash * 0.8);
+    (v.mat.userData.glow as { value: number }).value = 0.5 + alert * 0.9 + (e.archetype === "foreman" ? 0.6 : 0) + Math.min(1, Math.max(0, (camD - 6) / 10)) * 0.9 + pose.glow + look.glow; // brighter with distance: pale figure against dark walls
+    (v.mat.userData.fade as { value: number }).value = pose.alpha;
+    if (v.arch === "occupant") { // huge pale mask at the lens: keep it shaded (no distance glow, no wash-out) so the face reads instead of blowing out in the dither
+      v.mat.color.multiplyScalar(0.72); v.mat.emissive.setScalar(0.04 + pose.flash * 0.5);
+      (v.mat.userData.glow as { value: number }).value = 0.05 + pose.glow * 0.3;
+    }
+    // hallucinations flicker occasionally
+    m.visible = pose.alpha > 0.02 && !(HALLUCINATIONS.has(v.arch) && v.scope === "private" && Math.sin(this.t * 13 + v.seed) * Math.sin(this.t * 3.1) > 0.97);
+    this.updateHaze(v, spec, bossK * farK * Math.max(pose.sx, pose.sy), yawToCam, camD, alert, look, pose.alpha);
+    this.updateGlints(v, e, alert, yawToCam, pop, look, pose, flipK);
+    this.updateDeco(v, spec, look, pose, yawToCam, camD, e.pos[1], sxK, syK);
+    if (look.ash && cam && camD < 24 && this.t - v.ashAt > (this.lowTier ? 0.3 : 0.14) && (kind === "walk" || kind === "stalk" || kind === "rush" || kind === "flee")) {
+      v.ashAt = this.t; this.dissolve([e.pos[0], e.pos[1] - 0.2, e.pos[2]], "graphite", 1);
+    }
+    void dt;
+    if (e.archetype === "foreman") this.lightSrc.push({ pos: new THREE.Vector3(e.pos[0], 1.9, e.pos[2]), color: 0xffa030, intensity: 28, dist: 13, id: e.id });
+  }
+
+  /** Slag ember seam (additive glow on the chest) and the elite / apex floor mark (a chalk / red underline). At most 2 extra draw calls per mutated monster. */
+  private updateDeco(v: SpriteVis, spec: Spec, look: MutationLook, pose: Pose, yawToCam: number, camD: number, footY: number, sx: number, sy: number) {
+    if (look.ember) {
+      if (!v.ember) {
+        const mat = new THREE.MeshBasicMaterial({ map: this.glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, fog: false, color: 0xff7a30 });
+        const mesh = new THREE.Mesh(this.centerGeo, mat); mesh.frustumCulled = false; this.group.add(mesh); v.ember = { mesh, mat };
+      }
+      const d = v.ember;
+      const flick = 0.75 + 0.25 * Math.sin(this.t * 13 + v.seed) * Math.sin(this.t * 5.3);
+      d.mesh.position.set(v.mesh.position.x, v.mesh.position.y + v.mesh.scale.y * 0.6, v.mesh.position.z);
+      d.mesh.rotation.y = yawToCam; d.mesh.scale.set(sx * 0.9, sy * 0.38, 1);
+      d.mat.opacity = Math.min(1, (0.4 + pose.glow * 0.3) * flick) * pose.alpha * Math.min(1, camD / 3);
+    } else if (v.ember) { v.ember.mesh.removeFromParent(); v.ember.mat.dispose(); v.ember = undefined; }
+    if (look.mark) {
+      if (!v.mark) {
+        const mat = new THREE.MeshBasicMaterial({ map: this.markTexture(look.mark), transparent: true, depthWrite: false, opacity: 0.85, fog: false, side: THREE.DoubleSide });
+        const mesh = new THREE.Mesh(this.centerGeo, mat); mesh.frustumCulled = false; mesh.renderOrder = -1; this.group.add(mesh); v.mark = { mesh, mat };
+      }
+      const d = v.mark;
+      d.mesh.position.set(v.mesh.position.x, footY + 0.05, v.mesh.position.z);
+      d.mesh.rotation.y = yawToCam; d.mesh.scale.set(Math.max(0.9, sx * 1.05), look.mark === 2 ? 0.2 : 0.12, 1);
+      d.mat.opacity = (0.55 + 0.25 * Math.sin(this.t * 2.2 + v.seed)) * pose.alpha;
+    } else if (v.mark) { v.mark.mesh.removeFromParent(); v.mark.mat.dispose(); v.mark = undefined; }
+    void spec;
+  }
+
+  private updateHaze(v: SpriteVis, spec: Spec, k: number, yaw: number, camD: number, alert: number, look: MutationLook, alpha: number) {
     if (v.arch === "whisperer") return;
     if (!v.haze) {
       const mat = new THREE.MeshBasicMaterial({ map: this.hazeTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, fog: false });
       const mesh = new THREE.Mesh(this.centerGeo, mat); mesh.frustumCulled = false; mesh.renderOrder = -1; this.group.add(mesh); v.haze = { mesh, mat };
     }
     const h = v.haze, m = v.mesh;
-    h.mesh.position.set(m.position.x, m.position.y + spec.h * k * 0.5, m.position.z);
+    h.mesh.position.set(m.position.x, m.position.y + m.scale.y * 0.5, m.position.z);
     h.mesh.rotation.y = yaw; h.mesh.scale.set(spec.w * k * 1.9, spec.h * k * 1.25, 1);
-    h.mat.opacity = (0.11 + alert * 0.08 + 0.03 * Math.sin(this.t * 3 + v.seed)) * (0.6 + Math.min(1.4, camD / 10)) * Math.min(1, k);
+    h.mat.color.setRGB(look.haze[0] / 0.66, look.haze[1] / 0.69, look.haze[2] / 0.75).multiplyScalar(0.9);
+    h.mat.opacity = (v.arch === "occupant" ? 0.35 : 1) * (0.11 + alert * 0.08 + 0.03 * Math.sin(this.t * 3 + v.seed)) * (0.6 + Math.min(1.4, camD / 10)) * Math.min(1, k) * look.hazeK * alpha;
   }
-  private updateGlints(v: SpriteVis, e: EntityView, alert: number, yawToCam: number, pop: number) {
+  private updateGlints(v: SpriteVis, e: EntityView, alert: number, yawToCam: number, pop: number, look: MutationLook, pose: Pose, flipK: number) {
     const eyes = EYES[v.arch]; if (!eyes) return;
     const spec = SPECS[v.arch];
     if (!v.glints) {
@@ -604,15 +807,20 @@ export class EntityRenderer {
       v.blink = 0;
     }
     v.blink = (v.blink ?? 0) - 1 / 60;
-    if (Math.sin(this.t * 2.3 + v.seed * 5) * Math.sin(this.t * 0.7 + v.seed) > 0.96) v.blink = 0.12;
+    if (!look.noBlink && Math.sin(this.t * 2.3 + v.seed * 5) * Math.sin(this.t * 0.7 + v.seed) > 0.96) v.blink = 0.12;
     const rx = Math.cos(yawToCam), rz = -Math.sin(yawToCam);
+    const sw = v.mesh.scale.x, sh = v.mesh.scale.y; // signed: follows the pose (squash, stretch, ceiling flip)
+    const sizeK = Math.min(2, Math.abs(sh) / spec.h);
     for (const gl of v.glints) {
-      const sc = (0.16 + alert * 0.12) * spec.h * 0.45 * pop;
+      const sc = (0.16 + alert * 0.12) * spec.h * 0.45 * Math.min(1.6, sizeK) * look.eyeScale;
       gl.mesh.scale.setScalar(sc);
-      gl.mesh.position.set(v.mesh.position.x + rx * gl.nx * spec.w * pop, v.mesh.position.y + gl.ny * spec.h * pop, v.mesh.position.z + rz * gl.nx * spec.w * pop);
+      const ox = pose.ox * 0.6 + gl.nx * sw;
+      gl.mesh.position.set(v.mesh.position.x + rx * ox, v.mesh.position.y + gl.ny * sh, v.mesh.position.z + rz * ox);
       gl.mesh.rotation.y = yawToCam;
-      gl.mat.opacity = (v.blink! > 0 ? 0 : 0.9 + alert * 0.1) * Math.min(1, pop);
+      if (look.eyeColor !== null) gl.mat.color.setHex(look.eyeColor); else if (v.arch !== "foreman") gl.mat.color.setHex(0xff6a4a);
+      gl.mat.opacity = (v.blink! > 0 ? 0 : 0.9 + alert * 0.1) * Math.min(1, pop) * pose.glintK * look.eyeDim * pose.alpha;
     }
+    void e;
   }
 
   /**
@@ -823,6 +1031,7 @@ export class EntityRenderer {
     for (const m of this.notes) { m.mesh.removeFromParent(); m.mat.dispose(); } this.notes.length = 0;
     for (const f of this.frames.values()) f.forEach((t) => t.dispose());
     this.frames.clear();
+    this.disposePose(); this.dens.dispose();
     this.hazeTex.dispose(); this.smearTex?.dispose(); this.ghostTex.forEach((t) => t.dispose()); inkState.edge = 0;
     this.planeGeo.dispose(); this.centerGeo.dispose(); this.boxGeo.dispose();
     this.glintTex.dispose(); this.glowTex.dispose(); this.amberTex.dispose(); this.crateTex.dispose(); this.woodTex.dispose();
