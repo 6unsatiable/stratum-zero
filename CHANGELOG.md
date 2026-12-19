@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+- Ground blob shadows under every monster and remote player: one instanced mesh (+1 draw call, no lights), dithered by the existing blit.
+- Monsters flash white for 90 ms and lean back briefly when their HP drops (client-side, no protocol change; misses never flash).
+
 ## [0.6.1] - 2026-12-19
 
 ### Visuals
