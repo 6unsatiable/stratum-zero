@@ -1,7 +1,8 @@
-import { TICK_MS, bfs, isWalkable, worldToCell, type Ambush, type EnemyId } from "@stratum/shared";
+import { MAX_SHARED_ENEMIES, TICK_MS, bfs, epochFor, isWalkable, mulberry32, worldToCell, type Ambush, type EnemyId } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { cellCenter } from "./pathing";
-import { Pacing } from "./pacing";
+import { epochRules } from "./mutatorRuntime";
+import { Pacing, beatFor, foremanDue, type Beat } from "./pacing";
 
 /**
  * Scripted events: lights-out blackout, whisper storm, the elevator power-flicker set piece, long-hall ambush and the
@@ -10,6 +11,27 @@ import { Pacing } from "./pacing";
  */
 const ticks = (ms: number) => Math.round(ms / TICK_MS);
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+
+/** Director-spawned monster groups (vault drill, radio squeal, packs). `spawnWave` is the only entry other systems use. */
+export type WaveKind = "vault" | "pack" | "surge" | "ambush";
+/** Pure: what a wave is made of, scaled by floor and squad size and hard-capped (never more than 6 at once). */
+export function waveComposition(kind: WaveKind, floor: number, players: number): Array<["static_husk" | "spiral_hound", number]> {
+  const f = Math.max(1, floor), extra = players >= 3 ? 1 : 0;
+  let comp: Array<["static_husk" | "spiral_hound", number]>;
+  switch (kind) {
+    case "vault": comp = [["static_husk", 2], ["spiral_hound", 1 + (f >= 10 ? 1 : 0)]]; break; // spec: 2 husks + hound
+    case "pack": comp = [["spiral_hound", 1 + Math.floor(f / 4) + extra]]; break;
+    case "surge": comp = [["static_husk", 1 + Math.floor(f / 5)], ["spiral_hound", f >= 6 ? 1 : 0]]; break;
+    default: comp = [["spiral_hound", 2], [f >= 6 ? "static_husk" : "spiral_hound", 1]]; break;
+  }
+  let left = 6; const out: Array<["static_husk" | "spiral_hound", number]> = [];
+  for (const [a, n] of comp) { const k = Math.min(n, left); if (k > 0) out.push([a, k]); left -= k; }
+  return out;
+}
+/** Seeded stream for scripted event rolls: a daily run shows every squad the same events at the same relative times. */
+export function directorRng(runSeed: number, floor: number): () => number {
+  return mulberry32(((runSeed >>> 0) ^ Math.imul(Math.max(1, floor), 0x9e3779b1) ^ 0xd1ec7) >>> 0);
+}
 
 export class Director {
   blackoutUntil = 0;
@@ -21,6 +43,15 @@ export class Director {
   private bossAnnounced = false;
   private blackoutLive = false;
   private stormLive = false;
+  /** Beat for the current floor (headline, Foreman threshold, rest stop...). */
+  beat: Beat = beatFor(1);
+  /** Director spawns are refused until this tick (floor-9 rest stop). */
+  private restUntil = 0;
+  private huntedFrac: number | null = null;
+  private tremorAt = -1;
+  private bossSeen = false;
+  private startPending = false;
+  private floorStartTick = 0;
 
   readonly pacing: Pacing;
   /** Set before reset() when the squad includes a first-timer (D passes the join flag). */
@@ -32,18 +63,45 @@ export class Director {
 
   reset(): void {
     const room = this.room, t = room.tuning, now = room.tick;
+    const epoch = epochFor(room.floor), rng = directorRng(room.runSeed, room.floor);
+    this.beat = beatFor(room.floor, epoch);
     this.blackoutUntil = this.stormUntil = this.flickerUntil = 0;
     this.blackoutLive = this.stormLive = false;
-    this.bossAnnounced = false;
+    this.bossAnnounced = false; this.bossSeen = false; this.floorStartTick = now;
+    this.restUntil = now + ticks(this.beat.restStopMs);
+    this.huntedFrac = room.mutators.includes("hunted") ? 0.6 : null;
+    this.startPending = true;
     this.pacing.reset(this.newbie);
-    const total = room.collapseTotalMs;
-    this.blackoutAt = Math.random() < t.blackout ? now + ticks(total * rnd(0.2, 0.65)) : -1;
-    this.stormAt = Math.random() < t.whisperStorm ? now + ticks(total * rnd(0.3, 0.7)) : -1;
+    const total = room.collapseTotalMs * epochRules(epoch).collapseMult; // mutatorRuntime applies the same Epoch-4 shortening right after reset
+    const r = (a: number, b: number) => a + rng() * (b - a);
+    const pBlack = Math.max(t.blackout, this.beat.blackoutMin);
+    const pStorm = Math.min(0.95, t.whisperStorm + (epoch >= 2 ? 0.15 : 0)); // Epoch 2 "Static Tide"
+    this.blackoutAt = rng() < pBlack ? now + ticks(total * r(0.2, 0.65)) : -1;
+    this.stormAt = rng() < pStorm ? now + ticks(total * r(0.3, 0.7)) : -1;
+    this.tremorAt = rng() < this.beat.tremorP ? now + ticks(total * r(0.25, 0.6)) : -1;
     if (this.blackoutAt > 0 && this.stormAt > 0 && Math.abs(this.blackoutAt - this.stormAt) < ticks(40_000)) this.stormAt = this.blackoutAt + ticks(45_000);
+    if (this.tremorAt > 0 && this.blackoutAt > 0 && Math.abs(this.tremorAt - this.blackoutAt) < ticks(20_000)) this.tremorAt = this.blackoutAt + ticks(25_000);
   }
+
+  /** Director-spawned hunters are allowed (false during the floor-9 rest stop). */
+  get spawnsAllowed(): boolean { return this.room.tick >= this.restUntil; }
+
+  /** The Occupant fired: start the 60 s RELAX, reset every shock budget (P4 calls this at `fire`). */
+  noteJolt(): void { this.pacing.noteJolt(); }
+  /** Pacing half of the Occupant gate: outside PEAK and (late RELAX or a calm BUILD). P4 adds its own distance/hp gates. */
+  joltWindowOpen(): boolean { return this.pacing.joltWindowOpen(); }
 
   update(): void {
     const room = this.room, tick = room.tick;
+    if (this.startPending && tick >= this.floorStartTick + 2) { // after floor_init reached the clients
+      this.startPending = false;
+      if (this.beat.restStopMs > 0) {
+        this.pacing.relax(this.beat.restStopMs);
+        room.broadcastNotice("A rest stop. The mine is quiet. Use the time.");
+      }
+    }
+    if (this.tremorAt > 0 && tick >= this.tremorAt && !this.blackoutLive) { this.tremorAt = -1; this.startTremor(); }
+    if (tick % 10 === 0) this.floorBeats();
     if (this.blackoutAt > 0 && tick >= this.blackoutAt) { this.blackoutAt = -1; this.startBlackout(); }
     if (this.stormAt > 0 && tick >= this.stormAt) { this.stormAt = -1; this.startStorm(); }
 
@@ -83,6 +141,27 @@ export class Director {
     }
     if (!this.bossAnnounced && tick % 10 === 0) this.checkBoss();
     this.pacing.update();
+  }
+
+  /** Foreman threshold (earliest of beat / hunted / epoch) and the mini-boss breather. Every 0.5 s. */
+  private floorBeats(): void {
+    const room = this.room;
+    if (!room.enemies.hasForeman && this.spawnsAllowed && room.enemies.alive.length > 0
+        && foremanDue(room.collapseTotalMs, room.collapseMsLeft, this.beat, this.huntedFrac)) {
+      room.enemies.spawnForeman(room);
+    }
+    let boss = false;
+    for (const e of room.enemies.enemies) if (e.boss && !e.removed && e.hp > 0) { boss = true; break; }
+    if (this.bossSeen && !boss && room.floor > 0) this.pacing.noteBreather(); // the mini-boss fell: a breather, not an instant next scare
+    this.bossSeen = boss;
+  }
+
+  /** Scripted tremor: the ceiling shudders. Harmless (no damage, no noise): dread plus a tell that things are loosening. */
+  startTremor(): void {
+    const room = this.room;
+    room.broadcast({ t: "event", kind: "tremor", ms: 2500, text: "The ceiling shudders. Dust sifts down." });
+    for (const p of room.enemies.alive) room.fx(p, "flash", [p.x, 2.4, p.z], 2500, "feat:tremor");
+    for (const p of room.enemies.alive) p.stats.eventsSurvived++;
   }
 
   startBlackout(): void {
@@ -133,17 +212,34 @@ export class Director {
     room.broadcast({ t: "event", kind: "ambush", ms: 0, text: "The hall is not empty. Something at each end.", pos: [tx, 1, tz] });
   }
 
-  /** Spawn `n` of an archetype on walkable cells far from every living player. */
-  spawnFar(arch: "spiral_hound" | "static_husk" | "grinning_man", n: number, nearX: number, nearZ: number): void {
-    const room = this.room, level = room.level, t = room.tuning;
+  /** Walkable, reachable, unblocked cells at least `minPlayer` m from every living player. */
+  private spawnCandidates(minPlayer: number): Array<[number, number]> {
+    const room = this.room, level = room.level;
     const d = bfs(level, level.spawn.x, level.spawn.y);
     const cands: Array<[number, number]> = [];
     for (let y = 0; y < level.h; y++) for (let x = 0; x < level.w; x++) {
       if (!isWalkable(level, x, y) || d[y * level.w + x]! < 0 || room.world.blocks(x, y) || room.world.inSecretRoom(x, y)) continue;
       const [wx, wz] = cellCenter(x, y);
-      if (room.enemies.alive.some((p) => Math.hypot(p.x - wx, p.z - wz) < 16)) continue;
+      if (room.enemies.alive.some((p) => Math.hypot(p.x - wx, p.z - wz) < minPlayer)) continue;
       cands.push([x, y]);
     }
+    return cands;
+  }
+
+  /** Shared spawn finish: the 900 ms emerge window P3 reads (`spawnMs`) so a spawn never strikes the frame it appears. */
+  private place(arch: "spiral_hound" | "static_husk" | "grinning_man", cx: number, cy: number): void {
+    const room = this.room, t = room.tuning;
+    const e = room.enemies.make(arch, t.hpMult, t.dmgMult);
+    [e.x, e.z] = cellCenter(cx, cy);
+    const sm = e as unknown as { spawnMs?: number };
+    if ("spawnMs" in sm) sm.spawnMs = 900;
+    room.enemies.add(e);
+  }
+
+  /** Spawn `n` of an archetype on walkable cells far from every living player. */
+  spawnFar(arch: "spiral_hound" | "static_husk" | "grinning_man", n: number, nearX: number, nearZ: number): void {
+    if (!this.spawnsAllowed) return;
+    const cands = this.spawnCandidates(16);
     cands.sort((a, b) => {
       const [ax, az] = cellCenter(a[0], a[1]), [bx, bz] = cellCenter(b[0], b[1]);
       return Math.hypot(bx - nearX, bz - nearZ) - Math.hypot(ax - nearX, az - nearZ);
@@ -151,10 +247,33 @@ export class Director {
     const pool = cands.slice(0, Math.max(n * 3, 6));
     for (let i = 0; i < n && pool.length; i++) {
       const [cx, cy] = pool.splice(Math.floor(Math.random() * pool.length), 1)[0]!;
-      const e = room.enemies.make(arch, t.hpMult, t.dmgMult);
-      [e.x, e.z] = cellCenter(cx, cy);
-      room.enemies.add(e);
+      this.place(arch, cx, cy);
     }
+  }
+
+  /**
+   * Spawn a monster group converging on `pos` (vault drill, radio squeal, ...). Cells lie 16-30 m from `pos` and never within 16 m of a
+   * living player (no pop-in in someone's face), the group is capped by `waveComposition` and the shared enemy cap, and it is refused
+   * during a rest stop. The wave "hears" the site (noise at `pos`) so it arrives, not wanders. Returns how many spawned.
+   */
+  spawnWave(kind: WaveKind, pos: { x: number; z: number }): number {
+    const room = this.room;
+    if (!this.spawnsAllowed || room.enemies.alive.length === 0) return 0;
+    const plan = waveComposition(kind, room.floor, room.enemies.alive.length);
+    const shared = room.enemies.enemies.filter((e) => e.scope === "shared" && !e.removed).length;
+    let budget = Math.max(0, MAX_SHARED_ENEMIES - shared), spawned = 0;
+    let band = this.spawnCandidates(16).filter(([x, y]) => { const [wx, wz] = cellCenter(x, y); const d = Math.hypot(wx - pos.x, wz - pos.z); return d >= 16 && d <= 30; });
+    if (band.length < 4) band = this.spawnCandidates(16).filter(([x, y]) => { const [wx, wz] = cellCenter(x, y); return Math.hypot(wx - pos.x, wz - pos.z) >= 12; });
+    for (const [arch, n] of plan) {
+      for (let i = 0; i < n && budget > 0 && band.length; i++) {
+        const [cx, cy] = band.splice(Math.floor(Math.random() * band.length), 1)[0]!;
+        // keep a wave from stacking on one cell
+        band = band.filter(([x, y]) => Math.abs(x - cx) + Math.abs(y - cy) >= 3);
+        this.place(arch, cx, cy); budget--; spawned++;
+      }
+    }
+    if (spawned > 0) room.emitNoise(pos.x, pos.z, 45, "", "wave");
+    return spawned;
   }
 
   private checkBoss(): void {
