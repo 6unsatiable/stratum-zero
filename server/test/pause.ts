@@ -86,12 +86,20 @@ function unit() {
 
   // pause then pausing again during the countdown cancels the countdown (same pause, no extra use)
   hd(b as Json, false); check(rp.resuming, "resume countdown running");
-  adv(200); hd(a as Json, true); check(rp.on && !rp.resuming && last().cd === undefined, "pausing again during the countdown cancels it");
+  adv(200); hd(b as Json, true); check(rp.resuming, "a squad-mate cannot cancel someone else's resume countdown (no cancel/resume stall loop)");
+  hd(a as Json, true); check(rp.on && !rp.resuming && last().cd === undefined, "the pauser pausing again during the countdown cancels it");
 
   // auto-resume at 120 s of one pause
   adv(tStart + PAUSE_AUTO_MS - 1 - t); check(rp.on && !rp.resuming, "no auto-resume before 120 s");
   adv(1); check(rp.resuming, "120 s: auto-resume starts the countdown (world still frozen)");
+  hd(a as Json, true); check(rp.resuming, "an auto-resume countdown cannot be cancelled");
   adv(PAUSE_COUNTDOWN_MS); check(!rp.on, "auto-resume completes after the countdown");
+
+  // the pauser's cancel is one-shot per pause
+  adv(PAUSE_GAP_MS);
+  hd(a as Json, true); hd(b as Json, false); hd(a as Json, true); hd(b as Json, false); adv(200); hd(a as Json, true);
+  check(rp.resuming, "the pauser can cancel only once per pause");
+  adv(PAUSE_COUNTDOWN_MS); check(!rp.on, "(released)");
 
   // pauser leaves / drops
   adv(PAUSE_GAP_MS);
@@ -100,7 +108,10 @@ function unit() {
   adv(PAUSE_COUNTDOWN_MS); check(!rp.on, "...and the room is released");
   b.connected = true; adv(PAUSE_GAP_MS);
   hd(a as Json, true); a.connected = false; b.connected = false; dead.connected = false; down.connected = false; rp.onGone(a as Json);
-  check(!rp.on, "nobody left connected: resumes immediately, no countdown");
+  check(rp.on && !rp.resuming, "nobody left connected: the world stays frozen (a backgrounded phone must not return to a live mine)");
+  a.connected = true; rp.sendTo(a as Json); check(sent.at(-1)!.to === "a" && sent.at(-1)!.msg.t === "paused" && sent.at(-1)!.msg.on === true, "the returning player is handed the pause state");
+  b.connected = true; hd(b as Json, false); adv(PAUSE_COUNTDOWN_MS); check(!rp.on, "and can resume it");
+  adv(PAUSE_GAP_MS); hd(a as Json, true); a.connected = false; b.connected = false; rp.onGone(a as Json); adv(PAUSE_AUTO_MS); check(!rp.on, "co-op: with everybody gone the auto-resume still releases the pause");
   a.connected = true; b.connected = true;
 
   // solo: unlimited, no spacing, never auto-resumes

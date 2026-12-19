@@ -648,7 +648,7 @@ export class Game {
     if (!this.roomPause) return;
     const d = Math.max(0, performance.now() - this.pausedSince);
     this.pausedClock += d; this.pausedSince = 0;
-    this.leaveWarn.shift(d); this.elevAt += d; this.cooldownUntil += d; for (const p of this.pings) p.until += d;
+    this.leaveWarn.shift(d); this.cardDraft.shift(d); this.elevAt += d; this.cooldownUntil += d; for (const p of this.pings) p.until += d;
     this.roomPause = null; this.pause.setRoom(null); this.pause.show(false); this.updateBlocking();
   }
   private dropRoomPause() { this.roomPause = null; this.pausedSince = 0; this.pauseReq = false; this.pause.setRoom(null); }

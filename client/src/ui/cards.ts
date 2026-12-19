@@ -38,6 +38,8 @@ export class CardDraft {
     if (m.picked) this.hideT = window.setTimeout(() => this.hide(), 1800);
   }
   private deadlineAt = 0;
+  /** A room pause froze the server's draft timer for `ms`: keep the on-screen countdown in step. */
+  shift(ms: number) { this.deadlineAt += ms; }
   private names = new Map<string, string>();
 
   hide() { window.clearTimeout(this.hideT); this.offer = null; this.mine = ""; this.el.classList.add("hidden"); clear(this.el); }

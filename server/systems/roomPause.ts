@@ -30,6 +30,9 @@ export class RoomPause {
   private autoAt = 0;
   /** wall time the resume countdown ends (0 = not resuming) */
   private cdUntil = 0;
+  /** the running countdown may still be cancelled (only by the pauser, once per pause, never when the auto-resume or a drop started it) */
+  private cancelable = false;
+  private cancelled = false;
   /** wall ms spent paused in earlier pauses; gameNow() = now - totalMs - (current pause so far) */
   private totalMs = 0;
   private readonly uses = new Map<string, number>();
@@ -68,7 +71,9 @@ export class RoomPause {
     const r = this.room, t = this.now();
     if (r.phase !== "run") return;
     if (on) {
-      if (this.on) { if (this.cdUntil) { this.cdUntil = 0; this.broadcast(); } return; } // pausing again during the countdown cancels it (same pause: no extra use, same auto-resume deadline)
+      // pausing again during a resume countdown cancels it (same pause: no extra use, same auto-resume deadline). Only the pauser may, once per pause,
+      // and never against an auto-resume / drop countdown: otherwise any squad-mate could loop cancel/resume and hold the whole room frozen forever.
+      if (this.on) { if (this.cdUntil && this.cancelable && p.id === this.byId && !this.cancelled) { this.cdUntil = 0; this.cancelable = false; this.cancelled = true; this.broadcast(); } return; }
       if (p.state !== "alive") { this.reject(p, "You can't pause while down or dead"); return; }
       const solo = r.players.size <= 1;
       if (!solo) {
@@ -77,16 +82,17 @@ export class RoomPause {
         if (wait > 0) { this.reject(p, `You can pause again in ${Math.ceil(wait / 1000)} s`); return; }
       }
       this.uses.set(p.id, (this.uses.get(p.id) ?? 0) + 1);
-      this.on = true; this.byId = p.id; this.byName = p.name; this.startedAt = t; this.cdUntil = 0;
+      this.on = true; this.byId = p.id; this.byName = p.name; this.startedAt = t; this.cdUntil = 0; this.cancelable = false; this.cancelled = false;
       this.autoAt = solo ? 0 : t + PAUSE_AUTO_MS;
       this.broadcast();
     } else if (this.on && !this.cdUntil) {
-      this.beginCountdown(t);
+      this.beginCountdown(t, true);
     }
   }
 
-  private beginCountdown(t: number) {
+  private beginCountdown(t: number, cancelable = false) {
     if (PAUSE_COUNTDOWN_MS <= 0 || !this.anyConnected()) { this.finish(); return; }
+    this.cancelable = cancelable && !(this.autoAt && t >= this.autoAt);
     this.cdUntil = t + PAUSE_COUNTDOWN_MS;
     this.broadcast();
   }
@@ -100,9 +106,13 @@ export class RoomPause {
     if (this.cdUntil && t >= this.cdUntil) this.finish();
   }
 
-  /** The pauser left or dropped: resume (with the countdown) so nobody is stuck frozen behind an absent player. */
+  /**
+   * The pauser left or dropped: resume (with the countdown) so nobody is stuck frozen behind an absent player. If NOBODY is connected (a solo
+   * player backgrounding the app, a whole squad losing wifi) the world stays frozen instead of running on empty: whoever reconnects
+   * finds the pause (sendTo) and resumes it; the reconnect grace still removes absent players, and the auto-resume still applies in co-op.
+   */
   onGone(p: Player) {
-    if (this.on && this.byId === p.id && !this.cdUntil) this.beginCountdown(this.now());
+    if (this.on && this.byId === p.id && !this.cdUntil && this.anyConnected()) this.beginCountdown(this.now());
   }
 
   /** New floor / run end: never carry a pause across; a fresh floor gets fresh pause budgets. */
@@ -112,7 +122,7 @@ export class RoomPause {
   private finish() {
     const t = this.now();
     this.totalMs += t - this.startedAt;
-    this.on = false; this.cdUntil = 0; this.autoAt = 0;
+    this.on = false; this.cdUntil = 0; this.autoAt = 0; this.cancelable = false;
     this.lastEnd.set(this.byId, t);
     this.room.resyncClock();
     this.broadcast();
