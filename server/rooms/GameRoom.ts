@@ -306,7 +306,7 @@ export class GameRoom {
       case "drop": if (this.phase === "run") dropItem(this, p, msg.slot, msg.from ?? "hotbar", msg.count); return;
       case "inv_move": case "inv_split": case "inv_sort": if (this.phase === "run") handleInventoryMsg(this, p, msg); return;
       case "prefs":
-        if (this.tick >= p.nextPrefsTick) { p.nextPrefsTick = this.tick + 10; p.scarePref = msg.scare; } // 2/s; affects the Occupant gate + jolt intensity (enemies.md 6.2)
+        if (this.pause.on || this.tick >= p.nextPrefsTick) { p.nextPrefsTick = this.tick + 10; p.scarePref = msg.scare; } // 2/s (the tick is frozen while the room is paused, so the limit is off then: the pause menu is where the Scares setting is changed); affects the Occupant gate + jolt intensity (enemies.md 6.2)
         return;
       case "trade":
         if (this.phase === "run" && p.state === "alive" && this.tick >= p.nextTradeTick) { p.nextTradeTick = this.tick + 3; this.midrun.handleTrade(p, msg); } // 6/s
