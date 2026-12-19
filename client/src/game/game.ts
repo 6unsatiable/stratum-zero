@@ -601,7 +601,7 @@ export class Game {
       case "cards_offer": if (this.mode === "run") this.cardDraft.show(m, this.selfId, new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string]))); break;
       case "run_end": this.cardDraft.hide(); this.onRunEnd(m); break;
       case "notice":
-        if (this.mode === "run" || this.mode === "ended") this.hud.notice(m.text, /down|died|collapse/i.test(m.text) ? "warn" : "info");
+        if (this.mode === "run" || this.mode === "ended") this.hud.notice(m.text, /down|died|dead|collapse|bleed|empty|spent|snaps|locked|gas|flood/i.test(m.text) ? "warn" : "info");
         else { this.lobby.setError(m.text); if (this.shell.screens.isActive && !this.autoStart) void this.shell.screens.reveal(300); }
         break;
       case "event": if (m.kind === "lull" || m.kind === "swell") dispatchFx({ t: "fx", kind: m.kind as never, value: m.ms, text: m.text }, this.fxEnv(), 99); this.feat.onMsg(m); break;

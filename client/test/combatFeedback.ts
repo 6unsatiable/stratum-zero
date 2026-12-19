@@ -96,4 +96,19 @@ Object.defineProperty(globalThis, "navigator", { value: { maxTouchPoints: 5, use
 assert.equal(haptic("hurt"), false);
 assert.equal(fallbackCount, 1, "missing vibrate triggers iOS visual fallback");
 
+// 4) Scares Soft/Off: no phantom arc, no desaturate pulse, no heartbeat buzz (Off); real hits keep a directional arc
+{
+  const arcs = new DamageArcLayer();
+  prefs.data.scare = 1 as any;
+  assert.equal(arcs.show(0, 0, 0, 5, 0, { phantom: true }), null, "phantom arc suppressed under Soft");
+  assert.notEqual(arcs.show(0, 0, 0, 5, 0), null, "real hit arc still shown under Soft");
+  (globalThis as any).document?.body?.classList?.remove?.("hurt-desat");
+  hud.hurt(30);
+  assert.ok(!(globalThis as any).document?.body?.classList?.contains?.("hurt-desat"), "no desaturate pulse under Soft");
+  prefs.data.scare = 2 as any; prefs.data.haptics = true; resetHaptics();
+  Object.defineProperty(globalThis, "navigator", { value: { vibrate: () => true }, configurable: true });
+  assert.equal(haptic("heartbeat", 9000), false, "heartbeat haptic off under Scares: Off");
+  prefs.data.scare = 0 as any;
+}
+
 console.log("combatFeedback tests ok (4-dir arcs, wash <= 0.35, haptics + toggle + fallback)");

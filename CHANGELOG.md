@@ -8,6 +8,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ## Unreleased
 
 ### Fixed
+- Merge review: HUD scare-window no longer hides or defers critical `warn` alerts (down / bleeding / empty / timber / foreman); only info toasts, tips and unlock cards wait. Scares Soft/Off now also drop the hurt desaturate pulse and phantom damage arcs (real hits keep a toned-down directional arc), and Off silences the heartbeat haptic. `hudCalm` and `combatFeedback` client tests are now part of `npm test -w client`.
 - Phone HUD buttons and toasts (`SQD`, `CHAT`, pause `II`, headlamp, unlock/mark toasts, tip bars) now hide cleanly while trade, workbench, altar, wall note, or elevator panels are open (`body.panel-open`) so nothing overlaps modal panels in portrait (`390x844`), landscape (`844x390`), or desktop (`1280x720`).
 - Touch interact button labels now shorten long prompts (`Take Quartz Cluster`, `Elevator dead: restore ...`, `Trade with the Lamplighter`, `Locked: needs the ...`) and clamp cleanly inside `.sz-interact` with `overflow: hidden` so text never spills outside the button at `844x390` or `390x844`.
 - Added visible, touch-sized (`>= 44×44 px`) `×` close buttons (plus tap-outside and `Esc` dismissal where missing) across popups and cards: wall note cards (`#note-card`), modal headers (Journal, Bestiary, Settings, Controls & Rules), trade/bench/altar panels, pause menu, confirm dialogs, contextual tip bars, training cards, unlock reveals, and the quick-chat wheel.

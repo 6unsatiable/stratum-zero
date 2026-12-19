@@ -27,6 +27,18 @@ export const CHANGELOG: ChangelogRelease[] = [
           "Trade / bench / altar panel: rows no longer squash and overlap on small screens, the panel is opaque (touch buttons bled through), and it sits below the top HUD buttons at 844x390 and 360x640.",
           "Journal: the Wall notes list is styled (title, author, text), and e2e/midrun.mjs now checks it."
         ]
+      },
+      {
+        "title": "Changed",
+        "items": [
+          "HUD calm (GB): added a 1-slot toast queue with scare-window suppression (hides toasts, tips, and unlock cards while a hostile is within 12 m or seen in the last 6 s, then drains queued items one at a time while dropping stale ones), unnamed first sight for unknown archetypes (\"something\" with no health bar or counter tip until first hit), folded the portrait-phone pack chip inline with the objective strip, and cut first-run training to the 4 action steps (move, lamp, loot, swing) with remaining concepts firing as one-line contextual hints."
+        ]
+      },
+      {
+        "title": "Added",
+        "items": [
+          "Combat feedback (GC): directional damage edge arcs (client/src/ui/damageArc.ts) rotated toward the attacker's world position relative to camera yaw, capped full-screen hurt wash (<= 0.35 opacity) with a brief desaturate pulse, and a haptics module (client/src/fx/haptics.ts) covering hit, crit, hurt, pickup, last round, and low-HP heartbeat with a Settings > Access toggle (haptics, default on) and graceful iOS fallback."
+        ]
       }
     ]
   },

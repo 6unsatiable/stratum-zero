@@ -24,6 +24,7 @@ export class DamageArcLayer {
 
   /** Spawn a directional arc toward `(sx, sz)` from player `(px, pz, yaw)`. No-op if source position is absent/coincident. */
   show(px: number, pz: number, yaw: number, sx: number, sz: number, opts: { phantom?: boolean; strength?: number } = {}): number | null {
+    if (opts.phantom && prefs.data.scare !== 0) return null; // hallucinated damage arcs are a scare: Soft/Off never show them
     const rad = relativeDamageAngle(px, pz, yaw, sx, sz);
     if (rad === null) return null;
     const deg = (rad * 180) / Math.PI;
@@ -39,7 +40,7 @@ export class DamageArcLayer {
       }
     }
     const life = prefs.data.reducedFlicker ? 0.45 : 0.7;
-    const op = Math.min(0.85, (opts.strength ?? 0.75) * (prefs.data.reducedFlicker ? 0.65 : 1));
+    const op = Math.min(0.85, (opts.strength ?? 0.75) * (prefs.data.reducedFlicker ? 0.65 : 1) * (prefs.data.scare === 0 ? 1 : 0.7)); // real hits keep a toned-down arc under Soft/Off (it is directional info, not a jump scare)
     slot.age = 0; slot.life = life; slot.angleDeg = deg;
     slot.el.className = `dmg-arc${opts.phantom ? " phantom" : ""}`;
     slot.el.style.transform = `translate(-50%, -50%) rotate(${deg.toFixed(1)}deg)`;

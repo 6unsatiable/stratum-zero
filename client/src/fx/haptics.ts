@@ -26,6 +26,7 @@ export function setHapticFallback(fn: ((kind: HapticKind) => void) | null) { fal
 export function haptic(kind: HapticKind, now = performance.now()): boolean {
   if (!prefs.data.haptics) return false;
   if (kind === "heartbeat") {
+    if (prefs.data.scare === 2) return false; // Scares: Off also silences the horror heartbeat buzz
     if (now - lastHeartbeatAt < 950) return false;
     lastHeartbeatAt = now;
   }

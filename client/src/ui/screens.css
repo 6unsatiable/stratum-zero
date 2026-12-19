@@ -210,8 +210,7 @@ body.mobile #ui .hud .pack { right: auto; left: calc(var(--u) * 2); bottom: auto
   body.mobile #ui .hud .toasts { top: calc(var(--rowB) + 36px); }
   body.mobile .hintbar { top: calc(var(--rowB) + 74px); }
 }
-/* B06 scare-window: suppress non-critical toasts, tips, and unlock cards during active encounters */
-body.scare-window .toasts,
+/* B06 scare-window: suppress tips and unlock cards during active encounters (toasts are gated in hud.ts; warn toasts stay) */
 body.scare-window .hintbar,
 body.scare-window .unlocks { opacity: 0 !important; pointer-events: none !important; visibility: hidden !important; }
 body.mobile #ui .hud .pack::before { content: ""; position: absolute; inset: -8px; } /* generous tap area */

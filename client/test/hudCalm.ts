@@ -112,6 +112,17 @@ assert.equal(hud.currentToastText, "queued 1", "first non-stale queued toast sho
 assert.equal(hud.queuedToasts, 1, "second toast waits in 1-slot queue");
 hud.tickToasts(5.0, 20000); // expires queued 1, advances to queued 2
 assert.equal(hud.currentToastText, "queued 2", "second toast drains after first expires");
+// critical (warn) alerts surface during a scare window and do not get dropped; info toasts wait
+const hudC = new Hud();
+hudC.setScareWindow(true);
+hudC.notice("info while scared", "info", 100000);
+hudC.notice("Rotten timber snaps underfoot!", "warn", 100100);
+assert.equal(hudC.currentToastText, "Rotten timber snaps underfoot!", "warn toast shows through a scare window");
+hudC.setScareWindow(true);
+assert.equal(hudC.currentToastText, "Rotten timber snaps underfoot!", "scare window does not remove an active warn toast");
+hudC.tickToasts(10, 110000);
+assert.equal(hudC.currentToastText, null, "info toast still held while scared");
+assert.equal(hudC.queuedToasts, 1, "info toast waits for the scare to end");
 
 hud.setTarget({ name: "Static Husk", frac: 1, unknown: true });
 const tgtEl = (hud as any).tgt as FakeEl;
@@ -122,4 +133,4 @@ hud.setTarget({ name: "Static Husk", frac: 0.7, unknown: false });
 assert.equal(tgtEl.classList.contains("unknown"), false, "revealed target clears .unknown class");
 assert.equal(tgtName.textContent, "Static Husk", "revealed target displays real name");
 
-console.log("hudCalm tests ok (4-step training, scare-window queue, unnamed first sight)");
+console.log("hudCalm tests ok (critical warn toasts bypass scare, 4-step training, scare-window queue, unnamed first sight)");

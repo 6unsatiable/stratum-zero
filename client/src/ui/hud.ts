@@ -122,7 +122,7 @@ export class Hud {
   private hurtT = 0; private desatT = 0; private t = 0; private eyeT = 0; private lastLuc = 100;
   /** B06: 1-slot toast queue + scare-window suppression */
   private toastQueue: Array<{ text: string; kind: "info" | "warn" | "good"; at: number }> = [];
-  private activeToast: { el: HTMLElement; text: string; left: number; fading: boolean } | null = null;
+  private activeToast: { el: HTMLElement; text: string; left: number; fading: boolean; crit: boolean } | null = null;
   private scareWindow = false;
   private nameT = 0; private lastSel = -1; private dtLast = 0.016;
 
@@ -169,7 +169,7 @@ export class Hud {
   hurt(amount: number) {
     this.hurtT = Math.min(0.35, 0.14 + amount / 120);
     this.vignette.style.opacity = String(this.hurtT);
-    if (!prefs.data.reducedFlicker) {
+    if (!prefs.data.reducedFlicker && prefs.data.scare === 0) { // the desaturate pulse is a Full-scares flourish; Soft/Off keep only the capped red wash
       this.desatT = 0.22;
       document.body.classList.add("hurt-desat");
     }
@@ -185,7 +185,7 @@ export class Hud {
   setScareWindow(active: boolean) {
     if (this.scareWindow === active) return;
     this.scareWindow = active;
-    if (active && this.activeToast) {
+    if (active && this.activeToast && !this.activeToast.crit) { // warn toasts are critical alerts: they stay visible through a scare window
       this.activeToast.el.remove();
       this.activeToast = null;
     }
@@ -196,11 +196,10 @@ export class Hud {
     if (this.toastQueue.some((q) => q.text === text)) return;
     this.toastQueue.push({ text, kind, at: now });
     if (this.toastQueue.length > 6) this.toastQueue.shift();
-    if (!this.scareWindow && !this.activeToast) this.pumpToast(now);
+    if (!this.activeToast) this.pumpToast(now);
   }
   /** Advance active toast timer and drain queue one at a time. Called per frame from update() (and directly in unit tests). */
   tickToasts(dt: number, now = performance.now()) {
-    if (this.scareWindow) return;
     if (this.activeToast) {
       this.activeToast.left -= dt;
       if (this.activeToast.left <= 0.5 && !this.activeToast.fading) {
@@ -216,12 +215,14 @@ export class Hud {
   }
   private pumpToast(now: number) {
     while (this.toastQueue.length && now - this.toastQueue[0]!.at > 12_000) this.toastQueue.shift();
-    const next = this.toastQueue.shift();
-    if (!next) return;
+    // during a scare window only critical (warn) alerts may surface; the rest wait in the queue
+    const qi = this.scareWindow ? this.toastQueue.findIndex((q) => q.kind === "warn") : (this.toastQueue.length ? 0 : -1);
+    if (qi < 0) return;
+    const next = this.toastQueue.splice(qi, 1)[0]!;
     const d = h("div", { class: `toast ${next.kind}` }, next.text);
     this.toasts.textContent = "";
     this.toasts.append(d);
-    this.activeToast = { el: d, text: next.text, left: this.mobile ? 2.8 : 4.2, fading: false };
+    this.activeToast = { el: d, text: next.text, left: this.mobile ? 2.8 : 4.2, fading: false, crit: next.kind === "warn" };
   }
   get queuedToasts() { return this.toastQueue.length; }
   get currentToastText() { return this.activeToast?.text ?? null; }
