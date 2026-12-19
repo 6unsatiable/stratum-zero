@@ -358,8 +358,8 @@ export class MusicEngine {
     const root = fl.root + this.trans + this.pick<number>([[0, 4], [12, 3], [-12, 1]]) + this.semi(fl.scale, d), hold = this.rr(2, 5.5), a = this.rr(3.2, 6.2), rel = this.rr(4.5, 8);
     const dyad = this.pick<number>([[7, 36], [12, 24], [3, 18], [5, 10], [4, 6], [1, 6]]), vol = this.rr(0.11, 0.17);
     if (id === "sub_basalt") { this.sub(id, t, mf(root - 12), hold + 2, vol * 0.9, a, rel); this.sub(id, t + 0.3, mf(root) * 0.998, hold, vol * 0.5, a, rel); }
-    else if (this.r() < 0.32) { this.harm(id, t, mf(root), a + hold + rel, vol * 0.8, this.rr(-0.4, 0.4)); this.sub(id, t + 0.4, mf(root - 12), hold, vol * 0.55, a, rel); }
-    else { this.bow(id, t, mf(root), hold, vol, a, rel, this.rr(-0.3, 0.3)); this.bow(id, t + this.rr(0.5, 2), mf(root + dyad), hold, vol * 0.6, a, rel, this.rr(-0.5, 0.5)); }
+    else if (this.r() < 0.32) { this.harm(id, t, mf(root), a + hold + rel, vol * 0.8, this.rr(-0.4, 0.4)); this.sub(id, t + 0.4, mf(root - 12), hold + 2, vol * 0.9, a, rel); }
+    else { this.bow(id, t, mf(root), hold, vol, a, rel, this.rr(-0.3, 0.3)); this.bow(id, t + this.rr(0.5, 2), mf(root + dyad), hold, vol * 0.6, a, rel, this.rr(-0.5, 0.5)); this.sub(id, t, mf(root - 12), hold + 2, vol * 0.95, a, rel); /* sub root: the swell is the biome's low end (a window with one swell and noise textures flaked the bass floor) */ }
     if (id === "scribble_core" && this.r() < 0.5) this.bow(id, t + 1, mf(root + 1), 0.5, vol * 0.4, a * 0.6, rel * 0.6, this.rr(-0.6, 0.6));
     this.record(t, id, "swell", [root, root + dyad]); return a + hold;
   }
@@ -385,6 +385,8 @@ export class MusicEngine {
       else if (shape === "echo") { /* repeat same pitch an octave or unison softly across stereo */ }
       else d += this.pick<number>([[-1, 26], [1, 20], [-2, 14], [2, 10], [3, 6], [-3, 8], [0, 3]]);
     }
+    // a soft sub-root under every fragment: a sparse window of bells alone has no low end at all (the audio test's bass floor flaked on those seeds)
+    this.sub(id, t, mf(fl.root + this.trans - 12), Math.max(4, x - t + 2), 0.15, 1.2, 4);
     this.record(t, id, "frag_" + shape + n, out); return x - t;
   }
   private texture(id: SceneId, E: EvReg) {

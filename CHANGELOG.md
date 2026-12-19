@@ -24,6 +24,43 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - Added 8 new recoverable Mine Logs (`log_13`–`log_20`) and 6 new loading tips in `client/src/game/lore.ts`.
 - Added typed per-biome/theme ambient event, batched prop, and candidate room-variant data tables in `client/src/game/ambientContent.ts` (with unit tests in `client/src/game/journal.test.ts` and a `shared/features.ts` coordination note in `docs/WORK_CLAIMS.md`).
 
+## [0.6.0] - 2026-12-19
+
+### Fixed
+- Abandon then Resume is no longer a free escape: a saved run now remembers how much of the floor's collapse timer was left, and Resume continues from there (never below a 30 s grace, so a chase in progress is paused rather than skipped; creatures and loot on the floor are still regenerated).
+- The collapse timer holds still during the 20 s Dread Card draft.
+- PUSH, EXTRACT and the descent lift drag the whole squad, including miners who are away from the exit or downed. With teammates in the run the first press now only arms a 6 s warning shown to everyone (who pressed, what it does, who is not aboard, a countdown); a second press from the same miner or another miner in the exit confirms. Solo miners are never asked.
+- Phones: mark / journal toasts show one at a time (a burst folds into "+N more"), sit above the centre prompt so they can no longer bury the break hint, and hold shorter.
+- Settings dialog was see-through over the pause menu; bestiary list rows no longer clip long names ("Doppelganger") against their badge.
+- Flaky checks: the touch hotbar long-press timer can no longer turn a tap into a drop when the page stalls (the release and slide-off are now judged by their own timestamps / a grace window); `music_scribble_core` bass floor failed on about 3 in 10 composition seeds (swells and fragments now sit on a soft sub-root); the `features` ore-vein check polls instead of sleeping a fixed 700 ms.
+
+- Trader review fixes: the cursed Chalk Idol no longer counts as spendable cash (buying it and paying with it, then pocketing the change, was a cash dupe); a downed teammate in reach now outranks the stall prompt (revive wins); the altar's nerve offer gate matches the panel's Lucidity requirement; dens are recomputed with the mid-run cells on a floor swap.
+- Floor swap could throw ("reading 'dispose' of undefined") when a level-2 chalk mark texture was built before a level-1 one (sparse array): mark texture tracking and disposal now skip empty slots.
+
+### Changed
+- Squad balance: creature counts grow 35% (was 20%) and creature hp 15% per extra miner. The new `test:balance` sim (floors 6-8, squads of 1-4, scripted bots on the real server/AI) showed a pair losing about half the hp per head a solo does.
+
+### Added
+- Mid-run trader (P17). The Lamplighter keeps a stall on trader floors (2, 5, 8, 9 and every even endless floor) in a quiet side room: no hostile spawns within 14 m, no Occupant jolt, no den props in the room. Seeded stock (med kit, battery, flares always, plus two seeded extras; blast charge and revolver on tier-2 floors for rank 10+). Prices scale with depth (+5% per floor). Purchases spend banked cash first, then carried relics cheapest-first (change goes back to banked); relics sell at 60% straight into your bank, so carry-versus-spend is a real choice and buy/sell loops always lose money. Server checks distance (3.2 m), funds, hotbar room, stock and a 12-transaction cap per visit; he leaves when the collapse passes 80% (under 20% left).
+- The cursed line: a Chalk Idol at 80% off. It is a 520-value relic with a Lucidity drain, it can never be sold back, and it calls a Whisper Storm on the squad 30 seconds after you buy it (counts for the Bad Trade mark).
+- Workbench (floors 3, 6, 9 and odd endless floors, needs the breaker restored): five recipes (scrap copper to noise-makers, quartz + flare to smoke flares, ore to a battery, mine log + pills to a chalk ward, Overbored Rivet Gun) and a headlamp cell refill. Hammering is heard 8 m away.
+- Idol Altar (seeded, floor 3+): one offering per altar for a Dread Card boon. Pay cash (clean) or offer your nerve (free, but you drop to the fractured Lucidity band and a private shadow answers; never visible to teammates).
+- Wall notes: 2-4 per floor, 40 short lore scraps. Some are warnings tied to what is really on the floor (hound-pack note only on floors with hounds, sump note only with flooded cells). Reading shows a note card, adds the note to a new Wall notes list in the Journal and counts toward the Lorekeeper mark; each squadmate reads their own copy.
+- Trade panel UI (desktop right-hand panel with 1-9 shortcuts, touch layouts for 390x844 and 844x390 with 44 px targets), low-poly stall, bench, altar and note props with no extra lights.
+- New `note_read` server message (journal blob gains an optional `notes` list); server tests `server/test/trade.ts`, shared `midrun.test.ts`, e2e `e2e/midrun.mjs`.
+- Apex monsters are live: floors 7+ can roll an apex (guaranteed on floor 12 and every 5th endless floor) that replaces the floor's mini-boss. Matron Static (husk: slag + howler + lampwise) winds up a visible 1.6 s static pulse that drains lucidity and blurs vision for anyone within 9 m in line of sight, never hp; Alpha Spiral (hound: howler + flanker + sniffer) brings two 20 hp pups and calls them the moment it hunts. Apex purse: two gem geodes at double value, med kit, rx pills; a floor notice announces them.
+- Mutations 3, 6, 8, 10 and 11 are live (they were reserved ids): Lampwise (husk, grinner: after two lamp recoils it stops backing off, flare stagger capped at 1.2 s, and it routes around lit cells), Ashen (hound: darker, 1.12x speed, always a 2 s growl before it commits), Ceilingborn (mimic: crawls the ceiling with a skitter, hangs overhead for 1.2 s, then drops; not hittable on the ceiling, light brings it down), Gaunt (shadow: only hunts players with the lamp off or crouched, 1.2 s lean-in before a lunge that cannot out-run a sprint), Fluent (mimic: a fake teammate ping sent privately to its victim, 40 s cooldown, harmless).
+- Occupant variants 2 (doorway: stands in the doorway cell, fires on approach or when someone who walked past turns back, 6 m reach) and 3 (dead end turnaround: fires when a player at the end turns to leave), from floors 5 and 6; no jolt while an apex is alive.
+- `e2e/apex.mjs` (screenshots of every new monster at 1280x720 and 390x844, wire and draw-call checks) and server tests for all of the above.
+- `server/test/balance.ts` (`npm run test:balance`): squad balance simulation with acceptance bands (2-4 squads: wipe <= 35%, not a walkover).
+- `e2e/day2.mjs` (`npm run test:e2e:day2`): squad leave warning, phone toast queue vs break hint, Scares setting (and its server sync), journal screens, mutator picker with a rank-unlocked account, with screenshots in `e2e/out/day2/`.
+- `audio-test.mjs --seed N` pins the music composition seed (and `AUDIO_LOG=1 --only ...` prints the event log) to reproduce a seeded flake.
+- Test hooks `/__test/xp` and `/__test/nearbarricade`.
+- Protocol: server message `leave_pending` (kind, by, byId, ms, away; ms 0 clears).
+
+### Deferred
+- Weapon durability and per-weapon repair, the Sealed Vault, Collapsed Cart and Radio Room event rooms, the timed 4 s craft and 1.2 s note read, recipe discovery by notes, hub trader-discount upgrades.
+
 ## [0.5.0] - 2026-12-19
 
 ### Security

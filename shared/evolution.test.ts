@@ -125,7 +125,7 @@ check(capSpeed("mimic", 99) === SPRINT_SPEED - 0.3, "non-hound clamped");
 
 // tells and wire
 for (const d of MUTATIONS) {
-  if (d.idx > 0 && d.live && d.id !== "slag") check(d.tellMs >= 1200, `live ${d.id} has tell >= 1.2 s`);
+  if (d.idx > 0 && d.live && !["slag", "lampwise", "fluent"].includes(d.id)) check(d.tellMs >= 1200, `live ${d.id} has tell >= 1.2 s (slag, lampwise: always-visible traits; fluent: lure only)`);
   check(d.idx < 31, "idx fits bitmask");
 }
 check(MUTATIONS.every((d, i) => d.idx === i), "idx is array index");

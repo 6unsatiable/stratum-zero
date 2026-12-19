@@ -98,7 +98,7 @@ export const JOLT = {
   /** gates distances */
   primedRangeM: 12, primedGazeDeg: 40, primedHeardM: 5,
   fireRangeM: 2.4, fireGazeDeg: 60, fireCloseM: 3,
-  hitRangeM: 3.2, softMinDistM: 2.0, aheadM: 1.1,
+  hitRangeM: 3.2, doorHitRangeM: 6, softMinDistM: 2.0, aheadM: 1.1,
   /** tell sound / fx range, den_open range */
   tellRangeM: 24, openRangeM: 30, giveUpM: 16, offDisableM: 25,
   lampTickM: 10,

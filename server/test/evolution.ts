@@ -5,14 +5,14 @@
  *   npx tsx server/test/evolution.ts
  */
 import {
-  ACTIVE_MUTATIONS, CELL_SIZE, ENEMY_STATS, MAX_SHARED_ENEMIES, MUTATIONS, SPRINT_SPEED, TICK_MS, evoTier, generateLevel, hasLineOfSight, rollEvolution, tuningFor,
+  ACTIVE_MUTATIONS, APEX_DEFS, CELL_SIZE, ENEMY_STATS, MAX_SHARED_ENEMIES, MUTATIONS, SPRINT_SPEED, TICK_MS, evoTier, generateLevel, hasLineOfSight, rollEvolution, tuningFor,
   type Level, type SpawnArch, type SquadStyle,
 } from "@stratum/shared";
 import { Cell } from "@stratum/shared";
-import { EnemyManager, GrinningMan, Mimic, SpiralHound, StaticHusk, type Enemy } from "../systems/enemyAI";
+import { EnemyManager, GrinningMan, Mimic, ShadowTall, SpiralHound, StaticHusk, type Enemy } from "../systems/enemyAI";
 import { SquadMemory } from "../systems/adaptation";
 import { applyEvolution, memoryOf, prepareFloorEvolution, type SpawnCtx } from "../systems/evolution";
-import { FLANK, HOWL, MIN_TELL_MS, MUT, PATIENT, SNIFF, TELL_MS, buildMods, capSpeed, flankBlockCells, growlMs, howlTargets, maskOf } from "../systems/mutations";
+import { ALPHA, ASHEN, CEIL, FLUENT, FLANK, GAUNT, HOWL, LAMPWISE, MATRON, MIN_TELL_MS, MUT, PATIENT, SNIFF, TELL_MS, buildMods, capSpeed, flankBlockCells, growlMs, howlTargets, maskOf } from "../systems/mutations";
 import { findPath } from "../systems/pathing";
 import { emptyRunStats } from "@stratum/shared";
 
@@ -339,6 +339,240 @@ console.log("SquadMemory");
 }
 
 // ── tick cost ──
+// ── day-2 mutations: lampwise / ashen / ceilingborn / gaunt / fluent ──
+console.log("lampwise");
+{
+  const lvl = arena(); const p = mkP("p", ...at(10, 16));
+  const run = (muts: number[], recoils: number) => {
+    const s2 = stubRoom(lvl, [p, mkP("q", ...at(10, 17))]);
+    const h = new StaticHusk("h", 1, 1); [h.x, h.z] = at(10, 10); h.muts = muts; h.evolved = true; (h as any).litRecoils = recoils; (h as any).mode = "hunt"; (h as any).target = p;
+    s2.em.add(h); s2.room.zones = [{ x: h.x, z: h.z, radius: 3 }];
+    tickN(s2.room, s2.em, 2);
+    return h;
+  };
+  const stock = run([], 0), fresh = run([MUT.LAMPWISE], 0), learned = run([MUT.LAMPWISE], LAMPWISE.recoilsBeforeAdapt);
+  check((stock as any).mode === "recoil" && stock.staggerMs > 2500, "stock husk recoils from light (3 s stagger)");
+  check((fresh as any).mode === "recoil" && (fresh as any).litRecoils === 1, "lampwise still recoils the first times (counts recoils)");
+  check((learned as any).mode !== "recoil" && learned.staggerMs <= LAMPWISE.staggerCapMs + 1 && learned.staggerMs > 0, `after ${LAMPWISE.recoilsBeforeAdapt} recoils it stops recoiling; flare stagger capped at ${LAMPWISE.staggerCapMs} ms`);
+  // adapted husks route around lit cells: with a lit blob between it and the player the path must avoid the blob
+  const s3 = stubRoom(lvl, [mkP("p", ...at(10, 18)), mkP("q", ...at(10, 19))]);
+  const h3 = new StaticHusk("h3", 1, 1); [h3.x, h3.z] = at(10, 6); h3.muts = [MUT.LAMPWISE]; h3.evolved = true; (h3 as any).litRecoils = 2; (h3 as any).mode = "hunt"; (h3 as any).target = s3.room.players.get("p"); (h3 as any).lastSeen = [...at(10, 18)]; (h3 as any).modeMs = 600_000;
+  s3.em.add(h3); const zx = at(10, 12)[0], zz = at(10, 12)[1]; s3.room.zones = [{ x: zx, z: zz, radius: 3.2 }];
+  let minD = Infinity; tickN(s3.room, s3.em, 200, () => { minD = Math.min(minD, Math.hypot(h3.x - zx, h3.z - zz)); });
+  check(minD > 3.2 - 0.3, `adapted lampwise husk detours around the lit zone (closest ${minD.toFixed(1)} m of 3.2 m radius)`);
+  // grinner: flee shortens after 2 light scares
+  const g = (muts: number[], flees: number) => {
+    const s4 = stubRoom(lvl, [mkP("p", ...at(10, 20)), mkP("q", ...at(10, 22))]);
+    const x = new GrinningMan("g", 1, 1); [x.x, x.z] = at(10, 14); x.muts = muts; x.evolved = true; (x as any).litFlees = flees; s4.em.add(x);
+    s4.room.zones = [{ x: x.x, z: x.z, radius: 3 }]; tickN(s4.room, s4.em, 1);
+    return (x as any).fleeMs as number;
+  };
+  check(g([], 0) > 3000 && g([MUT.LAMPWISE], 0) > 3000 && g([MUT.LAMPWISE], 2) < 1000, "lampwise grinner flees for 0.9 s once it has learned the light");
+}
+
+console.log("ashen");
+{
+  const lvl = arena(); const p = mkP("p", ...at(10, 16));
+  const { room, em, fx } = stubRoom(lvl, [p]);
+  const h = new SpiralHound("a", 1, 1); [h.x, h.z] = at(10, 14); h.muts = [MUT.ASHEN]; h.evolved = true; h.mods = buildMods([MUT.ASHEN], 0); em.add(h);
+  const x0 = h.x, z0 = h.z;
+  tickN(room, em, 2);
+  check(h.toEntity(room.tick).tl! >= 1900 && h.anim === "tell" && fx.includes("heard:growl"), "ashen: growl pose with a ~2 s tell and an audible growl on sight");
+  tickN(room, em, Math.round(1800 / TICK_MS) - 2);
+  check(Math.hypot(h.x - x0, h.z - z0) < 0.01 && h.atkWind === 0 && room.tick > 0, "ashen: rooted and harmless for the full growl");
+  check(room.players.get("p")!.hp === 100, "no damage during the growl");
+  tickN(room, em, Math.round(600 / TICK_MS));
+  check(Math.hypot(h.x - x0, h.z - z0) > 0.3 || room.players.get("p")!.hp < 100, "ashen: then it commits to the hunt");
+  const m = buildMods([MUT.ASHEN], 0);
+  check(Math.abs(m.speedK - 1.12) < 1e-9 && Math.abs(m.hpK - 0.8) < 1e-9, "ashen: speed x1.12, hp x0.8");
+  // a flinch cuts the growl short (stagger then hunt)
+  const s2 = stubRoom(lvl, [mkP("p", ...at(10, 16))]);
+  const h2 = new SpiralHound("a2", 1, 1); [h2.x, h2.z] = at(10, 14); h2.muts = [MUT.ASHEN]; h2.evolved = true; s2.em.add(h2);
+  tickN(s2.room, s2.em, 3); h2.takeDamage(h2.maxHp * 0.5, 0, 0, 0, s2.room); tickN(s2.room, s2.em, 2);
+  check((h2 as any).ashenWait === false || h2.tellMs === 0, "a flinch cancels the growl");
+  void ASHEN;
+}
+
+console.log("ceilingborn");
+{
+  const lvl = arena(40);
+  const victim = mkP("v", ...at(20, 28)), far = mkP("f", ...at(4, 4));
+  const { room, em, dmg, fx } = stubRoom(lvl, [victim, far]);
+  const m = new Mimic("m", 1, 1); [m.x, m.z] = at(20, 22); m.muts = [MUT.CEILINGBORN]; m.evolved = true; em.add(m);
+  let crawlTick = -1, holdTick = -1, dropTick = -1, landTick = -1, hitTick = -1, hittableWhileCeil = false, y = 0;
+  for (let i = 0; i < 600; i++) {
+    room.tick++; em.update(room, DT);
+    const st = (m as any).ceil as string;
+    if (st === "crawl" && crawlTick < 0) crawlTick = room.tick;
+    if (st === "hold" && holdTick < 0) holdTick = room.tick;
+    if (st === "drop" && dropTick < 0) dropTick = room.tick;
+    if (st === "done" && landTick < 0) landTick = room.tick;
+    if (m.onCeiling && em.getHittable().includes(m)) hittableWhileCeil = true;
+    if (m.onCeiling) y = m.toEntity(room.tick).pos[1];
+    if (dmg.length && hitTick < 0) hitTick = room.tick;
+    if (hitTick > 0) break;
+  }
+  check(crawlTick > 0 && holdTick > crawlTick && dropTick > holdTick && landTick > dropTick && hitTick >= landTick, "ceilingborn: crawl -> hold -> drop -> land -> strike, in that order");
+  check((dropTick - holdTick) * TICK_MS >= CEIL.tellMs - TICK_MS, `held overhead for ${(dropTick - holdTick) * TICK_MS} ms before dropping (>= 1.2 s tell)`);
+  check((landTick - dropTick) * TICK_MS >= CEIL.dropMs - TICK_MS, `drop animation lasts ${(landTick - dropTick) * TICK_MS} ms (>= 350)`);
+  check((hitTick - holdTick) * TICK_MS >= CEIL.tellMs + CEIL.dropMs, `no damage for ${(hitTick - holdTick) * TICK_MS} ms after it reached overhead`);
+  check(!hittableWhileCeil, "not hittable while on the ceiling");
+  check(y === CEIL.y, "snapshot y is 2.3 on the ceiling");
+  check(fx.includes("heard:skitter"), "skitter heard while it crawls");
+  // light brings it down staggered
+  const s2 = stubRoom(lvl, [mkP("v", ...at(20, 28)), mkP("f", ...at(4, 4))]);
+  const m2 = new Mimic("m2", 1, 1); [m2.x, m2.z] = at(20, 22); m2.muts = [MUT.CEILINGBORN]; m2.evolved = true; s2.em.add(m2);
+  for (let i = 0; i < 200 && (m2 as any).ceil !== "crawl"; i++) tickN(s2.room, s2.em, 1); check((m2 as any).ceil === "crawl", "ceilingborn climbs once the victim is isolated within 16 m");
+  s2.room.zones = [{ x: m2.x, z: m2.z, radius: 3 }]; tickN(s2.room, s2.em, 2);
+  check((m2 as any).ceil === "done" && m2.staggerMs > 800 && s2.em.getHittable().includes(m2), "lamp / flare light drops it, staggered 1.2 s, and it is hittable again");
+  // area damage
+  const s3 = stubRoom(lvl, [mkP("v", ...at(20, 28)), mkP("f", ...at(4, 4))]);
+  const m3 = new Mimic("m3", 1, 1); [m3.x, m3.z] = at(20, 22); m3.muts = [MUT.CEILINGBORN]; m3.evolved = true; s3.em.add(m3);
+  for (let i = 0; i < 200 && (m3 as any).ceil !== "crawl"; i++) tickN(s3.room, s3.em, 1); m3.takeDamage(1, 0, 0, 0, s3.room);
+  check((m3 as any).ceil === "done", "area damage knocks it off the ceiling");
+}
+
+console.log("gaunt");
+{
+  const lvl = arena(40);
+  const mk = (lamp: boolean, crouch: boolean) => {
+    const p = mkP("p", ...at(20, 24), { headlamp: lamp, crouch });
+    const s = stubRoom(lvl, [p]);
+    const g = new ShadowTall("g", "shared", "", 1); [g.x, g.z] = at(20, 21); g.muts = [MUT.GAUNT]; g.evolved = true; g.mods = buildMods([MUT.GAUNT], 0); g.dmgScale = 1.3; s.em.add(g);
+    return { p, ...s, g };
+  };
+  {
+    const { p, room, em, dmg, g } = mk(true, false);
+    let minD = Infinity; tickN(room, em, 20 * 12, () => { minD = Math.min(minD, Math.hypot(g.x - p.x, g.z - p.z)); });
+    check(dmg.length === 0 && minD > 5, `gaunt ignores a standing player with the lamp on (closest ${minD.toFixed(1)} m, no damage)`);
+    check(g.anim === "lurk" || g.anim === "walk", "it lurks");
+  }
+  {
+    const { p, room, em, dmg, g } = mk(false, false);
+    let tellStart = -1, lunge = -1, maxSpd = 0, last = [g.x, g.z];
+    for (let i = 0; i < 20 * 14 && !dmg.length; i++) {
+      room.tick++; em.update(room, DT);
+      const st = (g as any).gState as string;
+      if (st === "tell" && tellStart < 0) tellStart = room.tick;
+      if (st === "lunge" && lunge < 0) lunge = room.tick;
+      maxSpd = Math.max(maxSpd, Math.hypot(g.x - last[0]!, g.z - last[1]!) / DT); last = [g.x, g.z];
+    }
+    check(dmg.length === 1 && tellStart > 0 && lunge > tellStart, "gaunt hunts a dark-lamp player: tell, lunge, strike");
+    check((lunge - tellStart) * TICK_MS >= GAUNT.tellMs - TICK_MS, `lean-in tell lasted ${(lunge - tellStart) * TICK_MS} ms (>= 1.2 s)`);
+    check(maxSpd <= SPRINT_SPEED - 0.25, `gaunt never out-runs a sprint (peak ${maxSpd.toFixed(2)} m/s < ${SPRINT_SPEED})`);
+    check(dmg[0]!.amt > ENEMY_STATS.shadow_tall.dmg, `strike hits harder than a stock shadow (${dmg[0]!.amt.toFixed(0)} dmg)`);
+  }
+  {
+    const { p, room, em, dmg, g } = mk(false, false);
+    tickN(room, em, 20 * 20, () => { if ((g as any).gState === "tell") p.headlamp = true; });
+    check(dmg.length === 0, "relighting the lamp during the tell makes it lose interest (no damage)");
+  }
+  {
+    const { room, em, dmg } = mk(true, true);
+    tickN(room, em, 20 * 14);
+    check(dmg.length === 1, "a crouched player is prey even with the lamp on");
+  }
+  const mm = buildMods([MUT.GAUNT], 0);
+  check(Math.abs(mm.hpK - 0.7) < 1e-9 && Math.abs(mm.dmgK - 1.3) < 1e-9 && Math.abs(mm.speedK - 1.25) < 1e-9, "gaunt stats: hp x0.7, dmg x1.3, speed x1.25");
+}
+
+console.log("fluent");
+{
+  const lvl = arena(40);
+  const victim = mkP("v", ...at(20, 26)), mate = mkP("mate", ...at(4, 4));
+  const s = stubRoom(lvl, [victim, mate]);
+  const sent: Array<{ to: string; kind: string; text?: string }> = [];
+  let dmgAtPing = -1;
+  s.room.fx = (p: FakeP, kind: string, _pos?: number[], _v?: number, text?: string) => { if (text?.startsWith("ping:")) dmgAtPing = s.dmg.length; sent.push({ to: p.id, kind, text }); };
+  const m = new Mimic("m", 1, 1); [m.x, m.z] = at(20, 21); m.muts = [MUT.FLUENT]; m.evolved = true; s.em.add(m);
+  tickN(s.room, s.em, 20 * 12);
+  const pings = sent.filter((x) => x.kind === "flash" && x.text?.startsWith("ping:"));
+  check(pings.length === 1 && pings[0]!.to === "v" && pings[0]!.text === "ping:mate", "fluent: one fake ping from the teammate, delivered to the victim only");
+  check(sent.every((x) => x.to === "v"), "nothing reaches the teammate");
+  tickN(s.room, s.em, 20 * 20);
+  check(sent.filter((x) => x.text?.startsWith("ping:")).length === 1, `cooldown ${FLUENT.cdMs / 1000} s between lures`);
+  check(dmgAtPing === 0, "the lure itself is harmless (no damage had been dealt when it was sent)");
+}
+
+console.log("apex spawning");
+{
+  const ARCH = (e: Enemy) => e.archetype;
+  let husk: EnemyManager | null = null, hound: EnemyManager | null = null;
+  for (let seed = 1; seed < 80 && (!husk || !hound); seed++) {
+    const lvl = generateLevel(seed * 31, 12);
+    const { room, em } = stubRoom(lvl, [mkP("a", 0, 0)]);
+    room.runSeed = seed * 31; room.floor = 12; room.mode = "normal";
+    prepareFloorEvolution(room);
+    em.spawnForFloor(lvl, 12, 2, undefined, tuningFor(12));
+    check(em.apex !== null, `floor 12 always has an apex (seed ${seed})`);
+    if (ARCH(em.apex!) === "static_husk") husk = husk ?? em; else hound = hound ?? em;
+  }
+  check(!!husk && !!hound, "both apex archetypes occur across seeds");
+  for (const em of [husk!, hound!]) {
+    const a = em.apex!, def = APEX_DEFS[a.archetype as "static_husk" | "spiral_hound"]!;
+    check(a.elite === 2 && a.boss && JSON.stringify([...a.muts].sort()) === JSON.stringify([...def.muts].sort()), `${def.name}: elite 2, boss, fixed mutation set`);
+    check(a.toEntity(1).el === 2 && a.maxHp >= ENEMY_STATS[a.archetype as "static_husk"].hp * def.hp * 0.99, `${def.name}: hp x${def.hp} or more, el=2 on the wire`);
+    check(em.enemies.filter((e) => e.boss).length === 1, "an apex REPLACES the mini-boss (exactly one boss per floor)");
+    check(em.enemies.length <= MAX_SHARED_ENEMIES + 1, `roster within cap (${em.enemies.length})`);
+  }
+  const pups = hound!.enemies.filter((e) => (e as SpiralHound).packOf === hound!.apex!.id);
+  check(pups.length === APEX_DEFS.spiral_hound!.pups && pups.every((e) => e.elite === 0 && e.maxHp <= ALPHA.pupHp + 0.01), "Alpha Spiral spawns 2 non-elite pups with 20 hp");
+  check(husk!.enemies.every((e) => !(e as SpiralHound).packOf), "Matron has no pups");
+  // determinism
+  const lvl = generateLevel(77 * 31, 12);
+  const sig = () => { const { room, em } = stubRoom(lvl, [mkP("a", 0, 0)]); room.runSeed = 5; room.floor = 12; room.mode = "normal"; prepareFloorEvolution(room); em.spawnForFloor(lvl, 12, 2, undefined, tuningFor(12)); return `${em.apex!.archetype}@${em.apex!.x.toFixed(1)},${em.apex!.z.toFixed(1)}`; };
+  check(sig() === sig(), "apex arch and position are deterministic for a seed");
+  // no apex before floor 7
+  const l6 = generateLevel(5, 6); const s6 = stubRoom(l6, [mkP("a", 0, 0)]); s6.room.runSeed = 5; s6.room.floor = 6; prepareFloorEvolution(s6.room); s6.em.spawnForFloor(l6, 6, 2, undefined, tuningFor(6));
+  check(s6.em.apex === null && s6.em.enemies.every((e) => e.elite !== 2), "no apex below floor 7");
+}
+
+console.log("apex behaviour");
+{
+  const lvl = arena(40);
+  // Matron Static: telegraphed pulse
+  const victim = mkP("v", ...at(20, 22)), buddy = mkP("b", at(20, 22)[0] + 1.5, at(20, 22)[1]);
+  (victim as any).blurMs = 0; (buddy as any).blurMs = 0;
+  const s = stubRoom(lvl, [victim, buddy]);
+  const mat = new StaticHusk("matron", 1, 1); [mat.x, mat.z] = at(20, 20); mat.muts = [1, 2, 3]; mat.evolved = true; mat.elite = 2; mat.boss = true; mat.mods = buildMods([1, 2, 3], 0);
+  mat.hp = mat.maxHp = 400; (mat as any).pulseCd = 0; (mat as any).howled = true; s.em.add(mat);
+  let started = -1, ended = -1, drainTick = -1;
+  for (let i = 0; i < 20 * 8; i++) {
+    s.room.tick++; s.em.update(s.room, DT);
+    if (started < 0 && (mat as any).pulseMs > 0) started = s.room.tick;
+    if (started > 0 && drainTick < 0 && s.drained.length) drainTick = s.room.tick;
+    if (started > 0 && ended < 0 && (mat as any).pulseMs === 0 && s.drained.length) { ended = s.room.tick; break; }
+  }
+  check(started > 0 && drainTick >= started, "Matron winds up a static pulse");
+  check((drainTick - started) * TICK_MS >= MATRON.tellMs - TICK_MS, `pulse tell lasted ${(drainTick - started) * TICK_MS} ms (>= ${MATRON.tellMs})`);
+  check(s.drained.length === 2 && s.drained.every((d) => d === MATRON.lucidity) && victim.hp === 100 && buddy.hp === 100 && (victim as any).blurMs > 0, "pulse drains lucidity and blurs vision, hp untouched");
+  check(s.fx.includes("static_shriek:pulse_tell") && s.fx.filter((x: string) => x === "static_shriek").length === 2, "wind-up fx for everyone, burst fx only for the two players it reached");
+  // LOS-blocked / out-of-range victims are not touched
+  const s2 = stubRoom(lvl, [mkP("v", ...at(20, 22))]);
+  const m2 = new StaticHusk("m2", 1, 1); [m2.x, m2.z] = at(20, 20); m2.muts = [1, 2, 3]; m2.evolved = true; m2.elite = 2; m2.boss = true; m2.hp = m2.maxHp = 400; (m2 as any).pulseCd = 0; (m2 as any).howled = true; s2.em.add(m2);
+  tickN(s2.room, s2.em, 3); check((m2 as any).pulseMs > 0, "second matron winds up");
+  s2.room.lineClear = () => false; tickN(s2.room, s2.em, 20 * 3);
+  check(s2.drained.length === 0, "breaking line of sight during the tell avoids the pulse");
+  // a flinch cancels the wind-up
+  const s3 = stubRoom(lvl, [mkP("v", ...at(20, 22))]);
+  const m3 = new StaticHusk("m3", 1, 1); [m3.x, m3.z] = at(20, 20); m3.muts = [3]; m3.evolved = true; m3.elite = 2; m3.boss = true; m3.hp = m3.maxHp = 400; (m3 as any).pulseCd = 0; s3.em.add(m3);
+  tickN(s3.room, s3.em, 3); m3.takeDamage(m3.maxHp * 0.5, 0, 0, 0, s3.room); tickN(s3.room, s3.em, 20 * 3);
+  check(s3.drained.length === 0 && (m3 as any).pulseMs === 0, "a flinch cancels the pulse");
+  // Alpha: pups join the hunt
+  const s4 = stubRoom(lvl, [mkP("v", ...at(20, 20))]);
+  const al = new SpiralHound("alpha", 1, 1); [al.x, al.z] = at(20, 18); al.muts = [4, 5]; al.evolved = true; al.elite = 2; al.boss = true; s4.em.add(al);
+  const pup = new SpiralHound("pup", 1, 1); [pup.x, pup.z] = at(10, 6); pup.evolved = true; pup.packOf = "alpha"; s4.em.add(pup);
+  tickN(s4.room, s4.em, 3);
+  check(pup.mode === "investigate" || pup.mode === "hunt", "Alpha calling its pups sends them to the target");
+  // apex purse
+  const s5 = stubRoom(lvl, [mkP("v", ...at(20, 22))]);
+  const m5 = new StaticHusk("m5", 1, 1); [m5.x, m5.z] = at(20, 16); m5.muts = [1]; m5.evolved = true; m5.elite = 2; m5.boss = true; s5.em.add(m5);
+  m5.hp = 0; tickN(s5.room, s5.em, 2);
+  const items = [...s5.room.items.values()] as Array<{ itemId: string; value?: number }>;
+  check(items.filter((i) => i.itemId === "gem_geode").length === 2 && items.some((i) => i.itemId === "med_kit") && items.some((i) => i.itemId === "rx_pills"), "apex purse: 2 gem geodes + med kit + rx pills");
+  check(s5.fx.includes("mon_death:static_husk:apex") && s5.em.enemies.length === 0, "apex death fx carries the apex tag");
+}
+
 console.log("tick cost");
 {
   const lvl = generateLevel(4242, 8);

@@ -126,9 +126,9 @@ async function main() {
         for (let i = 0; i < 70 && !(await api(room, "info")).elevatorOpen; i++) { a.send({ t: "action", kind: "interact", slot: 0, dir: [0, 0, -1] }); await sleep(200); }
         check((await api(room, "info")).elevatorOpen, `floor ${floor}: freight elevator opens after the breaker`);
         if (floor === last && mode === "solo") { await api(room, "give", { player: a.id, item: "gold_watch", count: 2 }).catch(() => 0); a.send({ t: "elevator", choice: "extract" }); break; }
+        if (floor === last && mode === "endless") { a.send({ t: "elevator", choice: "extract" }); break; } // (a push first would arm the per-player 200 ms elevator gate and swallow this)
         a.send({ t: "elevator", choice: "push" });
       }
-      if (floor === last && mode === "endless") { a.send({ t: "elevator", choice: "extract" }); break; }
       const ok = await waitFor(() => !!a.offer || a.floorInit?.floor === floor + 1, 3000, `floor ${floor}: draft or next floor`);
       if (ok && a.offer) { a.send({ t: "card_vote", id: a.offer.offers[0]!.id }); }
       await waitFor(() => a.floorInit?.floor === floor + 1, 4000, `floor ${floor + 1} reached`);
@@ -154,7 +154,16 @@ async function main() {
     await sleep(200);
     a.send({ t: "action", kind: "interact", slot: 0, dir: [0, 0, -1] });
     check(a.snap?.self.prompt?.startsWith("Descend") === true, `at the exit with a partner nearby the prompt is the descent, not a handshake ("${a.snap?.self.prompt}")`);
+    // a squad-dragging descent needs a confirming second press, and the partner is warned
+    await sleep(600);
+    const pend = () => b.msgs.filter((m) => m.t === "leave_pending").pop() as Extract<ServerMsg, { t: "leave_pending" }> | undefined;
+    check(!a.offer && pend()?.ms === 6000 && pend()?.kind === "descend" && pend()?.by === "Alpha", `first lift press only warns the squad (${JSON.stringify(pend())})`);
+    a.send({ t: "action", kind: "interact", slot: 0, dir: [0, 0, -1] });
     await waitFor(() => !!a.offer && !!b.offer, 3000, "card draft offered to both miners");
+    check(pend()?.ms === 0, "the warning clears once the descent is confirmed");
+    // the collapse timer holds still during the 20 s card draft
+    const c0 = (await api(room, "info")).collapseMsLeft; await sleep(1200);
+    check(Math.abs((await api(room, "info")).collapseMsLeft - c0) < 1, "collapse timer is paused while the card draft is open");
     a.send({ t: "card_vote", id: a.offer!.offers[0]!.id });
     await sleep(500);
     check(a.floorInit?.floor === 1, "the draft waits for the partner's vote (or the deadline)");
@@ -169,6 +178,10 @@ async function main() {
     ex = (await api(room, "info")).exit as [number, number];
     await api(room, "teleport", { player: a.id, x: ex[0], z: ex[1] }); await sleep(200);
     for (let i = 0; i < 70 && !(await api(room, "info")).elevatorOpen; i++) { a.send({ t: "action", kind: "interact", slot: 0, dir: [0, 0, -1] }); await sleep(200); }
+    a.send({ t: "elevator", choice: "push" });
+    await sleep(200);
+    check(!a.offer && b.msgs.some((m) => m.t === "leave_pending" && m.kind === "push" && m.ms > 0 && m.away.includes("Bravo")), "PUSH with a squad only arms a warning that names who is left outside");
+    await sleep(500);
     a.send({ t: "elevator", choice: "push" });
     await waitFor(() => !!a.offer, 3000, "draft after push");
     a.send({ t: "card_vote", id: a.offer!.offers[0]!.id });

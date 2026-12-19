@@ -25,7 +25,11 @@ export function installAtmosphere() {
   registerFx("steam", ({ m, pos, env }) => { if (pos) { env.entities.dissolve(pos, "chalk", 14); env.audio.playAt(pos, "zap"); } void m; });
   registerFx("foreman_pass", ({ pos, env }) => { if (pos) env.entities.dissolve(pos, "graphite", 30); env.trauma(0.5); });
   registerFx("shock_tick", ({ env }) => { env.audio.gasp(); });
-  registerFx("heard", ({ pos, env }) => { if (pos) env.audio.playAt(pos, "creak"); });
+  registerFx("heard", ({ m, pos, d, env }) => {
+    if (!pos) return;
+    env.audio.playAt(pos, "creak");
+    if (m.text === "skitter" && d < 22) env.entities.dissolve([pos[0], pos[1], pos[2]], "graphite", 3); // grit falls from where it hangs
+  });
   // Whisperer (A's owner-only fx) -> chalk scratches converging on the player + ink creeping in from the screen edge (B's renderer)
   registerFx("chalk_note", ({ m, pos, env }) => { if (pos) env.entities.chalkNote(pos, m.value ?? 1); });
 

@@ -102,8 +102,14 @@ export class UnlockToasts {
   private queue: UnlockNotice[] = [];
   holdFor(ms: number) { this.holdUntil = performance.now() + ms; }
   private timer = 0;
+  /** Phones: one toast at a time and a short queue, so stacked "mark earned" cards never bury the break / interact hint or the HUD. */
+  private get phone() { return document.body.classList.contains("mobile"); }
   show(n: UnlockNotice) {
     this.queue.push(n);
+    if (this.phone && this.queue.length > 3) { // a burst of marks: keep the first two, fold the rest into one summary card
+      const rest = this.queue.splice(2);
+      this.queue.push({ kind: "achievement", id: "more", name: `+${rest.length} more`, desc: "See them in the Journal" } as UnlockNotice);
+    }
     if (!this.timer) this.pump();
   }
   private pump = () => {
@@ -111,6 +117,7 @@ export class UnlockToasts {
     if (this.drop()) this.queue.length = 0;
     if (!this.queue.length) return;
     if (performance.now() < this.holdUntil || this.hold()) { this.timer = window.setTimeout(this.pump, 400); return; }
+    if (this.phone && this.el.children.length > 0) { this.timer = window.setTimeout(this.pump, 400); return; } // wait for the visible one to leave
     this.add(this.queue.shift()!);
     if (this.queue.length) this.timer = window.setTimeout(this.pump, 700);
   };
@@ -118,7 +125,8 @@ export class UnlockToasts {
     const [k, t, s] = n.kind === "achievement" ? ["MARK EARNED", n.name, n.desc] : n.kind === "beast" ? ["NEW JOURNAL ENTRY", n.name, "Added to the Bestiary"] : ["MINE LOG RECOVERED", n.title, "Added to your Mine Logs"];
     const d = h("div", { class: `unlock ${n.kind}` }, h("span", { class: "k" }, k), h("b", null, t), s ? h("small", null, s) : null);
     this.el.append(d);
-    while (this.el.children.length > 3) this.el.firstChild?.remove();
-    setTimeout(() => d.classList.add("out"), 4200); setTimeout(() => d.remove(), 4900);
+    while (this.el.children.length > (this.phone ? 1 : 3)) this.el.firstChild?.remove();
+    const hold = this.phone ? 2800 : 4200;
+    setTimeout(() => d.classList.add("out"), hold); setTimeout(() => d.remove(), hold + 700);
   }
 }

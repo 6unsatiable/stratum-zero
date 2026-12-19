@@ -195,11 +195,15 @@ function baseTuning(floor: number): FloorTuning {
   };
 }
 
-/** Squad size scaling: each extra miner adds ~20% more roaming shared threats (never mimics: those already need 2+). */
+/** Squad size scaling: each extra miner adds ~25% more roaming shared threats (never mimics: those already need 2+). */
+export const SQUAD_COUNT_PER_EXTRA = 0.35;
 export function scaledCount(arch: SpawnArch, base: number, players: number): number {
   if (arch === "mimic") return players >= 2 ? base : 0;
-  return Math.round(base * (1 + 0.2 * (Math.max(1, players) - 1)));
+  return Math.round(base * (1 + SQUAD_COUNT_PER_EXTRA * (Math.max(1, players) - 1)));
 }
+/** Squad size scaling of creature hp: every extra miner brings a gun, so creatures soak ~15% more per extra miner (1 at a solo, 1.45 at four). */
+export const SQUAD_HP_PER_EXTRA = 0.15;
+export const squadHpMult = (players: number): number => 1 + SQUAD_HP_PER_EXTRA * (Math.max(1, Math.min(4, players)) - 1);
 export const MAX_SHARED_ENEMIES = 20;
 
 // ───────────── Terrain / hazard rules (used by server authority and client prediction) ─────────────

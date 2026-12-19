@@ -20,7 +20,37 @@ export class Modal {
   close() { if (!this.isOpen) return; this.el.classList.add("hidden"); this.onClose?.(); }
 }
 
-export interface ElevatorData { open: boolean; floor: number; banked: number; carried: number; multiplier: number; /** campaign bottom: nothing deeper to push to */ final?: boolean }
+/** What a squad-dragging descent is waiting on (server `leave_pending`). */
+export interface LeavePending { kind: "push" | "extract" | "descend"; by: string; byId: string; away: string[]; until: number }
+const LEAVE_VERB = { push: "PUSH DEEPER", extract: "EXTRACT", descend: "DESCEND" } as const;
+
+/** Warning shown to the whole squad while one miner has armed PUSH / EXTRACT / the lift: who, what, who is left behind, how to confirm. */
+export class LeaveWarn {
+  readonly el = h("div", { class: "leavewarn hidden", role: "alert" });
+  private cur: LeavePending | null = null;
+  set(p: LeavePending | null, selfId: string) {
+    this.cur = p;
+    if (!p) { this.el.classList.add("hidden"); this.el.textContent = ""; return; }
+    const mine = p.byId === selfId, verb = LEAVE_VERB[p.kind];
+    const away = p.away.length ? `Not aboard: ${p.away.join(", ")}. They are dragged along.` : "Everyone is aboard.";
+    const how = mine ? `Press ${p.kind === "descend" ? "USE" : p.kind === "push" ? "PUSH" : "EXTRACT"} again to confirm.` : "Another press from the lift confirms it.";
+    clear(this.el);
+    this.el.append(h("b", null, mine ? `${verb}? THIS TAKES THE WHOLE SQUAD` : `${p.by} WANTS TO ${verb}`), h("span", null, away), h("span", { class: "lw-how" }, how), h("i", { class: "lw-bar" }));
+    this.el.classList.remove("hidden");
+    this.tick();
+  }
+  /** per-frame: drains the countdown bar */
+  tick() {
+    const p = this.cur;
+    if (!p) return;
+    const left = p.until - performance.now();
+    if (left <= 0) { this.set(null, ""); return; }
+    (this.el.querySelector(".lw-bar") as HTMLElement | null)?.style.setProperty("--p", String(Math.max(0, Math.min(1, left / 6000))));
+  }
+  get pending() { return this.cur; }
+}
+
+export interface ElevatorData { open: boolean; floor: number; banked: number; carried: number; multiplier: number; /** the choice a squad-mate has armed (second press confirms) */ armed?: "push" | "extract"; /** campaign bottom: nothing deeper to push to */ final?: boolean }
 
 /** Freight Elevator Bank / Push / Extract panel. */
 export class ElevatorPanel {
@@ -36,7 +66,7 @@ export class ElevatorPanel {
     const m = d.multiplier, nm = pushMultiplier(d.floor + 2);
     const bankNow = Math.round(d.carried * m), extractNow = d.banked + bankNow;
     const btn = (cls: string, key: string, title: string, sub: string, risk: string, choice: "bank" | "push" | "extract", disabled = false) =>
-      h("button", { class: `ebtn ${cls}`, type: "button", disabled, on: { click: () => this.onChoice(choice) } },
+      h("button", { class: `ebtn ${cls}${d.armed === choice ? " armed" : ""}`, type: "button", disabled, on: { click: () => this.onChoice(choice) } },
         h("span", { class: "ek" }, key), h("span", { class: "et" }, h("b", null, title), h("span", { class: "es" }, sub), h("span", { class: "er" }, risk)));
     clear(this.el);
     this.el.append(
@@ -48,7 +78,7 @@ export class ElevatorPanel {
         btn("bank", "B", "BANK", d.carried > 0 ? `Send your loot up: +${money(bankNow)} (${money(d.carried)} x${m.toFixed(1)}).` : "Nothing to bank yet.", "Safe even if the squad wipes. Everyone in the lift banks.", "bank", d.carried <= 0),
         d.final
           ? btn("push", "N", "THE BOTTOM", "The mine ends here. There is nothing deeper to push to.", "Extract to take your haul home.", "push", true)
-          : btn("push", "N", "PUSH DEEPER", `Descend to floor ${d.floor + 1} keeping everything. Next lift pays x${nm.toFixed(1)}.`, "Unbanked loot is lost if you die. Enemies grow worse.", "push"),
+          : btn("push", "N", "PUSH DEEPER", `Descend to floor ${d.floor + 1} keeping everything. Next lift pays x${nm.toFixed(1)}.`, "Takes the WHOLE squad down. Unbanked loot is lost if you die.", "push"),
         btn("extract", "X", "EXTRACT", `End the run and go home with ${money(extractNow)}.`, "Safe. Ends the run for the whole squad: everyone alive is paid out.", "extract")));
   }
 }

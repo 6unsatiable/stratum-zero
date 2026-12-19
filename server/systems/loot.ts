@@ -166,6 +166,7 @@ export function tryPickup(room: GameRoom, p: Player, item: WorldItem): boolean {
     room.items.delete(item.id);
     return true;
   }
+  if (item.kind === "note") return room.midrun.readNote(p, item);
   if (item.kind === "key" || item.kind === "fuse") {
     if (room.world.pickupQuest(p, item)) { room.items.delete(item.id); return true; }
     return false;
@@ -232,6 +233,7 @@ export function extractPayout(p: Player, multiplier: number): number {
 export function promptForItem(item: WorldItem): string {
   if (item.kind === "loot") return `Take ${itemName(item.itemId)} (${item.value})`;
   if (item.kind === "key" || item.kind === "fuse") return `Take ${itemName(item.itemId)}`;
+  if (item.kind === "note") return "Read the note";
   if (item.kind === "crate") return `Recover ${item.ownerHint ?? "dropped"} pack (${item.value ?? 0})`;
   return `Pick up ${itemName(item.itemId)}`;
 }

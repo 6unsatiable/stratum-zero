@@ -5,7 +5,7 @@ import {
   hasLineOfSight, isFinalFloor, needsBreaker, pushMultiplier, solidAt, spawnWorldPos, stepPlayer, tuningFor, worldToCell, CARD_BY_ID, CARD_DRAFT_MS, offerCards, themeFor, MAX_TIER,
   DEFAULT_MUTATOR_FLAGS, epochFor, epochRules, mutatorFlagsFor, type EpochRules, type FloorTuning, mutatorScoreMult, profileRank,
   type ClientMsg, type MutatorFlags, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunMode, type RunPhase, type ServerMsg, type Vec3,
-  type ItemView, type Room,
+  inSafeZone, midrunSafeCells, type ItemView, type Room,
 } from "@stratum/shared";
 import {
   EMPTY_SLOT, carriedValue, createPlayer, packCapFor, pingRange, resetPlayerForRun, round2, sprintCostMult, staminaRegenMult,
@@ -37,6 +37,9 @@ export const MSG_GAP_TICKS: Readonly<Record<string, number>> = {
   card_vote: 2, return_hub: 10, start: 10, elevator: 4, set_loadout: 2,
 };
 const TICK_S = TICK_MS / 1000;
+/** Window in which a second PUSH / EXTRACT / lift press confirms a squad-dragging descent, and the double-tap debounce on the same player. */
+export const LEAVE_CONFIRM_MS = 6000;
+const LEAVE_DEBOUNCE_TICKS = 8;
 const BLEED_OUT_MS = 45_000;
 const ITEM_VIEW_RANGE = 40;
 /** Benchmark/escape hatch: STRATUM_FULL_ITEMS=1 sends the whole item list every snapshot (the pre-delta behaviour). */
@@ -48,6 +51,9 @@ export interface JoinRequest { roomCode: string; name: string; character: Player
  * Authoritative game room. Public fields are intentionally accessible: systems (combat, loot, enemyAI and future
  * split-reality/lucidity stages) operate directly on this state.
  */
+/** A resumed floor never restarts with less collapse time than this (a chase in progress is paused, not skipped). */
+export const RESUME_GRACE_MS = 30_000;
+
 export class GameRoom {
   tick = 0;
   phase: RunPhase = "hub";
@@ -85,6 +91,10 @@ export class GameRoom {
   mutatorFlags: MutatorFlags = { ...DEFAULT_MUTATOR_FLAGS };
   weekly = false;
   draft: { offers: string[]; votes: Map<string, string>; deadlineTick: number } | null = null;
+  /** Resume: fraction of the floor's collapse timer left when the host's run was saved (applied once by the next startFloor). */
+  /** A squad-dragging descend/extract armed by one player and waiting for a confirming second press (see requestLeave). */
+  private leaveReq: { kind: "push" | "extract" | "descend"; byId: string; armedTick: number; untilTick: number } | null = null;
+  private resumeCollapse: number | null = null;
   /** Epoch rules of the current floor (set per floor by startMutators; read by enemyAI / lucidity / mutatorRuntime). */
   epoch: EpochRules = epochRules(1);
   private tuningMemo: { key: string; t: FloorTuning } | null = null;
@@ -303,6 +313,7 @@ export class GameRoom {
     beginRun(this, p, mode, resume, this.weekly); // mode/seed/floor (or the host's saved run), restored players (+ loadout start item), per-run stats
     this.weekly = this.weekly && this.mode === "daily";
     const saved = resume ? accounts().runOf(p) : undefined; // a resumed run keeps the Dread tier and mutators it was started with
+    this.resumeCollapse = saved?.collapseLeft ?? null; // leaving and coming back keeps the collapse timer (and so the Foreman) instead of resetting it
     this.tier = saved ? Math.max(0, Math.min(3, saved.tier ?? 0)) : allowedTier(p, tier, this.mode, this.weekly);
     // run mutators: unknown / locked (host account rank) / conflicting ids are dropped; daily/weekly runs use the day's fixed set (P6 seam)
     this.mutators = resolveRunMutators(this, saved ? saved.mutators ?? [] : mutators, p.accountId ? profileRank(p.meta.profile) : 0);
@@ -360,13 +371,18 @@ export class GameRoom {
     this.zones = []; this.noises = [];
     const secretRooms = (this.level.features?.secrets ?? []).map((s) => this.level.rooms[s.room]!);
     prepareFloorEvolution(this); // P3 seam: stash spawn context (runSeed, mode, rank, style) for spawnForFloor
-    this.enemies.spawnForFloor(this.level, this.floor, this.players.size, (x, y) => secretRooms.some((r) => x >= r.x - 1 && x <= r.x + r.w && y >= r.y - 1 && y <= r.y + r.h), this.tuning);
+    const safeCells = midrunSafeCells(this.level); // no hostile spawns within 14 m of the trader / bench
+    this.enemies.spawnForFloor(this.level, this.floor, this.players.size, (x, y) => secretRooms.some((r) => x >= r.x - 1 && x <= r.x + r.w && y >= r.y - 1 && y <= r.y + r.h) || inSafeZone(safeCells, (x + 0.5) * CELL_SIZE, (y + 0.5) * CELL_SIZE), this.tuning);
     this.split.reset(); this.lucidity.reset();
     this.occupant.reset(); this.midrun.reset();
     this.occupant.onFloorStart(); this.midrun.onFloorStart(); // P4 / P17
     this.collapseTotalMs = this.tuning.collapseMin * 60_000;
     this.collapseMsLeft = this.collapseTotalMs;
-    this.elevatorOpen = false; this.elevatorDirty = true;
+    if (this.resumeCollapse !== null) { // resumed floor: the timer picks up where the save left it, with a short grace so the Foreman is not on you at once
+      this.collapseMsLeft = Math.min(this.collapseTotalMs, Math.max(RESUME_GRACE_MS, Math.round(this.collapseTotalMs * this.resumeCollapse)));
+      this.resumeCollapse = null;
+    }
+    this.elevatorOpen = false; this.elevatorDirty = true; this.leaveReq = null;
     this.director.reset();
     startMutators(this); // P6
     this.meta.floorReached(this.floor);
@@ -384,6 +400,7 @@ export class GameRoom {
       const bonus = this.tuning.playerHp; p.maxHp = maxHpFor(p) + bonus; p.hp = Math.min(p.maxHp, p.hp + (p.hp >= maxHpFor(p) ? bonus : 0));
       this.sendFloorInit(p);
     }
+    if (this.enemies.apex) this.broadcastNotice("Something enormous walks this floor. It is not hiding.");
     checkpointAll(this);
   }
 
@@ -497,6 +514,7 @@ export class GameRoom {
     if (this.phase !== "run") return;
     const mult = pushMultiplier(this.floor);
     endFloorEvolution(this);
+    this.leaveReq = null;
     this.phase = "ended";
     const scoreMult = this.mutators.length ? mutatorScoreMult(this.mutators) : 1;
     for (const p of this.players.values()) {
@@ -619,11 +637,15 @@ export class GameRoom {
 
   private findInteract(p: Player, dir?: [number, number, number]):
     | { kind: "item"; item: WorldItem } | { kind: "revive"; target: Player } | { kind: "clasp"; target: Player } | { kind: "feature"; feat: FeatureInteract } | { kind: "exit" } | null {
+    // a downed teammate beats the stall prompt (a hunter walking into the trader's room must not make a revive impossible)
+    for (const o of this.players.values()) if (o !== p && o.state === "down" && Math.hypot(o.x - p.x, o.z - p.z) < 2.4) return { kind: "revive", target: o };
+    const atStall = this.midrun.interactFor(p, 2.0); // standing at the trader / bench / altar outranks loose pickups
+    if (atStall) return { kind: "feature", feat: atStall };
     let best: WorldItem | null = null, bs = Infinity;
     const fx = dir ? dir[0] : -Math.sin(p.yaw), fz = dir ? dir[2] : -Math.cos(p.yaw);
     const fl = Math.hypot(fx, fz) || 1;
     for (const it of this.items.values()) {
-      if (it.kind === "flare" || pickupLocked(this, p, it)) continue;
+      if (it.kind === "flare" || pickupLocked(this, p, it) || (it.kind === "note" && this.midrun.hasRead(p, it))) continue;
       const dx = it.x - p.x, dz = it.z - p.z;
       const d = Math.hypot(dx, dz);
       if (d > PICKUP_RANGE) continue;
@@ -643,7 +665,7 @@ export class GameRoom {
     for (const o of this.players.values()) {
       if (o !== p && o.state === "down" && Math.hypot(o.x - p.x, o.z - p.z) < 2.4) return { kind: "revive", target: o };
     }
-    const feat = this.world.interactFor(p);
+    const feat = this.midrun.interactFor(p) ?? this.world.interactFor(p); // P17: trader / bench / altar prompts first
     if (feat) return { kind: "feature", feat };
     // the exit/elevator panel outranks a handshake: a squad gathers in the exit room, and the descend key must not be eaten by "Clasp hands"
     if (this.inExit(p)) return { kind: "exit" };
@@ -713,8 +735,35 @@ export class GameRoom {
       this.elevatorDirty = true;
     } else {
       if (!this.world.powered) { this.notice(p, `Exit LOCKED: restore the breaker (${this.world.fusesInserted}/${this.world.fusesNeeded} fuses).`); return; }
-      this.advance();
+      this.requestLeave(p, "descend", () => this.advance());
     }
+  }
+
+  /**
+   * Descend / push / extract drags the WHOLE squad (also teammates away from the exit or downed). With teammates still in the run the first
+   * press only arms a warning window (everyone is told who, what and who is not aboard); a second press by the same player (after a short
+   * debounce) or by another miner standing in the exit confirms. A solo miner is never asked.
+   */
+  private requestLeave(p: Player, kind: "push" | "extract" | "descend", go: () => void) {
+    const others = [...this.players.values()].filter((q) => q !== p && q.state !== "dead");
+    if (others.length === 0) { go(); return; }
+    const r = this.leaveReq;
+    if (r && r.kind === kind && r.byId === p.id && this.tick < r.armedTick + LEAVE_DEBOUNCE_TICKS) return; // double-tap of the arming press
+    if (r && r.kind === kind && this.tick < r.untilTick) {
+      this.leaveReq = null;
+      this.broadcast({ t: "leave_pending", kind, by: p.name, byId: p.id, ms: 0, away: [] });
+      go();
+      return;
+    }
+    this.leaveReq = { kind, byId: p.id, armedTick: this.tick, untilTick: this.tick + Math.ceil(LEAVE_CONFIRM_MS / TICK_MS) };
+    const away = others.filter((q) => !this.inExit(q) || q.state !== "alive").map((q) => q.name);
+    this.broadcast({ t: "leave_pending", kind, by: p.name, byId: p.id, ms: LEAVE_CONFIRM_MS, away });
+  }
+
+  private clearLeaveReq() {
+    if (!this.leaveReq) return;
+    this.leaveReq = null;
+    this.broadcast({ t: "leave_pending", kind: "push", by: "", byId: "", ms: 0, away: [] });
   }
 
   private handleElevator(p: Player, choice: "bank" | "push" | "extract" | "recall", _targetId?: string) {
@@ -735,10 +784,9 @@ export class GameRoom {
       checkpointAll(this);
     } else if (choice === "push") {
       if (isFinalFloor(this.floor, this.mode)) { this.notice(p, "The mine ends here. Extract."); return; }
-      checkpointAll(this);
-      this.advance();
+      this.requestLeave(p, "push", () => { checkpointAll(this); this.advance(); });
     } else {
-      this.endRun("extract");
+      this.requestLeave(p, "extract", () => this.endRun("extract"));
     }
   }
 
@@ -787,8 +835,9 @@ export class GameRoom {
     this.zones = this.zones.filter((z) => z.expiresTick > this.tick);
     this.noises = this.noises.filter((n) => this.tick - n.tick <= 40);
 
+    if (this.leaveReq && this.tick >= this.leaveReq.untilTick) this.clearLeaveReq();
     if (this.draft && this.tick >= this.draft.deadlineTick) this.resolveDraft();
-    this.collapseMsLeft = Math.max(0, this.collapseMsLeft - TICK_MS);
+    if (!this.draft) this.collapseMsLeft = Math.max(0, this.collapseMsLeft - TICK_MS); // the 20 s Dread Card draft is a breather: the timer holds
     if (this.collapseMsLeft <= 0 && !this.enemies.hasForeman) this.enemies.spawnForeman(this);
     this.world.update();
     this.director.update();
@@ -901,6 +950,7 @@ export class GameRoom {
       if (near(z.x, z.z)) out.push({ id: z.id, itemId: z.kind === "road_flare" ? "road_flare" : "flare_gun", kind: "flare", pos: [round2(z.x), 0.2, round2(z.z)], value: Math.max(0, z.expiresTick - this.tick) });
     }
     for (const v of this.world.views(viewer, near)) out.push(v);
+    for (const v of this.midrun.views(viewer, near)) out.push(v); // P17 stalls (public: the trader shop is shared)
     for (const v of this.split.itemsFor(viewer)) out.push(v);
     return out;
   }
