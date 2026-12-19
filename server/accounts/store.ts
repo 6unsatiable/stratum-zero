@@ -119,6 +119,8 @@ export class AccountStore {
     let n = 0;
     for (const a of [...this.accounts.values()]) {
       if (!a.username.toLowerCase().startsWith("smoke_") || now - a.createdAt < maxAgeMs) continue;
+      // never delete a real player who happens to use the prefix: only key-only accounts with zero progress
+      if (a.passHash !== null || a.run || JSON.stringify(a.meta) !== JSON.stringify(emptyMeta())) continue;
       this.accounts.delete(a.id); this.byName.delete(a.username.toLowerCase()); this.byKey.delete(a.keyHash);
       for (const [k, s] of this.sessions) if (s.accountId === a.id) this.sessions.delete(k);
       n++;

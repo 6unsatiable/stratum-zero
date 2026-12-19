@@ -45,7 +45,7 @@ detect_nginx_site() {
   done
   echo /etc/nginx/sites-available/stratum
 }
-NGINX_BAK=""; NGINX_TARGET=""; NGINX_HAD=0
+NGINX_BAK=""; NGINX_TARGET=""; NGINX_HAD=0; NGINX_LINK=""; NGINX_LINK_HAD=0; NGINX_DEFAULT_WAS=""
 nginx_install() {
   [ -f "$APP/deploy/nginx/stratum.conf" ] || { echo "no nginx config in repo, skipping"; return 0; }
   command -v nginx >/dev/null || { echo "nginx not installed, skipping nginx step"; return 0; }
@@ -55,16 +55,24 @@ nginx_install() {
   mkdir -p "$(dirname "$NGINX_TARGET")"
   sed "s#/opt/stratum-zero/app#$APP#g; s#127\\.0\\.0\\.1:8080#127.0.0.1:$PORT_#g" "$APP/deploy/nginx/stratum.conf" > "$NGINX_TARGET.new" && mv "$NGINX_TARGET.new" "$NGINX_TARGET"
   case "$NGINX_TARGET" in /etc/nginx/sites-available/*)
-    ln -sfn "$NGINX_TARGET" "/etc/nginx/sites-enabled/$(basename "$NGINX_TARGET")"
-    # the stock default site also claims default_server on :80
-    [ "$(basename "$NGINX_TARGET")" != default ] && rm -f /etc/nginx/sites-enabled/default ;;
+    NGINX_LINK="/etc/nginx/sites-enabled/$(basename "$NGINX_TARGET")"
+    [ -e "$NGINX_LINK" ] || [ -L "$NGINX_LINK" ] && NGINX_LINK_HAD=1
+    ln -sfn "$NGINX_TARGET" "$NGINX_LINK"
+    # the stock default site also claims default_server on :80 (remember it so a rollback can put it back)
+    if [ "$(basename "$NGINX_TARGET")" != default ] && [ -L /etc/nginx/sites-enabled/default ]; then
+      NGINX_DEFAULT_WAS=$(readlink /etc/nginx/sites-enabled/default); rm -f /etc/nginx/sites-enabled/default
+    fi ;;
   esac
-  if ! nginx -t 2>/tmp/stratum-nginx-t.log; then LAST_ERROR="nginx -t failed: $(tr '\n' ' ' </tmp/stratum-nginx-t.log | cut -c1-160)"; return 1; fi
+  # details go to the journal only; LAST_ERROR is public via /health, so keep paths/config text out of it
+  if ! nginx -t 2>/tmp/stratum-nginx-t.log; then cat /tmp/stratum-nginx-t.log >&2; LAST_ERROR="nginx -t failed"; return 1; fi
   systemctl reload nginx || { LAST_ERROR="nginx reload failed"; return 1; }
 }
 nginx_restore() {
   [ -n "$NGINX_TARGET" ] || return 0
   if [ "$NGINX_HAD" = 1 ]; then cp -p "$NGINX_BAK" "$NGINX_TARGET"; else rm -f "$NGINX_TARGET"; fi
+  # undo symlink changes so a dangling link never makes nginx -t fail
+  [ -n "$NGINX_LINK" ] && [ "$NGINX_LINK_HAD" = 0 ] && rm -f "$NGINX_LINK"
+  [ -n "$NGINX_DEFAULT_WAS" ] && ln -sfn "$NGINX_DEFAULT_WAS" /etc/nginx/sites-enabled/default
   nginx -t 2>/dev/null && systemctl reload nginx || echo "nginx restore: config still invalid" >&2
   rm -f "$NGINX_BAK"
 }
@@ -97,7 +105,8 @@ notify() { # message
   ( set +x; # shellcheck disable=SC1090
     . "$NOTIFY_ENV"; [ -n "${DISCORD_WEBHOOK_URL:-}" ] || exit 0
     payload=$(MSG=$1 node -e 'process.stdout.write(JSON.stringify({content:process.env.MSG.slice(0,1800)}))')
-    curl -fsS -m 10 -H 'content-type: application/json' -d "$payload" "$DISCORD_WEBHOOK_URL" >/dev/null 2>&1 || echo "discord notify failed" >&2 ) || true
+    # URL goes via curl config on stdin so it never shows up in `ps`
+    printf 'url = "%s"\n' "$DISCORD_WEBHOOK_URL" | curl -fsS -m 10 -K - -H 'content-type: application/json' -d "$payload" >/dev/null 2>&1 || echo "discord notify failed" >&2 ) || true
 }
 
 deploy() {
