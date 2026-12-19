@@ -1,11 +1,15 @@
 import { randomBytes } from "node:crypto";
 import {
-  CELL_SIZE, ENEMY_STATS, FLINCH, FOREMAN, STRIKE_CONE_DEG, WINDUP_MS, flinchMs, foremanSpeed, ITEMS, LOOT_WEIGHTS, MAX_SHARED_ENEMIES, bfs, isWalkable, mulberry32, resolveCollision, rngShuffle, scaledCount, tuningFor, type FloorTuning,
+  CELL_SIZE, TICK_MS, ENEMY_STATS, FLINCH, FOREMAN, STRIKE_CONE_DEG, WINDUP_MS, flinchMs, foremanSpeed, ITEMS, LOOT_WEIGHTS, MAX_SHARED_ENEMIES, bfs, isWalkable, mulberry32, resolveCollision, rngShuffle, scaledCount, tuningFor, type FloorTuning,
   worldToCell, type EnemyId, type Level, type SpawnArch, type Vec3,
 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
+import { applyEvolution, memoryOf, takeSpawnCtx, type SpawnCtx } from "./evolution";
+import {
+  EMERGE_MS, FLANK, HOLD_STRIKE_MS, HOLLOW, HOWL, MUT, NEUTRAL_MODS, PATIENT, SNIFF, capSpeed, findPeekSpot, flankBlockCells, growlMs, howlTargets, isFlankFollower, maskOf, type Mods,
+} from "./mutations";
 import { round2, type Player, type SnapshotEntity, type WorldItem } from "../rooms/state";
-import { cellCenter, findPath, floodFrom, pathFromField } from "./pathing";
+import { cellCenter, findPath, floodFrom, pathFromField, type Blocked } from "./pathing";
 import {
   DEG, gazeAngle, isLookingAt, isolationOf, litBy, loudestNoise, nearestOf, senseRange,
 } from "./perception";
@@ -18,7 +22,7 @@ import {
 export abstract class Enemy {
   x = 0; z = 0; yaw = 0;
   hp: number;
-  readonly maxHp: number;
+  maxHp: number;
   radius = 0.5;
   staggerMs = 0;
   /** Last flinch duration applied (ms) and remaining flinch immunity. */
@@ -47,6 +51,24 @@ export abstract class Enemy {
   readonly infected = new Set<string>();
   /** How wide a reality-check ray must pass to count as aimed at it. */
   checkRadius = 0.9;
+  // ── evolution (P3): mutation indexes (shared/evolution MUTATIONS idx), elite flag, composed stat mods ──
+  muts: number[] = [];
+  elite: 0 | 1 | 2 = 0;
+  mods: Mods = NEUTRAL_MODS;
+  /** set once the evolution roll was applied (or deliberately skipped) so a spawn is never rolled twice */
+  evolved = false;
+  /** emerge window (ms): anim "emerge", no AI, no strikes (director spawns) */
+  spawnMs = 0;
+  /** howl windup remaining (cancelled by a flinch / stagger) */
+  howlMs = 0;
+  /** other readable tells (peek, growl) remaining */
+  softTellMs = 0;
+  /** short held animation (e.g. the 200 ms "attack" strike pose) */
+  private animHold = ""; animHoldMs = 0;
+  has(idx: number): boolean { return this.muts.length > 0 && this.muts.includes(idx); }
+  holdAnim(anim: string, ms: number): void { this.animHold = anim; this.animHoldMs = ms; }
+  /** ms of tell / windup remaining for the client pose curve */
+  get tellMs(): number { return Math.max(this.atkWind, this.howlMs, this.softTellMs, 0); }
 
   constructor(readonly id: string, readonly archetype: EnemyId, hpScale = 1) {
     const s = ENEMY_STATS[archetype];
@@ -59,7 +81,7 @@ export abstract class Enemy {
     if (!this.killable) return false;
     this.hp -= amount;
     const fl = this.flinchImmuneMs <= 0 ? flinchMs(amount, this.maxHp) : 0;
-    if (fl > 0 && this.hp > 0) { this.flinchMs = fl; this.staggerMs = Math.max(this.staggerMs, fl); this.atkWind = 0; this.flinchImmuneMs = FLINCH.immuneMs; }
+    if (fl > 0 && this.hp > 0) { this.flinchMs = fl; this.staggerMs = Math.max(this.staggerMs, fl); this.atkWind = 0; this.howlMs = 0; this.softTellMs = 0; this.flinchImmuneMs = Math.max(FLINCH.immuneMs, this.mods.flinchImmuneMs); }
     if (knockback > 0) {
       const dx = this.x - fromX, dz = this.z - fromZ;
       const l = Math.hypot(dx, dz) || 1;
@@ -83,8 +105,12 @@ export abstract class Enemy {
     const e: SnapshotEntity = {
       id: this.id, archetype: this.archetype, scope: this.scope,
       pos: [round2(this.x), 0, round2(this.z)] as Vec3, yaw: round2(this.yaw),
-      anim: this.anim, frame: Math.floor(tick / 3) % 1000,
+      anim: this.animHoldMs > 0 ? this.animHold : this.anim, frame: Math.floor(tick / 3) % 1000,
     };
+    if (this.muts.length) e.mu = maskOf(this.muts);
+    if (this.elite) e.el = this.elite;
+    const tl = this.tellMs;
+    if (tl > 0) e.tl = Math.min(2000, Math.round(tl / 50) * 50);
     if (this.killable && this.scope === "shared") { e.hp = Math.max(0, Math.round(this.hp)); e.maxHp = Math.round(this.maxHp); }
     if (this.staggerMs > 0) e.staggered = true;
     if (this.boss) e.boss = true;
@@ -102,8 +128,47 @@ abstract class Walker extends Enemy {
   private goal: [number, number] | null = null;
   private restMs = 0;
   protected atkCd = 0;
+  /** extra cells this walker must route around (flanker packs); null = none */
+  protected extraBlock: Blocked | null = null;
+  /** true for walkers a Howler can wake */
+  get canHear(): boolean { return false; }
+  /** Wake toward a point (Howler call). Returns nothing; only huskies / hounds react. */
+  summon(_x: number, _z: number): void { /* default: deaf */ }
+  /** First `n` cells of the current path (flank leader preview). */
+  pathCells(n: number): Array<[number, number]> { return this.path.slice(0, n); }
 
   protected resetPath(): void { this.path = []; this.repathMs = 0; }
+
+  /** Speed after mutation + mutator multipliers (never raises a non-hound past sprint - 0.3). */
+  protected spd(room: GameRoom, base: number, extra = 1): number {
+    return capSpeed(this.archetype, base, this.mods.speedK * (room.mutatorFlags?.hunterSpeedMult ?? 1) * extra);
+  }
+
+  private howled = false;
+  private howlAt: [number, number] = [0, 0];
+  private howlWho = "";
+  /** Start the 1.2 s howl tell if this howler has not yet and the squad cooldown allows. */
+  protected beginHowl(room: GameRoom, t: Player): boolean {
+    if (this.howled || !this.has(MUT.HOWLER) || !room.enemies.howlReady(room.tick)) return false;
+    this.howled = true; room.enemies.noteHowl(room.tick);
+    this.howlMs = HOWL.windMs; this.howlAt = [t.x, t.z]; this.howlWho = t.id; this.atkWind = 0; this.anim = "howl";
+    this.yaw = Math.atan2(-(t.x - this.x), -(t.z - this.z)); this.resetPath();
+    room.fxAll("static_shriek", [round2(this.x), 1.4, round2(this.z)], 0, "howl");
+    return true;
+  }
+  /** Ticks an active howl. Returns true while howling (caller must not move or attack). */
+  protected tickHowl(room: GameRoom, dt: number): boolean {
+    if (this.howlMs <= 0) return false;
+    this.howlMs -= dt * 1000; this.anim = "howl";
+    if (this.howlMs > 0) return true;
+    this.howlMs = 0;
+    const cands = room.enemies.enemies.filter((w): w is Walker => w instanceof Walker && w !== this && w.scope === "shared" && !w.removed && w.canHear);
+    for (const w of howlTargets(this, cands)) (w as Walker).summon(this.howlAt[0], this.howlAt[1]);
+    const victim = room.players.get(this.howlWho);
+    if (victim && victim.state === "alive") room.lucidity.drain(victim, HOWL.lucidity);
+    room.fxAll("static_shriek", [round2(this.x), 1.4, round2(this.z)], 0, "howl_call");
+    return true;
+  }
 
   /** Move toward a world point along an A* path (throttled). Returns the remaining straight distance. */
   protected walkTo(room: GameRoom, gx: number, gz: number, speed: number, dt: number): number {
@@ -117,7 +182,7 @@ abstract class Walker extends Enemy {
       if (this.repathMs <= 0) {
         this.repathMs = 420 + Math.random() * 220;
         const [sx, sy] = worldToCell(this.x, this.z), [ex, ey] = worldToCell(gx, gz);
-        this.path = findPath(room.level, sx, sy, ex, ey, room.blockFn);
+        this.path = findPath(room.level, sx, sy, ex, ey, this.extraBlock ? ((cx, cy) => room.blockFn(cx, cy) || this.extraBlock!(cx, cy)) : room.blockFn);
         this.pathFailed = this.path.length === 0;
         if (this.path.length > 1) this.path.shift();
       }
@@ -164,7 +229,7 @@ abstract class Walker extends Enemy {
 
   protected stunned(): boolean {
     if (this.staggerMs <= 0) return false;
-    this.anim = "stagger"; this.atkWind = 0;
+    this.anim = "stagger"; this.atkWind = 0; this.howlMs = 0; this.softTellMs = 0;
     return true;
   }
 
@@ -183,7 +248,7 @@ abstract class Walker extends Enemy {
       this.atkWind -= dtMs; this.anim = "attack_tell";
       if (this.atkWind > 120) this.yaw = Math.atan2(-(t.x - this.x), -(t.z - this.z)); // locks on, then commits to the heading
       if (this.atkWind <= 0) {
-        this.atkCd = o.cdMs; this.anim = "attack";
+        this.atkCd = o.cdMs; this.anim = "attack"; this.holdAnim("attack", HOLD_STRIKE_MS);
         const [fx, fz] = [-Math.sin(this.yaw), -Math.cos(this.yaw)];
         const dd = Math.hypot(t.x - this.x, t.z - this.z) || 1;
         const inCone = ((t.x - this.x) * fx + (t.z - this.z) * fz) / dd >= Math.cos(STRIKE_CONE_DEG * DEG) || dd < 0.7;
@@ -286,7 +351,7 @@ export class ShadowTall extends Hallucination {
     if (!lampsOn && this.anger < 0.2) {
       if (!this.passBy || Math.hypot(this.passBy[0] - this.x, this.passBy[1] - this.z) < 1) this.passBy = this.farGoal(room, t);
       this.walkTo(room, this.passBy[0], this.passBy[1], ENEMY_STATS.shadow_tall.speed, dt);
-      this.anim = "walk";
+      this.anim = "stalk";
       return;
     }
     this.passBy = null;
@@ -434,6 +499,11 @@ export class StaticHusk extends Walker {
   private noiseTick = 0;
   private zoneCd = 0;
   constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "static_husk", hpScale); this.radius = 0.55; this.dmgScale = dmgScale; }
+  override get canHear(): boolean { return true; }
+  override summon(x: number, z: number): void {
+    if (this.mode === "hunt" || this.mode === "recoil") return;
+    this.mode = "investigate"; this.lastSeen = [x, z]; this.modeMs = 7000; this.resetPath();
+  }
 
   override update(room: GameRoom, dt: number): void {
     const dtMs = dt * 1000;
@@ -444,12 +514,14 @@ export class StaticHusk extends Walker {
       this.lastSeen = [lit.x, lit.z]; this.resetPath();
     }
     if (this.stunned()) return;
+    if (this.tickHowl(room, dt)) return;
 
     const players = room.enemies.alive;
     const seen = this.spotTarget(room, players, 15);
     if (seen && this.mode !== "recoil") {
       this.target = seen; this.lastSeen = [seen.x, seen.z]; this.modeMs = 5000;
       if (this.mode !== "hunt") { this.mode = "hunt"; this.resetPath(); }
+      if (this.has(MUT.HOWLER) && this.beginHowl(room, seen)) return;
     }
     const n = loudestNoise(room, this.x, this.z, this.noiseTick, 1);
     if (n) {
@@ -472,12 +544,12 @@ export class StaticHusk extends Walker {
         const [gx, gz] = seen ? [t.x, t.z] : this.lastSeen;
         if (this.melee(room, t, dt, { reach: this.radius + 0.9, windMs: 450, cdMs: 1800, dmg: ENEMY_STATS.static_husk.dmg, knock: 1.8, lucidity: 3 })) return;
         this.anim = "walk";
-        this.walkTo(room, gx, gz, ENEMY_STATS.static_husk.speed, dt);
+        this.walkTo(room, gx, gz, this.spd(room, ENEMY_STATS.static_husk.speed), dt);
         return;
       }
       case "investigate": {
         this.modeMs -= dtMs; this.anim = "walk";
-        if (this.walkTo(room, this.lastSeen[0], this.lastSeen[1], ENEMY_STATS.static_husk.speed * 0.85, dt) < 1.2 || this.modeMs <= 0 || this.pathFailed) { this.mode = "search"; this.modeMs = 3000; }
+        if (this.walkTo(room, this.lastSeen[0], this.lastSeen[1], this.spd(room, ENEMY_STATS.static_husk.speed * 0.85), dt) < 1.2 || this.modeMs <= 0 || this.pathFailed) { this.mode = "search"; this.modeMs = 3000; }
         return;
       }
       case "search": {
@@ -485,7 +557,7 @@ export class StaticHusk extends Walker {
         if (this.modeMs <= 0) this.mode = "wander";
         return;
       }
-      default: this.wander(room, 1.4, dt, 7);
+      default: this.wander(room, this.spd(room, 1.4), dt, 7);
     }
   }
 
@@ -508,7 +580,52 @@ export class Mimic extends Walker {
   private victimId = "";
   private spider = false;
   private noiseTick = 0;
+  // patient mutation: isolation hold timer, peek sequence state
+  private isoHoldMs = 0;
+  private peeked = false;
+  private peekCdMs = 0;
+  private peekSpot: [number, number] | null = null;
+  private peekWalkMs = 0;
+  private peekSearched = false;
   constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "mimic", hpScale); this.radius = 0.45; this.dmgScale = dmgScale; }
+
+  private resetPatience(): void { this.isoHoldMs = 0; this.peeked = false; this.peekSpot = null; this.peekWalkMs = 0; this.peekSearched = false; this.softTellMs = 0; }
+
+  /** Hold ~14 m from the victim, silent and slow; a friend keeping its distance. */
+  private loiter(room: GameRoom, v: Player, dt: number): void {
+    const d = Math.hypot(v.x - this.x, v.z - this.z);
+    this.anim = "mimic_walk";
+    if (d > PATIENT.stalkM + PATIENT.stalkBandM) this.walkTo(room, v.x, v.z, this.spd(room, 2.6), dt);
+    else if (d < PATIENT.stalkM - PATIENT.stalkBandM) { const dx = this.x - v.x, dz = this.z - v.z, l = Math.hypot(dx, dz) || 1; this.walkTo(room, this.x + (dx / l) * 3, this.z + (dz / l) * 3, this.spd(room, 2.2), dt); }
+    else { this.anim = "idle"; this.yaw = Math.atan2(-(v.x - this.x), -(v.z - this.z)); }
+  }
+
+  /**
+   * Patient gate: may only strike once the victim has been > 8 m from every other player for 4 s AND a 2 s edge peek
+   * (visible tell) has played. Returns true when the strike run is allowed.
+   */
+  private patientReady(room: GameRoom, v: Player, dt: number): boolean {
+    const dtMs = dt * 1000;
+    if (this.peeked) return true;
+    if (this.isoHoldMs < PATIENT.isoMs) { this.loiter(room, v, dt); return false; }
+    if (this.softTellMs > 0) { // peeking: hold still, face them, lean out of cover
+      this.softTellMs -= dtMs; this.anim = "peek"; this.yaw = Math.atan2(-(v.x - this.x), -(v.z - this.z));
+      if (this.softTellMs <= 0) { this.softTellMs = 0; this.peeked = true; this.peekCdMs = PATIENT.peekCdMs; }
+      return false;
+    }
+    if (this.peekCdMs > 0) { this.loiter(room, v, dt); return false; }
+    if (!this.peekSearched) {
+      this.peekSearched = true;
+      this.peekSpot = findPeekSpot(this.x, this.z, v.x, v.z, 3, (cx, cy) => isWalkable(room.level, cx, cy) && !room.blockFn(cx, cy), (ax, az, bx, bz) => room.lineClear(ax, az, bx, bz, false));
+      this.peekWalkMs = 2500;
+    }
+    if (this.peekSpot && this.peekWalkMs > 0) {
+      this.peekWalkMs -= dtMs; this.anim = "mimic_walk";
+      if (this.walkTo(room, this.peekSpot[0], this.peekSpot[1], this.spd(room, 2.4), dt) > 0.9) return false;
+    }
+    this.softTellMs = PATIENT.peekMs; this.anim = "peek";
+    return false;
+  }
 
   get isDisguised(): boolean { return !this.spider; }
   breakDisguise(room: GameRoom): void {
@@ -535,16 +652,23 @@ export class Mimic extends Walker {
     }
 
     // Victim: the most isolated player (a lone survivor counts as isolated).
+    const patient = this.has(MUT.PATIENT) && !this.spider;
+    const isoMin = patient ? PATIENT.isoM : 11;
     let victim: Player | null = null, vi = -1;
     for (const p of alive) {
       const iso = isolationOf(p, alive);
-      if ((iso > 11 || alive.length === 1) && iso > vi) { vi = iso; victim = p; }
+      if ((iso > isoMin || alive.length === 1) && iso > vi) { vi = iso; victim = p; }
+    }
+    if (patient) {
+      if (victim && victim.id === this.victimId) this.isoHoldMs += dt * 1000;
+      else this.resetPatience();
+      this.peekCdMs = Math.max(0, this.peekCdMs - dt * 1000);
     }
     this.victimId = victim ? victim.id : "";
 
     if (this.spider) {
       const t = victim ?? nearestOf(alive, this.x, this.z);
-      this.hunt(room, t, dt, 4.0);
+      this.hunt(room, t, dt, this.spd(room, 4.0));
       return;
     }
     const n = loudestNoise(room, this.x, this.z, this.noiseTick, 0.5);
@@ -552,10 +676,11 @@ export class Mimic extends Walker {
     if (victim && Math.hypot(victim.x - this.x, victim.z - this.z) < 26) {
       // Closing in as a "friend": nobody else is watching.
       const d = Math.hypot(victim.x - this.x, victim.z - this.z);
+      if (patient && !this.patientReady(room, victim, dt)) return;
       if (d < 2.0 && this.melee(room, victim, dt, { reach: 2.0, windMs: 350, cdMs: 1300, dmg: ENEMY_STATS.mimic.dmg, knock: 1.2, lucidity: 5 })) { this.breakDisguise(room); return; }
       if (d < 4.5) this.breakDisguise(room);
       this.anim = "mimic_walk";
-      this.walkTo(room, victim.x, victim.z, ENEMY_STATS.mimic.speed * (d < 8 ? 0.75 : 1), dt);
+      this.walkTo(room, victim.x, victim.z, this.spd(room, ENEMY_STATS.mimic.speed * (d < 8 ? 0.75 : 1)), dt);
       return;
     }
     // Blend in: tag along with the group at ~7m, loitering like a teammate.
@@ -608,6 +733,18 @@ export class GrinningMan extends Walker {
       this.walkTo(room, this.x + (dx / l) * 8, this.z + (dz / l) * 8, ENEMY_STATS.grinning_man.speed * 1.35, dt);
       return;
     }
+    // Hollow: frozen mid-step while any player's gaze rests on it; 35% faster the moment nobody is looking.
+    const hollow = this.has(MUT.HOLLOW);
+    let hk = 1;
+    if (hollow) {
+      this.statue = false;
+      const w = alive.find((p) => isLookingAt(room, p, this.x, this.z, HOLLOW.gazeDeg, HOLLOW.range));
+      if (w) {
+        this.statue = true; this.atkWind = 0; this.anim = "grin"; this.yaw = Math.atan2(-(w.x - this.x), -(w.z - this.z));
+        return;
+      }
+      hk = HOLLOW.speedK;
+    }
 
     // Prey: lone players. When everyone is together it keeps its distance.
     let prey: Player | null = null, pd = Infinity;
@@ -619,50 +756,66 @@ export class GrinningMan extends Walker {
     if (!prey) {
       const c = nearestOf(alive, this.x, this.z)!;
       const d = Math.hypot(c.x - this.x, c.z - this.z);
-      if (d < 16) { const dx = this.x - c.x, dz = this.z - c.z, l = Math.hypot(dx, dz) || 1; this.walkTo(room, this.x + (dx / l) * 6, this.z + (dz / l) * 6, 2.4, dt); this.anim = "walk"; }
-      else this.wander(room, 1.8, dt, 8);
+      if (d < 16) { const dx = this.x - c.x, dz = this.z - c.z, l = Math.hypot(dx, dz) || 1; this.walkTo(room, this.x + (dx / l) * 6, this.z + (dz / l) * 6, this.spd(room, 2.4, hk), dt); this.anim = "walk"; }
+      else this.wander(room, this.spd(room, 1.8, hk), dt, 8);
       return;
     }
     const watched = prey.headlamp && isLookingAt(room, prey, this.x, this.z, 30, 14);
     const turnedAway = gazeAngle(prey, this.x, this.z) > 70 * DEG || !prey.headlamp;
-    this.statue = watched && pd < 9;
+    this.statue = !hollow && watched && pd < 9;
     if (this.statue) { this.anim = "grin"; this.yaw = Math.atan2(-(prey.x - this.x), -(prey.z - this.z)); return; }
     if (pd < 7 && turnedAway) {
       if (this.melee(room, prey, dt, { reach: this.radius + 1.0, windMs: 500, cdMs: 2000, dmg: ENEMY_STATS.grinning_man.dmg, knock: 1.6, lucidity: 8 })) return;
-      this.anim = "rush"; this.walkTo(room, prey.x, prey.z, ENEMY_STATS.grinning_man.speed * 1.5, dt);
+      this.anim = "rush"; this.walkTo(room, prey.x, prey.z, this.spd(room, ENEMY_STATS.grinning_man.speed * 1.5, hk), dt);
       return;
     }
-    this.anim = "walk";
-    this.walkTo(room, prey.x, prey.z, ENEMY_STATS.grinning_man.speed, dt);
+    this.anim = pd >= 7 ? "stalk" : "walk";
+    this.walkTo(room, prey.x, prey.z, this.spd(room, ENEMY_STATS.grinning_man.speed, hk), dt);
   }
   protected override decorate(e: SnapshotEntity): void { e.alert = this.statue ? 1 : this.fleeMs > 0 ? 0.2 : 0; }
 }
 
 /** Spiral Crawler: noise-driven, fast, bleeds. Crouch-walking slips past it. */
+type HoundMode = "patrol" | "investigate" | "hunt" | "search" | "growl" | "visit";
 export class SpiralHound extends Walker {
-  private mode: "patrol" | "investigate" | "hunt" | "search" = "patrol";
+  mode: HoundMode = "patrol";
   private modeMs = 0;
   private target: Player | null = null;
   private lastSeen: [number, number] = [0, 0];
   private noiseTick = 0;
+  private huntMs = 0;
+  /** ms with nothing seen or heard (gates learned-cell patrols) */
+  private quietMs = 0;
+  private visits: Array<[number, number]> = [];
+  private visitPauseMs = 0;
+  private flankKey = "";
+  private flankGiveUpMs = -1;
+  private flankOff = false;
   constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "spiral_hound", hpScale); this.radius = 0.4; this.dmgScale = dmgScale; }
+  override get canHear(): boolean { return true; }
+  override summon(x: number, z: number): void {
+    if (this.mode === "hunt") return;
+    this.mode = "investigate"; this.lastSeen = [x, z]; this.modeMs = 8000; this.softTellMs = 0; this.resetPath();
+  }
 
   override update(room: GameRoom, dt: number): void {
     const dtMs = dt * 1000;
     if (this.stunned()) return;
+    if (this.tickHowl(room, dt)) return;
+    if (this.mode !== "hunt" && this.extraBlock) { this.extraBlock = null; this.flankKey = ""; }
     const alive = room.enemies.alive;
     if (litBy(room, this.x, this.z, 0)) { // skitters away from flare light
       const z = litBy(room, this.x, this.z, 0)!;
       const dx = this.x - z.x, dz = this.z - z.z, l = Math.hypot(dx, dz) || 1;
-      this.walkTo(room, this.x + (dx / l) * 6, this.z + (dz / l) * 6, ENEMY_STATS.spiral_hound.speed, dt); this.anim = "skitter";
+      this.walkTo(room, this.x + (dx / l) * 6, this.z + (dz / l) * 6, this.spd(room, ENEMY_STATS.spiral_hound.speed), dt); this.anim = "skitter";
       return;
     }
 
     // Hearing: gunshots, sprinting, melee. Crouch-walking is silent (GameRoom emits no step noise).
-    const n = loudestNoise(room, this.x, this.z, this.noiseTick, 1.15);
+    const n = loudestNoise(room, this.x, this.z, this.noiseTick, 1.15 * this.mods.hearingK);
     if (n) {
       this.noiseTick = n.tick;
-      if (this.mode !== "hunt") { if (this.mode !== "investigate") room.fxAll("heard", [round2(this.x), 1.2, round2(this.z)], 0.5); this.mode = "investigate"; this.lastSeen = [n.x, n.z]; this.modeMs = 8000; this.resetPath(); }
+      if (this.mode !== "hunt") { if (this.mode !== "investigate") room.fxAll("heard", [round2(this.x), 1.2, round2(this.z)], 0.5); this.mode = "investigate"; this.lastSeen = [n.x, n.z]; this.modeMs = 8000; this.softTellMs = 0; this.resetPath(); }
     }
     // Sight: tiny when crouched, small in the dark.
     let seen: Player | null = null, sd = Infinity;
@@ -672,36 +825,98 @@ export class SpiralHound extends Walker {
       if (d > range || d >= sd || !room.lineClear(this.x, this.z, p.x, p.z, false)) continue;
       sd = d; seen = p;
     }
-    if (seen) { this.target = seen; this.lastSeen = [seen.x, seen.z]; this.modeMs = 4000; if (this.mode !== "hunt") { this.mode = "hunt"; this.resetPath(); } }
+    if (seen || n) this.quietMs = 0; else this.quietMs += dtMs;
+    if (seen) {
+      this.target = seen; this.lastSeen = [seen.x, seen.z]; this.modeMs = 4000; this.softTellMs = 0;
+      if (this.mode !== "hunt") {
+        this.mode = "hunt"; this.huntMs = 0; this.flankOff = false; this.flankGiveUpMs = -1; this.resetPath();
+        if (this.beginHowl(room, seen)) return;
+      }
+    }
 
     switch (this.mode) {
       case "hunt": {
         const t = this.target;
         if (!t || t.state !== "alive") { this.mode = "search"; this.modeMs = 3000; return; }
         if (!seen) { this.modeMs -= dtMs; if (this.modeMs <= 0) { this.mode = "search"; this.modeMs = 3000; return; } }
+        this.huntMs += dtMs;
         const [gx, gz] = seen ? [t.x, t.z] : this.lastSeen;
         if (this.melee(room, t, dt, {
           reach: this.radius + 0.8, windMs: 160, cdMs: 1100, dmg: ENEMY_STATS.spiral_hound.dmg, knock: 0.6, lucidity: 2,
           onHit: (p) => { p.bleedDotMs = 5000; room.notice(p, "You are bleeding"); },
         })) return;
-        this.anim = "skitter";
-        this.walkTo(room, gx, gz, ENEMY_STATS.spiral_hound.speed, dt);
+        if (this.has(MUT.FLANKER)) this.updateFlank(room, t, dtMs);
+        // brief crouch before it commits (readable 'here it comes' pose), purely cosmetic
+        this.anim = this.huntMs < 300 && Math.hypot(t.x - this.x, t.z - this.z) < 6 ? "stalk" : "skitter";
+        this.walkTo(room, gx, gz, this.spd(room, ENEMY_STATS.spiral_hound.speed), dt);
         return;
       }
       case "investigate": {
         this.modeMs -= dtMs; this.anim = "skitter";
-        if (this.walkTo(room, this.lastSeen[0], this.lastSeen[1], ENEMY_STATS.spiral_hound.speed * 0.9, dt) < 1.4 || this.modeMs <= 0 || this.pathFailed) { this.mode = "search"; this.modeMs = 3200; }
+        if (this.walkTo(room, this.lastSeen[0], this.lastSeen[1], this.spd(room, ENEMY_STATS.spiral_hound.speed * 0.9), dt) < 1.4 || this.modeMs <= 0 || this.pathFailed) { this.mode = "search"; this.modeMs = 3200; }
         return;
       }
       case "search": {
         this.modeMs -= dtMs; this.anim = "sniff"; this.yaw += dt * 2.4;
-        if (this.modeMs <= 0) this.mode = "patrol";
+        // a sniffer follows up a lost trail by checking where the squad hid
+        if (this.modeMs <= 0) { if (!(this.has(MUT.SNIFFER) && this.beginGrowl(room))) this.mode = "patrol"; }
         return;
       }
-      default: this.wander(room, 2.4, dt, 9);
+      case "growl": { // readable tell (>= 2 s) before it goes to check the learned hiding places
+        this.modeMs -= dtMs; this.softTellMs = Math.max(0, this.modeMs); this.anim = "sniff"; this.yaw += dt * 1.2;
+        if (this.modeMs <= 0) { this.softTellMs = 0; this.mode = this.visits.length ? "visit" : "patrol"; this.modeMs = 45_000; this.resetPath(); this.visitPauseMs = 0; }
+        return;
+      }
+      case "visit": {
+        this.modeMs -= dtMs;
+        const goal = this.visits[0];
+        if (!goal || this.modeMs <= 0) { this.mode = "patrol"; this.visits = []; return; }
+        if (this.visitPauseMs > 0) { this.visitPauseMs -= dtMs; this.anim = "sniff"; this.yaw += dt * 2; if (this.visitPauseMs <= 0) { this.visits.shift(); this.resetPath(); } return; }
+        this.anim = "skitter";
+        if (this.walkTo(room, goal[0], goal[1], this.spd(room, ENEMY_STATS.spiral_hound.speed * 0.8), dt) < 1.4 || this.pathFailed) this.visitPauseMs = SNIFF.visitPauseMs;
+        return;
+      }
+      default:
+        // after 45 s of quiet a hound goes to check the single most-used hiding place (never during RELAX)
+        if (this.quietMs >= SNIFF.quietMs && this.beginGrowl(room)) { this.quietMs = 0; return; }
+        this.wander(room, this.spd(room, 2.4), dt, 9);
     }
   }
-  protected override decorate(e: SnapshotEntity): void { e.alert = this.mode === "hunt" ? 1 : this.mode === "investigate" ? 0.5 : 0; }
+
+  /** Learned hiding cells -> growl tell -> visit. Returns false when there is nothing to check or the pacing is RELAX. */
+  private beginGrowl(room: GameRoom): boolean {
+    if (room.director?.pacing?.relaxing) return false;
+    const sniffer = this.has(MUT.SNIFFER);
+    const cells = memoryOf(room).hideCells().slice(0, sniffer ? SNIFF.snifferVisits : SNIFF.baseVisits);
+    if (!cells.length) return false;
+    this.visits = cells.map(([cx, cy]) => cellCenter(cx, cy));
+    this.mode = "growl"; this.modeMs = growlMs(Math.random, sniffer); this.softTellMs = this.modeMs;
+    room.fxAll("heard", [round2(this.x), 1.2, round2(this.z)], 0.5, "growl");
+    return true;
+  }
+
+  /** Flanker: hound #2+ routes around the lead hound's next cells so the pack arrives from two sides; falls back to direct after 1.5 s without a route. */
+  private updateFlank(room: GameRoom, t: Player, dtMs: number): void {
+    if (this.flankOff || Math.hypot(t.x - this.x, t.z - this.z) < FLANK.minDistM) { this.extraBlock = null; this.flankKey = ""; return; }
+    const hunters = room.enemies.enemies.filter((o): o is SpiralHound => o instanceof SpiralHound && o !== this && !o.removed && o.mode === "hunt" && o.target === t);
+    if (!hunters.length || !isFlankFollower(this.id, hunters.map((h) => h.id))) { this.extraBlock = null; this.flankKey = ""; return; }
+    const lead = hunters.reduce((a, b) => (a.id < b.id ? a : b));
+    const cells = lead.pathCells(FLANK.pathAhead);
+    const [gx, gy] = worldToCell(t.x, t.z);
+    const block = flankBlockCells(cells, [gx, gy], room.level.w, room.level.h);
+    const key = [...block].sort((a, b) => a - b).join(",");
+    if (key !== this.flankKey) {
+      this.flankKey = key; this.resetPath();
+      const w = room.level.w;
+      this.extraBlock = block.size ? (cx, cy) => block.has(cy * w + cx) : null;
+    }
+    if (this.extraBlock && this.pathFailed) {
+      if (this.flankGiveUpMs < 0) this.flankGiveUpMs = FLANK.giveUpMs;
+      this.flankGiveUpMs -= dtMs;
+      if (this.flankGiveUpMs <= 0) { this.flankOff = true; this.extraBlock = null; this.flankKey = ""; this.resetPath(); }
+    } else this.flankGiveUpMs = -1;
+  }
+  protected override decorate(e: SnapshotEntity): void { e.alert = this.mode === "hunt" ? 1 : this.mode === "investigate" || this.mode === "growl" ? 0.5 : 0; }
 }
 
 // ───────────────────────────── The Foreman ─────────────────────────────
@@ -862,15 +1077,25 @@ export class EnemyManager {
   /** Living players, refreshed each update; AI reads this instead of re-filtering. */
   alive: Player[] = [];
   private foremanSpawned = false;
+  /** evolution roll context for this floor (null = nobody prepared one: no mutations) and the director's late-spawn slot counter */
+  private evoCtx: SpawnCtx | null = null;
+  private lateSlot = 0;
+  private populated = false;
+  private howlLastTick = -1e9;
+  /** Squad-wide Howler cooldown (60 s). */
+  howlReady(tick: number): boolean { return tick - this.howlLastTick >= HOWL.squadCdMs / TICK_MS; }
+  noteHowl(tick: number): void { this.howlLastTick = tick; }
 
   /** Opaque, shape-identical ids for every entity so ids never reveal reality. */
   newId(): string { return newId(); }
 
-  clear(): void { this.enemies.length = 0; this.foremanSpawned = false; this.alive = []; }
+  clear(): void { this.enemies.length = 0; this.foremanSpawned = false; this.alive = []; this.evoCtx = null; this.lateSlot = 0; this.populated = false; this.howlLastTick = -1e9; }
 
   /** Reset for a new floor and populate it from the spawn table. */
   spawnForFloor(level: Level, floor: number, playerCount = 1, exclude?: (x: number, y: number) => boolean, tuning?: FloorTuning): void {
     this.clear();
+    const ctx = takeSpawnCtx();
+    this.evoCtx = ctx;
     const rng = mulberry32(((level.seed ^ Math.imul(floor, 0x9e3779b1)) >>> 0) ^ 0xa5a5a5);
     const dist = bfs(level, level.spawn.x, level.spawn.y);
     const cells: Array<[number, number]> = [];
@@ -886,6 +1111,7 @@ export class EnemyManager {
         taken.push(c);
         const e = this.make(arch, hpScale, dmgScale);
         [e.x, e.z] = cellCenter(c[0], c[1]);
+        if (ctx) applyEvolution(e, ctx, this.enemies.length);
         this.enemies.push(e);
       }
     }
@@ -898,9 +1124,11 @@ export class EnemyManager {
         const e = this.make(t.miniBoss, hpScale * (husk ? 3.0 : 2.6), dmgScale * 1.3);
         e.boss = true; e.radius *= 1.35;
         [e.x, e.z] = cellCenter(c[0], c[1]);
+        if (ctx) applyEvolution(e, ctx, 100 + floor, { isMiniBoss: true, bossK: husk ? 3.0 : 2.6 });
         this.enemies.push(e);
       }
     }
+    this.populated = true;
   }
 
   make(arch: SpawnPlan["arch"], hpScale: number, dmgScale: number): Enemy {
@@ -915,7 +1143,14 @@ export class EnemyManager {
   }
 
   /** Test helper / split-reality: add an arbitrary prebuilt enemy. */
-  add(e: Enemy): void { this.enemies.push(e); }
+  add(e: Enemy): void {
+    // late shared spawns (director waves, test hooks): same evolution roll on a deterministic late slot, and they climb out of the dark for 900 ms
+    if (this.populated && e.scope === "shared" && e.killable && e.archetype !== "foreman") {
+      if (this.evoCtx && !e.evolved) applyEvolution(e, this.evoCtx, 200 + this.lateSlot++);
+      e.spawnMs = EMERGE_MS;
+    }
+    this.enemies.push(e);
+  }
 
   get hasForeman(): boolean { return this.foremanSpawned; }
 
@@ -951,6 +1186,8 @@ export class EnemyManager {
       if (e.removed || e.inert) continue;
       e.staggerMs = Math.max(0, e.staggerMs - dtMs);
       e.flinchImmuneMs = Math.max(0, e.flinchImmuneMs - dtMs);
+      if (e.animHoldMs > 0) e.animHoldMs = Math.max(0, e.animHoldMs - dtMs);
+      if (e.spawnMs > 0) { e.spawnMs -= dtMs; e.anim = "emerge"; continue; } // no AI, no strikes while it climbs out
       e.update(room, dt);
     }
     for (let i = this.enemies.length - 1; i >= 0; i--) {
@@ -1002,9 +1239,11 @@ export class EnemyManager {
       for (const id of ["survey_compass", "mine_log", "gem_geode", "quartz_cluster"]) drop(id, "loot");
       if (Math.random() < 0.6) drop("blast_charge", "tool", 2);
       room.fxAll("dust_pop", [round2(e.x), 1, round2(e.z)]);
+      room.fxAll("mon_death", [round2(e.x), 0, round2(e.z)], round2(e.yaw), e.archetype);
       room.broadcastNotice("It falls apart into graphite dust, and something glints in the pile.");
       return;
     }
+    if (e.elite) { drop(lootRoll(), "loot"); if (Math.random() < 0.4) drop("med_kit", "tool"); }
     switch (e.archetype) {
       case "static_husk": if (Math.random() < 0.4) { if (Math.random() < 0.6) drop("road_flare", "tool", 1 + Math.floor(Math.random() * 2)); else drop("rivet_gun", "tool", 3); } break;
       case "spiral_hound": if (Math.random() < 0.2) drop("rx_pills", "tool"); break;
@@ -1014,6 +1253,7 @@ export class EnemyManager {
       default: break;
     }
     room.fxAll("dust_pop", [round2(e.x), 1, round2(e.z)]);
+    room.fxAll("mon_death", [round2(e.x), 0, round2(e.z)], round2(e.yaw), e.archetype);
   }
 
   /** Enemies visible/hittable to combat code (shared reality only). */

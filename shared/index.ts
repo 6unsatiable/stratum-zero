@@ -12,4 +12,5 @@ export * from "./daily";
 export * from "./chatPresets";
 export * from "./contracts";
 export * from "./horror";
+export * from "./evolution"; // P3 temp stub export (P1 owns)
 export * from "./cosmetics";
