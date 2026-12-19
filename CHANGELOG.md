@@ -8,6 +8,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ## Unreleased
 
 ### Visuals
+- Art polish by Gemini (branch `gemini/art-audio-polish`), reviewed and merged by Claude: the fixes below. Reviewed with before/after sandbox screenshots (every biome, props, all 9 creatures at 3 m and 16 m, 1280x720 and 390x844). Claude adjustments: `concrete` and `coal` walls keep close to their old brightness (the darker take lost wall detail on phones in seepage/scribble), and creature emissive lift still rises back to the old level at 18 m+ so far silhouettes do not dim. No collision, barricade, draw-call (+0 to +2 per floor), texture-count or dispose changes.
 - Fixed `seepage` overhead pipes and `sub_basalt` wall conduits sticking horizontally across corridors on W/E walls (cylinder Euler rotation bug).
 - Fixed `scribble_core` graphite wall hatch and floor strokes rendering in random pastel RGB colors instead of monochrome charcoal/graphite.
 - Fixed static decor crates sampling misaligned world-space UVs; crates now use per-face local UVs with enriched wooden slats, diagonal braces, and iron corner plates.

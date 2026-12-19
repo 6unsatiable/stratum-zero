@@ -74,7 +74,7 @@ const gen: Record<TexKind, (rng: Rng) => HTMLCanvasElement> = {
   coal(rng) {
     const [c, g] = canvas();
     const n1 = fbm(rng, 4), n2 = fbm(rng, 8, 3), n3 = fbm(rng, 16, 2);
-    const lo: RGB = [14, 14, 18], hi: RGB = [62, 60, 68];
+    const lo: RGB = [19, 19, 24], hi: RGB = [76, 74, 82]; // between the old (24..84) and Gemini's (14..62): keeps the strata, stays readable in a dark biome
     fillFromFn(g, (x, y) => {
       const i = y * S + x;
       // organic sedimentary strata + fractured coal seams (seamless tiling, no loud repeating squiggles)
@@ -126,7 +126,7 @@ const gen: Record<TexKind, (rng: Rng) => HTMLCanvasElement> = {
     fillFromFn(g, (x, y) => {
       const i = y * S + x;
       const stain = Math.pow(n[i]!, 2.2);
-      const v = 50 + n[i]! * 34 + m[i]! * 14 - stain * 20;
+      const v = 54 + n[i]! * 38 + m[i]! * 14 - stain * 21; // brightness kept near the original (the darker take lost wall detail on phones)
       const streak = Math.sin(x * 0.45 + n[i]! * 8) > 0.78 ? -7 : 0;
       // subtle formwork bevel along top/left slab seams
       const seamHi = (y === 2 || x === 2) ? 7 : 0;
