@@ -1,4 +1,4 @@
-import { HOTBAR_SLOTS, sanitizeCharacterConfig, RUN_MODES, sanitizeJournal, type CharacterConfig, type ClientMsg, type ActionKind, type RunMode } from "@stratum/shared";
+import { HOTBAR_SLOTS, MAX_MUTATORS, sanitizeCharacterConfig, RUN_MODES, sanitizeJournal, type CharacterConfig, type ClientMsg, type ActionKind, type RunMode, type ScarePref } from "@stratum/shared";
 
 const isObj = (o: unknown): o is Record<string, unknown> => typeof o === "object" && o !== null && !Array.isArray(o);
 const num = (v: unknown, d = 0): number => (typeof v === "number" && Number.isFinite(v) ? v : d);
@@ -9,6 +9,17 @@ const int = (v: unknown, lo: number, hi: number, d: number): number => {
 };
 const hex = (v: unknown, d: string): string => (typeof v === "string" && /^#[0-9a-fA-F]{3,8}$/.test(v) ? v : d);
 const pick = <T extends string>(v: unknown, allowed: readonly T[], d: T): T => (allowed.includes(v as T) ? (v as T) : d);
+
+const ID_RE = /^[a-z0-9_]{1,32}$/;
+/** Shape-only: <= `max` unique lowercase ids. Rank / unlock / conflict checks happen server-side in GameRoom (needs the account). */
+export function sanitizeIdList(v: unknown, max: number): string[] {
+  if (!Array.isArray(v)) return [];
+  const out: string[] = [];
+  for (const x of v.slice(0, 16)) if (typeof x === "string" && ID_RE.test(x) && !out.includes(x)) { out.push(x); if (out.length >= max) break; }
+  return out;
+}
+export const scarePref = (v: unknown): ScarePref => int(v, 0, 2, 0) as ScarePref;
+export const TRADE_OPS = ["buy", "sell", "craft", "repair", "close"] as const;
 
 export const ACTION_KINDS: readonly ActionKind[] = ["primary", "secondary", "interact", "ping", "reality_check", "use"];
 
@@ -39,6 +50,7 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
         sessionToken: typeof o.sessionToken === "string" && o.sessionToken.length <= 128 ? o.sessionToken : undefined,
         public: o.public === true ? true : undefined,
         newbie: o.newbie === true ? true : undefined,
+        scare: o.scare === undefined ? undefined : scarePref(o.scare),
       };
     }
     case "chat": {
@@ -51,7 +63,15 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
     case "kick": return typeof o.id === "string" ? { t: "kick", id: o.id.slice(0, 40) } : null;
     case "mute": return typeof o.id === "string" ? { t: "mute", id: o.id.slice(0, 40), muted: o.muted === true } : null;
     case "room_opts": return { t: "room_opts", public: o.public === true };
-    case "start": return { t: "start", mode: RUN_MODES.includes(o.mode as RunMode) ? (o.mode as RunMode) : undefined, resume: o.resume === true, tier: int(o.tier, 0, 3, 0) };
+    case "start": {
+      const mode = RUN_MODES.includes(o.mode as RunMode) ? (o.mode as RunMode) : undefined;
+      const mutators = sanitizeIdList(o.mutators, MAX_MUTATORS);
+      return {
+        t: "start", mode, resume: o.resume === true, tier: int(o.tier, 0, 3, 0),
+        mutators: mutators.length ? mutators : undefined,
+        weekly: o.weekly === true && mode === "daily" ? true : undefined,
+      };
+    }
     case "buy_upgrade": return typeof o.id === "string" && o.id.length <= 32 ? { t: "buy_upgrade", id: o.id } : null;
     case "set_character": return { t: "set_character", character: sanitizeCharacter(o.character) };
     case "journal_sync": return { t: "journal_sync", journal: sanitizeJournal(o.journal) };
@@ -84,6 +104,17 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
       const slot = int(o.slot, -1, 63, -1);
       if (slot < 0) return null;
       return { t: "drop", slot, from: o.from === "pack" ? "pack" : "hotbar" };
+    }
+    case "prefs": return { t: "prefs", scare: scarePref(o.scare) };
+    case "trade": {
+      const op = TRADE_OPS.find((x) => x === o.op);
+      if (!op) return null;
+      const id = typeof o.id === "string" && /^[a-z0-9_:.-]{1,40}$/.test(o.id) ? o.id : op === "close" ? "" : null;
+      return id === null ? null : { t: "trade", op, id };
+    }
+    case "set_loadout": {
+      const start = typeof o.startItem === "string" && ID_RE.test(o.startItem) ? o.startItem : null;
+      return { t: "set_loadout", perks: sanitizeIdList(o.perks, 3), startItem: start };
     }
     case "elevator": {
       const c = o.choice;

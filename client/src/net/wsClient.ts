@@ -1,4 +1,4 @@
-import { ItemMirror, KEEPALIVE_MS, RECONNECT_GRACE_MS, type CharacterConfig, type ClientMsg, type ServerMsg } from "@stratum/shared";
+import { ItemMirror, KEEPALIVE_MS, RECONNECT_GRACE_MS, type CharacterConfig, type ClientMsg, type RunMode, type ScarePref, type ServerMsg } from "@stratum/shared";
 
 /**
  * Typed, reconnecting WebSocket client.
@@ -8,7 +8,7 @@ import { ItemMirror, KEEPALIVE_MS, RECONNECT_GRACE_MS, type CharacterConfig, typ
  */
 export type NetStatus = "idle" | "connecting" | "open" | "reconnecting" | "lost";
 
-export interface JoinParams { roomCode: string; name: string; character: CharacterConfig; sessionToken?: string; public?: boolean; newbie?: boolean }
+export interface JoinParams { roomCode: string; name: string; character: CharacterConfig; sessionToken?: string; public?: boolean; newbie?: boolean; /** scare setting (0 full, 1 soft, 2 off) sent with every (re)join */ scare?: ScarePref }
 interface Session { roomCode: string; token: string; lastSeen: number }
 const SESSION_KEY = "stratum-zero/session";
 
@@ -81,6 +81,15 @@ export class WsClient {
   /** Drop a hotbar (default) or pack slot into the world; the server validates and answers with a snapshot/fx/notice. */
   drop(slot: number, from: "hotbar" | "pack" = "hotbar") { return this.send({ t: "drop", slot, from }); }
 
+  /** Scare setting (0 full, 1 soft, 2 off): remembered for reconnects and sent to the server (it clamps and rate limits). */
+  setScare(scare: ScarePref) { if (this.params) this.params.scare = scare; return this.send({ t: "prefs", scare }); }
+  /** Trader / bench / altar panel action; "close" ignores the id. */
+  trade(op: "buy" | "sell" | "craft" | "repair" | "close", id = "") { return this.send({ t: "trade", op, id }); }
+  /** Reserved: perks + starting item (account players, hub phase). */
+  setLoadout(perks: string[], startItem: string | null) { return this.send({ t: "set_loadout", perks, startItem }); }
+  /** Host: start a run. mutators (max 3) are checked against the host's rank server-side. */
+  startRun(o: { mode?: RunMode; resume?: boolean; tier?: number; mutators?: string[]; weekly?: boolean } = {}) { return this.send({ t: "start", ...o }); }
+
   // social helpers (server validates/limits everything; these are thin typed senders)
   sendChat(text: string) { return this.send({ t: "chat", text: text.slice(0, 120) }); }
   sendQuickChat(preset: number) { return this.send({ t: "chat", preset }); }
@@ -112,7 +121,7 @@ export class WsClient {
       if (this.ws !== ws || !this.params) return;
       this.items.reset();
       const p = this.params;
-      ws.send(JSON.stringify({ t: "join", roomCode: p.roomCode, name: p.name, character: p.character, token: this.token || undefined, sessionToken: p.sessionToken, public: p.public || undefined, newbie: p.newbie || undefined } satisfies ClientMsg));
+      ws.send(JSON.stringify({ t: "join", roomCode: p.roomCode, name: p.name, character: p.character, token: this.token || undefined, sessionToken: p.sessionToken, public: p.public || undefined, newbie: p.newbie || undefined, scare: p.scare } satisfies ClientMsg));
       this.lastMsgAt = this.lastPongAt = Date.now();
       this.startTimers();
     };

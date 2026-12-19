@@ -37,6 +37,46 @@ export interface RunStats {
   contractsDone?: number;
   clasps?: number;
   tier?: number;
+  // ── enemies batch (all default 0 in emptyRunStats; server increments) ──
+  /** Occupant jolts this player was hit by (fired within 3.2 m) / jolts they struck during the lunge */
+  jolts: number; joltsHit: number;
+  /** elite / apex monsters this player saw die by their hand or squad (kill credit) */
+  elites: number; apexKilled: number;
+  /** archetype -> mutation indexes (shared/evolution MUTATIONS idx) this player saw or killed this run */
+  muts?: Partial<Record<EnemyId, number[]>>;
+  /** archetype -> apex kills */
+  apexKills?: Partial<Record<EnemyId, number>>;
+  // ── depth batch (all default 0 / [] in emptyRunStats) ──
+  /** times this player alerted a hunter (stealth achievements) */
+  alerts: number;
+  /** Foreman chases survived to the lift */
+  foremanEscapes: number;
+  shotsFired: number; shotsHit: number;
+  /** longest run of consecutive ranged hits */
+  bestHitStreak: number;
+  crafted: number;
+  /** run cash spent at the Lamplighter */
+  spentTrader: number;
+  altarsUsed: number; vaultsOpened: number;
+  /** kills made by thrown items / traps / hazards (no melee or gun) */
+  thrownKills: number;
+  /** wall notes read this run */
+  notesRead: number;
+  /** cursed trades accepted */
+  cursedBuys: number;
+  /** hits on a squadmate */
+  friendlyHits: number;
+  /** blackout events survived with the lamp off */
+  blackoutsLampOff: number;
+  /** mutator ids active this run (score multiplier already applied by the server) */
+  mutators: string[];
+  /** distinct relic item ids carried at some point this run */
+  relicTypes: string[];
+  /** squad size at run start; first-floor-4 time (ms into the run) once reached */
+  squadSize?: number;
+  floor4Ms?: number;
+  /** weekly contract run flag (mode stays "daily") */
+  weekly?: boolean;
 }
 
 export const emptyRunStats = (mode: RunMode = "normal", dailyId?: string): RunStats => ({
@@ -44,10 +84,23 @@ export const emptyRunStats = (mode: RunMode = "normal", dailyId?: string): RunSt
   deaths: 0, downs: 0, revives: 0, oreMined: 0, secretsFound: 0, doorsUnlocked: 0, fusesInserted: 0, hazardHits: 0, gasMaskSeconds: 0,
   eventsSurvived: 0, damageTaken: 0, timeMs: 0, seen: [],
   cards: [], contractsDone: 0, clasps: 0, tier: 0,
+  jolts: 0, joltsHit: 0, elites: 0, apexKilled: 0,
+  alerts: 0, foremanEscapes: 0, shotsFired: 0, shotsHit: 0, bestHitStreak: 0, crafted: 0, spentTrader: 0, altarsUsed: 0, vaultsOpened: 0,
+  thrownKills: 0, notesRead: 0, cursedBuys: 0, friendlyHits: 0, blackoutsLampOff: 0, mutators: [], relicTypes: [],
 });
 
 // ───────────── Persistent profile (what accounts will store) ─────────────
-export interface BestiaryEntry { seen: boolean; kills: number }
+export interface BestiaryEntry {
+  seen: boolean; kills: number;
+  /** mutation indexes (shared/evolution) ever seen or killed on this archetype */
+  muts?: number[];
+  /** apex kills */
+  apex?: number;
+}
+/** Daily "Shift Orders" progress (rolled per account per UTC day by server/accounts/progression.ts). Opaque to the contract beyond this shape. */
+export interface QuestProgress { id: string; progress: number; target: number; done?: boolean; claimed?: boolean; weekly?: boolean }
+export interface QuestState { day: string; week?: string; active: QuestProgress[]; rerolled?: boolean }
+export interface StreakState { day: string; n: number; best: number }
 export interface ProfileData {
   runs: number; extractions: number; wipes: number;
   bestFloor: number; bestEndlessFloor: number;
@@ -62,12 +115,29 @@ export interface ProfileData {
   totalContracts?: number;
   totalClasps?: number;
   cardsTaken?: Record<string, number>;
+  // ── depth batch (all optional: old saves load unchanged; migration xp = runs * 250 happens in server/accounts/progression.ts) ──
+  xp?: number; rank?: number;
+  /** unlock ids earned by rank (generated from shared/progression UNLOCKS + MUTATORS) */
+  unlocks?: string[];
+  quests?: QuestState;
+  streak?: StreakState;
+  /** mutator id -> extractions with it active */
+  mutatorWins?: Record<string, number>;
+  /** weekId -> best weekly score */
+  weeklyBest?: Record<string, number>;
+  descents?: number;
+  /** wall notes read over the career (lorekeeper) */
+  totalNotes?: number;
 }
 export const emptyProfile = (): ProfileData => ({
   runs: 0, extractions: 0, wipes: 0, bestFloor: 0, bestEndlessFloor: 0, totalEarned: 0, totalKills: 0, totalDissolved: 0, totalOre: 0, totalSecrets: 0,
   deaths: 0, achievements: [], bestiary: {}, dailyBest: {},
   maxTier: 0, totalContracts: 0, totalClasps: 0, cardsTaken: {},
+  xp: 0, rank: 0, unlocks: [], mutatorWins: {}, weeklyBest: {}, descents: 0, totalNotes: 0,
 });
+/** Defaulted view of the optional depth fields (never mutates; use when reading a possibly-old profile). */
+export const profileXp = (p: ProfileData): number => Math.max(0, p.xp ?? 0);
+export const profileRank = (p: ProfileData): number => Math.max(0, Math.floor(p.rank ?? 0));
 
 // ───────────── Journal blob (client-side collectibles, persisted per account) ─────────────
 /** Cosmetic collection progress the client tracks itself (mine logs, "c_*" achievements and their counters, per-creature encounter counts). */
@@ -107,6 +177,7 @@ export const BESTIARY: BestiaryDef[] = [
   { id: "grinning_man", name: "The Grinner", blurb: "A white chalk smile at waist height in a trench coat.", tip: "It flees from two or more lamps, or a burning flare." },
   { id: "spiral_hound", name: "Spiral Crawler", blurb: "Knotted wire on four legs that walks the ceiling.", tip: "Drawn by noise. Crouch-walk past it." },
   { id: "foreman", name: "The Foreman", blurb: "Giant. Chain. Amber searchlight for a face. Cannot be killed.", tip: "Do not fight. Reach the lift." },
+  { id: "occupant", name: "The Occupant", blurb: "Folded into somewhere too small. It never wants your blood. It wants your nerve.", tip: "Hear the scratching? Look away from the dead ends or hit it when it shows. It cannot kill you." },
 ];
 export const bestiaryDef = (id: string): BestiaryDef | undefined => BESTIARY.find((b) => b.id === id);
 
@@ -117,15 +188,35 @@ export interface AchievementDef {
   scope: "run" | "meta";
   secret?: boolean;
   condition: (s: RunStats, p: ProfileData) => boolean;
+  /** 1 bronze / 2 silver / 3 gold. Members of one `family` show only the highest earned tier in UI lists. */
+  tier?: 1 | 2 | 3;
+  family?: string;
+  /** explicit reward; otherwise `achievementReward` derives it from `tier` (undefined tier on legacy defs = no reward) */
+  reward?: AchievementReward;
+  /** progress bar source: [current, target] */
+  progress?: (s: RunStats, p: ProfileData) => [number, number];
+}
+export interface AchievementReward { cash?: number; xp?: number; unlock?: string }
+/** Bronze 50 cash / 40 xp, silver 150 / 100, gold 400 / 250. Legacy (untiered, no explicit reward) achievements pay nothing. */
+export const TIER_REWARDS: Record<1 | 2 | 3, { cash: number; xp: number }> = { 1: { cash: 50, xp: 40 }, 2: { cash: 150, xp: 100 }, 3: { cash: 400, xp: 250 } };
+export function achievementReward(a: AchievementDef): { cash: number; xp: number; unlock?: string } {
+  const t = a.tier ? TIER_REWARDS[a.tier] : { cash: 0, xp: 0 };
+  return { cash: a.reward?.cash ?? t.cash, xp: a.reward?.xp ?? t.xp, unlock: a.reward?.unlock };
 }
 
+/** Distinct mutation indexes recorded across every archetype's bestiary entry. */
+export const distinctMutations = (p: ProfileData): number => {
+  const set = new Set<number>();
+  for (const e of Object.values(p.bestiary)) for (const m of e?.muts ?? []) set.add(m);
+  return set.size;
+};
 const seenCount = (p: ProfileData) => Object.values(p.bestiary).filter((e) => e?.seen).length;
 
 export const ACHIEVEMENTS: AchievementDef[] = [
   { id: "first_blood", name: "First Blood", description: "Kill something real.", scope: "run", condition: (s) => s.killsTotal >= 1 },
   { id: "exterminator", name: "Exterminator", description: "Kill 25 creatures in one run.", scope: "run", condition: (s) => s.killsTotal >= 25 },
   { id: "first_descent", name: "Going Down", description: "Reach floor 2.", scope: "run", condition: (s) => s.floorReached >= 2 },
-  { id: "deep_diver", name: "Deep Diver", description: "Reach floor 6.", scope: "run", condition: (s) => s.floorReached >= 6 },
+  { id: "deep_diver", name: "Deep Diver", description: "Reach floor 6.", scope: "run", tier: 2, family: "depth", condition: (s) => s.floorReached >= 6 },
   { id: "the_bottom", name: "The Bottom", description: "Extract from floor 12.", scope: "run", condition: (s) => s.mode !== "endless" && s.floorReached >= 12 && s.extracted },
   { id: "abyss_walker", name: "Abyss Walker", description: "Reach floor 15 in Endless.", scope: "run", condition: (s) => s.mode === "endless" && s.floorReached >= 15 },
   { id: "card_shark", name: "Card Shark", description: "Take 3 Dread Cards in one run.", scope: "run", condition: (s) => (s.cards?.length ?? 0) >= 3 },
@@ -150,6 +241,38 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: "daily_driver", name: "Daily Driver", description: "Extract from a Daily run.", scope: "run", condition: (s) => s.mode === "daily" && s.extracted },
   { id: "field_guide", name: "Field Guide", description: "Discover 7 creatures in the bestiary.", scope: "meta", condition: (_s, p) => seenCount(p) >= 7 },
   { id: "veteran", name: "Veteran", description: "Complete 10 runs.", scope: "meta", condition: (_s, p) => p.runs >= 10 },
+  // ───────────── depth batch: ladder, mastery, skill, collection, secret ─────────────
+  { id: "floor_3", name: "Third Level", description: "Reach floor 3.", scope: "run", tier: 1, family: "depth", condition: (s) => s.floorReached >= 3, progress: (s) => [Math.min(s.floorReached, 3), 3] },
+  { id: "floor_9", name: "Nine Down", description: "Reach floor 9.", scope: "run", tier: 3, family: "depth", condition: (s) => s.floorReached >= 9, progress: (s) => [Math.min(s.floorReached, 9), 9] },
+  { id: "epoch_1", name: "The Shallows Below", description: "Reach floor 13 in Endless.", scope: "run", tier: 1, family: "epoch", condition: (s) => s.mode === "endless" && s.floorReached >= 13 },
+  { id: "epoch_2", name: "Static Tide", description: "Reach floor 18 in Endless.", scope: "run", tier: 2, family: "epoch", condition: (s) => s.mode === "endless" && s.floorReached >= 18 },
+  { id: "epoch_3", name: "Hollow Hours", description: "Reach floor 23 in Endless.", scope: "run", tier: 3, family: "epoch", condition: (s) => s.mode === "endless" && s.floorReached >= 23 },
+  { id: "tier2_extract", name: "Dread Veteran", description: "Extract on Dread II or higher.", scope: "run", tier: 2, family: "dread", condition: (s) => s.extracted && (s.tier ?? 0) >= 2 },
+  { id: "tier3_extract", name: "Dread Master", description: "Extract on Dread III.", scope: "run", tier: 3, family: "dread", condition: (s) => s.extracted && (s.tier ?? 0) >= 3 },
+  { id: "mutator_clean", name: "Handicapped", description: "Extract with 3 mutators active.", scope: "run", tier: 2, condition: (s) => s.extracted && s.mutators.length >= 3 },
+  { id: "daily_streak_3", name: "Three Days Running", description: "Complete Daily runs 3 days in a row.", scope: "meta", tier: 1, family: "streak", condition: (_s, p) => (p.streak?.best ?? 0) >= 3, progress: (_s, p) => [Math.min(p.streak?.best ?? 0, 3), 3] },
+  { id: "daily_streak_7", name: "A Full Shift Week", description: "Complete Daily runs 7 days in a row.", scope: "meta", tier: 3, family: "streak", condition: (_s, p) => (p.streak?.best ?? 0) >= 7, progress: (_s, p) => [Math.min(p.streak?.best ?? 0, 7), 7] },
+  { id: "weekly_clear", name: "Foreman's Contract", description: "Complete a Weekly contract run.", scope: "meta", tier: 2, condition: (_s, p) => Object.keys(p.weeklyBest ?? {}).length >= 1 },
+  { id: "ghost", name: "Ghost", description: "Extract from floor 8 or deeper without alerting a single hunter.", scope: "run", tier: 3, condition: (s) => s.extracted && s.floorReached >= 8 && s.alerts === 0 },
+  { id: "outrun_foreman", name: "Outrun the Count", description: "Survive a Foreman chase all the way to the lift.", scope: "run", tier: 2, condition: (s) => s.foremanEscapes >= 1 },
+  { id: "dead_eye", name: "Dead Eye", description: "Land 5 ranged hits in a row.", scope: "run", tier: 2, condition: (s) => s.bestHitStreak >= 5, progress: (s) => [Math.min(s.bestHitStreak, 5), 5] },
+  { id: "hands_off", name: "Hands Off", description: "Extract from floor 6 or deeper with only thrown or trap kills.", scope: "run", tier: 2, condition: (s) => s.extracted && s.floorReached >= 6 && s.thrownKills >= 1 && s.thrownKills >= s.killsTotal },
+  { id: "speedrunner", name: "Clocked In Early", description: "Reach floor 4 in under 12 minutes.", scope: "run", tier: 2, condition: (s) => s.floor4Ms !== undefined && s.floor4Ms > 0 && s.floor4Ms < 12 * 60_000 },
+  { id: "cardholder", name: "Cardholder", description: "Take 12 different Dread Cards over your career.", scope: "meta", tier: 2, condition: (_s, p) => Object.keys(p.cardsTaken ?? {}).length >= 12, progress: (_s, p) => [Math.min(Object.keys(p.cardsTaken ?? {}).length, 12), 12] },
+  { id: "lorekeeper", name: "Lorekeeper", description: "Read 40 wall notes and logs.", scope: "meta", tier: 2, condition: (_s, p) => (p.totalNotes ?? 0) >= 40, progress: (_s, p) => [Math.min(p.totalNotes ?? 0, 40), 40] },
+  { id: "curator", name: "Curator", description: "Carry 5 different relic types in one run.", scope: "run", tier: 1, condition: (s) => s.relicTypes.length >= 5, progress: (s) => [Math.min(s.relicTypes.length, 5), 5] },
+  { id: "trader_regular", name: "Regular", description: "Spend $1,500 at the Lamplighter in one run.", scope: "run", tier: 2, condition: (s) => s.spentTrader >= 1500 },
+  { id: "smith", name: "Bench Smith", description: "Craft 5 items in one run.", scope: "run", tier: 1, condition: (s) => s.crafted >= 5 },
+  { id: "rich_vault", name: "Cracked Open", description: "Open a Sealed Vault.", scope: "run", tier: 2, condition: (s) => s.vaultsOpened >= 1 },
+  { id: "lamp_out", name: "Eyes Closed", description: "Survive a full blackout with your lamp off.", scope: "run", tier: 1, condition: (s) => s.blackoutsLampOff >= 1 },
+  { id: "last_one_out", name: "Last One Out", description: "Extract alone from floor 8 or deeper.", scope: "run", secret: true, tier: 3, condition: (s) => s.extracted && s.floorReached >= 8 && (s.squadSize ?? 1) <= 1 },
+  { id: "bad_trade", name: "Bad Trade", description: "Take the cursed idol.", scope: "run", secret: true, tier: 1, condition: (s) => s.cursedBuys >= 1 },
+  { id: "friendly_fire", name: "Friendly Fire", description: "Hit a squadmate with a pickaxe.", scope: "run", secret: true, tier: 1, condition: (s) => s.friendlyHits >= 1 },
+  // ───────────── enemies batch ─────────────
+  { id: "nerves", name: "Nerves of Graphite", description: "Hit the Occupant during its lunge.", scope: "run", tier: 2, condition: (s) => s.joltsHit >= 1 },
+  { id: "flinch_free", name: "Not Even Flinched", description: "Survive 3 jolts in one run.", scope: "run", tier: 1, condition: (s) => s.jolts >= 3 },
+  { id: "tamed_apex", name: "Apex Predator", description: "Kill an apex creature.", scope: "run", tier: 3, condition: (s) => s.apexKilled >= 1 },
+  { id: "field_notes_ii", name: "Field Notes II", description: "Record 8 different mutations in your journal.", scope: "meta", tier: 2, condition: (_s, p) => distinctMutations(p) >= 8, progress: (_s, p) => [Math.min(distinctMutations(p), 8), 8] },
 ];
 export const achievementDef = (id: string): AchievementDef | undefined => ACHIEVEMENTS.find((a) => a.id === id);
 
@@ -175,7 +298,12 @@ export interface RunResult {
 export function applyRunResult(profile: ProfileData, stats: RunStats): RunResult {
   const p: ProfileData = {
     ...profile, achievements: [...profile.achievements], dailyBest: { ...profile.dailyBest }, cardsTaken: { ...(profile.cardsTaken ?? {}) },
-    bestiary: Object.fromEntries(Object.entries(profile.bestiary).map(([k, v]) => [k, { ...v! }])),
+    bestiary: Object.fromEntries(Object.entries(profile.bestiary).map(([k, v]) => [k, { ...v!, ...(v!.muts ? { muts: [...v!.muts] } : {}) }])),
+    ...(profile.unlocks ? { unlocks: [...profile.unlocks] } : {}),
+    ...(profile.mutatorWins ? { mutatorWins: { ...profile.mutatorWins } } : {}),
+    ...(profile.weeklyBest ? { weeklyBest: { ...profile.weeklyBest } } : {}),
+    ...(profile.streak ? { streak: { ...profile.streak } } : {}),
+    ...(profile.quests ? { quests: { ...profile.quests, active: profile.quests.active.map((q) => ({ ...q })) } } : {}),
   };
   p.runs++;
   if (stats.extracted) p.extractions++; else p.wipes++;
@@ -188,6 +316,7 @@ export function applyRunResult(profile: ProfileData, stats: RunStats): RunResult
   p.totalSecrets += stats.secretsFound;
   p.deaths += stats.deaths;
   p.maxTier ??= 0;
+  p.totalNotes = (p.totalNotes ?? 0) + Math.max(0, stats.notesRead ?? 0);
   p.totalContracts = (p.totalContracts ?? 0) + Math.max(0, stats.contractsDone ?? 0);
   p.totalClasps = (p.totalClasps ?? 0) + Math.max(0, stats.clasps ?? 0);
   for (const c of stats.cards ?? []) p.cardsTaken![c] = (p.cardsTaken![c] ?? 0) + 1;
@@ -204,6 +333,16 @@ export function applyRunResult(profile: ProfileData, stats: RunStats): RunResult
     if (!e.seen) { e.seen = true; if (!newBestiary.includes(id)) newBestiary.push(id); }
     if (e.kills === 0 && n > 0 && !newBestiary.includes(id)) newBestiary.push(id);
     e.kills += n;
+  }
+  // mutations seen/killed and apex kills fold into the per-archetype bestiary (xp / rank / streak are folded by server/accounts/progression.ts)
+  for (const [id, list] of Object.entries(stats.muts ?? {}) as Array<[EnemyId, number[]]>) {
+    const e = (p.bestiary[id] ??= { seen: true, kills: 0 });
+    const set = new Set(e.muts ?? []);
+    for (const m of list.slice(0, 32)) if (Number.isInteger(m) && m > 0 && m <= 30) set.add(m);
+    if (set.size) e.muts = [...set].sort((a, b) => a - b);
+  }
+  for (const [id, n] of Object.entries(stats.apexKills ?? {}) as Array<[EnemyId, number]>) {
+    if (n > 0) { const e = (p.bestiary[id] ??= { seen: true, kills: 0 }); e.apex = (e.apex ?? 0) + n; }
   }
   const newAchievements = evaluateAchievements(stats, p, new Set(p.achievements));
   for (const a of newAchievements) p.achievements.push(a.id);

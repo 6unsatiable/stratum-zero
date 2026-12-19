@@ -1,6 +1,6 @@
-import type { CharacterConfig, EnemyId, InventorySlot, Vec3 } from "./types";
+import type { CharacterConfig, EnemyId, EvoTier, InventorySlot, Vec3 } from "./types";
 import type { RunMode } from "./constants";
-import type { JournalData, ProfileData, RunStats } from "./achievements";
+import type { JournalData, ProfileData, QuestState, RunStats, StreakState } from "./achievements";
 
 /** WS contract between client and server. Any change here MUST update server handlers and client/src/net/wsClient.ts. */
 export type RealityScope = "shared" | "private";
@@ -10,7 +10,27 @@ export type FxKind =
   | "hit" | "hurt" | "shatter" | "static_shriek" | "flash" | "pickup" | "down" | "revive"
   | "gunshot" | "swing" | "flare_burst" | "break_barricade" | "banked" | "foreman_roar" | "dust_pop" | "drop"
   // fun & fear batch (additive): 1.5s blackout, "that noise was heard", chalk note, minor shock, glimpse dissolve
-  | "blackout" | "heard" | "chalk_note" | "shock_tick" | "glimpse_fade";
+  | "blackout" | "heard" | "chalk_note" | "shock_tick" | "glimpse_fade"
+  // enemies batch (additive). den_tell: pos=den, value=ms of tell left. den_open: pos=den, value=variant 0..3 (0 locker, 1 vent, 2 doorway, 3 dead end), text=den id.
+  // jolt: pos=occupant face, value=intensity 0..1 (already scaled for the viewer's scare pref), text="hit"|"miss" (hit = the viewer landed melee on it).
+  // mon_death: pos, value=yaw, text=archetype id (client plays the death ghost). peek_hint: pos=edge of a peeking monster, value=ms visible.
+  | "den_tell" | "den_open" | "jolt" | "mon_death" | "peek_hint";
+
+/** Per-viewer scare setting: 0 full, 1 soft, 2 off. Server clamps; "off" means the Occupant never arms near that player. */
+export type ScarePref = 0 | 1 | 2;
+/** One buy/sell/craft/repair line of an open trade panel (Lamplighter trader, repair bench, altar). Prices are final (floor multiplier baked in). */
+export interface TradeLine { id: string; op: "buy" | "sell" | "craft" | "repair"; itemId?: string; label: string; price: number; qty?: number; soldOut?: boolean; desc?: string }
+/** End-of-run progression result for the receiving player (accounts only; guests get cash only). */
+export interface RunRewards {
+  cash: number; xp: number; rankFrom: number; rankTo: number; unlocks: string[];
+  /** xp earned per source (display only) */
+  breakdown?: { floor: number; loot: number; kills: number; contracts: number; achievements: number; mutator: number; streak?: number };
+  /** xp into the current rank bar before / after the run, and the span of the rank after the run (recap XP bar) */
+  xpFrom?: number; xpTo?: number; xpNeed?: number;
+  /** mutator score multiplier applied to cash and xp (1 = none) */
+  mult?: number;
+}
+export interface LoadoutView { perks: string[]; startItem: string | null }
 
 /** Dread card as shown in a draft / HUD strip (full defs live in shared/constants CARDS). */
 export interface CardView { id: string; name: string; desc: string; boon?: boolean }
@@ -27,7 +47,9 @@ export type ItemKind =
   | "loot" | "tool" | "crate" | "barricade" | "flare"
   // floor content (features): blockers first
   | "door" | "crack" | "rubble"
-  | "ore" | "key" | "fuse" | "panel" | "hazard" | "ward" | "decoy" | "smoke";
+  | "ore" | "key" | "fuse" | "panel" | "hazard" | "ward" | "decoy" | "smoke"
+  // mid-run depth (additive; a client that does not know a kind renders nothing and never treats it as a blocker)
+  | "trader" | "bench" | "altar" | "vault" | "note";
 /** Kinds that physically block movement (the client feeds these to its prediction blocker). */
 export const BLOCKER_KINDS: ReadonlySet<string> = new Set(["barricade", "door", "crack", "rubble"]);
 export const isBlockerKind = (k: string): boolean => BLOCKER_KINDS.has(k);
@@ -47,19 +69,25 @@ export type EventKind = "blackout" | "whisper_storm" | "power_flicker" | "mini_b
 
 // ───────────── Client -> Server ─────────────
 export type ClientMsg =
-  | { t: "join"; roomCode: string; name: string; character: CharacterConfig; token?: string; sessionToken?: string /* account session; omitted = guest */; public?: boolean /* only honoured when this join creates the room */; newbie?: boolean /* client hint: first run, enables tutorial beats */ }
+  | { t: "join"; roomCode: string; name: string; character: CharacterConfig; token?: string; sessionToken?: string /* account session; omitted = guest */; public?: boolean /* only honoured when this join creates the room */; newbie?: boolean /* client hint: first run, enables tutorial beats */; scare?: ScarePref /* initial scare setting, same as a `prefs` message */ }
   | { t: "chat"; preset?: number /* index into shared QUICK_CHAT */; text?: string /* <=120 chars, filtered server-side */ }
   | { t: "ready"; ready: boolean }                   // lobby ready-up
   | { t: "kick"; id: string }                        // host only, lobby only
   | { t: "mute"; id: string; muted: boolean }        // per-listener chat mute
   | { t: "room_opts"; public: boolean }              // host only: list room in the public browser
-  | { t: "start"; mode?: RunMode; resume?: boolean; tier?: number /* 0..3 difficulty tier, gated by the host account's career */ } // host only (solo ok): hub -> run. mode defaults to "normal"; resume = continue the host's saved run
+  | { t: "start"; mode?: RunMode; resume?: boolean; tier?: number /* 0..3 difficulty tier, gated by the host account's career */; mutators?: string[] /* run modifiers (max 3), gated by the host's rank; unknown/locked ids are dropped server-side */; weekly?: boolean /* Foreman's Contract: only with mode "daily" */ } // host only (solo ok): hub -> run. mode defaults to "normal"; resume = continue the host's saved run
   | { t: "buy_upgrade"; id: string }                 // server-validated purchase (hub phase)
   | { t: "set_character"; character: CharacterConfig }
   | { t: "journal_sync"; journal: JournalData }       // account players: client-side journal progress (logs, c_* achievements) to persist
   | { t: "input"; seq: number; dt: number; move: [number, number]; yaw: number; pitch: number; headlamp: boolean; crouch: boolean; sprint: boolean }
   | { t: "action"; kind: ActionKind; slot: number; dir: [number, number, number]; targetId?: string }
   | { t: "hotbar"; slot: number }
+  /** Per-player settings the server must know (rate limited ~2/s). scare: 0 full, 1 soft, 2 off. */
+  | { t: "prefs"; scare: ScarePref }
+  /** Trader / bench / altar panel action (server checks distance <= 3.2 m, cash, pack space, transaction cap). op "close" just closes the panel. */
+  | { t: "trade"; op: "buy" | "sell" | "craft" | "repair" | "close"; id: string }
+  /** Reserved (perks + starting item, account players). Clamped to the account's unlocks; hub phase only. */
+  | { t: "set_loadout"; perks: string[]; startItem: string | null }
   /** Drop one inventory slot as a normal world item in front of the player. from defaults to "hotbar". */
   | { t: "drop"; slot: number; from?: "hotbar" | "pack" }
   | { t: "elevator"; choice: "bank" | "push" | "extract" | "recall"; targetId?: string /* recall: dead mate to bring back */ }
@@ -70,10 +98,14 @@ export type ClientMsg =
 // ───────────── Server -> Client ─────────────
 export type ServerMsg =
   | { t: "joined"; id: string; token: string; roomCode: string; hostId: string }
-  | { t: "profile"; cash: number; upgrades: Record<string, number>; character: CharacterConfig | null; hasRunSave: boolean; resumeFloor?: number; resumeMode?: RunMode; username?: string; /** persisted career: stats, achievements, bestiary (accounts only) */ career?: ProfileData; journal?: JournalData }
-  | { t: "lobby"; phase: RunPhase; hostId: string; players: LobbyPlayer[]; public?: boolean }
+  | { t: "profile"; cash: number; upgrades: Record<string, number>; character: CharacterConfig | null; hasRunSave: boolean; resumeFloor?: number; resumeMode?: RunMode; username?: string; /** persisted career: stats, achievements, bestiary (accounts only) */ career?: ProfileData; journal?: JournalData;
+      /** progression spine (accounts only; additive) */ rank?: number; xp?: number; xpInto?: number; xpNeed?: number; unlocks?: string[]; quests?: QuestState; streak?: StreakState; loadout?: LoadoutView; mutatorTokens?: number }
+  | { t: "lobby"; phase: RunPhase; hostId: string; players: LobbyPlayer[]; public?: boolean; /** mutators the host picked for the next run */ mutators?: string[] }
   | { t: "chat"; from: string; name: string; text: string; preset?: number; ts: number } /* player-authored text only, NEVER game state */
-  | { t: "floor_init"; floor: number; seed: number /* runSeed: client calls generateLevel(seed, floor) */; biome: string; gridW: number; gridH: number; spawn: Vec3; collapseTotalMs: number; hasElevator: boolean; mode: RunMode; dailyId?: string; /** deepest campaign floor: elevator only extracts */ final: boolean; breaker: boolean; miniBoss?: EnemyId; theme?: string; title?: string; contracts?: ContractView[]; cards?: string[] /* active card ids */; tier?: number }
+  | { t: "floor_init"; floor: number; seed: number /* runSeed: client calls generateLevel(seed, floor) */; biome: string; gridW: number; gridH: number; spawn: Vec3; collapseTotalMs: number; hasElevator: boolean; mode: RunMode; dailyId?: string; /** deepest campaign floor: elevator only extracts */ final: boolean; breaker: boolean; miniBoss?: EnemyId; theme?: string; title?: string; contracts?: ContractView[]; cards?: string[] /* active card ids */; tier?: number;
+      /** evolution flavour only (tier + squad career rank); carries no spawn info */ evo?: { tier: EvoTier; rank: number };
+      /** endless epoch 1..n (floors 13+), 0/absent = campaign */ epoch?: number;
+      /** active run mutator ids */ mutators?: string[] }
   | {
       t: "snapshot";
       tick: number;
@@ -92,7 +124,10 @@ export type ServerMsg =
       };
       hudOverride?: { fakeAmmo?: number; fakeTeammateHp?: Record<string, number>; breathingWallIntensity?: number; fakeTeammateState?: Record<string, "down"> };
       players: Array<{ id: string; pos: Vec3; yaw: number; pitch: number; headlamp: boolean; crouch: boolean; state: "alive" | "down" | "dead"; distortion?: number }>;
-      entities: Array<{ id: string; archetype: EnemyId; scope: RealityScope; pos: Vec3; yaw: number; anim: string; frame: number; hp?: number; maxHp?: number; boss?: boolean; disguise?: string /* mimic: player id it imitates */; alert?: number /* 0..1 */; staggered?: boolean }>;
+      entities: Array<{ id: string; archetype: EnemyId; scope: RealityScope; pos: Vec3; yaw: number; anim: string; frame: number; hp?: number; maxHp?: number; boss?: boolean; disguise?: string /* mimic: player id it imitates */; alert?: number /* 0..1 */; staggered?: boolean;
+        /** mutation bitmask (bit = shared/evolution mutation idx, idx <= 30); omitted when 0 */ mu?: number;
+        /** 1 elite, 2 apex; omitted when 0 */ el?: 1 | 2;
+        /** ms of tell / windup remaining (0..2000, quantised to 50); omitted when 0; only inside the 48 m interest radius */ tl?: number }>;
       /** Full item list when `itemsFull`; otherwise empty and the delta below applies (wsClient rebuilds the full list). */
       items: ItemView[];
       /** private per-viewer feature overrides (never broadcast) */
@@ -107,10 +142,13 @@ export type ServerMsg =
   | { t: "cards_offer"; floor: number; offers: CardView[]; deadlineMs: number; votes?: Record<string, string>; picked?: string }
   | { t: "contract_progress"; id: string; progress: number; target: number }
   | { t: "contract_done"; id: string; name: string; reward: number }
-  | { t: "run_end"; reason: "extract" | "wipe"; floor: number; earned: number; banked: number; carried: number; mode?: RunMode; dailyId?: string; stats?: RunStats; achievements?: string[]; bestiary?: EnemyId[]; testimony?: TestimonyEntry[]; superlatives?: Superlative[]; cards?: string[]; contractsDone?: string[]; killer?: string }
+  | { t: "run_end"; reason: "extract" | "wipe"; floor: number; earned: number; banked: number; carried: number; mode?: RunMode; dailyId?: string; stats?: RunStats; achievements?: string[]; bestiary?: EnemyId[]; testimony?: TestimonyEntry[]; superlatives?: Superlative[]; cards?: string[]; contractsDone?: string[]; killer?: string;
+      /** accounts only: xp / rank / unlock result of this run */ rewards?: RunRewards; /** mutator-weighted score (cash x mult) */ score?: number; mutators?: string[]; weekly?: boolean }
   | { t: "floor_state"; keys: string[]; fuses: number /* held */; fusesInserted?: number; fusesNeeded: number; breaker: boolean; powered: boolean; secretsFound: number; secretsTotal: number; oreLeft: number }
   | { t: "event"; kind: EventKind; ms: number; text: string; pos?: Vec3 }
   | { t: "achievement"; id: string; name: string; description: string }
-  | { t: "bestiary"; id: EnemyId; how: "seen" | "killed" }
+  | { t: "bestiary"; id: EnemyId; how: "seen" | "killed"; /** mutation idx newly seen / killed on this archetype */ mut?: number }
+  /** Trader / bench / altar panel. open=false closes it (walked away, collapse closed the trader, or a `close`). cash = run cash available to spend (banked + carried). */
+  | { t: "trade_state"; open: boolean; kind?: "trader" | "bench" | "altar"; stock?: TradeLine[]; cash: number; /** why a panel closed or an action failed (toast text) */ note?: string }
   | { t: "notice"; text: string }
   | { t: "pong_keepalive"; ts: number };

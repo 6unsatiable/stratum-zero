@@ -1,4 +1,5 @@
 import { UPGRADES, sanitizeCharacterConfig, MAX_LUCIDITY, applyRunResult, type CharacterConfig, type InventorySlot, type RunMode, type RunStats, type ServerMsg } from "@stratum/shared";
+import { progressionFields } from "./progression";
 import {
   AccountStore, emptyMeta, getStore, hashPassword, newAccountKey, sha256, verifyPassword,
   type Account, type AccountMeta, type RunSave,
@@ -29,7 +30,7 @@ export class AccountService {
   profileOf(meta: AccountMeta, run: RunSave | undefined, username?: string): ProfileMsg {
     const m: ProfileMsg = { t: "profile", cash: meta.cash, upgrades: { ...meta.upgrades }, character: meta.character, hasRunSave: !!run };
     if (run) { m.resumeFloor = run.floor; m.resumeMode = run.mode ?? "normal"; }
-    if (username) { m.username = username; m.career = meta.profile; m.journal = meta.journal; }
+    if (username) { m.username = username; m.career = meta.profile; m.journal = meta.journal; Object.assign(m, progressionFields(meta, true)); }
     return m;
   }
   profile(a: Account): ProfileMsg { return this.profileOf(a.meta, a.run, a.username); }

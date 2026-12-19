@@ -38,7 +38,7 @@ check(scaledCount("mimic", 3, 1) === 0 && scaledCount("mimic", 3, 2) === 3, "mim
 check(UPGRADES.every((u) => u.costs.length > 0 && u.costs.every((c, i) => c > 0 && (i === 0 || c > u.costs[i - 1]!))), "upgrade costs positive and increasing");
 for (const id of ["lucidity_res", "stamina", "harness", "med_eff", "kit_slots", "ore_scanner", "ping_range"]) check(UPGRADES.some((u) => u.id === id), "upgrade " + id);
 for (const id of ["sledgehammer", "blast_charge", "noise_maker", "chalk_ward", "smoke_flare", "battery", "gas_mask", "fuse", ...LOCK_COLORS.map(keyItemFor)]) check(ITEMS[id], "item " + id);
-check(BESTIARY.length === 8, "bestiary covers every creature");
+check(BESTIARY.length === 9, "bestiary covers every creature (incl. the occupant)");
 
 // ───────── item delta sync ─────────
 {

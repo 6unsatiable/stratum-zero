@@ -38,6 +38,8 @@ export const ITEMS: Record<string, ItemDef> = {
   ore_chunk:      { id: "ore_chunk", name: "Rich Ore Chunk", category: "loot", noise: 0, value: 85 },
   gem_geode:      { id: "gem_geode", name: "Gem Geode", category: "loot", noise: 0, value: 260 },
   shrine_idol:    { id: "shrine_idol", name: "Chalk Idol", category: "loot", noise: 0, value: 520, lucidityDrain: 0.5 },
+  // depth batch (append-only; crafted / trader-only, never in the weighted loot tables)
+  rivet_gun_plus: { id: "rivet_gun_plus", name: "Overbored Rivet Gun", category: "ranged", damage: 48, noise: 30, lucidityCost: 2.5, range: 14, desc: "Bored out at the bench. Hits harder, shouts louder." },
 };
 /** Loot that only comes from veins, secrets and shrines (not in the general weighted table). */
 export const SPECIAL_LOOT_IDS = ["ore_chunk", "gem_geode", "shrine_idol"] as const;

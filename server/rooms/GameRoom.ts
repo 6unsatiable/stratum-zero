@@ -3,7 +3,8 @@ import type { WebSocket } from "ws";
 import {
   CELL_SIZE, RECONNECT_GRACE_MS, TICK_MS, biomeForFloor, collapseMsForFloor, dailyId, dailySeed, generateLevel, hasFreightElevator,
   hasLineOfSight, isFinalFloor, needsBreaker, pushMultiplier, solidAt, spawnWorldPos, stepPlayer, tuningFor, worldToCell, CARD_BY_ID, CARD_DRAFT_MS, offerCards, themeFor, MAX_TIER,
-  type ClientMsg, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunMode, type RunPhase, type ServerMsg, type Vec3,
+  DEFAULT_MUTATOR_FLAGS, epochFor, mutatorFlagsFor, mutatorScoreMult, profileRank,
+  type ClientMsg, type MutatorFlags, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunMode, type RunPhase, type ServerMsg, type Vec3,
   type ItemView, type Room,
 } from "@stratum/shared";
 import {
@@ -20,6 +21,11 @@ import { SplitReality } from "../systems/splitReality";
 import { FloorState, type FeatureInteract } from "../systems/floorState";
 import { Director } from "../systems/director";
 import { RunMeta } from "../systems/runMeta";
+import { OccupantSystem } from "../systems/occupant";
+import { MidrunRuntime } from "../systems/midrun";
+import { resolveRunMutators, startMutators, tickMutators } from "../systems/mutatorRuntime";
+import { endFloorEvolution, evoInfoFor, prepareFloorEvolution, resetEvolution, sampleEvolution } from "../systems/evolution";
+import { runRewardsFor, setLoadout } from "../accounts/progression";
 import { netStats } from "../ops/metrics";
 import { canStart, handleSocial, isSocialMsg, lobbyExtras, lobbyPlayerExtras } from "../social/rooms";
 
@@ -30,7 +36,7 @@ const ITEM_VIEW_RANGE = 40;
 /** Benchmark/escape hatch: STRATUM_FULL_ITEMS=1 sends the whole item list every snapshot (the pre-delta behaviour). */
 const FULL_ITEMS = process.env.STRATUM_FULL_ITEMS === "1";
 
-export interface JoinRequest { roomCode: string; name: string; character: Player["character"]; token?: string; sessionToken?: string; newbie?: boolean }
+export interface JoinRequest { roomCode: string; name: string; character: Player["character"]; token?: string; sessionToken?: string; newbie?: boolean; scare?: 0 | 1 | 2 }
 
 /**
  * Authoritative game room. Public fields are intentionally accessible: systems (combat, loot, enemyAI and future
@@ -57,6 +63,9 @@ export class GameRoom {
   readonly world = new FloorState(this);
   readonly director = new Director(this);
   readonly meta = new RunMeta(this);
+  /** P4: the Occupant jump-scare entity + dens. P17: trader / bench / altar runtime. */
+  readonly occupant = new OccupantSystem(this);
+  readonly midrun = new MidrunRuntime(this);
   mode: RunMode = "normal";
   dailyId: string | undefined;
   collapseTotalMs = 0;
@@ -65,8 +74,12 @@ export class GameRoom {
   /** Dread Cards taken this run, difficulty tier, and the open draft (if any) */
   cards: string[] = [];
   tier = 0;
+  /** Run mutator ids (validated against the host's rank at start), the pre-folded runtime flags every system reads, weekly-contract flag. */
+  mutators: string[] = [];
+  mutatorFlags: MutatorFlags = { ...DEFAULT_MUTATOR_FLAGS };
+  weekly = false;
   draft: { offers: string[]; votes: Map<string, string>; deadlineTick: number } | null = null;
-  get tuning() { return tuningFor(this.floor, this.cards, this.tier); }
+  get tuning() { return tuningFor(this.floor, this.cards, this.tier, this.mutators); }
   onEmpty: (() => void) | null = null;
   /** Tick cost telemetry (EMA + max since last read) for the load tests. */
   stepAvgMs = 0;
@@ -135,6 +148,7 @@ export class GameRoom {
     if (this.phase !== "hub") { this.reject(ws, "Run in progress"); return null; }
     const p = createPlayer({ name: req.name, character: req.character, token: randomUUID(), ws, upgrades: {} });
     p.newbie = req.newbie === true;
+    if (req.scare !== undefined) p.scarePref = req.scare;
     const bound = bindJoin(this, p, req.sessionToken);
     if (!bound.ok) { this.reject(ws, bound.reason); return null; }
     this.players.set(p.id, p);
@@ -204,7 +218,7 @@ export class GameRoom {
   private lobbyPlayers(): LobbyPlayer[] {
     return [...this.players.values()].map((p) => ({ id: p.id, name: p.name, character: p.character, connected: p.connected, ...lobbyPlayerExtras(this, p) }));
   }
-  broadcastLobby() { this.broadcast({ t: "lobby", phase: this.phase, hostId: this.hostId, players: this.lobbyPlayers(), ...lobbyExtras(this) }); }
+  broadcastLobby() { this.broadcast({ t: "lobby", phase: this.phase, hostId: this.hostId, players: this.lobbyPlayers(), ...lobbyExtras(this), mutators: this.mutators.length ? [...this.mutators] : undefined }); }
 
   // ───────────── Client messages ─────────────
   handleMessage(p: Player, msg: ClientMsg) {
@@ -212,7 +226,7 @@ export class GameRoom {
     if (isSocialMsg(msg)) { handleSocial(this, p, msg); return; }
     switch (msg.t) {
       case "ping_keepalive": this.send(p, { t: "pong_keepalive", ts: msg.ts }); return;
-      case "start": this.handleStart(p, msg.mode, msg.resume === true, msg.tier ?? 0); return;
+      case "start": this.handleStart(p, msg.mode, msg.resume === true, msg.tier ?? 0, msg.mutators, msg.weekly === true); return;
       case "buy_upgrade": case "set_character": case "journal_sync": handleProfileMsg(this, p, msg); return;
       case "return_hub": this.handleReturnHub(); return;
       case "input": this.handleInput(p, msg); return;
@@ -226,6 +240,16 @@ export class GameRoom {
       case "elevator": this.handleElevator(p, msg.choice, msg.targetId); return;
       case "card_vote": this.handleCardVote(p, msg.id); return;
       case "drop": if (this.phase === "run") dropItem(this, p, msg.slot, msg.from ?? "hotbar"); return;
+      case "prefs":
+        if (this.tick >= p.nextPrefsTick) { p.nextPrefsTick = this.tick + 10; p.scarePref = msg.scare; } // 2/s; affects the Occupant gate + jolt intensity (enemies.md 6.2)
+        return;
+      case "trade":
+        if (this.phase === "run" && p.state === "alive" && this.tick >= p.nextTradeTick) { p.nextTradeTick = this.tick + 3; this.midrun.handleTrade(p, msg); } // 6/s
+        else if (msg.op === "close") this.midrun.closeFor(p);
+        return;
+      case "set_loadout":
+        if (this.phase === "hub" && p.accountId && this.tick >= p.nextLoadoutTick) { p.nextLoadoutTick = this.tick + 10; setLoadout(p, msg.perks, msg.startItem); sendProfile(this, p); }
+        return;
       case "join": return; // already joined
     }
   }
@@ -241,13 +265,19 @@ export class GameRoom {
     });
   }
 
-  private handleStart(p: Player, mode: RunMode = "normal", resume = false, tier = 0) {
+  private handleStart(p: Player, mode: RunMode = "normal", resume = false, tier = 0, mutators: readonly string[] = [], weekly = false) {
     if (p.id !== this.hostId) { this.notice(p, "Only the host can start the run"); return; }
     if (this.phase !== "hub") return;
     if (!canStart(this, p)) return;
     this.cards = []; this.draft = null;
     this.tier = resume ? 0 : allowedTier(p, tier);
     beginRun(this, p, mode, resume); // mode/seed/floor (or the host's saved run), restored players, per-run stats
+    this.weekly = weekly && this.mode === "daily";
+    // run mutators: unknown / locked (host account rank) / conflicting ids are dropped; daily/weekly runs use the day's fixed set (P6 seam); resume keeps none (run saves do not carry them yet)
+    this.mutators = resume ? [] : resolveRunMutators(this, mutators, p.accountId ? profileRank(p.meta.profile) : 0);
+    this.mutatorFlags = mutatorFlagsFor(this.mutators);
+    for (const q of this.players.values()) { q.stats.mutators = [...this.mutators]; q.stats.squadSize = this.players.size; q.stats.weekly = this.weekly || undefined; }
+    resetEvolution(this);
     this.phase = "run";
     this.startFloor();
     this.broadcastLobby();
@@ -258,6 +288,8 @@ export class GameRoom {
     this.phase = "hub";
     this.items.clear(); this.barricades.clear(); this.zones = []; this.noises = [];
     this.enemies.clear(); this.split.reset(); this.lucidity.reset();
+    this.occupant.reset(); this.midrun.reset(); resetEvolution(this);
+    this.mutators = []; this.mutatorFlags = { ...DEFAULT_MUTATOR_FLAGS }; this.weekly = false;
     this.world.deploy = [];
     for (const q of [...this.players.values()]) {
       resetPlayerForRun(q);
@@ -296,12 +328,16 @@ export class GameRoom {
     this.world.load(this.level, this.runSeed, this.floor);
     this.zones = []; this.noises = [];
     const secretRooms = (this.level.features?.secrets ?? []).map((s) => this.level.rooms[s.room]!);
+    prepareFloorEvolution(this); // P3 seam: stash spawn context (runSeed, mode, rank, style) for spawnForFloor
     this.enemies.spawnForFloor(this.level, this.floor, this.players.size, (x, y) => secretRooms.some((r) => x >= r.x - 1 && x <= r.x + r.w && y >= r.y - 1 && y <= r.y + r.h), this.tuning);
     this.split.reset(); this.lucidity.reset();
+    this.occupant.reset(); this.midrun.reset();
+    this.occupant.onFloorStart(); this.midrun.onFloorStart(); // P4 / P17
     this.collapseTotalMs = this.tuning.collapseMin * 60_000;
     this.collapseMsLeft = this.collapseTotalMs;
     this.elevatorOpen = false; this.elevatorDirty = true;
     this.director.reset();
+    startMutators(this); // P6
     this.meta.floorReached(this.floor);
 
     const [sx, , sz] = spawnWorldPos(this.level);
@@ -330,6 +366,7 @@ export class GameRoom {
       mode: this.mode, dailyId: this.dailyId, final: isFinalFloor(this.floor, this.mode), breaker: needsBreaker(this.floor),
       miniBoss: this.tuning.miniBoss ?? undefined,
       theme: theme.id, title: theme.title, contracts: this.meta.contractViews(), cards: [...this.cards], tier: this.tier || undefined,
+      evo: evoInfoFor(this), epoch: epochFor(this.floor) || undefined, mutators: this.mutators.length ? [...this.mutators] : undefined,
     });
     p.itemEnc.invalidate();
     this.sendFloorState(p);
@@ -418,6 +455,7 @@ export class GameRoom {
   }
 
   private descend() {
+    endFloorEvolution(this);
     this.floor++;
     this.startFloor();
     this.broadcastNotice(`Floor ${this.floor}`);
@@ -426,23 +464,30 @@ export class GameRoom {
   private endRun(reason: "extract" | "wipe") {
     if (this.phase !== "run") return;
     const mult = pushMultiplier(this.floor);
+    endFloorEvolution(this);
     this.phase = "ended";
+    const scoreMult = this.mutators.length ? mutatorScoreMult(this.mutators) : 1;
     for (const p of this.players.values()) {
       // extract: the pack that comes home; wipe: the unbanked haul that stays in the mine (incl. a dropped death crate)
       let carried = carriedValue(p);
       if (reason === "wipe") {
         for (const it of this.items.values()) if (it.kind === "crate" && it.ownerHint === p.name) carried += it.value ?? 0;
       }
-      const earned = reason === "extract" ? extractPayout(p, mult) : p.banked;
+      const base = reason === "extract" ? extractPayout(p, mult) : p.banked;
+      const scored = Math.round(base * scoreMult); // mutator score multiplier (1 without mutators); xp gets the same factor in accounts/progression
+      const earned = reason === "extract" ? scored : base; // a wipe only pays what was already banked, the multiplier is leaderboard-only there
       const stats = this.meta.finish(p, reason === "extract", earned, this.floor);
       const careerMarks = settleRun(this, p, earned, stats); // credits cash, folds the run into the account's career, clears the run save
       sendProfile(this, p); // before run_end, so the summary screen already sees the new stash
       this.send(p, {
         t: "run_end", reason, floor: this.floor, earned, banked: p.banked, carried, mode: this.mode, dailyId: this.dailyId,
-        stats, achievements: [...new Set([...this.meta.achievementIds(p), ...careerMarks])], ...this.meta.testimony(), cards: [...this.cards], contractsDone: this.meta.contracts.filter((c) => c.done).map((c) => c.view.id), bestiary: [...new Set([...stats.seen, ...Object.keys(stats.kills) as typeof stats.seen])],
+        stats, rewards: runRewardsFor(p), score: scoreMult > 1 ? scored : undefined,
+        mutators: this.mutators.length ? [...this.mutators] : undefined, weekly: this.weekly || undefined,
+        achievements: [...new Set([...this.meta.achievementIds(p), ...careerMarks])], ...this.meta.testimony(), cards: [...this.cards], contractsDone: this.meta.contracts.filter((c) => c.done).map((c) => c.view.id), bestiary: [...new Set([...stats.seen, ...Object.keys(stats.kills) as typeof stats.seen])],
       });
     }
     this.enemies.clear(); this.split.reset();
+    this.occupant.reset(); this.midrun.reset();
     this.broadcastLobby();
   }
 
@@ -488,6 +533,7 @@ export class GameRoom {
     if (p.channel) cancelChannel(this, p, "Interrupted");
     if (p.state === "down") { this.killPlayer(p); return; }
     p.hp -= dmg;
+    if (dmg > 0) p.lastDamageTick = this.tick;
     p.stats.damageTaken += dmg;
     this.fx(p, "hurt", [p.x, 1, p.z], dmg);
     if (knock > 0) {
@@ -699,7 +745,11 @@ export class GameRoom {
     if (this.collapseMsLeft <= 0 && !this.enemies.hasForeman) this.enemies.spawnForeman(this);
     this.world.update();
     this.director.update();
+    tickMutators(this, TICK_S);
     this.enemies.update(this, TICK_S);
+    this.occupant.update(TICK_S);
+    this.midrun.update(TICK_S);
+    sampleEvolution(this, TICK_S);
     this.lucidity.update(TICK_S);
     this.split.update();
     this.meta.update();
@@ -721,7 +771,7 @@ export class GameRoom {
   private processInputs(p: Player) {
     p.moveBudget = Math.min(0.4, p.moveBudget + TICK_S * 1.3);
     let processed = false, moved = false;
-    const mult = p.channel ? 0.35 : 1;
+    const mult = (p.channel ? 0.35 : 1) * (this.tick < p.slowUntilTick ? 1 - p.slowK : 1); // slow: server-only (Occupant jolt); the client reconciles
     while (p.inputQueue.length) {
       const inp = p.inputQueue.shift()!;
       processed = true;

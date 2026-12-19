@@ -1,6 +1,8 @@
 export type EnemyId =
   | "shadow_tall" | "eye_cluster" | "static_husk" | "mimic"
-  | "whisperer" | "grinning_man" | "spiral_hound" | "foreman";
+  | "whisperer" | "grinning_man" | "spiral_hound" | "foreman"
+  /** The Occupant: rare shared-reality jump-scare figure that lives in dens (lockers/vents). Invulnerable, never lethal. */
+  | "occupant";
 
 export type Vec3 = [number, number, number];
 
@@ -59,3 +61,8 @@ export interface EntityState {
   pos: Vec3;
   yaw: number;
 }
+
+/** Evolution tier (floor band x mode): 0 clean base forms (floors 1-3) .. 4 endless (13+). Computed by shared/evolution.ts `evoTier`. */
+export type EvoTier = 0 | 1 | 2 | 3 | 4;
+/** How the squad plays, 0..1 each (server/systems/adaptation.ts). Biases mutation rolls toward counters; ignored in daily mode. */
+export interface SquadStyle { lamp: number; hide: number; loud: number; split: number; flare: number }

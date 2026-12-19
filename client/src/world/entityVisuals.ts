@@ -36,6 +36,8 @@ const SPECS: Record<EnemyId, Spec> = {
   grinning_man: { w: 1.4, h: 2.1, cw: 128, ch: 256, frames: 5, fps: 5, jitter: 0.03 },
   spiral_hound: { w: 1.8, h: 1.2, cw: 128, ch: 128, frames: 6, fps: 8, jitter: 0.05 },
   foreman: { w: 1.9, h: 3.4, cw: 128, ch: 256, frames: 5, fps: 4, jitter: 0.025 },
+  // P0 placeholder (compile only): P7 replaces this with the real Occupant art (occupantVisual.ts).
+  occupant: { w: 1.5, h: 2.6, cw: 128, ch: 256, frames: 5, fps: 9, jitter: 0.06 },
 };
 
 function jl(g: G, pts: Pt[], w: number, col: string, j: Rng, jit = 1.2) {
@@ -213,6 +215,7 @@ function drawMarks(g: G, f: number, base: Rng, j: Rng) {
 const DRAW: Record<EnemyId, (g: G, f: number, base: Rng, j: Rng) => void> = {
   shadow_tall: drawShadowTall, eye_cluster: drawEyeCluster, static_husk: drawHusk, mimic: drawSpider,
   whisperer: drawMarks, grinning_man: drawGrinner, spiral_hound: drawHound, foreman: drawForeman,
+  occupant: drawShadowTall, // P0 placeholder (compile only), replaced by P7
 };
 
 /** Draw one frame of an archetype's ink sketch onto a fresh canvas (journal / bestiary UI reuses the in-game art). */

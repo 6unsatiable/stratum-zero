@@ -2,7 +2,7 @@ import type { WebSocket } from "ws";
 import { emptyMeta, type AccountMeta } from "../accounts/store";
 import {
   BASE_PACK, HOTBAR_SLOTS, ITEMS, UPGRADES, MAX_LUCIDITY, ItemDeltaEncoder, emptyRunStats,
-  type CharacterConfig, type EnemyId, type InventorySlot, type RunMode, type RunStats, type ServerMsg, type StatusTag,
+  type CharacterConfig, type EnemyId, type InventorySlot, type RunMode, type RunStats, type ScarePref, type ServerMsg, type StatusTag,
 } from "@stratum/shared";
 
 export type PlayerState = "alive" | "down" | "dead";
@@ -63,6 +63,13 @@ export interface NoiseEvent {
   sourceId: string; // player id, or "" for environment
   kind: string;
 }
+
+/**
+ * Per-player play-style accumulators sampled at 4 Hz by server/systems/adaptation.ts (squad memory). Zeroed every run.
+ * `totalMs` is the sampled alive time so ratios are lamp/total, hide/total, ...
+ */
+export interface StyleAccum { totalMs: number; lampOnMs: number; hideMs: number; loudSum: number; loudN: number; isoMs: number; flares: number }
+export const emptyStyleAccum = (): StyleAccum => ({ totalMs: 0, lampOnMs: 0, hideMs: 0, loudSum: 0, loudN: 0, isoMs: 0, flares: 0 });
 
 export interface Player {
   id: string;
@@ -128,6 +135,19 @@ export interface Player {
   lamp: number;
   /** client hint from the join message: first run */
   newbie: boolean;
+  // ── enemies / depth batch (P0 contract; owning packages read and write these, never add Player fields themselves) ──
+  /** scare setting from `prefs` / join (0 full, 1 soft, 2 off); persists across runs of this connection */
+  scarePref: ScarePref;
+  /** Occupant jolts this player took this run, and the tick of the last one (cooldowns) */
+  joltsSeen: number; lastJoltTick: number;
+  /** play-style samples for the adaptation system */
+  style: StyleAccum;
+  /** movement slow (server only, consumed in processInputs): multiplier = 1 - slowK while tick < slowUntilTick */
+  slowUntilTick: number; slowK: number;
+  /** tick of the last HP damage taken (set by GameRoom.damagePlayer; Occupant / pacing quiet windows) */
+  lastDamageTick: number;
+  /** per-message-type rate limits (tick of the next accepted message) */
+  nextPrefsTick: number; nextTradeTick: number; nextLoadoutTick: number;
 }
 
 export function sanitizeUpgrades(raw: unknown): Record<string, number> {
@@ -201,6 +221,7 @@ export function resetPlayerForRun(p: Player): void {
   p.lampMs = 0; p.inGas = p.inFlood = p.inWard = p.inSmoke = false; p.status = []; p.gasAcc = 0;
   p.noiseNow = 0; p.verifiedUntil = 0; p.lamp = 1;
   p.seenArch = new Set(); p.killedArch = new Set(); p.achieved = new Set();
+  p.joltsSeen = 0; p.lastJoltTick = -1e9; p.style = emptyStyleAccum(); p.slowUntilTick = 0; p.slowK = 0; p.lastDamageTick = -1e9;
 }
 
 export function beginRunStats(p: Player, mode: RunMode, dailyId?: string): void {
@@ -228,6 +249,8 @@ export function createPlayer(init: {
     itemEnc: new ItemDeltaEncoder(), stats: emptyRunStats(), achieved: new Set(), seenArch: new Set(), killedArch: new Set(),
     lampMs: 0, inGas: false, inFlood: false, inWard: false, inSmoke: false, status: [], gasAcc: 0,
     noiseNow: 0, verifiedUntil: 0, lamp: 1, newbie: false,
+    scarePref: 0, joltsSeen: 0, lastJoltTick: -1e9, style: emptyStyleAccum(), slowUntilTick: 0, slowK: 0, lastDamageTick: -1e9,
+    nextPrefsTick: 0, nextTradeTick: 0, nextLoadoutTick: 0,
   };
   resetPlayerForRun(p);
   return p;

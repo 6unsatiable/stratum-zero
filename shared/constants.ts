@@ -37,7 +37,11 @@ export const ENEMY_STATS = {
   grinning_man: { hp: 110, dmg: 30, speed: 3.4 },
   spiral_hound: { hp: 45, dmg: 14, speed: 5.4 },
   foreman: { hp: Infinity, dmg: 45, speed: 3.1 },
+  /** Never `Infinity` (JSON turns it into null): the Occupant is a normal-looking entity flagged invulnerable server-side. dmg 0: it only drains lucidity. */
+  occupant: { hp: 1e9, dmg: 0, speed: 6.5 },
 } as const;
+/** hp sentinel at/above which an entity is treated as unkillable by UI (health bars, "boss" HP math). */
+export const INVULN_HP = 1e8;
 
 // ───────────── Run modes ─────────────
 /** normal = 12-floor descent; endless = no bottom, difficulty keeps ramping; daily = normal rules on the UTC-date seed. */
@@ -90,12 +94,12 @@ const TABLE: Row[] = [
   [2, 2, 1, 1, 1,   1.12, 1.06, 1.15, 8.50,   2, 1, 2, 1, 4,   0.40, 0.00], // 4
   [3, 2, 1, 1, 1,   1.16, 1.10, 1.20, 8.25,   2, 1, 2, 2, 5,   0.50, 0.30], // 5
   [3, 2, 1, 1, 2,   1.20, 1.13, 1.28, 8.00,   3, 2, 3, 2, 5,   0.55, 0.40], // 6  (mini-boss: grinner)
-  [3, 3, 2, 2, 2,   1.26, 1.17, 1.36, 7.75,   3, 2, 3, 2, 6,   0.60, 0.50], // 7
+  [3, 3, 2, 2, 2,   1.26, 1.17, 1.36, 7.75,   3, 2, 3, 2, 6,   0.70, 0.50], // 7  (beat table: dark floor, blackout 0.60 -> 0.70)
   [4, 3, 2, 2, 2,   1.32, 1.22, 1.45, 7.50,   4, 2, 3, 3, 6,   0.65, 0.55], // 8
   [4, 3, 2, 2, 3,   1.40, 1.27, 1.55, 7.25,   4, 3, 4, 3, 6,   0.70, 0.60], // 9  (mini-boss: husk)
   [4, 4, 2, 2, 3,   1.48, 1.33, 1.66, 7.00,   5, 3, 4, 3, 7,   0.75, 0.65], // 10
   [5, 4, 2, 3, 3,   1.56, 1.40, 1.78, 6.75,   5, 3, 4, 4, 7,   0.80, 0.70], // 11
-  [5, 4, 3, 3, 3,   1.65, 1.50, 1.90, 6.50,   6, 4, 5, 4, 8,   0.85, 0.75], // 12 (mini-boss: grinner)
+  [5, 4, 3, 3, 3,   1.65, 1.50, 1.90, 6.50,   6, 4, 5, 4, 8,   0.85, 0.75], // 12 (mini-boss: grinner; finale loot x1.2 is applied at runtime by the beat table (P5/P6): endless extrapolation and the monotonic loot curve stay on this row)
 ];
 
 /** Mini-boss cadence: every third floor, alternating Husk / Grinner. */
@@ -112,10 +116,65 @@ const rowToTuning = (r: Row, floor: number): FloorTuning => ({
 });
 
 /** Per-floor tuning. Floors 1-12 are hand-authored (above); deeper (endless) floors extrapolate with hard caps. */
-export function tuningFor(floor: number, cards?: readonly string[], tier = 0): FloorTuning {
+export function tuningFor(floor: number, cards?: readonly string[], tier = 0, mutators?: readonly string[]): FloorTuning {
   const base = baseTuning(floor);
   const t = tier > 0 ? applyTier(base, tier) : base;
-  return cards && cards.length ? applyCards(t, cards) : t;
+  const c = cards && cards.length ? applyCards(t, cards) : t;
+  return mutators && mutators.length ? mutatorFold(c, mutators) : c;
+}
+
+/**
+ * Run mutators (modifiers chosen at run start). The real tables live in `shared/mutators.ts` (P5), which calls
+ * `registerMutators` at module load (constants.ts cannot import it: mutators.ts imports FloorTuning from here, and shared/index.ts
+ * must `export * from "./mutators"` so the registration runs in server and client). Until then every default is neutral and
+ * `validate` rejects all ids, so P0 is behaviour-neutral. All four functions must be pure.
+ */
+export interface MutatorFlags {
+  lampDrainMult: number; sprintStaminaMult: number; lucidityDrainMult: number; noiseMult: number; healMult: number;
+  /** hunters notice farther / move faster (multiplies speed AFTER epoch scaling, capped by the enemy speed rules) */
+  hunterSpeedMult: number; fogMult: number; startHpMult: number;
+  /** hallucination (private entity) budget multiplier, and the first floor they may appear on */
+  halluMult: number; halluFromFloor: number;
+  /** noise radius (m) of picking up loot (0 = silent) */
+  pickupNoiseM: number;
+  meleeDmgMult: number;
+  packCapDelta: number;
+  /** 0 = default hotbar slots (4), else the slot count */
+  hotbarSlots: number;
+  lootRespawn: boolean; noRevives: boolean; oneLife: boolean; singleMelee: boolean;
+}
+export const DEFAULT_MUTATOR_FLAGS: Readonly<MutatorFlags> = Object.freeze({
+  lampDrainMult: 1, sprintStaminaMult: 1, lucidityDrainMult: 1, noiseMult: 1, healMult: 1, hunterSpeedMult: 1, fogMult: 1, startHpMult: 1,
+  halluMult: 1, halluFromFloor: 1, pickupNoiseM: 0, meleeDmgMult: 1, packCapDelta: 0, hotbarSlots: 0,
+  lootRespawn: false, noRevives: false, oneLife: false, singleMelee: false,
+});
+export const MAX_MUTATORS = 3;
+export interface MutatorRegistry {
+  /** pure tuning transform folded after cards */
+  fold(t: FloorTuning, ids: readonly string[]): FloorTuning;
+  /** pre-folded runtime flags (build once at run start; consumers read ONLY `room.mutatorFlags`) */
+  flags(ids: readonly string[]): MutatorFlags;
+  /** drop unknown / locked (rank) / conflicting ids, keep order, at most MAX_MUTATORS */
+  validate(ids: readonly string[], rank: number): string[];
+  /** score multiplier applied to cash payout and xp: 1 + sum(scoreMult), capped 3.0 */
+  scoreMult(ids: readonly string[]): number;
+}
+const NEUTRAL_MUTATORS: MutatorRegistry = {
+  fold: (t) => t, flags: () => ({ ...DEFAULT_MUTATOR_FLAGS }), validate: () => [], scoreMult: () => 1,
+};
+let registry: MutatorRegistry = NEUTRAL_MUTATORS;
+export function registerMutators(r: MutatorRegistry): void { registry = r; }
+export const mutatorFold: MutatorRegistry["fold"] = (t, ids) => registry.fold(t, ids);
+export const mutatorFlagsFor: MutatorRegistry["flags"] = (ids) => registry.flags(ids);
+export const validateMutators: MutatorRegistry["validate"] = (ids, rank) => registry.validate(ids, rank);
+export const mutatorScoreMult: MutatorRegistry["scoreMult"] = (ids) => Math.max(1, Math.min(3, registry.scoreMult(ids)));
+
+// ───────────── Endless epochs (floor > 12) ─────────────
+/** First floor of epochs 1..4; epoch 5+ repeats every 5 floors (see DEPTH_REPLAYABILITY 5.3). 0 = campaign / floors <= 12. */
+export const EPOCH_START_FLOORS = [13, 18, 23, 28] as const;
+export function epochFor(floor: number): number {
+  if (floor < EPOCH_START_FLOORS[0]) return 0;
+  return Math.floor((floor - EPOCH_START_FLOORS[0]) / 5) + 1;
 }
 
 function baseTuning(floor: number): FloorTuning {
