@@ -11,7 +11,7 @@ import {
   EMPTY_SLOT, carriedValue, createPlayer, packCapFor, pingRange, resetPlayerForRun, round2, sprintCostMult, staminaRegenMult,
   type Barricade, type LightZone, type NoiseEvent, type Player, type SnapshotEntity, type SnapshotMsg, type WorldItem,
 } from "./state";
-import { allowedTier, beginRun, bindJoin, checkpointAll, checkpointOne, handleProfileMsg, sendProfile, settleRun } from "../accounts/roomHooks";
+import { allowedTier, beginRun, bindJoin, checkpointAll, checkpointOne, handleProfileMsg, releaseSeat, sendProfile, settleRun } from "../accounts/roomHooks";
 import { maxHpFor } from "./state";
 import { EnemyManager } from "../systems/enemyAI";
 import { bankCarried, dropCrate, dropItem, pickupLocked, extractPayout, populateFloor, promptForItem, tryPickup, PICKUP_RANGE } from "../systems/loot";
@@ -30,6 +30,11 @@ import { netStats } from "../ops/metrics";
 import { canStart, handleSocial, isSocialMsg, lobbyExtras, lobbyPlayerExtras } from "../social/rooms";
 
 export const MAX_PLAYERS = 4;
+/** Minimum ticks (50 ms each) between messages of a kind, per player. Not listed = only the per-socket cap applies. */
+export const MSG_GAP_TICKS: Readonly<Record<string, number>> = {
+  ping: 6, set_character: 4, journal_sync: 20, buy_upgrade: 2, ready: 4, room_opts: 4, kick: 10, mute: 4,
+  card_vote: 2, return_hub: 10, start: 10, elevator: 4, set_loadout: 2,
+};
 const TICK_S = TICK_MS / 1000;
 const BLEED_OUT_MS = 45_000;
 const ITEM_VIEW_RANGE = 40;
@@ -199,6 +204,7 @@ export class GameRoom {
       dropCrate(this, p);
     }
     this.players.delete(p.id);
+    releaseSeat(p);
     if (this.hostId === p.id) this.reassignHost();
     this.broadcastLobby();
   }
@@ -229,8 +235,22 @@ export class GameRoom {
   broadcastLobby() { this.broadcast({ t: "lobby", phase: this.phase, hostId: this.hostId, players: this.lobbyPlayers(), ...lobbyExtras(this), mutators: this.mutators.length ? [...this.mutators] : undefined }); }
 
   // ───────────── Client messages ─────────────
+  /** Per-player min ticks between low-frequency messages. The socket limiter only caps total volume (200/s); these keep each broadcast / persist / profile-resend amplifier honest. */
+  private readonly msgGate = new WeakMap<Player, Map<string, number>>();
+  /** True if `key` may run now for this player (and arms its cooldown). Dropped silently otherwise. */
+  gate(p: Player, key: string): boolean {
+    const gap = MSG_GAP_TICKS[key];
+    if (!gap) return true;
+    let m = this.msgGate.get(p);
+    if (!m) { m = new Map(); this.msgGate.set(p, m); }
+    if (this.tick < (m.get(key) ?? 0)) return false;
+    m.set(key, this.tick + gap);
+    return true;
+  }
+
   handleMessage(p: Player, msg: ClientMsg) {
     p.lastMsgAt = Date.now();
+    if (!this.gate(p, msg.t === "action" && msg.kind === "ping" ? "ping" : msg.t)) return;
     if (isSocialMsg(msg)) { handleSocial(this, p, msg); return; }
     switch (msg.t) {
       case "ping_keepalive": this.send(p, { t: "pong_keepalive", ts: msg.ts }); return;

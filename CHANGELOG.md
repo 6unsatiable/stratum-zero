@@ -5,6 +5,17 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [Unreleased]
+
+### Security
+- WebSocket per-IP connection cap and kick bans used the client-supplied first `X-Forwarded-For` entry (spoofable); the WS handler now shares the HTTP API resolver and nginx `/ws` overwrites `X-Real-IP` / `X-Forwarded-For`.
+- One live seat per account across all rooms: two rooms can no longer resume the same run save and both pay it out.
+- `join` characters now pass the same trait and cosmetic unlock gates as `set_character`.
+- Per-player cooldowns on ping, set_character, journal_sync, buy_upgrade, ready, card_vote, kick, start and other low-frequency messages (broadcast / persist amplifiers).
+- Per-username login throttle on top of the per-IP limit; account store keeps a rotating `accounts.json.bak`, recovers from a torn main file, and a shutdown flush can no longer be overwritten by an older in-flight write.
+- A player spamming drops only recycles their own dropped items, never a teammate's.
+- `restore.sh` keeps `deployed-version` / `deploy-status.json` so `/health` stays correct after a restore.
+
 ## [0.4.0] - 2026-12-19
 
 ### Added

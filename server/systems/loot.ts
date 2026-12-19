@@ -15,6 +15,7 @@ const DROP_RATE_MS = 300;
 const DROP_REACH = 1.0;
 /** Max live player-dropped items per room; the oldest are recycled so drop spam can't bloat snapshots. */
 const MAX_DROPPED = 64;
+const MAX_DROPPED_PER_PLAYER = 20;
 
 /** [itemId, weight, [minCount, maxCount], minFloor] */
 const TOOL_WEIGHTS: Array<[string, number, [number, number], number]> = [
@@ -262,6 +263,16 @@ export function dropItem(room: GameRoom, p: Player, slot: number, from: "hotbar"
     list[slot] = { itemId: "", count: 0 };
   }
   room.items.set(it.id, it);
+  // a player recycles their OWN oldest drops first, so spamming drops cannot erase a teammate's dropped loot
+  let mine = 0;
+  for (const w of room.items.values()) if (w.droppedBy === p.id) mine++;
+  if (mine > MAX_DROPPED_PER_PLAYER) {
+    for (const w of room.items.values()) {
+      if (w.droppedBy !== p.id || w.id === it.id) continue;
+      room.items.delete(w.id);
+      if (--mine <= MAX_DROPPED_PER_PLAYER) break;
+    }
+  }
   // recycle the oldest dropped items beyond the cap
   let dropped = 0;
   for (const w of room.items.values()) if (w.droppedBy) dropped++;

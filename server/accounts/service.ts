@@ -89,6 +89,10 @@ export class AccountService {
     if (a) { p.accountId = a.id; p.meta = a.meta; p.upgrades = a.meta.upgrades; if (a.meta.character) p.character = sanitizeCharacter(a.meta.character, a.meta.upgrades); }
     else { p.accountId = ""; p.meta = emptyMeta(); p.upgrades = p.meta.upgrades; }
     for (const u of UPGRADES) p.meta.upgrades[u.id] ??= 0;
+    // the character in a `join` is only shape-checked: apply the same server-side trait + cosmetic unlock gates `set_character` uses
+    if (!traitAllowed(p.meta.profile, p.character.trait)) p.character = { ...p.character, trait: "skeptic" };
+    p.character = sanitizeCharacter(p.character, p.meta.upgrades);
+    if (a && a.meta.character && JSON.stringify(a.meta.character) !== JSON.stringify(p.character)) { a.meta.character = p.character; this.store.touch(); }
   }
 
   runOf(p: Player): RunSave | undefined { return p.accountId ? this.store.get(p.accountId)?.run : undefined; }

@@ -177,6 +177,7 @@ async function main() {
   const alice3 = store.findByName("Alice")!;
 
   // dead player revives at 25hp
+  for (const q of [...room2.players.values()]) room2.removePlayer(q); // the account's seat is only free once it left room2
   room2.dispose();
   alice3.run = { runId: "r", runSeed: 9, floor: 2, hp: 0, lucidity: 10, hotbar: [], pack: [], banked: 0, carried: 0, savedAt: 0 };
   const room3 = new GameRoom("ACCT3");

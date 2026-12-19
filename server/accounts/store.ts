@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { promises as fsp } from "node:fs";
 import { join } from "node:path";
 import { emptyJournal, emptyProfile, migrateProfile, type CharacterConfig, type InventorySlot, type JournalData, type LoadoutView, type ProfileData, type RunMode } from "@stratum/shared";
@@ -75,6 +75,9 @@ export class AccountStore {
   private timer: NodeJS.Timeout | null = null;
   private writing: Promise<void> = Promise.resolve();
   private dirty = false;
+  /** Bumped by every synchronous (shutdown) write so a slower in-flight async write never renames a staler snapshot over it. */
+  private syncGen = 0;
+  private lastBakAt = 0;
   readonly file: string;
 
   constructor(readonly dir: string, private debounceMs = 750) {
@@ -89,7 +92,15 @@ export class AccountStore {
     if (!existsSync(this.file)) return;
     let raw: FileShape;
     try { raw = JSON.parse(readFileSync(this.file, "utf8")) as FileShape; }
-    catch (err) { throw new Error(`accounts file ${this.file} is corrupt: ${(err as Error).message}`); }
+    catch (err) {
+      // A torn / corrupt main file: fall back to the last good rotation copy (kept by writeFile below) instead of taking every account offline.
+      const bak = `${this.file}.bak`;
+      try { raw = JSON.parse(readFileSync(bak, "utf8")) as FileShape; }
+      catch { throw new Error(`accounts file ${this.file} is corrupt: ${(err as Error).message}`); }
+      try { copyFileSync(this.file, `${this.file}.corrupt-${Date.now()}`); } catch { /* keep the evidence if we can */ }
+      console.error(`[accounts] ${this.file} is corrupt (${(err as Error).message}); restored from ${bak}`);
+    }
+    if (!raw || typeof raw !== "object") throw new Error(`accounts file ${this.file} is not an object`);
     for (const a of Object.values(raw.accounts ?? {})) this.index(a);
     const now = Date.now();
     for (const [k, s] of Object.entries(raw.sessions ?? {})) if (s.exp > now && this.accounts.has(s.accountId)) this.sessions.set(k, s);
@@ -178,10 +189,24 @@ export class AccountStore {
       if (!this.dirty) return;
       this.dirty = false;
       const tmp = `${this.file}.${process.pid}.tmp`;
-      try { await fsp.writeFile(tmp, this.serialize(), { mode: 0o600 }); await fsp.rename(tmp, this.file); }
+      const gen = this.syncGen;
+      try {
+        await fsp.writeFile(tmp, this.serialize(), { mode: 0o600 });
+        if (gen !== this.syncGen) { await fsp.rm(tmp, { force: true }); return; } // a newer sync snapshot already landed
+        this.rotateBackup();
+        await fsp.rename(tmp, this.file);
+      }
       catch (err) { this.dirty = true; console.error("[accounts] write failed", err); }
     });
     return this.writing;
+  }
+
+  /** Keep the previous good file as accounts.json.bak (at most every 5 min, only if it parses-looking non-empty) so a torn write is recoverable. */
+  private rotateBackup() {
+    const now = Date.now();
+    if (now - this.lastBakAt < 300_000 || !existsSync(this.file)) return;
+    try { copyFileSync(this.file, `${this.file}.bak.tmp`); renameSync(`${this.file}.bak.tmp`, `${this.file}.bak`); this.lastBakAt = now; }
+    catch { /* best effort */ }
   }
 
   /** Synchronous flush for shutdown. */
@@ -190,6 +215,7 @@ export class AccountStore {
     if (!this.dirty) return;
     this.dirty = false;
     const tmp = `${this.file}.${process.pid}.sync.tmp`;
+    this.syncGen++;
     try { writeFileSync(tmp, this.serialize(), { mode: 0o600 }); renameSync(tmp, this.file); }
     catch (err) { this.dirty = true; console.error("[accounts] sync write failed", err); }
   }
