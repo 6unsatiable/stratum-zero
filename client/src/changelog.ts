@@ -88,7 +88,8 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Changed",
         "items": [
-          "Run recap now leads with killer/outcome, one actionable survival tip, haul/loss, and a prominent DESCEND AGAIN button above the fold, moving detailed stat tiles into a collapsible Run breakdown section (B24)."
+          "Run recap now leads with killer/outcome, one actionable survival tip, haul/loss, and a prominent DESCEND AGAIN button above the fold, moving detailed stat tiles into a collapsible Run breakdown section (B24).",
+          "Layered impact audio (B30): impact() in client/src/audio/sfx.ts synthesizes 4 layers (body thump, transient crack, material resonance, debris scatter) across 5 material tables (flesh, stone, wood, metal, dust) with per-weapon modifiers (pickaxe, shovel, sledgehammer, rivet_gun, rusty_revolver) and ±8% pitch variance, wired into AudioEngine.playFx(\"hit\")."
         ]
       }
     ]
