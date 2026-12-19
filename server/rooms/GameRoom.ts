@@ -444,6 +444,7 @@ export class GameRoom {
     if (this.draft) return;
     const offers = offerCards(this.runSeed, this.floor, this.cards);
     if (offers.length === 0) { this.descend(); return; }
+    for (const q of this.players.values()) this.msgGate.get(q)?.delete("card_vote"); // a vote from the previous draft must not rate-limit the first vote of this one
     this.draft = { offers, votes: new Map(), deadlineTick: this.tick + Math.ceil(CARD_DRAFT_MS / TICK_MS) };
     this.sendOffer();
   }
