@@ -12,6 +12,6 @@ case "$cmd" in
          c=$(printf '%s claims %s: %s\n' "$AGENT" "$area" "$goal" | git commit-tree "$tree")
          if git push -q origin "$c:refs/heads/claims/$(slug "$area")" 2>/dev/null; then echo "CLAIMED $area"
          else echo "REFUSED: $area is already claimed:"; git fetch -q origin "refs/heads/claims/$(slug "$area")" && git log -1 --format=%s FETCH_HEAD; exit 1; fi ;;
-  release) git push -q origin --delete "claims/$(slug "$area")" && echo "RELEASED $area" ;;
+  release) { git push -q origin --delete "claims/$(slug "$area")" 2>/dev/null || gh_api DELETE "repos/$REPO/git/refs/heads/claims/$(slug "$area")" >/dev/null; } && echo "RELEASED $area" ;;
   *) echo "usage"; exit 2 ;;
 esac

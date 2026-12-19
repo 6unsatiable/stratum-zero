@@ -14,6 +14,6 @@ gh_api() { # method path [json-body]
   if command -v gh >/dev/null 2>&1 && [ -z "${GITHUB_TOKEN:-}${FORCE_CURL:-}" ]; then
     if [ -n "$b" ]; then printf '%s' "$b" | gh api -X "$m" "$p" --input -; else gh api -X "$m" "$p"; fi
   else
-    curl -fsS -X "$m" -H "Authorization: Bearer $(comms_token)" -H "Accept: application/vnd.github+json" ${b:+-d "$b"} "https://api.github.com/$p"
+    curl -fsS -X "$m" -H "Authorization: Bearer $(comms_token)" -H "Accept: application/vnd.github+json" ${b:+-H "Content-Type: application/json" -d "$b"} "https://api.github.com/$p"
   fi
 }
