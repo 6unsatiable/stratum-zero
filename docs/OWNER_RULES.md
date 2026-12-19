@@ -18,6 +18,11 @@ Usage cost matters. Follow the TOKEN BUDGET RULES in `docs/AGENT_BRIEF.md` alway
 ## Usage limits (standing rule, owner 2026-12-19)
 If you hit a usage/rate limit, do not stop for good: commit and push your work (own branch), leave a one-line status in `docs/WORK_CLAIMS.md`, then resume automatically when the limit resets and continue from the top of `docs/IMPROVEMENT_PLAN.md` / your current package. Keep any scheduled check-in alive so work restarts without the owner. Claude: resume workflows with `resumeFromRunId`. Gemini/Antigravity: when the limit message shows a reset time, wait (sleep in tmux or schedule a `at`/cron job to relaunch `agy` with "read docs/AGENT_BRIEF.md, check ~/.stratum-comms/ADDRESSED.md, continue the current package") rather than idling.
 
+## Game pillars (owner, 2026-12-19) - every change must serve these
+- It is a HORROR game that is also super FUN: scary but never a chore. Fun for a party (2-4) AND solo; every system must mesh with the others (no feature that only works in one mode).
+- The protagonist is a paranoid schizophrenic miner. The split-reality mechanic (private hallucinations, unreliable perception, Reality Check, lucidity) IS the premise. Handle it with care: the horror comes from unreliable perception, isolation and doubt, and from not knowing what is real, NOT from the person being dangerous, "crazy" or the monster. The protagonist is sympathetic and competent; their perception is the game's central tension and also their strength (they notice what others cannot). No slurs, no "psycho" tropes, no mocking the condition, no violence-against-others-as-symptom; hallucinations never force harm on teammates. Keep the Scares setting (Full/Soft/Off) and the private-hallucination authority rules (never leak private entities to non-owners).
+- Co-op makes the premise richer: teammates see a different reality, trust and verification (Reality Check, clasp hands, pings) become gameplay.
+
 ## Working style
 - Keep replies to the owner brief and concise.
 - Do not ask the owner for approval on routine decisions. Decide, do it, report.
