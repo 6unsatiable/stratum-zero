@@ -180,7 +180,7 @@ body.mobile #ui .hud .roster { top: calc(var(--u) * 14); }
 .netscreen { position: fixed; inset: 0; z-index: 75; background: rgba(0, 0, 0, .82); display: flex; align-items: center; justify-content: center; pointer-events: auto; padding: 3vmin; }
 .netbox { width: min(92vw, 30em); padding: 1.4em; display: flex; flex-direction: column; gap: .9em; text-align: center; } .netbox .rtitle { font-size: 1.6em; } .netbox.ban .rtitle { color: var(--blood); } .netbox .reason { margin: 0; padding: .6em; border: 2px dashed var(--faint); font-weight: normal; color: #cfc8b0; }
 .sz-confirm { position: fixed; inset: 0; z-index: 72; background: rgba(0, 0, 0, .7); display: flex; align-items: center; justify-content: center; pointer-events: auto; padding: 3vmin; } .confirmbox { width: min(92vw, 26em); padding: 1.2em; display: flex; flex-direction: column; gap: .8em; text-align: center; } .confirmbox p { margin: 0; font-weight: normal; color: #cfc8b0; line-height: 1.5; } .rtitle.small { font-size: 1.4em; }
-.unlocks { position: fixed; left: 50%; bottom: 30vh; transform: translateX(-50%); z-index: 85; display: flex; flex-direction: column; gap: .4em; align-items: center; pointer-events: none; }
+.unlocks { position: fixed; left: 50%; top: 5.2em; bottom: auto; transform: translateX(-50%); z-index: 85; display: flex; flex-direction: column; gap: .4em; align-items: center; pointer-events: none; }
 .unlock { display: flex; flex-direction: column; background: rgba(12, 10, 8, .95); border: 2px solid var(--amber); padding: .4em 1.2em; text-align: center; animation: hintin .35s steps(5); transition: opacity .6s; } .unlock.out { opacity: 0; } .unlock b { color: var(--amber); letter-spacing: .1em; } .unlock small { color: var(--dim); font-weight: normal; } .unlock.beast { border-color: var(--blood); } .unlock.beast b { color: #e87a6a; }
 .chatbtn { position: fixed; z-index: 45; right: calc(var(--u) * 28); top: calc(var(--u) * 3 + env(safe-area-inset-top, 0px)); width: calc(var(--u) * 9); height: calc(var(--u) * 9); min-width: 34px; min-height: 34px; pointer-events: auto; cursor: pointer; background: rgba(18, 16, 12, .5); border: 2px solid #8d8670; color: #e8e0c8; font-size: .58em; letter-spacing: 0; padding: 0; overflow: hidden; white-space: nowrap; box-shadow: 2px 2px 0 #000; }
 .pausebox .rsub { margin-bottom: .3em; }
@@ -206,16 +206,21 @@ body.mobile #ui .hud .pack { right: auto; left: calc(var(--u) * 2); bottom: auto
 @media (max-aspect-ratio: 1/1) {
   /* B16 portrait HUD diet: fold pack chip inline onto the same top band as the objective line */
   body.mobile #ui .hud .objective { right: calc(var(--u) * 2 + 12.2em + 26px); min-height: 28px; }
+  body.mobile #ui .hud .collapse { top: calc(var(--rowB) + 40px); } /* clear the 44px-tall pack/BAG chip (ends at --rowB + 36px) */
   body.mobile #ui .hud .pack { left: auto; right: calc(var(--u) * 2 + 26px); top: calc(var(--rowB) - 8px); max-width: 12em; }
   body.mobile #ui .hud .pack:not(.open) .pchipcash { display: none; } /* 0.8.0: the 44px BAG button lives INSIDE the chip now; cash moves to the open pack / elevator so "PACK n/n BAG" never spills over the net bars */
   body.mobile #ui .hud .pack.open { z-index: 32; max-width: 14em; }
   body.mobile .netq .nl { display: none; } /* portrait: only the 4 bars fit in the 26px gutter right of the pack chip; the POOR/ms label spilled over the chip's cash */
-  body.mobile #ui .hud .toasts { top: calc(var(--rowB) + 36px); }
-  body.mobile .hintbar { top: calc(var(--rowB) + 74px); }
+  body.mobile #ui .hud .toasts { top: calc(var(--rowB) + 48px); }
+  body.mobile .hintbar { top: calc(var(--rowB) + 84px); }
 }
 /* B06 scare-window: suppress tips and unlock cards during active encounters (toasts are gated in hud.ts; warn toasts stay) */
 body.scare-window .hintbar,
-body.scare-window .unlocks { opacity: 0 !important; pointer-events: none !important; visibility: hidden !important; }
+body.scare-window .unlocks,
+body.inv-open .hintbar,
+body.inv-open .unlocks,
+body.inv-open .floorcard,
+body.inv-open .hud .toasts { opacity: 0 !important; pointer-events: none !important; visibility: hidden !important; }
 body.mobile #ui .hud .pack::before { content: ""; position: absolute; inset: -8px; z-index: 0; } /* generous tap area; BAG sits above it */
 body.mobile #ui .hud .packh .invbtn { position: relative; z-index: 1; }
 body.mobile #ui .hud .packh { justify-content: flex-start; gap: .6em; align-items: center; padding: .3em .55em; min-height: 44px; } body.mobile #ui .hud .packh .invbtn { display: grid; place-items: center; flex: none; min-width: 44px; min-height: 44px; margin: -.3em -.55em -.3em 0; padding: 0; background: #2a2210; color: var(--amber, #e8b030); border: 0; border-left: 1px solid var(--line); font: inherit; font-size: .72em; font-weight: bold; letter-spacing: .06em; cursor: pointer; pointer-events: auto; } body.mobile #ui .hud .pack.open .pchipcash { display: none; } .pchipcash { color: #e8d070; }
@@ -291,7 +296,7 @@ body.mobile .hub-top { padding-left: calc(56px + env(safe-area-inset-left, 0px))
 body.mobile .soc-pub { display: flex; align-items: center; gap: .6em; }
 /* in a run the fullscreen button would sit on the vitals / floor card (auto-fullscreen and F11 still work; the pause menu is the touch path) */
 body:has(.in-run) #fs-btn { display: none !important; }
-body:has(.pause:not(.hidden)) .unlocks, body:has(.modal:not(.hidden)) .unlocks, body:has(#trade-panel:not(.hidden)) .unlocks, body:has(#note-card:not(.hidden)) .unlocks { visibility: hidden; }
+body:has(.pause:not(.hidden)) .unlocks, body:has(.modal:not(.hidden)) .unlocks, body:has(#trade-panel:not(.hidden)) .unlocks, body:has(#note-card:not(.hidden)) .unlocks, body:has(#inv-panel:not(.hidden)) .unlocks { visibility: hidden; }
 body.mobile .segbtn { min-width: 48px; }
 /* the full-screen reconnect card already says it: no second banner over the HUD */
 body:has(#reconnect-screen:not(.hidden)) .hud .conn { display: none; }

@@ -3,14 +3,14 @@ import { h, clear, money } from "./dom";
 import { itemIcon } from "./icons";
 
 const CSS = `
-.invp{position:fixed;z-index:27;inset:0;pointer-events:none;display:flex;align-items:center;justify-content:center;font-size:max(12px,1.5vmin);touch-action:none}
+.invp{position:fixed;z-index:55;inset:0;pointer-events:none;display:flex;align-items:center;justify-content:center;font-size:max(12px,1.5vmin);touch-action:none}
 .invp.hidden{display:none}
 .invb{box-sizing:border-box;pointer-events:auto;background:#0e0c09;padding:.7em .8em;display:flex;flex-direction:column;gap:.5em;width:min(30em,94vw);max-height:94vh;overflow:auto;overscroll-behavior:contain;color:var(--bone)}
 .inv-h{display:flex;justify-content:space-between;align-items:center;gap:.6em;border-bottom:2px solid var(--line);padding-bottom:.35em}
 .inv-h b{color:var(--amber);letter-spacing:.08em}
 .inv-h .inv-cap{color:var(--dim);font-size:.85em;flex:1;text-align:right}
 .inv-x{flex:none;min-width:44px;min-height:44px;padding:0 .6em;font:inherit;font-weight:bold;cursor:pointer;pointer-events:auto}
-.inv-sec{color:var(--dim);font-size:.72em;letter-spacing:.14em;text-transform:uppercase;margin-top:.1em}
+.inv-sec{color:var(--dim);font-size:max(10px,.78em);letter-spacing:.12em;text-transform:uppercase;margin-top:.1em}
 .inv-grid{display:grid;grid-template-columns:repeat(5,minmax(44px,1fr));gap:.3em}
 .inv-grid.ihot{grid-template-columns:repeat(4,minmax(44px,1fr))}
 .ivc{position:relative;aspect-ratio:1/1;min-width:44px;min-height:44px;display:grid;place-items:center;padding:0;background:#14110d;border:2px solid #2f2b22;color:var(--bone);font:inherit;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
@@ -22,13 +22,13 @@ const CSS = `
 .ivc:focus-visible{outline:2px solid #fff}
 .ivc .ico{width:70%;height:70%;image-rendering:pixelated;pointer-events:none}
 .ivc .n{position:absolute;right:.2em;bottom:.05em;color:#e8d070;font-weight:bold;font-size:.95em;text-shadow:1px 1px 0 #000;pointer-events:none}
-.ivc .k{position:absolute;left:.25em;top:.05em;color:#7d7a6c;font-size:.75em;font-style:normal;pointer-events:none}
+.ivc .k{position:absolute;left:.25em;top:.05em;color:#7d7a6c;font-size:max(10px,.78em);font-style:normal;pointer-events:none}
 .inv-info{min-height:2.7em;font-size:.88em;line-height:1.35;color:var(--bone)}
 .inv-info b{color:var(--amber)}.inv-info i{font-style:normal;color:var(--dim)}
 .inv-note{min-height:1.2em;font-size:.82em;color:#ffb8a8}
 .inv-bar{display:flex;flex-wrap:wrap;gap:.35em}
 .inv-bar .btn{flex:1 1 auto;min-height:44px;min-width:44px;padding:0 .7em;font:inherit;cursor:pointer;pointer-events:auto}
-.inv-help{color:var(--dim);font-size:.72em}
+.inv-help{color:var(--dim);font-size:max(10px,.78em)}
 @media (pointer:coarse){.inv-help{display:none}}
 @media (max-width:620px) and (orientation:portrait){.invp{align-items:flex-start;padding-top:calc(env(safe-area-inset-top,0px) + 44px)}.invb{width:96vw;font-size:13px;max-height:calc(100vh - 150px)}}
 @media (max-height:520px) and (orientation:landscape){

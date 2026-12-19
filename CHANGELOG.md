@@ -35,6 +35,10 @@ Gemini authored the squad-hud-clasp, deep-biomes, monster-reveal-silhouette and 
 
 ### Gameplay (Held Breath, Soul A9)
 - Held Breath: when a peak ends naturally the squad gets a guaranteed 20-30 s calm (one squad-wide timer, same for solo and co-op): a `held_breath` event and a Dispatch radio line, a small supply cache a few cells ahead on the way to the exit, and no false-alarm payoff inside it. The next swell is announced by a visible tell (the lamp ticks) and starts at least 3 s later; it never applies during the Foreman chase or the last quarter of the collapse. A numbness guard keeps any stretch under 90 s without a decision (a cache to take, loot, a swell) and 120 s without a cue (a distant clank). Occupant and ambush gates are unchanged; nothing in this system targets a single player or sends private data, and the Scares setting only filters the Wren lines it triggers.
+## Unreleased
+
+### Fixed
+- Visual QA fixes (`docs/VISUAL_QA_REPORT.md`): hid `MARK EARNED` unlock toasts, tip bars, floor cards, and HUD toasts behind the open Inventory screen (`z-index: 55` + `body.inv-open`); fixed portrait `collapse` bar overlapping the `pack`/`BAG` chips; moved desktop `MARK EARNED` toasts out of the headlamp cone (`top: 5.2em`); gave `#pause-close` (`×`) breathing room next to `"PAUSED by you"`; centered the portrait creator pose bar onto one row and wrapped multi-word creator thumbnail labels on landscape phones; bumped tiny `<10 px` labels to `>= 10 px` across Creator, Inventory, and Objective UI.
 
 ## [0.8.0] - 2026-12-19
 
