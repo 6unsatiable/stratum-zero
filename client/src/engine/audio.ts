@@ -478,12 +478,12 @@ export class AudioEngine {
   }
 
   /** Generic positional sfx for server `fx` messages. */
-  playFx(kind: FxKind, pos?: XYZ) {
+  playFx(kind: FxKind, pos?: XYZ, mat?: sfx.ImpactMaterial, weaponId?: string) {
     if (!this.ready()) return;
     const c = this.ctx!, t = c.currentTime;
     const o = this.out({ pos, rev: 0.5 });
     switch (kind) {
-      case "hit": this.tone(120, "sine", t, 0.14, 0.6, o, 50); this.burst(t, 0.07, o, { f0: 2200, q: 2, gain: 0.3 }); break;
+      case "hit": sfx.impact(this, mat ?? "flesh", pos, weaponId); break;
       case "hurt": this.hurt(20); break;
       case "shatter": case "dust_pop":
         this.burst(t, 0.12, o, { f0: 2800, f1: 900, q: 0.6, gain: 0.6, attack: 0.001 });

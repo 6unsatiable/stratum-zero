@@ -76,6 +76,7 @@ Gemini authored the phone-bugs, hud-calm and combat-feedback work (branches merg
 
 ### Changed
 - Run recap now leads with killer/outcome, one actionable survival tip, haul/loss, and a prominent `DESCEND AGAIN` button above the fold, moving detailed stat tiles into a collapsible `Run breakdown` section (B24).
+- Layered impact audio (B30): `impact()` in `client/src/audio/sfx.ts` synthesizes 4 layers (body thump, transient crack, material resonance, debris scatter) across 5 material tables (`flesh`, `stone`, `wood`, `metal`, `dust`) with per-weapon modifiers (`pickaxe`, `shovel`, `sledgehammer`, `rivet_gun`, `rusty_revolver`) and ±8% pitch variance, wired into `AudioEngine.playFx("hit")`.
 
 ## [0.6.0] - 2026-12-19
 
