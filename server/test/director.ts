@@ -337,6 +337,28 @@ const flagsRoom = (flags: Partial<MutatorFlags>) => { const r = mkRoom({ flags }
   check(b.room.noises.length === 0, "blood_moon: nothing on floor 7");
 }
 
+// ── B07 newbie grace ──
+console.log("Newbie grace");
+{
+  const g = (runs: number, floor = 1) => { const m = mkRoom({ floor }); (m.pl as any).meta = { profile: { runs } }; (m.pl as any).hotbar = []; (m.pl as any).pack = []; m.room.director.reset(); return m; };
+  const a = g(0);
+  check(a.room.director.graceActive && !a.room.director.spawnsAllowed, "fresh profile floor 1: grace on, spawns refused");
+  check(a.room.director.spawnWave("ambush", { x: a.pl.x, z: a.pl.z }) === 0 && a.made.length === 0, "grace: no wave spawns");
+  check(a.room.director.holdsHostile({ id: "x", scope: "shared" }), "grace: shared hostiles held dormant");
+  a.room.director.update();
+  a.room.tick += T(30_000); a.room.director.update();
+  check(a.room.director.graceActive, "idle 30 s: still in grace");
+  a.pl.x += 16; a.room.director.update();
+  check(!a.room.director.graceActive && a.room.director.spawnsAllowed, "moving 15 m ends grace; spawns allowed");
+  check(Math.abs(a.room.director.graceDamageScale() - 0.4) < 1e-9 && a.room.director.graceDamageScale() === 1, "first hostile hit 40%, later hits full");
+  const b = g(0); b.room.director.update(); b.room.tick += T(91_000); b.room.director.update();
+  check(!b.room.director.graceActive, "90 s idle ends grace");
+  const c = g(0); c.room.director.update(); (c.pl as any).hotbar.push({}); c.room.director.update();
+  check(!c.room.director.graceActive, "item pickup ends grace");
+  const v = g(5); check(!v.room.director.graceActive && v.room.director.spawnsAllowed, "veteran (5 runs): no grace");
+  const f2 = g(0, 2); check(!f2.room.director.graceActive, "floor 2: no grace");
+}
+
 // ── determinism rule ──
 console.log("Source rules");
 const src = readFileSync(new URL("../systems/mutatorRuntime.ts", import.meta.url), "utf8");

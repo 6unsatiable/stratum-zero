@@ -256,7 +256,7 @@ abstract class Walker extends Enemy {
         const dd = Math.hypot(t.x - this.x, t.z - this.z) || 1;
         const inCone = ((t.x - this.x) * fx + (t.z - this.z) * fz) / dd >= Math.cos(STRIKE_CONE_DEG * DEG) || dd < 0.7;
         if (t.state === "alive" && dd <= o.reach + 0.55 && inCone && room.lineClear(this.x, this.z, t.x, t.z, false)) {
-          room.damagePlayer(t, o.dmg * this.dmgScale, this.x, this.z, o.knock);
+          room.damagePlayer(t, o.dmg * this.dmgScale * (room.director.graceDamageScale?.() ?? 1), this.x, this.z, o.knock);
           if (o.lucidity) room.lucidity.drain(t, o.lucidity);
           o.onHit?.(t);
         }
@@ -1428,6 +1428,7 @@ export class EnemyManager {
       e.staggerMs = Math.max(0, e.staggerMs - dtMs);
       e.flinchImmuneMs = Math.max(0, e.flinchImmuneMs - dtMs);
       if (e.animHoldMs > 0) e.animHoldMs = Math.max(0, e.animHoldMs - dtMs);
+      if (room.director.holdsHostile?.(e)) { e.anim = "idle"; continue; } // B07 newbie grace: hostiles dormant
       if (e.spawnMs > 0) { e.spawnMs -= dtMs; e.anim = "emerge"; continue; } // no AI, no strikes while it climbs out
       e.update(room, dt);
     }
