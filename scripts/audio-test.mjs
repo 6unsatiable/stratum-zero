@@ -18,6 +18,7 @@ const root = resolve(here, "..");
 const args = process.argv.slice(2);
 const OUT = args.includes("--out") ? args[args.indexOf("--out") + 1] : join(root, ".audio-test");
 const QUICK = args.includes("--quick");
+const AREA = args.includes("--area"); // only the area scenes + jolt (fast iteration): skips the generic music/sfx matrix and the long generative checks
 mkdirSync(OUT, { recursive: true });
 const require = createRequire(import.meta.url);
 let chromium;
@@ -72,6 +73,20 @@ const musicJobs = [
   ["music_down", { biome: "timber_shafts", ...base, down: true, lucidity: 40 }],
   ["music_everything", { biome: "scribble_core", lucidity: 10, collapse: 1, threat: 1, inElevator: false, down: false, chase: true }],
 ];
+// ── area scenes (P13/P15): themes, safe, boss, boss2, dark, foreman, deep, flooded ──
+const THEMES = ["flooded_shaft", "rust_gallery", "bone_cellar", "crimson_vein", "static_hall", "foremans_rest"];
+const areaJobs = [
+  ["area_safe", { biome: "seepage", ...base, floor: 3, safe: true }, { minPeak: 0.0008, minRms: 0.0002 }],
+  ["area_dark", { biome: "seepage", ...base, floor: 3, powerless: true }, { minPeak: 0.0008, minRms: 0.0002 }],
+  ["area_boss", { biome: "sub_basalt", ...base, floor: 5, boss: true, threat: 0.5 }, {}],
+  ["area_boss2", { biome: "sub_basalt", ...base, floor: 5, boss: true, boss2: true, threat: 0.7 }, {}],
+  ["area_foreman_near", { biome: "timber_shafts", ...base, floor: 2, foreman: true }, { minPeak: 0.0008 }],
+  ["area_deep_floor10", { biome: "scribble_core", ...base, floor: 10 }, {}],
+  ["area_flooded", { biome: "seepage", ...base, floor: 4, flooded: true, theme: "flooded_shaft" }, {}],
+  ["area_boss_chase_dark", { biome: "sub_basalt", ...base, floor: 6, boss: true, chase: true, threat: 1, powerless: true }, {}],
+  ["area_elevator_next", { biome: "seepage", ...base, floor: 4, inElevator: true, nextBiome: "sub_basalt", nextTheme: "crimson_vein" }, {}],
+  ...THEMES.map((t) => [`theme_${t}`, { biome: "seepage", ...base, floor: 4, theme: t }, {}]),
+];
 const sfxJobs = [];
 for (const s of ["dust", "timber", "water", "concrete", "metal"]) sfxJobs.push([`step_${s}`, 1.2, "footstep", [false, false, 1, s]]);
 sfxJobs.push(["step_sprint_metal", 1.2, "footstep", [false, true, 1, "metal"]], ["step_crouch_dust", 1, "footstep", [true, false, 1, "dust"]]);
@@ -81,6 +96,8 @@ for (const k of ["static_shriek", "pickup", "foreman_roar", "dust_pop", "banked"
 for (const e of ["shadow_tall", "eye_cluster", "static_husk", "mimic", "whisperer", "grinning_man", "spiral_hound", "foreman"]) for (const k of ["idle", "attack"]) sfxJobs.push([`enemy_${e}_${k}`, 3.4, "enemy", [e, k, [3, 1, -4]]]);
 for (const k of ["equip", "drop", "gasp", "land", "unlockSting", "toastTick", "pickupChime", "clasp", "lastRound"]) sfxJobs.push([`sfx_${k}`, 1.5, k, k === "pickupChime" ? [300] : []]);
 sfxJobs.push(["dread_threat", 3, "dreadSmoke", []]);
+for (const v of [0, 1, 2, 3]) sfxJobs.push([`jolt_v${v}`, 5, "jolt", [v, 1]]);
+sfxJobs.push(["jolt_tell", 1.5, "joltTell", [[2, 1, 3], 0.5]]);
 for (const h of ["whisper", "reverse_voice", "chain", "scratch", "knock"]) sfxJobs.push([`halluc_${h}`, 2.2, "playHallucination", [h, [2, 0, 3], 1, 1600]]);
 
 const rows = []; const fails = []; let cpuSteady = 0;
@@ -95,7 +112,7 @@ const check = (name, m, opt) => {
   if (opt.minBass !== undefined && m.bassFrac < opt.minBass) bad.push(`not bass-heavy (${(m.bassFrac * 100).toFixed(0)}% < 250 Hz)`);
   if (bad.length) fails.push(`${name}: ${bad.join(", ")}`);
 };
-for (const [name, state] of musicJobs) {
+for (const [name, state] of AREA ? [] : musicJobs) {
   const r = await page.evaluate((j) => window.render(j), { kind: "music", seconds: S, state });
   const L = dec(r.L), R = dec(r.R), m = analyse(L, R, r.sr); rows.push({ name, ...m, ms: r.ms, nodes: r.nodes, rt: r.ms / 1000 / S });
   writeFileSync(join(OUT, `${name}.wav`), wav(L, R, r.sr));
@@ -104,12 +121,64 @@ for (const [name, state] of musicJobs) {
   if (r.nodes > 90) fails.push(`${name}: ${r.nodes} static nodes (mobile budget 90)`);
   if (r.peakVoices > 18) fails.push(`${name}: ${r.peakVoices} simultaneous voices (> mobile cap 18)`);
 }
-for (const [name, secs, fn, a] of sfxJobs) {
+for (const [name, secs, fn, a] of AREA ? sfxJobs.filter((j) => j[0] === "fx_foreman_roar") : sfxJobs) {
   const r = await page.evaluate((j) => window.render(j), { kind: "sfx", seconds: secs, fn, args: a, biome: "timber_shafts" });
   const L = dec(r.L), R = dec(r.R), m = analyse(L, R, r.sr); rows.push({ name, ...m, ms: r.ms });
   if (name.startsWith("weapon_rusty") || name.startsWith("enemy_foreman_attack") || name.startsWith("fx_static") || name.startsWith("step_water") || name.startsWith("enemy_mimic_idle")) writeFileSync(join(OUT, `${name}.wav`), wav(L, R, r.sr));
   check(name, m, { minPeak: 0.01 });
 }
+const areaRes = {};
+for (const [name, state, opt] of areaJobs) {
+  const r = await page.evaluate((j) => window.render(j), { kind: "music", seconds: S, state, musicSeed: 31337 });
+  const L = dec(r.L), R = dec(r.R), m = analyse(L, R, r.sr); rows.push({ name, ...m, ms: r.ms, nodes: r.nodes, rt: r.ms / 1000 / S });
+  const kinds = new Set(r.log.map((x) => x.scene + "/" + x.kind.replace(/\d+$/, ""))); areaRes[name] = { m, kinds, sigs: r.log.map((x) => x.kind + ":" + x.sig).join("|") };
+  check(name, m, { minPeak: 0.003, maxCentroid: 1800, ...opt });
+  if (m.peakDb > -5) fails.push(`${name}: music peak ${m.peakDb.toFixed(1)} dBFS too hot`);
+  if (r.nodes > 120) fails.push(`${name}: ${r.nodes} static nodes (budget 120)`);
+  if (r.peakVoices > 26) fails.push(`${name}: ${r.peakVoices} voices (> cap 26)`);
+  if (name.startsWith("area_") && !name.endsWith("_dark") && !name.endsWith("_safe")) { if (m.bassFrac < 0.1) fails.push(`${name}: not bass-heavy`); }
+  writeFileSync(join(OUT, `${name}.wav`), wav(L, R, r.sr));
+}
+for (const t of THEMES) { // each theme: >= 3 phrase kinds, and a different seed gives a different score
+  const a = areaRes[`theme_${t}`], r2 = await page.evaluate((j) => window.render(j), { kind: "music", seconds: S, state: areaJobs.find((x) => x[0] === `theme_${t}`)[1], musicSeed: 99 });
+  if (a.kinds.size < 3) fails.push(`theme_${t}: only ${a.kinds.size} phrase kinds`);
+  if (a.sigs === r2.log.map((x) => x.kind + ":" + x.sig).join("|")) fails.push(`theme_${t}: identical score for two seeds`);
+}
+{ // themes must sound different from each other: pairwise differing signatures, and >= 4 distinct kind-set fingerprints or spectral centroids
+  const fp = new Set(THEMES.map((t) => [...areaRes[`theme_${t}`].kinds].sort().join(",")));
+  const cs = THEMES.map((t) => rows.find((x) => x.name === `theme_${t}`).centroid), spread = (Math.max(...cs) - Math.min(...cs)) / Math.max(...cs);
+  for (let i = 0; i < THEMES.length; i++) for (let k = i + 1; k < THEMES.length; k++) if (areaRes[`theme_${THEMES[i]}`].sigs === areaRes[`theme_${THEMES[k]}`].sigs) fails.push(`themes ${THEMES[i]} / ${THEMES[k]} produced identical phrases`);
+  if (fp.size < 4 && spread < 0.08) fails.push(`themes sound alike: ${fp.size} kind fingerprints, centroid spread ${(spread * 100).toFixed(1)}%`);
+  console.log(`theme fingerprints: ${fp.size}/6 distinct kind sets, centroid spread ${(spread * 100).toFixed(1)}%`);
+  const sf = rows.find((x) => x.name === "area_safe"), bo = rows.find((x) => x.name === "area_boss"), b2 = areaRes.area_boss2, b1 = areaRes.area_boss;
+  if (sf.rms > bo.rms) fails.push(`safe (${sf.rmsDb.toFixed(1)} dB) louder than boss (${bo.rmsDb.toFixed(1)} dB)`);
+  if (b2.sigs === b1.sigs) fails.push("boss2 phrases identical to boss (no enrage change)");
+  if (!areaRes.area_boss.kinds.size || ![...areaRes.area_boss.kinds].some((k) => k.startsWith("boss/"))) fails.push("boss scene produced no boss phrases");
+  if (![...areaRes.area_safe.kinds].some((k) => k.startsWith("safe/"))) fails.push("safe scene produced no phrases");
+  if (![...areaRes.area_dark.kinds].some((k) => k.startsWith("dark/"))) fails.push("dark scene produced no phrases");
+  if (![...areaRes.area_deep_floor10.kinds].some((k) => k.startsWith("deep/"))) fails.push("deep scene silent on floor 10");
+}
+{ // area journey (game-like update() driving): hub -> floor -> safe -> boss -> boss2 -> relief -> blackout -> elevator -> next floor; must stay below the hot line, no NaN, no console errors
+  const T = (st) => ({ lucidity: 100, collapse: 0, threat: 0, ...st });
+  const steps = [[0, { biome: "hub", ...base }], [25, T({ biome: "seepage", floor: 3, theme: "flooded_shaft", safe: true })], [50, T({ safe: false, theme: "flooded_shaft" })], [75, T({ boss: true, threat: 0.6 })], [100, T({ boss2: true, threat: 0.8 })], [125, T({ boss: false, boss2: false, threat: 0 })],
+    [145, T({ powerless: true })], [170, T({ powerless: false })], [185, T({ inElevator: true, nextBiome: "sub_basalt", nextTheme: "crimson_vein" })], [205, T({ inElevator: false, biome: "sub_basalt", theme: "crimson_vein", floor: 4, nextBiome: "scribble_core" })]];
+  const jr = await page.evaluate((j) => window.render(j), { kind: "journey", seconds: 230, steps, musicSeed: 21 }); const jm = analyse(dec(jr.L), dec(jr.R), jr.sr); check("area_journey", jm, { minPeak: 0.01 });
+  if (jm.peakDb > -5) fails.push(`area_journey: peak ${jm.peakDb.toFixed(1)} dB too hot`);
+  if (jr.nodes > 140) fails.push(`area_journey: ${jr.nodes} nodes`); writeFileSync(join(OUT, "area_journey.wav"), wav(dec(jr.L), dec(jr.R), jr.sr)); rows.push({ name: "area_journey", ...jm });
+}
+{ // Occupant jolt sting: capped under the Foreman roar, soft/reduced prefs quieter, off silent, peak finite
+  const J = async (args, prefs) => { const r = await page.evaluate((j) => window.render(j), { kind: "sfx", seconds: 5, fn: "jolt", args, biome: "timber_shafts", prefs }); return analyse(dec(r.L), dec(r.R), r.sr); };
+  const roar = rows.find((x) => x.name === "fx_foreman_roar"), full = await J([0, 1]), soft = await J([0, 0.5]), scare1 = await J([0, 1], { scare: 1 }), rf = await J([0, 1], { reducedFlicker: true }), rs = await J([0, 1], { reducedShake: true }), off = await J([0, 1], { scare: 2 });
+  console.log(`jolt peak/rms dB: full ${full.peakDb.toFixed(1)}/${full.rmsDb.toFixed(1)}, soft ${soft.peakDb.toFixed(1)}, scare1 ${scare1.peakDb.toFixed(1)}, redFlicker ${rf.rmsDb.toFixed(1)}rms, redShake ${rs.rmsDb.toFixed(1)}rms, off ${off.peakDb.toFixed(1)}; roar ${roar.peakDb.toFixed(1)}/${roar.rmsDb.toFixed(1)}`);
+  if (full.peakDb > roar.peakDb - 6) fails.push(`jolt full peak ${full.peakDb.toFixed(1)} dB not 6 dB under the Foreman roar (${roar.peakDb.toFixed(1)})`);
+  if (full.rmsDb > roar.rmsDb - 4) fails.push(`jolt rms ${full.rmsDb.toFixed(1)} not 4 dB under roar rms ${roar.rmsDb.toFixed(1)}`);
+  if (soft.peakDb > full.peakDb - 6) fails.push(`soft jolt only ${(full.peakDb - soft.peakDb).toFixed(1)} dB under full (want >= 6)`);
+  if (scare1.peakDb > full.peakDb - 6) fails.push("scare 1 jolt not softened");
+  if (rf.rmsDb > full.rmsDb - 1 || rs.rmsDb > full.rmsDb - 1) fails.push("reducedFlicker/reducedShake do not soften the jolt");
+  if (off.peak > 1e-6) fails.push(`scare 2 jolt not silent (peak ${off.peak})`);
+  if (!(full.peak > 0.02)) fails.push("jolt full inaudible");
+}
+if (AREA) { await browser.close(); console.log(fails.length ? "\nFAIL:\n  " + fails.join("\n  ") : "\nAREA PASS"); process.exit(fails.length ? 1 : 0); }
 // ── generative-music checks: long renders, repetition / silence / harshness / per-session variation ──
 const LONG = QUICK ? 120 : 240, longRows = [];
 const longJobs = [["menu", { biome: "menu", ...base }, "menu"], ["timber_shafts", { biome: "timber_shafts", ...base }, "timber_shafts"], ["seepage", { biome: "seepage", ...base }, "seepage"], ["elevator", { biome: "seepage", ...base, inElevator: true }, "elev"], ["chase", { biome: "sub_basalt", ...base, threat: 0.8, chase: true }, "chase"]];

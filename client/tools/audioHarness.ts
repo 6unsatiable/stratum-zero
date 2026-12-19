@@ -4,12 +4,13 @@ import { AudioEngine } from "../src/engine/audio";
 const SR = 44100;
 const b64 = (f: Float32Array) => { let s = ""; const u = new Uint8Array(f.buffer, f.byteOffset, f.byteLength); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
 
-interface Job { kind: "music" | "sfx" | "journey" | "mixed"; seconds: number; sting?: "wipe" | "extract"; musicSeed?: number; steps?: [number, Record<string, unknown>][]; state?: Record<string, unknown>; seed?: number; fn?: string; repeat?: number; args?: unknown[]; mix?: { music?: number; sfx?: number }; biome?: string }
+interface Job { kind: "music" | "sfx" | "journey" | "mixed"; seconds: number; sting?: "wipe" | "extract"; musicSeed?: number; steps?: [number, Record<string, unknown>][]; state?: Record<string, unknown>; seed?: number; fn?: string; repeat?: number; args?: unknown[]; mix?: { music?: number; sfx?: number }; biome?: string; /** AudioEngine.setJoltPrefs before an sfx job */ prefs?: { reducedFlicker?: boolean; reducedShake?: boolean; scare?: 0 | 1 | 2 } }
 (window as unknown as { render: (j: Job) => Promise<unknown> }).render = async (j: Job) => {
   const ctx = new OfflineAudioContext(2, Math.floor(SR * j.seconds), SR);
   const a = new AudioEngine(); if (j.musicSeed !== undefined) a.musicSeed = j.musicSeed; a.initOffline(ctx);
   if (j.mix) a.setMix(j.mix);
   if (j.biome) a.setBiome(j.biome as never);
+  if (j.prefs) a.setJoltPrefs(j.prefs);
   const t0 = performance.now(); let nodes = 0, peakVoices = 0;
   if (j.kind === "music") {
     a.setMix({ sfx: 0 });
