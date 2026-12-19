@@ -25,6 +25,9 @@ Code: `server/ops/*` (logging, metrics, watchdog, admin, shutdown), `server/soci
   curl -H "Authorization: Bearer $ADMIN_TOKEN" -d '{"text":"Restart in 5 min"}' localhost:8080/admin/notice   # optional "room"
   ```
 
+## Versioning and changelog
+Standing rule: every push bumps the root `package.json` `version` and adds a matching `## [x.y.z]` entry at the top of `CHANGELOG.md`. `/health` reports `version` (root `package.json`) plus the deployed `commit`; the client shows `vX.Y.Z (shortcommit)` on the title screen (injected by vite `define`, `dev` when no git). `scripts/gen-changelog.mjs` regenerates `client/src/changelog.ts` (client `prebuild`); CI runs `scripts/check-changelog.mjs` (and a staleness check) and fails game-code pushes without a bump. Locally: `npm run check:changelog`.
+
 ## Deploy status, smoke test, notifications
 - `deploy/auto-update.sh` order (full mode; see "Fast deploys" below for the shortcuts): reset, `npm ci`, typecheck, build, install `deploy/nginx/stratum.conf` (to `$NGINX_SITE`, default: auto-detected existing site, else `/etc/nginx/sites-available/stratum`; previous file backed up), `nginx -t`, reload, restart service, wait for `/health`, run `deploy/smoke-test.sh` against `127.0.0.1:8080` and nginx on `127.0.0.1:80`. Any failure restores the previous nginx config and rolls the code back.
 - `deploy/smoke-test.sh [BASE...]` (default `http://127.0.0.1`): `/health` status+commit, `/api/rooms` is JSON (not the SPA fallback), key-only account `smoke_<random>` register + key-login + `/api/me` + logout, `/ws` handshake with app-level keepalive. Prints `SMOKE FAIL: <reason>` and exits 1 on failure. Registration is rate limited (5/h per IP) so only the first base registers; a 429 skips the account round trip. The server deletes `smoke_*` accounts older than 10 min (sweep every 5 min). Run by hand: `bash /opt/stratum-zero/app/deploy/smoke-test.sh http://127.0.0.1:8080 http://127.0.0.1`.

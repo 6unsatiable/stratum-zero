@@ -1,5 +1,15 @@
 import { defineConfig } from "vite";
+import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+
+const rootPkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+function buildCommit(): string {
+  const env = process.env.GIT_COMMIT || process.env.COMMIT_SHA || process.env.GITHUB_SHA;
+  if (env) return env.slice(0, 7);
+  try { return execFileSync("git", ["rev-parse", "--short=7", "HEAD"], { stdio: ["ignore", "pipe", "ignore"], timeout: 2000 }).toString().trim() || "dev"; } catch { return "dev"; }
+}
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(rootPkg.version), __APP_COMMIT__: JSON.stringify(buildCommit()) },
   server: { proxy: { "/ws": { target: "ws://127.0.0.1:8080", ws: true }, "/api": { target: "http://127.0.0.1:8080" } } },
   build: {
     chunkSizeWarningLimit: 600,

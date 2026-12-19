@@ -4,9 +4,11 @@ import { prefs } from "../game/prefs";
 import { account } from "../net/account";
 import { journal } from "../game/journal";
 import { meta } from "../game/meta";
+import { CHANGELOG } from "../changelog";
+import { versionLabel } from "../version";
 
 export interface TitleCallbacks {
-  play(): void; coop(): void; training(): void; settings(): void; bestiary(): void; journal(): void; achievements(): void; credits(): void;
+  play(): void; coop(): void; training(): void; settings(): void; bestiary(): void; journal(): void; achievements(): void; credits(): void; changelog(): void;
 }
 
 const TAGLINES = [
@@ -50,7 +52,7 @@ export class TitleScreen {
 
   constructor(private cb: TitleCallbacks) {
     const logo = h("div", { class: "tlogo" }, h("div", { class: "t1" }, "STRATUM"), h("div", { class: "t2", "data-text": "ZERO" }, "ZERO"));
-    this.el.append(this.tunnel.canvas, h("div", { class: "tshade" }), h("div", { class: "tcol" }, logo, this.tag, this.menu, this.foot));
+    this.el.append(this.tunnel.canvas, h("div", { class: "tshade" }), h("div", { class: "tcol" }, logo, this.tag, this.menu, this.foot), h("button", { class: "tver", id: "title-version", type: "button", title: "Changelog", on: { click: () => this.cb.changelog() } }, versionLabel()));
     this.buildMenu();
     meta.subscribe(() => this.refreshFoot()); journal.subscribe(() => this.refreshFoot());
     prefs.subscribe((p) => this.tunnel.setReduced(p.reducedFlicker));
@@ -70,7 +72,8 @@ export class TitleScreen {
       b("bestiary", "Bestiary", "What lives down there", this.cb.bestiary),
       b("journal", "Mine Logs", "Recovered pages", this.cb.journal),
       b("achievements", "Achievements", "Your marks", this.cb.achievements),
-      b("credits", "Credits", "", this.cb.credits));
+      b("credits", "Credits", "", this.cb.credits),
+      b("changelog", "Changelog", "What changed", this.cb.changelog));
   }
 
   /** Re-read account / career numbers (after sign-in, logout or a profile update). */
@@ -109,4 +112,18 @@ export function creditsPanel(): HTMLElement {
     h("p", { class: "quote" }, "\"Keep the lamp lit. Check what you see with someone you trust. And when the ground shakes, do not look back for the pack. Just go up.\""),
     h("p", { class: "dim" }, "- Last mine log, unsigned"),
     h("p", { class: "dim" }, "Thank you for descending."));
+}
+
+/** Scrollable release notes, generated from CHANGELOG.md (client/src/changelog.ts). */
+export function changelogPanel(): HTMLElement {
+  const root = h("div", { class: "changelog", tabindex: "0" });
+  CHANGELOG.forEach((r, i) => {
+    const rel = h("section", { class: "cl-rel" },
+      h("div", { class: "cl-head" }, h("b", { class: "cl-ver" }, `v${r.version}`), h("span", { class: "cl-date" }, r.date), i === 0 ? h("span", { class: "cl-cur" }, "current") : ""));
+    for (const sec of r.sections) {
+      rel.append(h("div", { class: "cl-sec" }, sec.title), h("ul", { class: "cl-list" }, ...sec.items.map((it) => h("li", null, it))));
+    }
+    root.append(rel);
+  });
+  return root;
 }

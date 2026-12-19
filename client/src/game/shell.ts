@@ -18,7 +18,7 @@ import { Confirm, EndScreen, NetIndicator, ReconnectScreen, UnlockToasts } from 
 import { RecapPanel, Scoreboard } from "../ui/recap";
 import { Screens } from "../ui/screens";
 import { settingsPanel } from "../ui/settingsUi";
-import { TitleScreen, WarnScreen, creditsPanel } from "../ui/title";
+import { TitleScreen, WarnScreen, creditsPanel, changelogPanel } from "../ui/title";
 import { h } from "../ui/dom";
 import "../ui/screens.css";
 
@@ -86,7 +86,7 @@ export class Shell {
   constructor(private host: ShellHost) {
     this.title = new TitleScreen({
       play: () => this.host.showLobby(), coop: () => this.host.showLobby("code"), training: () => this.host.startTraining(),
-      settings: () => this.openSettings(), bestiary: () => this.openBestiary(), journal: () => this.openLogs(), achievements: () => this.openAchievements(), credits: () => this.openCredits(),
+      settings: () => this.openSettings(), bestiary: () => this.openBestiary(), journal: () => this.openLogs(), achievements: () => this.openAchievements(), credits: () => this.openCredits(), changelog: () => this.openChangelog(),
     });
     this.nav = new MenuNav(() => this.menuActive(), () => this.back());
     this.warn.onDone = () => { this.title.show(); this.host.onTitle?.(); this.focusSoon(); };
@@ -132,6 +132,7 @@ export class Shell {
   openBestiary() { this.host.openModal("Bestiary", bestiaryPanel()); }
   openLogs() { this.host.openModal("Mine Logs", logsPanel()); }
   openAchievements() { this.host.openModal("Achievements", achievementsPanel()); }
+  openChangelog() { this.host.openModal("Changelog", changelogPanel()); }
   openCredits() { this.host.openModal("Credits", creditsPanel()); }
 
   // ───────── gating helpers ─────────
