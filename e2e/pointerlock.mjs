@@ -38,12 +38,17 @@ try {
   await sleep(300);
   check("closing the note with Esc requests pointer lock", (await calls()) > n0, `${n0}->${await calls()}`);
 
-  // 3. trade panel closing (server reply simulated: tradeOpen flips off)
-  await page.evaluate(() => { const g = window.__game; g.tradeOpen = true; document.exitPointerLock(); /* trade_state open frees the mouse */ });
+  // 3. trade panel closing with E (the server's close reply is simulated: the stubbed net.trade flips the panel off like trade_state{open:false})
+  await page.evaluate(() => {
+    const g = window.__game; g.tradeOpen = true;
+    g.net.trade = () => { g.tradeOpen = false; g.trade.update({ t: "trade_state", open: false, cash: 0 }); };
+    g.trade.update({ t: "trade_state", open: true, kind: "bench", stock: [], cash: 0 });
+    document.exitPointerLock(); /* trade_state open frees the mouse */
+  });
   await sleep(300); n0 = await calls();
-  await page.evaluate(() => { const g = window.__game; g.tradeOpen = false; });
+  check("trade panel is open before E", await G2("g.trade.isOpen"));
   await page.keyboard.press("KeyE"); await sleep(300);
-  check("closing trade (E) requests pointer lock", (await calls()) > n0, `${n0}->${await calls()}`);
+  check("closing trade (E) requests pointer lock", !(await G2("g.trade.isOpen")) && (await calls()) > n0, `${n0}->${await calls()}`);
 
   // 4. denied lock: hint shows, next click retries and hides it once locked/denied state clears
   await page.evaluate(() => { window.__lk.deny = true; document.exitPointerLock(); });
