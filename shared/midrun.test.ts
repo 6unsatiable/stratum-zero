@@ -17,6 +17,8 @@ for (let seed = 1; seed <= 30; seed++) for (const floor of [1, 2, 3, 5, 6, 8, 9,
   if (!traderOnFloor(floor) && a.trader) fail("trader on a no-trader floor");
   if (!benchOnFloor(floor) && a.bench) fail("bench on a no-bench floor");
   if (floor < 3 && a.altar) fail("altar before floor 3");
+  // a wall note is read standing next to it: it must never sit in a hazard trigger zone (cave-in 4.6 m = hp loss)
+  for (const [nx, ny] of a.notes) for (const hz of level.features?.hazards ?? []) if (Math.hypot(hz.cx - nx, hz.cy - ny) < 3) fail(`note at ${nx},${ny} within 3 cells of ${hz.kind} seed ${seed} floor ${floor}`);
   const dS = bfs(level, level.spawn.x, level.spawn.y);
   const seen = new Set<number>();
   for (const [name, s] of [["trader", a.trader], ["bench", a.bench], ["altar", a.altar]] as const) {

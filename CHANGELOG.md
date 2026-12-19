@@ -17,6 +17,12 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - Lowered flat sprite emissive lift so ink-black creatures keep deep dark silhouettes while pale chalk rims, eyes, smiles, and searchlights still pop clearly; enriched `eye_cluster` contrast and `occupant` mask shading.
 - Refined procedural wall, floor, and mirror textures (`coal`, `timber`, `concrete`, `rust`, `copper`, `floor_dirt`, `floor_mud`, `mirror`) to reduce repeating seams and headlamp glare.
 
+### Fixed
+- Wall notes never sit inside a cave-in / gas / timber hazard zone any more. Reading a note next to a cave-in arming cell dropped the roof on the reader (-34 hp, -5 Lucidity, knocked away from the note); this was also the cause of the flaky midrun "note prompt" / "note card" e2e checks (the knockback moved the player off the note). Covered by a new shared unit check.
+- Phones: "Mark earned" / journal toasts are queued while a trade, bench or altar panel or a wall note card is open (they used to overlap the trader text) and show once it closes. The touch interact button label auto-fits ("Trade" instead of an overflowing "TRADE WITH THE LAMPLIGHTER").
+- Trade / bench / altar panel: rows no longer squash and overlap on small screens, the panel is opaque (touch buttons bled through), and it sits below the top HUD buttons at 844x390 and 360x640.
+- Journal: the Wall notes list is styled (title, author, text), and `e2e/midrun.mjs` now checks it.
+
 ## [0.6.0] - 2026-12-19
 
 ### Fixed

@@ -26,6 +26,8 @@ export const TRADE_RANGE = 3.2;
 export const TRADE_WALKAWAY = 4.6;
 export const TRADER_TX_CAP = 12;
 export const SELL_RATE = 0.6;
+/** wall notes keep this many cells (euclidean) away from any floor hazard */
+const NOTE_HAZARD_CLEAR = 3;
 
 export const traderOnFloor = (floor: number): boolean => (floor > CAMPAIGN_FLOORS ? floor % 2 === 0 : beatData(floor).trader !== "none");
 export const benchOnFloor = (floor: number): boolean => (floor > CAMPAIGN_FLOORS ? floor % 2 === 1 : beatData(floor).bench);
@@ -83,6 +85,8 @@ export function placeMidrun(level: Level): MidrunPlacement {
     if ((fromSpawn[idx(x, y)] ?? -1) < 4 || (fromExit[idx(x, y)] ?? 99) < 3) continue;
     if (level.rooms.some((r, i) => (r.kind === "secret" || secretRooms.has(i)) && inRect(r, x, y))) continue;
     if (spots.some((s) => Math.abs(s.cx - x) + Math.abs(s.cy - y) < 3)) continue;
+    // reading a note means standing still beside it: never inside a cave-in / gas / timber trigger zone (a cave-in arms 4.6 m out)
+    if ((f?.hazards ?? []).some((h) => Math.hypot(h.cx - x, h.cy - y) < NOTE_HAZARD_CLEAR)) continue;
     cands.push([x, y]);
   }
   rngShuffle(rng, cands);

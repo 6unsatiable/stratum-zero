@@ -6,14 +6,14 @@ type TradeState = Extract<ServerMsg, { t: "trade_state" }>;
 const CSS = `
 .trade{position:fixed;z-index:26;right:2vmin;top:50%;transform:translateY(-50%);width:min(27em,44vw);max-height:84vh;pointer-events:none;font-size:max(12px,1.5vmin)}
 .trade.hidden{display:none}
-.trade-box{pointer-events:auto;padding:.8em;display:flex;flex-direction:column;gap:.5em;max-height:84vh}
+.trade-box{pointer-events:auto;background:#0e0c09;padding:.8em;display:flex;flex-direction:column;gap:.5em;max-height:84vh}
 .trade-h{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid var(--line);padding-bottom:.4em}
 .trade-h b{color:var(--amber);letter-spacing:.08em}
 .trade-sub{color:var(--dim);font-weight:normal;font-size:.85em;line-height:1.35}
 .trade-cash{display:flex;gap:1.2em;align-items:baseline}.trade-cash b{font-size:1.25em;color:var(--amber)}.trade-cash span{color:var(--dim);font-size:.8em}
 .trade-list{display:flex;flex-direction:column;gap:.35em;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;min-height:0}
 .trade-sec{color:var(--dim);font-size:.75em;letter-spacing:.14em;text-transform:uppercase;margin-top:.3em}
-.tline{pointer-events:auto;cursor:pointer;display:flex;gap:.6em;align-items:center;text-align:left;background:#14110d;border:2px solid #3a362c;padding:.45em .55em;color:var(--bone);min-height:44px;font:inherit}
+.tline{flex:none;pointer-events:auto;cursor:pointer;display:flex;gap:.6em;align-items:center;text-align:left;background:#14110d;border:2px solid #3a362c;padding:.45em .55em;color:var(--bone);min-height:44px;font:inherit}
 .tline:hover:not(:disabled),.tline:focus-visible{border-color:var(--amber);background:#1f1a10}
 .tline:disabled{opacity:.42;cursor:not-allowed}
 .tline .tl-k{flex:none;width:1.6em;height:1.6em;display:grid;place-items:center;border:2px solid var(--line);color:var(--amber);font-size:.85em}
@@ -25,8 +25,8 @@ const CSS = `
 .notecard{position:fixed;z-index:27;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 18vh);transform:translateX(-50%);width:min(30em,90vw);background:#d8cfb4;color:#1c1710;border:3px solid #000;box-shadow:4px 4px 0 #000;padding:.9em 1.1em;font-family:"Courier New",monospace;font-weight:normal;line-height:1.5;text-shadow:none;cursor:pointer;pointer-events:auto}
 .notecard.hidden{display:none}.notecard .nt{font-weight:bold;letter-spacing:.08em;text-transform:uppercase}.notecard .nb{font-size:.78em;color:#5a5444;margin-bottom:.4em}.notecard .nf{font-size:.72em;color:#7a3a1a;margin-top:.4em}
 @media (pointer:coarse){.tline .tl-k{display:none}}
-@media (max-width:620px) and (orientation:portrait){.trade{right:50%;top:calc(env(safe-area-inset-top,0px) + 8%);transform:translateX(50%);width:94vw;max-height:70vh;font-size:13px}.trade-box{max-height:70vh}.notecard{bottom:34vh}}
-@media (max-height:520px) and (orientation:landscape){.trade{width:min(26em,52vw);max-height:92vh;font-size:11px}.trade-box{max-height:92vh;padding:.5em}.tline{min-height:44px}.trade-sub{display:none}}
+@media (max-width:620px) and (orientation:portrait){.trade{right:50%;top:calc(env(safe-area-inset-top,0px) + 60px);transform:translateX(50%);width:94vw;max-height:calc(100vh - 150px);font-size:13px}.trade-box{max-height:calc(100vh - 150px)}.notecard{bottom:34vh}}
+@media (max-height:520px) and (orientation:landscape){.trade{width:min(26em,52vw);top:calc(env(safe-area-inset-top,0px) + 58px);transform:none;max-height:calc(100vh - 66px);font-size:11px}.trade-box{max-height:calc(100vh - 66px);padding:.5em}.tline{min-height:44px}.trade-sub{display:none}}
 `;
 
 /** Lamplighter trader / repair bench / Idol Altar panel. Mounted on `el`, shown only while the server says it is open. */
