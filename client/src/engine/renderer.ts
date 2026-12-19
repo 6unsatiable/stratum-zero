@@ -468,7 +468,7 @@ export class Renderer {
   /** Flash overlay (hurt = red, shatter = white). */
   flashScreen(strength = 1, color = "#ff2a1a") { this.flash = Math.max(this.flash, strength * this.flashScale); this.flashColor.set(color); }
   /** Floor depth drives ambient darkness (-40% at floor 3+ in Standard, readability floor kept). Call from floor_init. */
-  setFloor(n: number) { this.floorN = Math.max(1, n); this.applyAmbient(); }
+  setFloor(n: number) { this.floorN = Math.max(1, n); this.palette = rampFor(this.lamp.biome, this.floorN); this.syncPalette(); this.applyAmbient(); }
   /** Floor theme from floor_init.theme: fog density / colour / ambient tint multipliers. */
   setTheme(t: { fogMul?: number; fogColor?: string; amb?: string; ambMul?: number } | null) {
     this.theme = t;
@@ -503,7 +503,7 @@ export class Renderer {
       scribble_core: { fog: 0.108, color: 0x0a0a0a, amb: 0x363636, ambI: 5.0 },
     };
     const c = cfg[biome] ?? cfg.timber_shafts!;
-    this.lamp.biome = biome; this.palette = rampFor(biome); this.syncPalette();
+    this.lamp.biome = biome; this.palette = rampFor(biome, this.floorN); this.syncPalette();
     this.fogBase = c.fog; this.fogBase0 = c.fog; this.ambBase = getLightTuning(biome, 1).ambBase; this.theme = null;
     this.fog = new THREE.FogExp2(c.color, c.fog);
     scene.fog = this.fog;
