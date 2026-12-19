@@ -423,6 +423,7 @@ export class Hud {
     this.tweenCash(s.carried, s.banked);
     if (this.packOpenT > 0 && (this.packOpenT -= this.dtLast) <= 0) this.togglePack(false);
   }
+  get packOpen() { return this.packEl.classList.contains("open"); }
   private togglePack(open = !this.packEl.classList.contains("open")) {
     this.packEl.classList.toggle("open", open);
     this.packEl.firstElementChild?.setAttribute("aria-expanded", String(open));

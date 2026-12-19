@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import {
-  ACHIEVEMENTS as SERVER_ACHS, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, pushMultiplier, themeFor, worldToCell,
+  ACHIEVEMENTS as SERVER_ACHS, CELL_SIZE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, pushMultiplier, themeFor, worldToCell,
   type RunRewards, type ScarePref,
   type Biome, type CharacterConfig, type ClientMsg, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunPhase,
   type ServerMsg, type Vec3,
@@ -15,6 +15,7 @@ import { EnemyAudio } from "../audio/enemies";
 import { isMobileDevice } from "../engine/device";
 import { buildFloorMesh, type FloorMesh } from "../world/meshBuilder";
 import { Avatar, MirrorRig, ViewModel } from "../world/characterMesh";
+import { GuideCrumbs } from "../world/guideCrumbs";
 import { EntityRenderer, type EntityView } from "../world/entityVisuals";
 import { WsClient, clearSession, loadSession, type NetStatus } from "../net/wsClient";
 import { Hud, biomeName, subtitleFor, type HudState, type MarkerView, type TagView, type TargetView } from "../ui/hud";
@@ -178,6 +179,9 @@ export class Game {
   private yaw = 0; private pitch = 0;
   private acc = 0;
   private barricades = new Set<number>();
+  /** guide arrow inputs: lock colours held or already used this floor, fuse spots seen empty */
+  private crumbs!: GuideCrumbs; private crumbVer = -1;
+  private guideKeys = new Set<string>(); private fuseGone = new Set<number>();
   private exhausted = false;
   private selLocal = 0; private selUntil = 0;
   private cooldownUntil = 0;
@@ -223,7 +227,7 @@ export class Game {
     this.audio.attachUnlock();
     installFullscreen(() => this.mode !== "hub" || this.joining || !!this.roomCode);
     setItemIconResolver(itemIconHtml);
-    this.mirrors = new MirrorRig(this.scene);
+    this.mirrors = new MirrorRig(this.scene); this.crumbs = new GuideCrumbs(this.scene);
     this.entities.setCamera(this.camera);
     this.scene.add(this.entities.group);
     this.view3d = new ViewModel(this.myCfg);
@@ -280,6 +284,8 @@ export class Game {
     this.resize();
     document.addEventListener("pointerlockchange", () => this.onLockChange());
     window.addEventListener("keydown", (e) => this.onKey(e));
+    window.addEventListener("keyup", (e) => { if (e.code === "KeyT") this.objective.holding = false; });
+    window.addEventListener("blur", () => { this.objective.holding = false; });
     requestAnimationFrame((t) => this.frame(t));
 
     journal.persist = (j) => (this.net.connected ? (this.net.send({ t: "journal_sync", journal: j }), true) : false);
@@ -675,7 +681,7 @@ export class Game {
     this.interpP.clear(); this.interpE.clear();
     this.snap = null; this.barricades.clear(); this.pings = []; this.elevData = null;
     const level = generateLevel(m.seed, m.floor);
-    this.level = level; this.floor = m.floor; this.floorSeed = m.seed; this.hasElevator = m.hasElevator; this.floorFinal = !!m.final; this.needsBreaker = !!m.breaker; this.floorT = 0; this.theme = (() => { const t = THEMES.find((x) => x.id === m.theme); return t ? { fogColor: t.fog } : null; })(); this.objective.reset();
+    this.level = level; this.floor = m.floor; this.floorSeed = m.seed; this.hasElevator = m.hasElevator; this.floorFinal = !!m.final; this.needsBreaker = !!m.breaker; this.floorT = 0; this.theme = (() => { const t = THEMES.find((x) => x.id === m.theme); return t ? { fogColor: t.fog } : null; })(); this.objective.reset(); this.guideKeys.clear(); this.fuseGone.clear();
     const biome = (["timber_shafts", "seepage", "sub_basalt", "scribble_core"].includes(m.biome) ? m.biome : biomeForFloor(m.floor)) as Biome;
     this.biome = biome;
     this.renderer.applyBiome(this.scene, biome);
@@ -755,6 +761,7 @@ export class Game {
     const lw = this.level!.w;
     this.barricades.clear();
     for (const it of s.items) if (isBlockerKind(it.kind)) { const [cx, cy] = worldToCell(it.pos[0], it.pos[2]); this.barricades.add(cy * lw + cx); }
+    this.noteFuses(s);
     if (s.self.stamina <= 0) { if (!this.exhausted) this.audio.breath(0.8); this.exhausted = true; } else if (s.self.stamina >= 25) this.exhausted = false;
     if (prev && s.self.hp < prev.hp - 0.5 && prev.state === "alive") { /* hurt handled by fx; this covers silent bleed */ }
     if (performance.now() > this.selUntil || s.self.sel === this.selLocal) { this.selLocal = s.self.sel; }
@@ -858,6 +865,19 @@ export class Game {
   // ───────────────────────── input / pause ─────────────────────────
   private get elevatorOpen() { return !!this.elevData?.open && performance.now() - this.elevAt < 3000 && this.mode === "run"; }
 
+  /** A fuse spot inside the item view range with no fuse item on it has been taken (feeds the guide arrow's target choice). */
+  private noteFuses(s: Snap) {
+    const fz = this.level?.features?.fuses; if (!fz?.length) return;
+    const lw = this.level!.w, present = new Set<number>();
+    for (const it of s.items) if (it.kind === "fuse") { const [cx, cy] = worldToCell(it.pos[0], it.pos[2]); present.add(cy * lw + cx); }
+    const [sx, sz] = [s.self.pos[0], s.self.pos[2]];
+    for (const f of fz) {
+      const i = f.cy * lw + f.cx; if (present.has(i)) { this.fuseGone.delete(i); continue; }
+      const x = (f.cx + 0.5) * CELL_SIZE, z = (f.cy + 0.5) * CELL_SIZE;
+      if (Math.abs(x - sx) < 36 && Math.abs(z - sz) < 36) this.fuseGone.add(i); // server shows items within 40 m
+    }
+  }
+
   private updateBlocking() {
     const blocked = this.mode !== "run" || this.pause.visible || this.modal.isOpen || this.runEnd.visible || !!this.shell?.blocking;
     this.uiBlock = blocked;
@@ -886,6 +906,7 @@ export class Game {
       const st = meta.data.settings; st.muted = !st.muted; meta.save(); this.applySettings(st);
       if (this.mode === "run") this.hud.notice(st.muted ? "Audio muted (M)" : "Audio on", "good");
     }
+    if (e.code === "KeyT" && !e.repeat && !e.ctrlKey && !e.metaKey && this.mode === "run" && !this.uiBlock && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement | null)?.tagName ?? "")) this.objective.holding = true;
     if (this.mode === "run") {
       if (e.code === "Escape" && this.trade.noteOpen && !this.pause.visible && !this.modal.isOpen) { this.trade.hideNote(); return; }
       if (e.code === "Escape" && this.pause.visible && !this.modal.isOpen) { this.resume(); return; }
@@ -996,7 +1017,13 @@ export class Game {
     // ── camera ──
     runFrameHooks(this.fxEnv(), rawDt);
     this.floorT += rawDt;
-    this.objective.update(rawDt, this.level && this.snap ? { level: this.level, floorState: this.feat.floorState, needsBreaker: this.needsBreaker, hasElevator: this.hasElevator, px, pz, yaw: this.yaw, elevOpen: this.elevatorOpen, floorTime: this.floorT, alive } : null);
+    for (const k of this.feat.floorState?.keys ?? []) this.guideKeys.add(k);
+    if (this.objective.crumbVer !== this.crumbVer) { this.crumbVer = this.objective.crumbVer; this.crumbs.set(this.objective.crumbs); }
+    this.objective.update(rawDt, this.level && this.snap ? {
+      level: this.level, floorState: this.feat.floorState, needsBreaker: this.needsBreaker, hasElevator: this.hasElevator, px, pz, yaw: this.yaw, elevOpen: this.elevatorOpen, floorTime: this.floorT, alive,
+      keys: this.guideKeys, blockers: this.barricades, fuseGone: this.fuseGone, hasPickaxe: !!self && (self.hotbar.some((sl) => sl.itemId === "pickaxe") || self.pack.some((p) => p.itemId === "pickaxe")),
+      panelOpen: this.tradeOpen || this.modal.isOpen || this.hud.packOpen, newPlayer: this.floor === 1 && meta.runStats().runs < 3,
+    } : null);
     if (self && alive && this.frameCount % 15 === 0) {
       let near = 99; for (const e of this.sampleEntities()) if (e.scope !== "private" || true) near = Math.min(near, Math.hypot(e.pos[0] - px, e.pos[2] - pz));
       this.shell.onboardTick({ stamina: self.stamina, lucidity: self.lucidity, nearestEnemy: near });

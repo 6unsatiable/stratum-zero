@@ -363,6 +363,9 @@ body.reduce-flicker .lamppip.low i { animation: none; }
 .ob-arrow { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform: rotate(var(--a, 0rad)) translateY(-118px); pointer-events: none; opacity: calc(.45 + var(--d, 0) * .1); animation: obpulse 1.6s ease-in-out infinite; }
 .ob-arrow i { position: absolute; left: -9px; top: -9px; width: 0; height: 0; border-left: 9px solid transparent; border-right: 9px solid transparent; border-bottom: 18px solid #ece9dd; filter: drop-shadow(1px 1px 0 #000); }
 @keyframes obpulse { 50% { opacity: .9; } } body.reduce-flicker .ob-arrow { animation: none; }
+.ob-lbl { position: absolute; left: 50%; top: calc(50% + 132px); transform: translateX(-50%); pointer-events: none; white-space: nowrap; font-size: .72em; letter-spacing: .12em; color: #ece9dd; background: rgba(0, 0, 0, .5); padding: .1em .55em; text-shadow: 1px 1px 0 #000; }
+.ob-key { flex: none; font-style: normal; font-size: .6em; letter-spacing: .1em; color: #8a8575; border: 1px solid #5a564a; padding: 0 .35em; } body.mobile .ob-key { display: none; }
+body.mobile .objective { pointer-events: auto; }
 .ob-done { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); font-size: 1.5em; letter-spacing: .15em; color: #ffe08a; background: linear-gradient(90deg, transparent, rgba(0, 0, 0, .8) 20%, rgba(0, 0, 0, .8) 80%, transparent); padding: .3em 2.4em; text-shadow: 3px 3px 0 #000; white-space: nowrap; pointer-events: none; }
 .ob-done.go { animation: bankin 2.3s ease-out forwards; }
 @media (max-width: 900px) { .ob-done { font-size: 1.05em; padding: .3em 1em; } }

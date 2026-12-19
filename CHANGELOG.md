@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Changed
+- The objective guide arrow now follows the walkable route around walls (deterministic pathfinding in `shared/pathfind.ts`) and points at a waypoint 4-8 m ahead instead of through solid rock. It carries a label with the target and walking distance (e.g. "FUSE 23 m"; "no route" falls back to a straight arrow), routes to the right key when a locked door is in the way, and picks the fuse nearest by walking distance. Hold T (or tap the objective panel on phones) to show it on demand; it also appears automatically after 30 s on floor 1 for new accounts / 60 s otherwise, when you make no progress for 20 s, or within 14 m. Faint floor dots mark the next ~12 m of the route. Hidden within 3 m of the target and while the pack or trade panel is open. Secret rooms are never routed through or revealed.
+
 ## [0.7.0] - 2026-12-19
 
 Gemini authored the phone-bugs, hud-calm and combat-feedback work (branches merged and reviewed by Claude).
