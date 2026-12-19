@@ -1,0 +1,95 @@
+import "./hubPanels.css";
+import { h, clear } from "./dom";
+import { meta, mutatorCatalog, togglePick, prunePicks, scoreMultOf, rankTitle, xpFill, unlockName, nextUnlockTease, MAX_PICKED_MUTATORS, type MutatorInfo } from "../game/meta";
+
+/** Hub depth panels: rank, orders, mutator picker, xp bar. Pure DOM; state that must survive lobby re-renders lives at module level. */
+
+let picked: string[] = [];
+/** Mutators the host has chosen for the next run (already rank-pruned). Read by the start button wiring. */
+export const selectedMutators = (): string[] => { picked = prunePicks(picked, meta.progress.rank); return [...picked]; };
+
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+const multText = (m: number) => `x${m.toFixed(2).replace(/0$/, "").replace(/\.0$/, "")}`;
+
+/** Thin XP bar. `fill` 0..1. */
+export function xpBarEl(fill: number, label?: string): HTMLElement {
+  return h("div", { class: "xpbar", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": Math.round(fill * 100) },
+    h("i", { style: { width: pct(fill) } }), label ? h("span", null, label) : null);
+}
+
+/** Compact rank chip for the top of the Descend tab: rank, title, xp bar, streak flame. Accounts only (guests see a sign-in hint). */
+export function rankChip(loggedIn: boolean): HTMLElement {
+  const p = meta.progress;
+  if (!loggedIn) return h("div", { class: "rankchip guest" }, h("span", { class: "k" }, "RANK"), h("span", null, "Sign in to earn rank and unlocks"));
+  const tease = nextUnlockTease(p.rank);
+  const st = p.streak && p.streak.n > 0 ? p.streak : null;
+  return h("div", { class: "rankchip" },
+    h("div", { class: "rc-top" },
+      h("b", { class: "rc-rank" }, `RANK ${p.rank}`), h("span", { class: "rc-title" }, rankTitle(p.rank)),
+      st ? h("span", { class: "rc-streak", title: `Daily streak (best ${st.best})` }, `${st.n}d streak`) : null),
+    xpBarEl(xpFill(p.xpInto, p.xpNeed), p.xpNeed > 0 ? `${Math.round(p.xpInto)} / ${p.xpNeed} xp` : undefined),
+    tease ? h("div", { class: "rc-next" }, `Next unlock: rank ${tease.rank} - ${tease.name}`) : null);
+}
+
+/** Shift orders (daily/weekly quests) with progress bars. Returns null when there is nothing to show. */
+export function ordersPanel(): HTMLElement | null {
+  const q = meta.progress.quests;
+  if (!q || !q.active.length) return null;
+  return h("div", { class: "orders" }, h("span", { class: "k" }, "SHIFT ORDERS"),
+    ...q.active.slice(0, 6).map((o) => h("div", { class: `order${o.done ? " done" : ""}` },
+      h("span", { class: "o-name" }, `${o.weekly ? "Weekly: " : ""}${unlockName(o.id)}`),
+      xpBarEl(xpFill(o.progress, o.target), `${Math.min(o.progress, o.target)} / ${o.target}`),
+      o.done ? h("em", null, o.claimed ? "claimed" : "done") : null)));
+}
+
+/** Mutator picker: collapsed chip row with a score multiplier; expands to a grid of 44px toggles. Max 3, locked ones show their rank. */
+export function mutatorPicker(onChange?: (ids: string[]) => void): HTMLElement {
+  const root = h("div", { class: "mutpick" });
+  let open = false, note = "";
+  const paint = () => {
+    clear(root);
+    const rank = meta.progress.rank;
+    const cat = mutatorCatalog();
+    picked = prunePicks(picked, rank, cat);
+    const mult = scoreMultOf(picked, cat);
+    const today = meta.today?.mutators ?? [];
+    root.append(h("button", { class: `mp-head${open ? " open" : ""}`, type: "button", "aria-expanded": String(open), on: { click: () => { open = !open; note = ""; paint(); } } },
+      h("span", { class: "k" }, "MUTATORS"),
+      h("span", { class: "mp-sum" }, picked.length ? picked.map((id) => cat.find((m) => m.id === id)?.name ?? id).join(" + ") : "none"),
+      h("b", { class: `mp-mult${picked.length ? " on" : ""}` }, multText(mult))));
+    if (today.length) root.append(h("div", { class: "mp-today" }, "Today: " + today.map((id) => cat.find((m) => m.id === id)?.name ?? unlockName(id)).join(" + ")));
+    if (!open) return;
+    const grid = h("div", { class: "mp-grid" });
+    for (const m of cat) grid.append(chip(m, rank));
+    root.append(grid, h("div", { class: "hint mp-note" }, note || `Pick up to ${MAX_PICKED_MUTATORS}. Harder run, bigger cash and xp payout (max x3).`));
+  };
+  const chip = (m: MutatorInfo, rank: number): HTMLElement => {
+    const locked = m.unlockRank > rank, on = picked.includes(m.id);
+    return h("button", {
+      class: `mp-chip${on ? " on" : ""}${locked ? " locked" : ""}`, type: "button", "aria-pressed": String(on), title: m.desc,
+      on: { click: () => {
+        const r = togglePick(picked, m.id, rank, cat0());
+        picked = r.next;
+        note = r.why === "locked" ? `${m.name} unlocks at rank ${m.unlockRank}.` : r.why === "full" ? `Max ${MAX_PICKED_MUTATORS} mutators.` : r.why === "conflict" ? `${m.name} conflicts with a picked mutator.` : on ? "" : m.desc;
+        onChange?.([...picked]); paint();
+      } },
+    }, h("span", { class: "mc-n" }, locked ? `Rank ${m.unlockRank}` : m.name), locked ? h("small", null, m.name) : h("small", null, `+${Math.round(m.scoreMult * 100)}%`));
+  };
+  const cat0 = () => mutatorCatalog();
+  paint();
+  let seen = false;
+  const unsub = meta.subscribe(() => { if (root.isConnected) { seen = true; paint(); } else if (seen) unsub(); }); // drop the listener once the lobby re-rendered it away
+  return root;
+}
+
+/** Read-only chip row of the mutators the host picked (non-host squad members, from `lobby.mutators`). */
+export function mutatorChips(ids: readonly string[] | undefined): HTMLElement | null {
+  if (!ids || !ids.length) return null;
+  const cat = mutatorCatalog();
+  return h("div", { class: "mp-readonly" }, h("span", { class: "k" }, "MUTATORS"),
+    ...ids.slice(0, MAX_PICKED_MUTATORS).map((id) => h("span", { class: "mp-tag" }, cat.find((m) => m.id === id)?.name ?? unlockName(id))),
+    h("b", { class: "mp-mult on" }, multText(scoreMultOf(ids, cat))));
+}
+
+/** Names of unlocks for the recap reveal. */
+export const unlockNames = (ids: readonly string[]): string[] => ids.map(unlockName);

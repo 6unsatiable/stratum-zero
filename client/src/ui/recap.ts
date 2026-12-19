@@ -1,8 +1,10 @@
-import { ITEMS, type RunStats } from "@stratum/shared";
+import { ITEMS, type RunStats, type RunRewards } from "@stratum/shared";
 import type { PlayerStat, RunSummary } from "../game/runTracker";
 import { archetypeSketch } from "../world/entityVisuals";
 import { h, clear, money } from "./dom";
 import { itemIcon } from "./icons";
+import { xpBarEl, unlockNames } from "./hubPanels";
+import { rankTitle, xpFill, nextUnlockTease } from "../game/meta";
 
 export interface RecapData {
   /** "extract" / "wipe" = the run is over; "died" = you are out but the squad fights on */
@@ -13,6 +15,66 @@ export interface RecapData {
   stats?: RunStats;
   /** names of achievements earned this run */
   marks?: string[];
+  /** run_end.rewards: xp / rank / unlock result (accounts only). Absent for guests and old servers: no XP section is drawn. */
+  rewards?: RunRewards;
+  /** run_end.score: mutator-weighted score */
+  score?: number;
+}
+
+/** Build the XP section: bar fills from where the run started, flashes and wraps on each rank-up, then stamps each unlock. Tap to skip. */
+function xpSection(r: RunRewards, setRaf: (id: number) => void): HTMLElement {
+  const span = Math.max(1, r.xpNeed ?? 1);
+  const from = r.xpFrom !== undefined ? xpFill(r.xpFrom, span) : 0;
+  const to = r.xpTo !== undefined ? xpFill(r.xpTo, span) : 1;
+  const ups = Math.max(0, Math.min(6, r.rankTo - r.rankFrom));
+  const bar = xpBarEl(from, r.xpTo !== undefined && r.xpNeed ? `${Math.round(r.xpTo)} / ${r.xpNeed} xp` : undefined);
+  const fillEl = bar.querySelector("i") as HTMLElement;
+  const rankEl = h("b", null, `RANK ${r.rankFrom}`);
+  const titleEl = h("span", { class: "rc-title" }, rankTitle(r.rankFrom));
+  const b = r.breakdown;
+  const src: Array<[string, number | undefined]> = b ? [["floors", b.floor], ["loot", b.loot], ["kills", b.kills], ["orders", b.contracts], ["marks", b.achievements], ["streak", b.streak]] : [];
+  const tease = nextUnlockTease(r.rankTo);
+  const stamps = h("div", { class: "rxp-unlocks" });
+  const names = unlockNames(r.unlocks.slice(0, 8));
+  const el = h("div", { class: "rxp", id: "recap-xp", title: "Tap to skip" },
+    h("div", { class: "rxp-top" }, rankEl, titleEl, h("span", { class: "gain" }, `+${Math.round(r.xp)} xp`), r.mult && r.mult > 1.001 ? h("span", { class: "rxp-mult" }, `mutators x${r.mult.toFixed(2)}`) : null),
+    bar,
+    src.some(([, v]) => v) ? h("div", { class: "rxp-src" }, ...src.filter(([, v]) => v).map(([n, v]) => h("span", null, `${n} +${Math.round(v!)}`))) : null,
+    stamps,
+    tease ? h("div", { class: "rxp-next" }, `Next unlock: rank ${tease.rank} - ${tease.name}`) : null);
+  const showStamps = (animate: boolean) => {
+    clear(stamps);
+    names.forEach((n, i) => stamps.append(h("span", { class: "stamp", style: animate ? { animationDelay: `${i * 0.35}s` } : { animation: "none" } }, `Unlocked: ${n}`)));
+  };
+  let done = false, rank = r.rankFrom;
+  const finish = () => {
+    done = true; fillEl.style.transition = "none"; fillEl.style.width = `${Math.round(to * 100)}%`;
+    rank = r.rankTo; rankEl.textContent = `RANK ${rank}`; titleEl.textContent = rankTitle(rank); showStamps(false);
+  };
+  el.addEventListener("click", () => { if (!done) finish(); });
+  // segments: [startFill, endFill, rankAfter]
+  const segs: Array<[number, number, number]> = [];
+  let a = from;
+  for (let i = 0; i < ups; i++) { segs.push([a, 1, r.rankFrom + i + 1]); a = 0; }
+  segs.push([a, to, r.rankTo]);
+  const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce) { finish(); return el; }
+  let si = 0, t0 = performance.now() + 250; const SEG = 650;
+  const step = () => {
+    if (done) return;
+    const now = performance.now();
+    if (now >= t0) {
+      const seg = segs[si]!; const k = Math.min(1, (now - t0) / SEG), e = 1 - (1 - k) ** 2;
+      fillEl.style.transition = "none"; fillEl.style.width = `${Math.round((seg[0] + (seg[1] - seg[0]) * e) * 100)}%`;
+      if (k >= 1) {
+        if (si < segs.length - 1) { bar.classList.remove("flash"); void bar.offsetWidth; bar.classList.add("flash"); rank = seg[2]; rankEl.textContent = `RANK ${rank}`; titleEl.textContent = rankTitle(rank); si++; t0 = now + 200; }
+        else { finish(); showStamps(true); return; }
+      }
+    }
+    setRaf(requestAnimationFrame(step));
+  };
+  setRaf(requestAnimationFrame(step));
+  return el;
 }
 
 const fmtTime = (ms: number) => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
@@ -33,10 +95,11 @@ export class RecapPanel {
   onLeave: () => void = () => {};
   onSpectate: () => void = () => {};
   private raf = 0;
+  private xpRaf = 0;
   private kind: RecapData["kind"] | null = null;
 
   show(r: RecapData, canLobby: boolean) {
-    cancelAnimationFrame(this.raf); clear(this.el);
+    cancelAnimationFrame(this.raf); cancelAnimationFrame(this.xpRaf); clear(this.el);
     this.kind = r.kind;
     const sm = r.summary, ok = r.kind === "extract", died = r.kind === "died";
     const earned = h("b", { class: "big" }, money(0));
@@ -72,6 +135,7 @@ export class RecapPanel {
       luc.length ? h("div", { class: "lucloss" }, h("span", { class: "k" }, "WHERE YOUR LUCIDITY WENT"),
         ...luc.map((l) => h("div", { class: "lrow" }, h("span", null, l.cause), h("div", { class: "lbar" }, h("i", { style: { width: `${Math.round((l.amount / maxL) * 100)}%` } })), h("em", null, `-${Math.round(l.amount)}`)))) : null,
       sm.players.length > 1 ? h("div", { class: "squadwrap" }, h("span", { class: "k" }, "SQUAD"), squadTable(sm.players)) : null,
+      r.rewards && !died ? xpSection(r.rewards, (id) => { this.xpRaf = id; }) : null,
       died ? null : h("div", { class: "rmoney" }, h("div", { class: "rearn" }, h("span", { class: "k" }, "EARNED"), earned), h("div", { class: "rstash" }, h("span", { class: "k" }, "STASH"), stash)),
       h("div", { class: "rbtns" },
         died ? h("button", { class: "btn primary", type: "button", id: "recap-spectate", "data-autofocus": "1", on: { click: () => this.onSpectate() } }, "Spectate squad") : null,
@@ -88,7 +152,7 @@ export class RecapPanel {
       this.raf = requestAnimationFrame(step);
     }
   }
-  hide() { cancelAnimationFrame(this.raf); this.el.classList.add("hidden"); this.kind = null; }
+  hide() { cancelAnimationFrame(this.raf); cancelAnimationFrame(this.xpRaf); this.el.classList.add("hidden"); this.kind = null; }
   get visible() { return !this.el.classList.contains("hidden"); }
   get isDeathCard() { return this.visible && this.kind === "died"; }
 }
