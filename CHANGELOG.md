@@ -5,6 +5,10 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+- Fix: on desktop the mouse is captured again whenever a panel (trade, note, journal, settings, pause...) closes; central `engine/pointerLock.ts` re-acquires on close or the next click/key, with a small "Click to look around" hint if the browser refuses. New e2e/pointerlock.mjs.
+
 ## [0.7.0] - 2026-12-19
 
 Gemini authored the phone-bugs, hud-calm and combat-feedback work (branches merged and reviewed by Claude).

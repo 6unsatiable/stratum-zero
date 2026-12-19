@@ -1,3 +1,4 @@
+import { PointerLock } from "../engine/pointerLock";
 import * as THREE from "three";
 import {
   ACHIEVEMENTS as SERVER_ACHS, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, pushMultiplier, themeFor, worldToCell,
@@ -126,7 +127,7 @@ export class Game {
   private deathCard = false;
   private modalReturn: HTMLElement | null = null;
   private specLatch = 0;
-  private lockHint = h("div", { class: "lockhint hidden" }, h("b", null, "CLICK TO CAPTURE MOUSE"), h("span", null, "Esc to release - F to toggle headlamp"));
+  private lockHint = h("div", { class: "lockhint hidden" }, h("b", null, "Click to look around"));
   private connBanner = h("div", { class: "connbanner hidden" });
   private pauseBtn = h("button", { class: "pausebtn hidden", type: "button", "aria-label": "Pause" }, "II");
   private dust = h("div", { class: "dustfog" });
@@ -204,6 +205,7 @@ export class Game {
   private fps = 60; private lastFrame = performance.now();
   private tAbs = 0;
   private lockWanted = false;
+  private plock!: PointerLock;
   private auto: { path: Array<[number, number]>; i: number } | null = null;
   private autoMode: "exit" | null = null;
   private frameCount = 0;
@@ -220,6 +222,8 @@ export class Game {
     this.renderer = new Renderer(canvas);
     this.camera = this.renderer.createCamera();
     this.input = new Input({ element: canvas });
+    this.plock = new PointerLock(canvas, this.input, () => this.wantsLock(), (show) => this.lockHint.classList.toggle("hidden", !show), !isMobileDevice);
+    (window as unknown as { __plock?: PointerLock }).__plock = this.plock;
     this.audio.attachUnlock();
     installFullscreen(() => this.mode !== "hub" || this.joining || !!this.roomCode);
     setItemIconResolver(itemIconHtml);
@@ -699,7 +703,7 @@ export class Game {
     this.hud.floorCard(m.floor, biome, (m.mode === "daily" ? `DAILY ${m.dailyId} - ` : m.mode === "endless" ? "ENDLESS - " : m.final ? "THE BOTTOM - " : "") + (m.breaker ? (m.hasElevator ? "Restore the elevator breaker" : "Restore the breaker to unlock the lift") : m.hasElevator ? "Find the Freight Elevator" : "Find the Descent Lift"));
     if (!first) this.hud.notice(`Floor ${m.floor}`, "info");
     this.hud.evolution(m.evo?.tier ?? m.tier ?? 0); // one-line flavour per tier change (carries no spawn info)
-    if (!isMobileDevice) { try { this.input.requestPointerLock(); } catch { /* needs a gesture */ } }
+    if (!isMobileDevice) { try { this.plock.acquire(); } catch { /* needs a gesture */ } }
     this.updateBlocking();
     if (first) this.finishLoading(m.floor);
   }
@@ -858,6 +862,11 @@ export class Game {
   // ───────────────────────── input / pause ─────────────────────────
   private get elevatorOpen() { return !!this.elevData?.open && performance.now() - this.elevAt < 3000 && this.mode === "run"; }
 
+  /** True when nothing intentionally holds the mouse: in a run with no panel/modal/overlay/pause open. */
+  private wantsLock() {
+    return this.mode === "run" && !this.uiBlock && !this.shell.screens.isCovered && !this.elevatorOpen && !this.tradeOpen && !this.trade.noteOpen && !this.shell.wheel.open && !this.deathCard && this.net.status !== "reconnecting";
+  }
+
   private updateBlocking() {
     const blocked = this.mode !== "run" || this.pause.visible || this.modal.isOpen || this.runEnd.visible || !!this.shell?.blocking;
     this.uiBlock = blocked;
@@ -878,7 +887,7 @@ export class Game {
   }
   private resume() {
     this.pause.show(false); this.modal.close(); this.updateBlocking();
-    if (!isMobileDevice) { this.lockWanted = true; try { this.input.requestPointerLock(); } catch { /* ignore */ } }
+    if (!isMobileDevice) { this.lockWanted = true; try { this.plock.acquire(); } catch { /* ignore */ } }
   }
 
   private onKey(e: KeyboardEvent) {
@@ -1080,8 +1089,7 @@ export class Game {
     if (self) this.trade.setWallet(self.banked, self.carried);
     this.leaveWarn.tick();
     this.pings = this.pings.filter((p) => p.until > performance.now());
-    const showHint = !isMobileDevice && !this.uiBlock && document.pointerLockElement !== this.canvas && !this.elevatorOpen && !this.tradeOpen && this.mode === "run" && !this.shell.wheel.open;
-    this.lockHint.classList.toggle("hidden", !showHint);
+    this.plock.tick(); // re-acquires the lock the moment no panel wants the mouse, and shows the hint if the browser refused
     if (this.net.status === "reconnecting" && this.reconnectAt && performance.now() - this.reconnectAt > 1200 && !this.shell.reconnect.visible) { this.shell.reconnect.show(); this.input.exitPointerLock(); this.updateBlocking(); }
     if (state === "dead" && !this.deathCard && !this.runEnd.visible && self) {
       this.deathCard = true; this.input.exitPointerLock();
