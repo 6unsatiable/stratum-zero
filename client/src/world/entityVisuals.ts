@@ -338,7 +338,10 @@ function glintTexture(): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; return t;
 }
 
-/** Lambert billboard material with emissive highlights (white chalk, eyes, searchlight stay visible in the dark while keeping ink bodies deep black). */
+/**
+ * Fail-safe for the intermittent "solid cream rectangle" report (P1, Gemini visual QA): the cut-out never depends on the alphaTest define alone. A sprite program that
+ * lacks USE_MAP (white * lamp colour = a lit cream quad) discards every fragment, and alpha < 0.3 is discarded explicitly after the map sample, so the worst case is an
+ * invisible sprite, never an opaque rectangle. Lambert billboard material with emissive highlights (white chalk, eyes, searchlight stay visible in the dark while keeping ink bodies deep black). */
 function spriteMaterial(): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ transparent: false, alphaTest: 0.3, fog: false, side: THREE.DoubleSide, emissive: 0x09090c });
   const glow = { value: 0.65 }, fade = { value: 1 };
@@ -347,7 +350,7 @@ function spriteMaterial(): THREE.MeshLambertMaterial {
     sh.uniforms.uGlow = glow; sh.uniforms.uFade = fade;
     // stipple fade (interleaved-gradient noise): no transparency, so no sorting / blending cost and it matches the dithered look
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uGlow;\nuniform float uFade;")
-      .replace("#include <alphatest_fragment>", "#include <alphatest_fragment>\n if (uFade < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > uFade) discard;")
+      .replace("#include <alphatest_fragment>", "#include <alphatest_fragment>\n#ifndef USE_MAP\n discard;\n#endif\n if (diffuseColor.a < 0.3) discard;\n if (uFade < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > uFade) discard;")
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * smoothstep(0.45, 0.88, dot(diffuseColor.rgb, vec3(0.333))) * uGlow + diffuseColor.rgb * 0.24 + vec3(0.005, 0.005, 0.007);");
   };
   m.customProgramCacheKey = () => "sprite";

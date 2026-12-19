@@ -5,6 +5,12 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- Monster sprites can no longer render as a solid cream rectangle: the sprite shader now discards explicitly on alpha < 0.3 and on a missing map instead of relying on the alphaTest define alone (worst case is an invisible sprite). New `node e2e/sprite-rect.mjs` check (sandbox, SwiftShader, every monster at 3/8/16 m, headlamp and palette on/off, hits, mutations, floor swaps, cold boots).
+- A stale "Floor N" toast no longer lingers under the new floor card after a quick floor jump.
+
 ## [0.8.1] - 2026-12-19
 
 Gemini authored the squad-hud-clasp, deep-biomes, monster-reveal-silhouette and banking-ceremony work (branches merged, wired and reviewed by Claude).

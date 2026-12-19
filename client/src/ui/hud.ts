@@ -231,6 +231,11 @@ export class Hud {
     this.toasts.append(d);
     this.activeToast = { el: d, text: next.text, left: this.mobile ? 2.8 : 4.2, fading: false, crit: next.kind === "warn" };
   }
+  /** Drop the previous floor-change toast (queued or on screen) so a quick floor jump never shows a stale "Floor N" under the new floor card. */
+  dropFloorNotices() {
+    this.toastQueue = this.toastQueue.filter((q) => !/^Floor \d+$/.test(q.text));
+    if (this.activeToast && /^Floor \d+$/.test(this.activeToast.text)) { this.activeToast.el.remove(); this.activeToast = null; }
+  }
   get queuedToasts() { return this.toastQueue.length; }
   get currentToastText() { return this.activeToast?.text ?? null; }
   /** Reticle target bar (null hides it). Change-detected; call every frame with the aimed shared enemy, or null. */

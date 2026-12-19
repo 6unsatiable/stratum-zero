@@ -749,7 +749,7 @@ export class Game {
     this.yaw = this.openingYaw(level, m.spawn[0], m.spawn[2]); this.pitch = 0; this.acc = 0; this.auto = null;
     this.camera.position.set(m.spawn[0], EYE_HEIGHT, m.spawn[2]);
     this.hud.floorCard(m.floor, biome, (m.mode === "daily" ? `DAILY ${m.dailyId} - ` : m.mode === "endless" ? "ENDLESS - " : m.final ? "THE BOTTOM - " : "") + (m.breaker ? (m.hasElevator ? "Restore the elevator breaker" : "Restore the breaker to unlock the lift") : m.hasElevator ? "Find the Freight Elevator" : "Find the Descent Lift"));
-    if (!first) this.hud.notice(`Floor ${m.floor}`, "info");
+    if (!first) { this.hud.dropFloorNotices(); this.hud.notice(`Floor ${m.floor}`, "info"); }
     this.hud.evolution(m.evo?.tier ?? m.tier ?? 0); // one-line flavour per tier change (carries no spawn info)
     if (!isMobileDevice) { try { this.plock.acquire(); } catch { /* needs a gesture */ } }
     this.updateBlocking();
