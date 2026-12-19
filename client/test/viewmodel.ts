@@ -35,5 +35,16 @@ for (const id of [null, ...Object.keys(ITEMS)]) {
 const m = buildItemModel("rivet_gun_plus", { overlay: true });
 check(m.group.children.length > 4 && !!m.muzzle, "rivet_gun_plus has its own model");
 m.dispose();
+// overlay materials are unlit + vertexColors: a mesh without a baked colour attribute renders pure black (scrap_copper regression)
+for (const id of Object.keys(ITEMS)) {
+  const im = buildItemModel(id, { overlay: true });
+  im.group.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const mt = mesh.material as THREE.MeshBasicMaterial;
+    if (mt.vertexColors) check(!!mesh.geometry.getAttribute("color"), `${id}: overlay mesh has baked vertex colours`);
+  });
+  im.dispose();
+}
 if (fails) { console.error(fails, "failures"); process.exit(1); }
 console.log("viewmodel tests ok");
