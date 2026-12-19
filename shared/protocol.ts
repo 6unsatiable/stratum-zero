@@ -15,7 +15,11 @@ export type FxKind =
   // enemies batch (additive). den_tell: pos=den, value=ms of tell left. den_open: pos=den, value=variant 0..3 (0 locker, 1 vent, 2 doorway, 3 dead end), text=den id.
   // jolt: pos=occupant face, value=intensity 0..1 (already scaled for the viewer's scare pref), text="hit"|"miss" (hit = the viewer landed melee on it).
   // mon_death: pos, value=yaw, text=archetype id (client plays the death ghost). peek_hint: pos=edge of a peeking monster, value=ms visible.
-  | "den_tell" | "den_open" | "jolt" | "mon_death" | "peek_hint";
+  | "den_tell" | "den_open" | "jolt" | "mon_death" | "peek_hint"
+  // soul hook (docs/SOUL_HOOKS.md). radio: BROADCAST, text = RadioId (shared/soulEvents.ts), an honest fact every player could verify, no pos.
+  | "radio"
+  // grounded (A8): to the players in a Reality Check that dissolved a fake only; verified (A8): broadcast, pos = a REAL shared threat, value = ms it stays marked. No entity ids.
+  | "grounded" | "verified";
 
 /** Per-viewer scare setting: 0 full, 1 soft, 2 off. Server clamps; "off" means the Occupant never arms near that player. */
 export type ScarePref = 0 | 1 | 2;
@@ -68,7 +72,9 @@ export interface ItemView {
 /** Per-viewer item list delta. Ids only ever refer to items already in that viewer's own list. */
 export interface ItemDelta { add?: ItemView[]; upd?: ItemView[]; del?: string[] }
 export type StatusTag = "gas" | "masked" | "flooded" | "lamp" | "warded" | "blackout" | "smoke";
-export type EventKind = "blackout" | "whisper_storm" | "power_flicker" | "mini_boss" | "ambush" | "tremor" | "lull" | "swell";
+export type EventKind = "blackout" | "whisper_storm" | "power_flicker" | "mini_boss" | "ambush" | "tremor" | "lull" | "swell"
+  /** soul hook: Held Breath guaranteed calm begins (ms = its length), broadcast, carries no private data */
+  | "held_breath";
 
 // ───────────── Client -> Server ─────────────
 export type ClientMsg =
@@ -171,5 +177,5 @@ export type ServerMsg =
   | { t: "trade_state"; open: boolean; kind?: "trader" | "bench" | "altar"; stock?: TradeLine[]; cash: number; /** why a panel closed or an action failed (toast text) */ note?: string }
   | { t: "notice"; text: string }
   /** Room pause state. on=true: the world is frozen (no snapshots). `until` = ms left before the auto-resume (0 = none, solo). `left` = pauses the pauser has left on this floor. `cd` = resume countdown ms left while still frozen (absent = not resuming). on=false: simulation continues. */
-  | { t: "paused"; on: boolean; by: string; byId: string; until: number; left: number; cd?: number }
+  | { t: "paused"; on: boolean; by: string; byId: string; until: number; left: number; cd?: number; /** who stopped the room (present while on=true): drives the "someone stopped for you" caption; `by`/`byId` stay for older clients */ pausedBy?: { id: string; name: string } }
   | { t: "pong_keepalive"; ts: number };

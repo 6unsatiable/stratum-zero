@@ -26,6 +26,7 @@ import { RunMeta } from "../systems/runMeta";
 import { OccupantSystem } from "../systems/occupant";
 import { MidrunRuntime } from "../systems/midrun";
 import { RoomPause } from "../systems/roomPause";
+import { SoulHook } from "../systems/soulHook";
 import { resolveRunMutators, roomTuning, startMutators, tickMutators } from "../systems/mutatorRuntime";
 import { endFloorEvolution, evoInfoFor, prepareFloorEvolution, resetEvolution, sampleEvolution } from "../systems/evolution";
 import { runRewardsFor, setLoadout } from "../accounts/progression";
@@ -79,6 +80,8 @@ export class GameRoom {
   readonly world = new FloorState(this);
   readonly director = new Director(this);
   readonly meta = new RunMeta(this);
+  /** Soul hook: radio lines / Grounded / Verified (systems/soulHook.ts). */
+  readonly soul = new SoulHook(this);
   /** P4: the Occupant jump-scare entity + dens. P17: trader / bench / altar runtime. */
   readonly occupant = new OccupantSystem(this);
   readonly midrun = new MidrunRuntime(this);
@@ -411,7 +414,7 @@ export class GameRoom {
       this.resumeCollapse = null;
     }
     this.elevatorOpen = false; this.elevatorDirty = true; this.leaveReq = null;
-    this.director.reset();
+    this.director.reset(); this.soul.reset();
     startMutators(this); // P6
     this.meta.floorReached(this.floor);
 

@@ -5,6 +5,13 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Under the hood (Soul A0, no visible change yet)
+- Soul hook: `shared/soulEvents.ts` defines the typed soul events (floor_start, pickup, check_*, clasp, lift_*, lamp_low, collapse, foreman_roar, blackout, paused, resumed, run_end, teammate_down, radio, ...), the local context (lucidity band, Scares level, floor, theme, solo or party, teammates nearby) and a pure `quiet()` that implements the ENEMIES.md "never while" gates. The client dispatcher (`client/src/game/soul.ts`) is a data-driven consumer of the new copy tables (`shared/barks.ts`, `dispatchLines.ts`, `banter.ts`, `memos.ts`, `epitaphs.ts`, `tips.ts`, `microcopy.ts`, stubs with three sample lines each): it applies the Scares setting, the quiet gates and cooldowns, and hands one line to a sink. `docs/SOUL_HOOKS.md` is the API.
+- Server: honest, public `radio` fx (floor open, collapse 50/25/10 percent, Foreman loose, blackout; one per floor, no positions, no private data) and `pausedBy` on the pause broadcast (who stopped the room, for the "someone stopped for you" caption).
+- Copy lint `shared/soulCopy.test.ts` (banned words from the tone bible, word limits, unique ids, second-person intrusive lines) runs in `npm run test -w shared`; new tests `shared/soulEvents.test.ts`, `client/src/game/soul.test.ts`, `server/test/soul.ts`.
+
 ## [0.8.0] - 2026-12-19
 
 Gemini authored the rank-recap, impact-audio, blackout-foreman, loot-contracts and dread-card-art work (branches merged and reviewed by Claude).
