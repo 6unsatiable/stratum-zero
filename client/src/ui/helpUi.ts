@@ -2,10 +2,19 @@ import { h, clear } from "./dom";
 import { keyLabel, prefs } from "../game/prefs";
 import { isMobileDevice } from "../engine/device";
 
+const STYLE_ID = "p9-help-css";
+function ensureStyle() {
+  if (document.getElementById(STYLE_ID)) return;
+  const st = document.createElement("style"); st.id = STYLE_ID;
+  st.textContent = ".help .set-tabs .tab{min-height:44px}.help .rules p{margin:.55em 0}.help .rules .chalk{display:inline-block;border-bottom:2px solid #d8cfb4;padding:0 .15em}";
+  document.head.append(st);
+}
+
 /** Controls reference (desktop, touch, gamepad) and a one-page rules primer. Desktop keys reflect the player's own bindings. */
 type Tab = "desktop" | "touch" | "pad" | "rules";
 
 export function helpPanel(start?: Tab): HTMLElement {
+  ensureStyle();
   let cur: Tab = start ?? (isMobileDevice ? "touch" : "desktop");
   const tabs = h("div", { class: "set-tabs", role: "tablist" });
   const body = h("div", { class: "help-body" });
@@ -19,7 +28,7 @@ export function helpPanel(start?: Tab): HTMLElement {
     table([
       ["Move", `${k(b.forward)} | ${k(b.left)} | ${k(b.back)} | ${k(b.right)}`], ["Look", "Mouse (click to capture)"], ["Sprint", k(b.sprint)], ["Crouch (stealth)", `${k(b.crouch)} | L-Ctrl`],
       ["Headlamp", k(b.lamp)], ["Primary: swing or fire", "Left mouse"], ["Reality Check (hold)", "Right mouse"], ["Interact, loot, revive", k(b.interact)],
-      ["Use item (flare, pills, kit)", k(b.use)], ["Drop held item (Shift: newest pack item)", k(b.drop)], ["Hotbar", `${k(b.slot1)} | ${k(b.slot2)} | ${k(b.slot3)} | ${k(b.slot4)} | Scroll`],
+      ["Use item (flare, pills, kit)", k(b.use)], [`Drop held item (${k("ShiftLeft")}+${k(b.drop)}: newest pack item)`, k(b.drop)], ["Hotbar", `${k(b.slot1)} | ${k(b.slot2)} | ${k(b.slot3)} | ${k(b.slot4)} | Scroll`],
       ["Ping a location", k(b.ping)], ["Quick-chat wheel (hold)", k(b.chat)], ["Squad scoreboard (hold)", k(b.scoreboard)],
       ["Elevator: Bank, Push, Extract", "B | N | X"], ["Pause", "Esc"],
     ]),
@@ -31,7 +40,7 @@ export function helpPanel(start?: Tab): HTMLElement {
       h("div", { class: "phone" },
         box("p-stick", "Move\n(push to the rim to sprint)"), box("p-look", "Drag anywhere on this side\nto look"), box("p-prim", "Hit / fire"), box("p-eye", "Reality\nCheck"),
         box("p-int", "Interact"), box("p-lamp", "Lamp"), box("p-crouch", "Crouch"), box("p-hot", "Hotbar: tap to select, tap again to use"), box("p-pause", "II")),
-      table([["Hit or fire", "Big button"], ["Reality Check", "Eye button (hold)"], ["Interact, loot, revive", "Hand button (appears when needed)"], ["Use selected item", "Tap the selected slot again"], ["Drop item", "Drop button by the hotbar, or long-press a slot"],
+      table([["Hit or fire", "Big button"], ["Reality Check", "Eye button (hold)"], ["Interact, loot, revive", "Hand button (appears when needed)"], ["Use selected item", "Tap the selected slot again"], ["Drop item", "Drop button by the hotbar, or long-press a slot (hold to drop the whole stack)"],
         ["Ping or quick-chat", "Speech button near the top"], ["Squad scoreboard", "Tap the roster"], ["Pause", "II button"]]),
       h("div", { class: "hint" }, "Left-handed layout and button size are in Settings > Controls."));
   };
@@ -47,6 +56,9 @@ export function helpPanel(start?: Tab): HTMLElement {
     h("p", null, h("b", null, "Loot and the lift. "), "Fill your pack and reach a Freight Elevator on even floors. Bank sends loot up safely, Push descends for a better multiplier, Extract ends the run and pays out. If the squad wipes only banked loot comes home."),
     h("p", null, h("b", null, "Down and revived. "), "A downed miner has 45 seconds. A teammate with a Med Kit can stabilise them. Dead miners drop their unbanked pack as a crate; carry it to the next lift."),
     h("p", null, h("b", null, "The Foreman. "), "When the structure gives out, he comes. He cannot be killed. Run for the lift."),
+    h("p", null, h("b", null, "Dropping things. "), `Press ${keyLabel(prefs.data.bindings.drop)} to drop the item in your hand (${keyLabel("ShiftLeft")}+${keyLabel(prefs.data.bindings.drop)} drops the newest pack item). Dropped items stay on the floor for the squad, and carried loot you drop is not banked.`),
+    h("p", null, h("b", null, "Things that learn. "), "Deeper floors bring warped monsters: a ", h("span", { class: "chalk" }, "chalk underline"), " under a target's health bar marks an elite or apex. Each new variant you meet is written into the journal with a tip on how to beat it."),
+    h("p", null, h("b", null, "Dens and the Occupant. "), "Faint scratching from a locker, vent or doorway means something is waiting inside. It never hurts you and it guards a reward. Settings > Access > Scares: Full, Soft (gentler), or Off (dens are plain caches)."),
     h("p", null, h("b", null, "Talk. "), "The server shows each miner a slightly different mine. Ping, use the quick-chat wheel, and ask: do you see that?"));
 
   const defs: Array<[Tab, string, () => HTMLElement]> = [["desktop", "Keyboard", desktop], ["touch", "Touch", touch], ["pad", "Gamepad", pad], ["rules", "Rules", rules]];

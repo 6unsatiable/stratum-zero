@@ -6,6 +6,17 @@
 
 export type ActionId = "forward" | "back" | "left" | "right" | "sprint" | "crouch" | "lamp" | "interact" | "use" | "ping" | "chat" | "scoreboard" | "slot1" | "slot2" | "slot3" | "slot4" | "drop";
 export type ColorMode = "off" | "deuteranopia" | "protanopia" | "tritanopia" | "mono";
+/** Scares: 0 full, 1 soft, 2 off. Mirrors shared `ScarePref`; the server applies it per player (`prefs` message + `join.scare`). */
+export type ScareLevel = 0 | 1 | 2;
+export const SCARE_LABELS: readonly string[] = ["Full", "Soft", "Off"];
+export const SCARE_HELP: readonly string[] = [
+  "The mine as designed, jump scares included.",
+  "Jump scares are gentler: shorter drain, slower hits, no flash or camera punch.",
+  "Nothing lunges at you. Dens become plain supply caches.",
+];
+/** Anything unknown becomes Full (0): never silently soften or disable scares from corrupt data. */
+export const normScare = (v: unknown): ScareLevel => (v === 1 || v === 2 ? v : 0);
+
 export type CaptionMode = "off" | "hallucinations" | "all";
 
 export const ACTIONS: Array<{ id: ActionId; label: string }> = [
@@ -31,6 +42,7 @@ export interface Prefs {
   reducedFlicker: boolean; reducedShake: boolean; captions: CaptionMode; colorMode: ColorMode; textScale: number;
   sprintToggle: boolean; crouchHold: boolean; realityToggle: boolean; hints: boolean; highContrast: boolean;
   // onboarding / flags
+  scare: ScareLevel; /** true once the player picked a Scares level themselves (so onboarding never overrides it) */ scareChosen: boolean;
   photoAck: boolean; tutorialDone: boolean; hintsSeen: string[]; seenTitleIntro: boolean;
 }
 
@@ -41,6 +53,7 @@ export const DEFAULT_PREFS: Prefs = {
   invertY: false, leftHanded: false, buttonSize: 1, gamepadSens: 1, gamepadDeadzone: 0.18, bindings: { ...DEFAULT_BINDINGS },
   reducedFlicker: false, reducedShake: false, captions: "hallucinations", colorMode: "off", textScale: 1,
   sprintToggle: false, crouchHold: false, realityToggle: false, hints: true, highContrast: false,
+  scare: 0, scareChosen: false,
   photoAck: false, tutorialDone: false, hintsSeen: [], seenTitleIntro: false,
 };
 
@@ -64,6 +77,7 @@ function load(): Prefs {
     colorMode: cm === "deuteranopia" || cm === "protanopia" || cm === "tritanopia" || cm === "mono" ? cm : "off",
     textScale: num(raw.textScale, 0.85, 1.5, 1), sprintToggle: bool(raw.sprintToggle, false), crouchHold: bool(raw.crouchHold, false),
     realityToggle: bool(raw.realityToggle, false), hints: bool(raw.hints, true), highContrast: bool(raw.highContrast, false),
+    scare: normScare(raw.scare), scareChosen: bool(raw.scareChosen, false),
     photoAck: bool(raw.photoAck, false), tutorialDone: bool(raw.tutorialDone, false), seenTitleIntro: bool(raw.seenTitleIntro, false),
     hintsSeen: Array.isArray(raw.hintsSeen) ? raw.hintsSeen.filter((x): x is string => typeof x === "string").slice(0, 200) : [],
   };
@@ -72,7 +86,25 @@ function load(): Prefs {
 class PrefStore {
   data: Prefs = load();
   private subs = new Set<(p: Prefs) => void>();
-  save() { try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* private mode */ } this.subs.forEach((f) => f(this.data)); }
+  private prevAck = this.data.photoAck;
+  private scareSubs = new Set<(s: ScareLevel) => void>();
+  /** Listen for Scares changes (the game sends `prefs` from here). Not fired on load: send `prefs.data.scare` in `join`. */
+  onScare(f: (s: ScareLevel) => void) { this.scareSubs.add(f); return () => { this.scareSubs.delete(f); }; }
+  /** Player-chosen Scares level (Settings). */
+  setScare(v: ScareLevel) {
+    const n = normScare(v), changed = n !== this.data.scare;
+    this.data.scare = n; this.data.scareChosen = true; this.save();
+    if (changed) this.scareSubs.forEach((f) => f(n));
+  }
+  save() {
+    // The first-launch photosensitivity screen's "Reduce flashing and shake" button sets both reduce flags together with photoAck:
+    // treat that as choosing Soft scares, unless the player already picked a level.
+    if (!this.prevAck && this.data.photoAck) {
+      if (this.data.reducedFlicker && this.data.reducedShake && !this.data.scareChosen && this.data.scare === 0) { this.data.scare = 1; queueMicrotask(() => this.scareSubs.forEach((f) => f(1))); }
+    }
+    this.prevAck = this.data.photoAck;
+    try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* private mode */ } this.subs.forEach((f) => f(this.data));
+  }
   subscribe(f: (p: Prefs) => void) { this.subs.add(f); return () => { this.subs.delete(f); }; }
   set<K extends keyof Prefs>(k: K, v: Prefs[K]) { this.data[k] = v; this.save(); }
   bind(action: ActionId, code: string) {

@@ -61,3 +61,17 @@ Loot values bake the floor multiplier into `InventorySlot.value`.
 * Mid-run achievement toasts skip anything the account already owns (`RunMeta.checkAchievements`).
 * A saved run (`RunSave`) remembers its mode and daily id, so Resume continues a Daily/Endless run in the same mode.
 * Daily runs: host sends `start { mode: "daily" }`; seed is `dailySeed(dailyId())` (UTC date). `endless` and `normal` use random seeds.
+
+## Evolving monsters, dens and the Scares setting
+
+Spawns now roll mutations by evolution tier (see `docs/ENEMIES.md` for the table, caps and the Occupant fairness contract). What this layer adds to the data and UI:
+
+| Piece | Where | Notes |
+| :-- | :-- | :-- |
+| Snapshot `mu` / `el` / `tl` | `shared/protocol.ts` | mutation bitmask, elite (1) / apex (2), tell ms (50 ms steps); omitted when 0 |
+| `floor_init.evo` | server -> client | `{ tier, rank }`, flavour line on tier change only |
+| `bestiary.mut` | server -> client | mutation idx newly seen or killed; the journal stores it per archetype (`muts`, `apex`) |
+| Dens | `shared/dens.ts` (deterministic from the floor seed) | visible decoys on every floor, so an armed den cannot be told apart |
+| Scares | `prefs.scare` -> `{ t: "prefs" }` and `join.scare` | 0 Full, 1 Soft, 2 Off; applied per player on the server |
+| Journal | Variants row per creature, plus the Occupant card | locked variants show `?`; no spawn info leaks before you have met it |
+| Help | Rules tab | drop key, elite mark, dens and Scares explained |

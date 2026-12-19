@@ -1,5 +1,5 @@
 import { ACHIEVEMENTS as SERVER_ACHIEVEMENTS, type EnemyId, type JournalData as ServerJournal, type ProfileData } from "@stratum/shared";
-import { ACH_BY_ID, ACHIEVEMENTS, BEASTS, MINE_LOGS } from "./lore";
+import { ACH_BY_ID, ACHIEVEMENTS, BEASTS, MINE_LOGS, type BeastEntry } from "./lore";
 
 /**
  * Journal: bestiary discoveries, recovered mine logs, achievements. Guests: persisted in localStorage. Signed in: the data
@@ -8,7 +8,56 @@ import { ACH_BY_ID, ACHIEVEMENTS, BEASTS, MINE_LOGS } from "./lore";
  * The server may also push `{ t: "achievement" }` / `{ t: "bestiary" }` messages once the content agent adds them to the
  * protocol; `onServerMsg` accepts them structurally (no type dependency) and merges them in.
  */
-export interface SeenRec { count: number; first: number; floor: number; kills?: number }
+export interface SeenRec { count: number; first: number; floor: number; kills?: number; /** mutation idxs seen or killed */ muts?: number[]; /** apex kills */ apex?: number }
+
+/**
+ * Mutation display table, mirroring the wire ids of enemies.md 3.3 (idx = wire id, append-only). Display copy only: behaviour is
+ * server-side. TODO(P1): once shared/evolution `MUTATIONS` is exported, derive this from it.
+ */
+export interface MutationInfo { idx: number; id: string; name: string; arch: EnemyId[]; minFloor: number; blurb: string }
+export const MUTATION_INFO: readonly MutationInfo[] = [
+  { idx: 1, id: "slag", name: "Slag", arch: ["static_husk"], minFloor: 4, blurb: "Ember seams, a furnace crackle. Tougher and slower; barely flinches. Back off and keep moving." },
+  { idx: 2, id: "howler", name: "Howler", arch: ["static_husk", "spiral_hound"], minFloor: 5, blurb: "Throws its head back and shrieks, pulling the nearest walkers to the sound. Stagger it before it finishes." },
+  { idx: 3, id: "lampwise", name: "Lampwise", arch: ["static_husk", "grinning_man"], minFloor: 6, blurb: "Learns your lamp. After two scares it stops flinching from the light and goes around it." },
+  { idx: 4, id: "flanker", name: "Flanker", arch: ["spiral_hound"], minFloor: 4, blurb: "Hounds that split and come at you from two directions. Hold a corridor with one way in." },
+  { idx: 5, id: "sniffer", name: "Sniffer", arch: ["spiral_hound"], minFloor: 5, blurb: "Checks the places you hide. Its growl comes sooner; do not use the same hiding spot twice." },
+  { idx: 6, id: "ashen", name: "Ashen", arch: ["spiral_hound"], minFloor: 8, blurb: "Smoke-dark and fast, always growls first. Fragile if you can land a hit." },
+  { idx: 7, id: "patient", name: "Patient", arch: ["mimic"], minFloor: 4, blurb: "Silent stalker that waits for you to be alone. Stay within sight of the squad." },
+  { idx: 8, id: "ceilingborn", name: "Ceilingborn", arch: ["mimic"], minFloor: 6, blurb: "Crawls the ceiling and drops. Listen for skittering overhead." },
+  { idx: 9, id: "hollow", name: "Hollow", arch: ["grinning_man"], minFloor: 4, blurb: "Freezes while watched, sprints when not. Never turn your back on it." },
+  { idx: 10, id: "gaunt", name: "Gaunt", arch: ["shadow_tall"], minFloor: 5, blurb: "Thin and quick, hunts only the lamp-lit and the standing. Crouch and douse your lamp." },
+  { idx: 11, id: "fluent", name: "Fluent", arch: ["mimic"], minFloor: 7, blurb: "Imitates a squadmate's ping to lure you. Confirm with your squad before you follow a mark." },
+];
+export const mutationsFor = (arch: EnemyId): MutationInfo[] => MUTATION_INFO.filter((m) => m.arch.includes(arch));
+/** Variant row for a bestiary card: how many of the creature's mutations have been seen, with chalk-tag data ("?" for locked ones). */
+export function variantSummary(arch: EnemyId, seen: readonly number[] | undefined): { found: number; total: number; tags: Array<{ idx: number; label: string; blurb: string; known: boolean }> } {
+  const set = new Set(seen ?? []);
+  const all = mutationsFor(arch);
+  const tags = all.map((m) => { const known = set.has(m.idx); return { idx: m.idx, label: known ? m.name : "?", blurb: known ? m.blurb : "Not yet seen.", known }; });
+  return { found: tags.filter((t) => t.known).length, total: all.length, tags };
+}
+/** One-line flavour shown when the evolution tier changes (floor_init.evo). Tier 0 is silent. */
+export const EVO_FLAVOUR: readonly (string | null)[] = [null, "The dark is learning.", "They remember where you hide.", "Nothing here is new to them.", "Endless."];
+export function evoNotice(tier: number, prev: number | undefined): string | null {
+  if (!Number.isInteger(tier) || tier < 1 || tier > 4 || tier === prev) return null;
+  return EVO_FLAVOUR[tier] ?? null;
+}
+
+/** The Occupant has no card in lore.ts (not ours to edit), so the journal carries its own. Shown after the base bestiary. */
+export const OCCUPANT_BEAST: BeastEntry = {
+  id: "occupant", name: "The Occupant", alias: "The Tenant", reality: "Shared",
+  motif: "A pale, over-long figure folded into a locker or a ceiling vent. No eyes. A hairline mouth. Gloves too white for this mine.",
+  lore: [
+    "Someone scratched a tally inside the locker door. It stops mid-row. The last row is wet.",
+    "It does not hurt you. The ones who came back all said the same: it only wanted to be seen, and it waited until they were certain they were alone.",
+    "Whatever it guards is real. Take it, and leave before your heart settles.",
+  ],
+  counter: ["It never takes your health. The fright is the point, and something always waits inside the den.", "A faint scratching means a den is near. Back off and it stays shut.", "Set Scares to Soft or Off in Settings > Access and it will not lunge, or will not wake at all."],
+  hint: "Scratching behind a locker or vent? Something is in there. It will not hurt you.",
+  danger: 2,
+  tell: "Faint scratching and a breath from a locker, vent or doorway, a second before it opens.",
+};
+export const JOURNAL_BEASTS: readonly BeastEntry[] = [...BEASTS, OCCUPANT_BEAST];
 interface JournalData {
   seen: Partial<Record<EnemyId, SeenRec>>;
   logs: string[];
@@ -16,13 +65,14 @@ interface JournalData {
   progress: Record<string, number>;
 }
 const KEY = "stratum-zero/journal/v1";
-const BEAST_IDS = new Set<string>(BEASTS.map((b) => b.id));
+const BEAST_IDS = new Set<string>([...BEASTS.map((b) => b.id), "occupant"]);
+const cleanMuts = (v: unknown): number[] | undefined => Array.isArray(v) ? [...new Set(v.filter((x): x is number => Number.isInteger(x) && x >= 1 && x <= 30))].sort((a, b) => a - b) : undefined;
 
 function load(): JournalData {
   const d: JournalData = { seen: {}, logs: [], ach: {}, progress: {} };
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<JournalData>;
-    if (raw.seen && typeof raw.seen === "object") for (const [k, v] of Object.entries(raw.seen)) if (BEAST_IDS.has(k) && v && typeof v.count === "number") d.seen[k as EnemyId] = { count: v.count, first: Number(v.first) || 0, floor: Number(v.floor) || 1, kills: typeof v.kills === "number" ? v.kills : undefined };
+    if (raw.seen && typeof raw.seen === "object") for (const [k, v] of Object.entries(raw.seen)) if (BEAST_IDS.has(k) && v && typeof v.count === "number") d.seen[k as EnemyId] = { count: v.count, first: Number(v.first) || 0, floor: Number(v.floor) || 1, kills: typeof v.kills === "number" ? v.kills : undefined, muts: cleanMuts(v.muts), apex: typeof v.apex === "number" && v.apex > 0 ? v.apex : undefined };
     if (Array.isArray(raw.logs)) d.logs = raw.logs.filter((x): x is string => typeof x === "string" && MINE_LOGS.some((l) => l.id === x));
     if (raw.ach && typeof raw.ach === "object") for (const [k, v] of Object.entries(raw.ach)) if (v && typeof v.at === "number") d.ach[k] = { at: v.at };
     if (raw.progress && typeof raw.progress === "object") for (const [k, v] of Object.entries(raw.progress)) if (typeof v === "number" && Number.isFinite(v)) d.progress[k] = v;
@@ -69,7 +119,7 @@ class Journal {
     for (const [id, e] of Object.entries(career.bestiary)) {
       if (!e || !BEAST_IDS.has(id) || !(e.seen || e.kills > 0)) continue;
       const j = blob?.seen[id];
-      fresh.seen[id as EnemyId] = { count: Math.max(1, j?.count ?? 1), first: j?.first ?? 0, floor: j?.floor ?? 1, kills: e.kills > 0 ? e.kills : undefined };
+      fresh.seen[id as EnemyId] = { count: Math.max(1, j?.count ?? 1), first: j?.first ?? 0, floor: j?.floor ?? 1, kills: e.kills > 0 ? e.kills : undefined, muts: cleanMuts(e.muts), apex: e.apex && e.apex > 0 ? e.apex : undefined };
     }
     for (const [id, j] of Object.entries(blob?.seen ?? {})) if (BEAST_IDS.has(id) && !fresh.seen[id as EnemyId]) fresh.seen[id as EnemyId] = { count: Math.max(1, j.count), first: j.first, floor: j.floor };
     for (const id of career.achievements) fresh.ach[id] = { at: 0 };
@@ -79,7 +129,7 @@ class Journal {
       for (const l of cur.logs) if (!fresh.logs.includes(l)) fresh.logs.push(l);
       for (const [k, v] of Object.entries(cur.ach)) fresh.ach[k] ??= v;
       for (const [k, v] of Object.entries(cur.progress)) fresh.progress[k] = Math.max(fresh.progress[k] ?? 0, v);
-      for (const [k, r] of Object.entries(cur.seen)) { const f = fresh.seen[k as EnemyId]; if (!f && r) fresh.seen[k as EnemyId] = r; else if (f && r) { f.count = Math.max(f.count, r.count); f.kills = Math.max(f.kills ?? 0, r.kills ?? 0) || undefined; } }
+      for (const [k, r] of Object.entries(cur.seen)) { const f = fresh.seen[k as EnemyId]; if (!f && r) fresh.seen[k as EnemyId] = r; else if (f && r) { f.count = Math.max(f.count, r.count); f.kills = Math.max(f.kills ?? 0, r.kills ?? 0) || undefined; f.muts = cleanMuts([...(f.muts ?? []), ...(r.muts ?? [])]); f.apex = Math.max(f.apex ?? 0, r.apex ?? 0) || undefined; } }
     }
     this.data = fresh; this.bound = true;
     this.subs.forEach((f) => f());
@@ -140,6 +190,16 @@ class Journal {
     this.save();
   }
 
+  /** Record a mutation idx seen or killed on an archetype (`bestiary.mut`). Unknown / out-of-range idxs are ignored. */
+  noteMutation(id: EnemyId, mut: number) {
+    if (!Number.isInteger(mut) || mut < 1 || mut > 30) return;
+    const r = this.data.seen[id] ?? (this.data.seen[id] = { count: 1, first: Date.now(), floor: 1 });
+    if (r.muts?.includes(mut)) return;
+    r.muts = cleanMuts([...(r.muts ?? []), mut]); this.save();
+  }
+  /** Mutations known for an archetype (sorted idxs). */
+  mutationsSeen(id: EnemyId): number[] { return this.data.seen[id]?.muts ?? []; }
+
   /** Record a creature kill reported by the server (`bestiary` message with how: "killed"). */
   noteKill(id: EnemyId) {
     const r = this.data.seen[id] ?? (this.data.seen[id] = { count: 1, first: Date.now(), floor: 1 });
@@ -160,6 +220,7 @@ class Journal {
       const id = (typeof o.archetype === "string" ? o.archetype : o.id) as string;
       if (!BEAST_IDS.has(id)) return;
       if (o.how === "killed") this.noteKill(id as EnemyId); else this.noteSeen(id as EnemyId, typeof o.floor === "number" ? o.floor : 1);
+      if (typeof o.mut === "number") this.noteMutation(id as EnemyId, o.mut);
     }
   }
 
