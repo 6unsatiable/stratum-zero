@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqua
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { promises as fsp } from "node:fs";
 import { join } from "node:path";
-import { emptyJournal, emptyProfile, type CharacterConfig, type InventorySlot, type JournalData, type ProfileData, type RunMode } from "@stratum/shared";
+import { emptyJournal, emptyProfile, migrateProfile, type CharacterConfig, type InventorySlot, type JournalData, type LoadoutView, type ProfileData, type RunMode } from "@stratum/shared";
 
 /** Zero-dependency JSON file store for accounts + sessions. Atomic (tmp+rename), debounced, flushed on exit/SIGTERM. */
 
@@ -16,6 +16,8 @@ export interface AccountMeta {
   profile: ProfileData;
   /** Client-reported collectibles (mine logs, "c_*" achievements and counters). Cosmetic, shape-validated only. */
   journal: JournalData;
+  /** Equipped loadout (rank-gated by server/accounts/progression `setLoadout`); absent until first set. */
+  loadout?: LoadoutView;
 }
 
 export interface RunSave {
@@ -95,6 +97,7 @@ export class AccountStore {
 
   private index(a: Account) {
     a.meta.profile ??= emptyProfile(); a.meta.journal ??= emptyJournal(); // accounts saved before careers were persisted
+    migrateProfile(a.meta.profile); // pre-rank saves: xp = runs * 250
     this.accounts.set(a.id, a);
     this.byName.set(a.username.toLowerCase(), a.id);
     this.byKey.set(a.keyHash, a.id);

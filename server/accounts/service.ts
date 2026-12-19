@@ -1,5 +1,5 @@
 import { UPGRADES, sanitizeCharacterConfig, MAX_LUCIDITY, applyRunResult, type CharacterConfig, type InventorySlot, type RunMode, type RunStats, type ServerMsg } from "@stratum/shared";
-import { progressionFields } from "./progression";
+import { applyProgression, progressionFields, traitAllowed } from "./progression";
 import {
   AccountStore, emptyMeta, getStore, hashPassword, newAccountKey, sha256, verifyPassword,
   type Account, type AccountMeta, type RunSave,
@@ -76,7 +76,9 @@ export class AccountService {
   }
 
   setCharacter(meta: AccountMeta, raw: unknown, persist = true) {
-    meta.character = sanitizeCharacter(raw, meta.upgrades);
+    const ch = sanitizeCharacter(raw, meta.upgrades);
+    if (!traitAllowed(meta.profile, ch.trait)) ch.trait = meta.character && traitAllowed(meta.profile, meta.character.trait) ? meta.character.trait : "skeptic"; // trait unlocks are enforced server-side
+    meta.character = ch;
     if (persist) this.store.touch();
   }
 
@@ -131,6 +133,7 @@ export class AccountService {
         const res = applyRunResult(p.meta.profile, stats);
         p.meta.profile = res.profile;
         marks = res.newAchievements.map((x) => x.id);
+        p.meta.cash = Math.min(1e9, p.meta.cash + applyProgression(p, stats, marks, earned)); // xp / rank / unlocks / streak; achievement cash
       }
       this.store.touch();
     }
