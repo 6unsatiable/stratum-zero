@@ -190,6 +190,7 @@ body.mobile #ui .hud .roster { top: calc(var(--u) * 14); }
 .warn-icon { width: 2.6em; height: 2.6em; margin: .3em auto .6em; border: 3px solid var(--amber); transform: rotate(45deg); display: flex; align-items: center; justify-content: center; } .warn-icon span { transform: rotate(-45deg); color: var(--amber); font-size: 1.5em; line-height: 1; }
 .bcard em { display: none; } @media (min-width: 900px) { .bcard em { display: inline; } }
 .rstats.five { grid-template-columns: repeat(5, 1fr); } @media (max-width: 520px) { .rstats.five { grid-template-columns: 1fr 1fr 1fr; } }
+.rstats.six { grid-template-columns: repeat(3, 1fr); }
 .newmarks { display: flex; flex-direction: column; gap: .2em; padding: .4em; border: 2px solid #6a5410; background: #1d1807; } .newmarks b { color: var(--amber); }
 
 /* ───── HUD declutter (phones): one objective line, pack as a corner chip, small non-blocking tips, 44px touch targets ───── */

@@ -130,13 +130,15 @@ export class RecapPanel {
         h("div", null, h("span", { class: "k" }, "LOOT TAKEN"), h("b", null, String(sm.lootCount))),
         h("div", null, h("span", { class: "k" }, "LOWEST LUCIDITY"), h("b", null, String(sm.lowestLucidity))),
         h("div", null, h("span", { class: "k" }, "TIMES DOWN"), h("b", null, String(r.stats?.downs ?? sm.downs)))),
-      r.stats ? h("div", { class: "rstats five" },
+      r.stats ? h("div", { class: "rstats six" },
         h("div", null, h("span", { class: "k" }, "KILLS"), h("b", null, String(r.stats.killsTotal))), h("div", null, h("span", { class: "k" }, "REVIVES"), h("b", null, String(r.stats.revives))),
         h("div", null, h("span", { class: "k" }, "ORE MINED"), h("b", null, String(r.stats.oreMined))), h("div", null, h("span", { class: "k" }, "SECRETS"), h("b", null, String(r.stats.secretsFound))),
-        h("div", null, h("span", { class: "k" }, "DAMAGE TAKEN"), h("b", null, String(Math.round(r.stats.damageTaken))))) : null,
+        h("div", null, h("span", { class: "k" }, "DAMAGE TAKEN"), h("b", null, String(Math.round(r.stats.damageTaken)))),
+        h("div", null, h("span", { class: "k" }, "CLASPS"), h("b", null, String(r.stats.clasps ?? 0)))) : null,
       luc.length ? h("div", { class: "lucloss" }, h("span", { class: "k" }, "WHERE YOUR LUCIDITY WENT"),
         ...luc.map((l) => h("div", { class: "lrow" }, h("span", null, l.cause), h("div", { class: "lbar" }, h("i", { style: { width: `${Math.round((l.amount / maxL) * 100)}%` } })), h("em", null, `-${Math.round(l.amount)}`)))) : null,
-      sm.players.length > 1 ? h("div", { class: "squadwrap" }, h("span", { class: "k" }, "SQUAD"), squadTable(sm.players)) : null);
+      sm.players.length > 1 ? h("div", { class: "squadwrap" }, h("span", { class: "k" }, "SQUAD"), squadTable(sm.players),
+        (r.stats?.clasps ?? 0) === 0 ? h("p", { class: "clasp-tip" }, "Tip: Stand beside a squadmate and press E to clasp hands and steady each other's nerve.") : null) : null);
     this.el.append(h("div", { class: `px runbox ${ok ? "good" : "bad"}${died ? " died" : ""}` },
       h("div", { class: "rtitle" }, title), h("div", { class: "rsub" }, sub), cause,
       h("div", { class: "rgrid" },

@@ -4,6 +4,9 @@ import { h, money, clear } from "./dom";
 import { itemIcon } from "./icons";
 import { isMobileDevice } from "../engine/device";
 import { evoNotice } from "../game/journal";
+import { formatPromptText, SQUAD_CARDS_CSS, type RosterEntry } from "./squadCards";
+export type { RosterEntry };
+export { formatPromptText };
 
 /** Reticle target readout: name + health bar. `unknown` = first sight ("something", no bar until first hit). */
 export interface TargetView { name: string; frac: number; elite?: 0 | 1 | 2; unknown?: boolean }
@@ -23,7 +26,7 @@ const HUD_CSS = `
 .hud.mobile .toasts .toast:nth-last-child(n+3){display:none}
 .hud.mobile .subs .sub:nth-last-child(n+3){display:none}
 .hud.mobile .tgt{top:calc(50% + 22px);font-size:.62em}
-@media (max-height:430px){.hud.mobile .vitals .brow.sta{display:none}.hud.mobile .itemname{display:none}}`;
+@media (max-height:430px){.hud.mobile .vitals .brow.sta{display:none}.hud.mobile .itemname{display:none}}` + SQUAD_CARDS_CSS;
 function ensureCss() {
   if (typeof document === "undefined" || document.getElementById(CSS_ID)) return;
   const st = document.createElement("style"); st.id = CSS_ID; st.textContent = HUD_CSS; document.head.append(st);
@@ -38,7 +41,7 @@ export interface HudState {
   prompt: string; collapse: number; floor: number; biomeName: string;
   noise?: number; lamp?: number;
   fakeAmmo?: number; fakeTeammateHp?: Record<string, number>;
-  roster: Array<{ id: string; name: string; state: "alive" | "down" | "dead"; fakeHp?: number; connected: boolean }>;
+  roster: RosterEntry[];
   tags: TagView[]; markers: MarkerView[];
   rtt: number; fps: number; showStats: boolean;
   checking: boolean; spectating?: string; offline: boolean; hasElevator: boolean;
@@ -327,8 +330,11 @@ export class Hud {
     this.setClass("pr", this.promptEl, "hidden", !showP || (this.mobile && !breakHint));
     if (showP) {
       const progress = breakHint || /^(Applying|Stabilising)/.test(p!); // status/hint lines: no [E] badge
-      this.setText("pt", this.promptEl.querySelector(".pt") as HTMLElement, p);
+      const fmt = formatPromptText(p!);
+      this.setText("pt", this.promptEl.querySelector(".pt") as HTMLElement, fmt.text);
       this.setClass("pk", this.promptEl, "progress", progress);
+      this.setClass("pc", this.promptEl, "clasp", fmt.kind === "clasp");
+      this.setClass("pv", this.promptEl, "revive", fmt.kind === "revive");
     }
     this.setClass("cr", this.cross, "active", showP);
     this.setClass("cr", this.cross, "check", s.checking);
@@ -473,14 +479,25 @@ export class Hud {
   }
 
   private updateRoster(s: HudState) {
-    const key = s.roster.map((r) => `${r.id}${r.state}${r.fakeHp ?? ""}${r.connected}`).join("|");
+    const key = s.roster.map((r) => `${r.id}|${r.state}|${r.fakeHp ?? ""}|${r.connected}|${r.held ?? ""}|${r.bleedMs ? Math.ceil(r.bleedMs / 1000) : ""}|${r.reviveFrac !== undefined ? Math.round(r.reviveFrac * 20) : ""}|${r.claspReady ? 1 : 0}`).join(";");
     if (this.cache.get("roster") === key) return;
     this.cache.set("roster", key);
     clear(this.roster);
     for (const r of s.roster) {
+      const heldItem = r.held && ITEMS[r.held] ? ITEMS[r.held]! : null;
+      const statusEl = r.state === "down"
+        ? h("em", null, r.bleedMs ? `DOWN ${Math.ceil(r.bleedMs / 1000)}s` : "DOWN")
+        : r.state === "dead" ? h("em", null, "LOST")
+        : !r.connected ? h("em", null, "...")
+        : r.fakeHp !== undefined ? h("em", { class: "hp" }, `HP ${Math.round(r.fakeHp)}`) : null;
+      const revPct = r.reviveFrac !== undefined ? Math.max(0, Math.min(100, Math.round(r.reviveFrac * 100))) : null;
       this.roster.append(h("div", { class: `rm ${r.state}${r.connected ? "" : " away"}` },
-        h("span", { class: "dot" }), h("b", null, r.name),
-        r.state === "down" ? h("em", null, "DOWN") : r.state === "dead" ? h("em", null, "LOST") : !r.connected ? h("em", null, "...") : r.fakeHp !== undefined ? h("em", { class: "hp" }, `HP ${Math.round(r.fakeHp)}`) : null));
+        h("span", { class: "dot" }),
+        h("b", null, r.name),
+        heldItem ? h("span", { class: "rm-held", title: heldItem.name }, itemIcon(r.held!)) : null,
+        statusEl,
+        r.claspReady && r.state === "alive" && r.connected ? h("span", { class: "rm-clasp" }, "CLASP") : null,
+        revPct !== null ? h("span", { class: "rm-rev" }, h("i", { style: { width: `${revPct}%` } })) : null));
     }
   }
 
