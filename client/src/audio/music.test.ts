@@ -59,8 +59,14 @@ for (const th of THEME_IDS) {
   ok(kinds.size >= 3, `theme ${th}: >=3 kinds (${[...kinds].join(",")})`);
   ok(sigs(a.e) !== sigs(b.e), `theme ${th}: seeds differ`);
   ok(a.e.peakVoices <= 26, `theme ${th}: voices ${a.e.peakVoices}`);
-  ok(a.e.log.some((l) => /drip2|lap|clank|grind|rattle|choirLow|squelch|crackle|radio|anvil|fifth/.test(l.kind)) || th === "crimson_vein", `theme ${th}: has theme texture`);
+  ok(a.e.log.some((l) => /drip2|lap|submerge|clank|grind|chainsway|rattle|choirLow|boneflute|squelch|veinsigh|crackle|radio|numtone|anvil|fifth|shiftbell/.test(l.kind)), `theme ${th}: has theme texture`);
 }
+for (const bm of ["timber_shafts", "seepage", "sub_basalt", "scribble_core"] as const) {
+  const r = run({ biome: bm, floor: 2 }, 19, 300);
+  const kinds = new Set(r.e.log.filter((l) => l.scene === bm).map((l) => l.kind.replace(/\d+$/, "")));
+  ok(kinds.size >= 4, `biome ${bm}: >=4 distinct event kinds (${[...kinds].join(",")})`);
+}
+{ const r = run({ biome: "hub" }, 7, 180); ok(r.e.log.some((l) => l.kind === "hearth"), "hub has hearth ambience"); }
 { const r = run({ biome: "sub_basalt", theme: "crimson_vein", floor: 6 }, 5, 120); ok(r.e.log.length > 0, "crimson runs"); }
 { const r = run({ biome: "seepage", boss: true, floor: 4 }, 3, 90); ok(r.e.log.filter((l) => l.scene === "boss").length >= 15 && r.e.peakVoices <= 26, "boss bars + voice cap " + r.e.peakVoices); }
 { const r = run({ biome: "seepage", boss: true, chase: true, threat: 0.8, floor: 4 }, 3, 90); ok(r.e.peakVoices <= 26, "boss+chase overlap voices " + r.e.peakVoices); }

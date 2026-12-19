@@ -70,12 +70,12 @@ const SC: Record<SceneId, { gain: number; send: number; act: [number, number]; s
 };
 // scales in semitones
 const MINOR = [0, 2, 3, 5, 7, 8, 10], DORIAN = [0, 2, 3, 5, 7, 9, 10], PHRYG = [0, 1, 3, 5, 7, 8, 10], LOCRIAN = [0, 1, 3, 5, 6, 8, 10], CLUSTER = [0, 1, 2, 6, 7, 8, 11], LYDIAN = [0, 2, 4, 6, 7, 9, 11];
-interface Flavour { root: number; scale: number[]; deg: [number, number][]; fragTimbre: "felt" | "breath" | "bell" | "box" }
+interface Flavour { root: number; scale: number[]; deg: [number, number][]; fragTimbre: "felt" | "breath" | "bell" | "box" | "harm" | "wire" }
 const FLAV: Partial<Record<SceneId, Flavour>> = {
   timber_shafts: { root: 40, scale: PHRYG, deg: [[0, 30], [4, 24], [3, 14], [1, 8], [5, 10], [7, 14]], fragTimbre: "breath" },
   seepage: { root: 38, scale: DORIAN, deg: [[0, 26], [2, 18], [4, 22], [6, 10], [3, 14], [7, 10]], fragTimbre: "bell" },
   sub_basalt: { root: 43, scale: LOCRIAN, deg: [[0, 34], [4, 12], [3, 18], [1, 8], [7, 20], [5, 8]], fragTimbre: "felt" },
-  scribble_core: { root: 49, scale: CLUSTER, deg: [[0, 22], [1, 14], [4, 18], [3, 14], [5, 16], [2, 16]], fragTimbre: "bell" },
+  scribble_core: { root: 49, scale: CLUSTER, deg: [[0, 22], [1, 14], [4, 18], [3, 14], [5, 16], [2, 16]], fragTimbre: "wire" },
 };
 
 // ───────────── area palettes + pure layer logic (exported for tests; no audio nodes here) ─────────────
@@ -85,11 +85,11 @@ const BASE_TONE: Partial<Record<SceneId, number>> = { timber_shafts: 2300, seepa
 /** Theme overrides. dRoot is relative to the biome root, abs replaces it. windowScale = [act x, sil x]. */
 const THEME_PAL: Record<ThemeId, { dRoot?: number; abs?: number; scale: number[]; fragTimbre: Flavour["fragTimbre"]; tone: number; send: number; windowScale: [number, number] }> = {
   flooded_shaft: { dRoot: -2, scale: DORIAN, fragTimbre: "bell", tone: 1400, send: 0.65, windowScale: [1.2, 0.8] },
-  rust_gallery: { dRoot: 3, scale: PHRYG, fragTimbre: "breath", tone: 2400, send: 0.3, windowScale: [1, 0.9] },
-  bone_cellar: { dRoot: -5, scale: MINOR, fragTimbre: "box", tone: 1900, send: 0.4, windowScale: [0.9, 1.1] },
+  rust_gallery: { dRoot: 3, scale: PHRYG, fragTimbre: "wire", tone: 2400, send: 0.3, windowScale: [1, 0.9] },
+  bone_cellar: { dRoot: -5, scale: MINOR, fragTimbre: "harm", tone: 1900, send: 0.4, windowScale: [0.9, 1.1] },
   crimson_vein: { dRoot: 1, scale: LOCRIAN, fragTimbre: "felt", tone: 2000, send: 0.25, windowScale: [1.1, 0.8] },
   static_hall: { dRoot: 6, scale: CLUSTER, fragTimbre: "bell", tone: 3200, send: 0.25, windowScale: [0.7, 0.6] },
-  foremans_rest: { abs: 36, scale: [0, 1, 3, 5, 7, 8, 10], fragTimbre: "bell", tone: 1700, send: 0.2, windowScale: [1.4, 0.5] },
+  foremans_rest: { abs: 36, scale: [0, 1, 3, 5, 7, 8, 10], fragTimbre: "wire", tone: 1700, send: 0.2, windowScale: [1.4, 0.5] },
 };
 const DEFAULT_PAL: Palette = { theme: "", root: 50, scale: DORIAN, deg: [[0, 30], [2, 20], [4, 20], [3, 12]], fragTimbre: "felt", tone: 2300, send: 0.4, windowScale: [1, 1], flood: false };
 /** Resolve the palette for a biome + theme (+ floor). Hub/menu and unknown biomes get the neutral default. Pure. */
@@ -232,6 +232,10 @@ export class MusicEngine {
   private sub(sc: SceneId, t: number, f: number, hold: number, vol: number, att = 2, rel = 3) { this.voice(sc, t, f, [["sine", 1, 1], ["sine", 2, 0.12]], att, hold, rel, vol, 400); }
   private thud(sc: SceneId, t: number, f: number, vol: number, len = 0.3) { this.voice(sc, t, f, [["sine", 1, 1]], 0.004, 0, len, vol, 0, 0, 0.42); }
   private breath(sc: SceneId, t: number, f: number, dur: number, vol: number, pan = 0) { this.voice(sc, t, f, [["sine", 1, 1], ["sine", 2, 0.1]], dur * 0.35, 0, dur * 0.65, vol, 1400, pan); this.nz(sc, t, "pink", dur * 0.35, 0, dur * 0.65, vol * 0.7, "bandpass", f, f, 14, pan); }
+  /** warm pump-organ / harmonium reed swell (soft attack, dark lowpass, slight detune beat). */
+  private harm(sc: SceneId, t: number, f: number, dur: number, vol: number, pan = 0) { this.voice(sc, t, f, [["triangle", 1, 0.85, -5], ["triangle", 1, 0.75, 5], ["sine", 0.5, 0.45]], Math.min(1.2, dur * 0.38), dur * 0.12, dur * 0.55, vol * 0.85, 1150, pan); }
+  /** damped plucked subterranean cable / wire ping (subtle inharmonic overtone + slight downward sag). */
+  private wire(sc: SceneId, t: number, f: number, dur: number, vol: number, pan = 0) { this.voice(sc, t, f, [["sine", 1, 1], ["triangle", 2.01, 0.24], ["sine", 3.48, 0.08]], 0.005, 0, dur * 0.9, vol * 0.9, 1900, pan, 0.975); }
   private nz(sc: SceneId, t: number, kind: "white" | "pink" | "brown", a: number, hold: number, rel: number, vol: number, ft: BiquadFilterType, f0: number, f1: number, q: number, pan = 0) {
     const tot = a + hold + rel; if (!this.reserve(t, tot + 0.1)) return;
     const c = this.c, s = c.createBufferSource(), buf = this.noise[kind]; s.buffer = buf; const fl = c.createBiquadFilter(); fl.type = ft; fl.frequency.setValueAtTime(f0, t); fl.Q.value = q;
@@ -249,9 +253,9 @@ export class MusicEngine {
   }
   private semi(scale: number[], i: number) { const n = scale.length, o = Math.floor(i / n); return scale[((i % n) + n) % n]! + 12 * o; }
   private warp() { return this.lucDis() * this.rr(-0.5, 0.5) * lerp(0.035, 0.06, smooth(20, 10, this.s.luc)); } // low lucidity: pitch wobble up to ~±1.7%, ±3% below 15
-  private note(sc: SceneId, kind: "box" | "felt" | "bell" | "breath", t: number, midi: number, dur: number, vol: number, pan = 0) {
+  private note(sc: SceneId, kind: Flavour["fragTimbre"], t: number, midi: number, dur: number, vol: number, pan = 0) {
     const f = mf(midi) * (1 + this.warp());
-    if (kind === "box") this.box(sc, t, f, dur, vol, pan); else if (kind === "felt") this.felt(sc, t, f, dur, vol, pan); else if (kind === "bell") this.bellS(sc, t, f, dur, vol, pan); else this.breath(sc, t, f, dur, vol, pan);
+    if (kind === "box") this.box(sc, t, f, dur, vol, pan); else if (kind === "felt") this.felt(sc, t, f, dur, vol, pan); else if (kind === "bell") this.bellS(sc, t, f, dur, vol, pan); else if (kind === "harm") this.harm(sc, t, f, dur, vol, pan); else if (kind === "wire") this.wire(sc, t, f, dur, vol, pan); else this.breath(sc, t, f, dur, vol, pan);
   }
   private record(t: number, scene: string, kind: string, midis: number[]) { this.log.push({ t, scene, kind, sig: midis.map((m) => Math.round(m)).join(",") }); if (this.log.length > 400) this.log.shift(); }
 
@@ -281,6 +285,7 @@ export class MusicEngine {
     E("hub", "wander", 8, 22, (t) => this.hubPhrase(t), { first: [1.5, 4] });
     E("hub", "hubpad", 22, 46, (t) => { const r = 50 + this.trans, d = this.pick<number>([[0, 40], [3, 25], [5, 20], [-2, 15]]), dd = this.rr(10, 15); const sc = DORIAN; for (const k of [0, 2, 4]) this.bow("hub", t + k * 0.25, mf(r + this.semi(sc, d + k)), dd * 0.4, 0.05, 4, 6, this.rr(-0.4, 0.4)); this.record(t, "hub", "pad", [r + d]); return dd * 0.5; }, { first: [0.5, 3] });
     E("hub", "lamp", 25, 60, (t) => { const m = 62 + this.trans + this.pick<number>([[0, 3], [3, 2], [7, 3], [10, 1]]); this.box("hub", t, mf(m + 12), 3, 0.05, this.rr(-0.6, 0.6)); this.record(t, "hub", "lamp", [m]); }, { first: [10, 25] });
+    E("hub", "hearth", 18, 42, (t) => { const d = this.rr(4.5, 7.5); this.nz("hub", t, "brown", d * 0.35, 0, d * 0.65, 0.045, "lowpass", 240, 160, 0.7, this.rr(-0.4, 0.4)); const m = 50 + this.trans + this.pick<number>([[0, 3], [7, 2], [9, 1]]); this.harm("hub", t + 0.4, mf(m), d * 0.9, 0.045, this.rr(-0.3, 0.3)); this.record(t, "hub", "hearth", [m]); }, { first: [6, 18] });
     // ── EXPLORATION beds: sparse swells + fragments + textures ──
     for (const id of ["timber_shafts", "seepage", "sub_basalt", "scribble_core"] as SceneId[]) {
       E(id, "swell", 12, 30, (t) => this.swell(id, this.fl(id), t), { first: [2, 7] });
@@ -341,7 +346,7 @@ export class MusicEngine {
   }
 
   private hubPhrase(t: number): number {
-    const r0 = 62 + this.trans, sc = DORIAN, n = 2 + Math.floor(this.r() * 4), beat = this.rr(1.4, 2.3), kind = this.pick<"box" | "felt" | "bell">([["box", 35], ["felt", 45], ["bell", 20]]);
+    const r0 = 62 + this.trans, sc = DORIAN, n = 2 + Math.floor(this.r() * 4), beat = this.rr(1.4, 2.3), kind = this.pick<Flavour["fragTimbre"]>([["box", 28], ["felt", 38], ["harm", 20], ["bell", 14]]);
     let d = this.pick<number>([[0, 4], [2, 3], [4, 3], [-1, 1]]), x = t; const out: number[] = [];
     for (let i = 0; i < n; i++) { const m = r0 + this.semi(sc, d); this.note("hub", kind, x, m, 4.2, this.rr(0.1, 0.16), this.rr(-0.4, 0.4)); out.push(m); x += beat * this.pick<number>([[1, 5], [1.5, 3], [2, 2], [0.5, 1]]); d += this.pick<number>([[-1, 28], [1, 22], [-2, 14], [2, 12], [0, 4], [-3, 6], [3, 6]]); d = clamp(d, -3, 7); }
     this.record(t, "hub", "wander" + n, out); return x - t;
@@ -349,42 +354,68 @@ export class MusicEngine {
 
   /** deep slow chord swell on a random-walking scale degree: never the same pitch, 8-16 s long, soft attack. */
   private swell(id: SceneId, fl: Flavour, t: number): number {
-    let d = (this.swellDeg[id] ?? 0) + this.pick<number>([[0, 2], [1, 3], [-1, 3], [2, 2], [-2, 2], [3, 1], [-3, 1]]); d = ((d % 7) + 7) % 7; this.swellDeg[id] = d;
-    const root = fl.root + this.trans + this.pick<number>([[0, 5], [12, 2]]) + this.semi(fl.scale, d), hold = this.rr(2, 5), a = this.rr(3.5, 6), rel = this.rr(5, 8);
-    const dyad = this.pick<number>([[7, 40], [12, 25], [3, 15], [4, 8], [1, 6]]), vol = this.rr(0.12, 0.17);
+    let d = (this.swellDeg[id] ?? 0) + this.pick<number>([[0, 1], [1, 3], [-1, 3], [2, 3], [-2, 3], [3, 2], [-3, 2]]); d = ((d % 7) + 7) % 7; this.swellDeg[id] = d;
+    const root = fl.root + this.trans + this.pick<number>([[0, 4], [12, 3], [-12, 1]]) + this.semi(fl.scale, d), hold = this.rr(2, 5.5), a = this.rr(3.2, 6.2), rel = this.rr(4.5, 8);
+    const dyad = this.pick<number>([[7, 36], [12, 24], [3, 18], [5, 10], [4, 6], [1, 6]]), vol = this.rr(0.11, 0.17);
     if (id === "sub_basalt") { this.sub(id, t, mf(root - 12), hold + 2, vol * 0.9, a, rel); this.sub(id, t + 0.3, mf(root) * 0.998, hold, vol * 0.5, a, rel); }
+    else if (this.r() < 0.32) { this.harm(id, t, mf(root), a + hold + rel, vol * 0.8, this.rr(-0.4, 0.4)); this.sub(id, t + 0.4, mf(root - 12), hold, vol * 0.55, a, rel); }
     else { this.bow(id, t, mf(root), hold, vol, a, rel, this.rr(-0.3, 0.3)); this.bow(id, t + this.rr(0.5, 2), mf(root + dyad), hold, vol * 0.6, a, rel, this.rr(-0.5, 0.5)); }
     if (id === "scribble_core" && this.r() < 0.5) this.bow(id, t + 1, mf(root + 1), 0.5, vol * 0.4, a * 0.6, rel * 0.6, this.rr(-0.6, 0.6));
     this.record(t, id, "swell", [root, root + dyad]); return a + hold;
   }
-  /** 2-4 note fragment (or a single lone note): the "melody" of exploration. */
+  /** 1-4 note melodic fragment with varied contour (walk, lament, sigh, echo) and secondary timbre accents. */
   private fragment(id: SceneId, fl: Flavour, t: number): number {
-    const n = this.pick<number>([[1, 3], [2, 4], [3, 4], [4, 2]]), beat = this.rr(1.6, 3.2); let d = this.pick(fl.deg), x = t; const out: number[] = [];
+    const shape = this.pick<"walk" | "lament" | "sigh" | "echo">([["walk", 45], ["lament", 22], ["sigh", 18], ["echo", 15]], this.lastKind[id] as never);
+    this.lastKind[id] = shape;
+    const altTimbre: Record<Flavour["fragTimbre"], Flavour["fragTimbre"]> = { breath: "harm", bell: "wire", felt: "harm", box: "felt", harm: "breath", wire: "bell" };
+    const timbre = this.r() < 0.65 ? fl.fragTimbre : altTimbre[fl.fragTimbre];
+    const n = shape === "echo" ? 2 : shape === "sigh" ? 2 : this.pick<number>([[1, 3], [2, 4], [3, 4], [4, 2]]);
+    const beat = this.rr(1.6, 3.2); let d = this.pick(fl.deg), x = t; const out: number[] = [];
     const base = fl.root + this.trans + 24 + this.pick<number>([[0, 6], [12, 2], [-12, 1]]), scale = this.lucDeep() > 0.5 ? CLUSTER : fl.scale;
-    for (let i = 0; i < n; i++) { if (i > 0 && this.r() < 0.18) { x += beat; continue; } const m = base + this.semi(scale, d); this.note(id, fl.fragTimbre, x, m, 5, this.rr(0.18, 0.26), this.rr(-0.6, 0.6)); out.push(m); x += beat * this.rr(0.8, 1.4); d += this.pick<number>([[-1, 26], [1, 20], [-2, 14], [2, 10], [3, 6], [-3, 8], [0, 3]]); }
-    this.record(t, id, "frag" + n, out); return x - t;
+    const pan = this.rr(-0.6, 0.6);
+    for (let i = 0; i < n; i++) {
+      if (shape === "walk" && i > 0 && this.r() < 0.18) { x += beat; continue; }
+      const m = base + this.semi(scale, d);
+      const vol = shape === "echo" && i === 1 ? this.rr(0.09, 0.13) : this.rr(0.16, 0.24);
+      this.note(id, timbre, x, m, 5, vol, shape === "echo" && i === 1 ? -pan : pan);
+      out.push(m);
+      x += beat * (shape === "sigh" ? 0.75 : this.rr(0.8, 1.4));
+      if (shape === "lament") d -= this.pick<number>([[1, 6], [2, 3]]);
+      else if (shape === "sigh") d -= 1;
+      else if (shape === "echo") { /* repeat same pitch an octave or unison softly across stereo */ }
+      else d += this.pick<number>([[-1, 26], [1, 20], [-2, 14], [2, 10], [3, 6], [-3, 8], [0, 3]]);
+    }
+    this.record(t, id, "frag_" + shape + n, out); return x - t;
   }
   private texture(id: SceneId, E: EvReg) {
     const p = () => this.rr(-0.8, 0.8), pm = () => 48 + this.trans + this.semi(this.fl(id).scale, Math.floor(this.r() * 8));
     if (id === "timber_shafts") {
       E(id, "knock", 14, 40, (t) => { const n = 1 + Math.floor(this.r() * 3), f = mf(pm() + 12); let x = t; for (let i = 0; i < n; i++) { this.voice(id, x, f, [["sine", 1, 1], ["sine", 2.2, 0.2]], 0.002, 0, 0.14, 0.12, 1500, p(), 0.7); x += this.rr(0.4, 1.4); } this.record(t, id, "knock", [n]); });
       E(id, "creak", 18, 46, (t) => { const f = mf(pm()), d = this.rr(1.5, 3); this.voice(id, t, f, [["sawtooth", 1, 0.6], ["sine", 1, 0.5]], d * 0.45, 0, d * 0.55, 0.05, 520, p(), this.rr(0.8, 1.25)); this.record(t, id, "creak", [f]); });
+      E(id, "draft", 28, 66, (t) => { const hi = this.r() < 0.5, d = this.rr(3.5, 7.5), pn = p(), f0 = hi ? this.rr(320, 560) : this.rr(105, 190), f1 = hi ? f0 * this.rr(0.75, 1.35) : f0 * this.rr(1.2, 1.7); this.nz(id, t, hi ? "pink" : "brown", d * 0.4, 0, d * 0.6, hi ? 0.04 : 0.065, "bandpass", f0, f1, hi ? 5 : 1.5, pn); this.record(t, id, "draft", [Math.round(f0)]); }, { first: [9, 26] });
     } else if (id === "seepage") {
       E(id, "drips", 7, 20, (t) => { const n = 2 + Math.floor(this.r() * 5); let x = t; const out: number[] = []; for (let i = 0; i < n; i++) { const m = pm() + 24 + (this.r() < 0.5 ? 12 : 0); this.voice(id, x, mf(m), [["sine", 1, 1]], 0.003, 0, 0.35, 0.09, 2400, p(), 0.62); out.push(m); x += this.rr(1.2, 5.5); } this.record(t, id, "drips", out); return x - t; });
       E(id, "water", 25, 55, (t) => { const d = this.rr(5, 9); this.nz(id, t, "pink", d * 0.4, 0, d * 0.6, 0.07, "bandpass", this.rr(300, 500), this.rr(450, 800), 1.2, p()); });
+      E(id, "plop", 16, 42, (t) => { const m = pm() + 12, f = mf(m); this.voice(id, t, f, [["sine", 1, 1]], 0.004, 0, 0.22, 0.09, 1800, p(), 1.48); this.record(t, id, "plop", [m]); });
     } else if (id === "sub_basalt") {
       E(id, "thunk", 20, 55, (t) => { const m = 31 + this.trans + this.pick<number>([[0, 3], [5, 2], [7, 2]]); this.thud(id, t, mf(m), 0.4, 0.5); this.nz(id, t, "pink", 0.002, 0, 0.12, 0.08, "lowpass", 900, 400, 0.7); this.record(t, id, "thunk", [m]); });
       E(id, "hum", 30, 70, (t) => { const f = this.pick<number>([[50, 3], [55, 2], [49, 1]]), d = this.rr(7, 12); this.voice(id, t, f, [["sine", 1, 1], ["sine", 2, 0.25], ["sine", 3, 0.1]], d * 0.45, 0, d * 0.55, 0.06, 700); this.record(t, id, "hum", [f]); }, { first: [6, 20] });
+      E(id, "ventsigh", 24, 56, (t) => { const d = this.rr(5, 8.5), f = this.rr(110, 190); this.nz(id, t, "brown", d * 0.45, 0, d * 0.55, 0.09, "bandpass", f, f * 0.72, 1.8, p()); this.record(t, id, "ventsigh", [Math.round(f)]); });
     } else {
       E(id, "pencil", 9, 28, (t) => { const n = 2 + Math.floor(this.r() * 4); let x = t; for (let i = 0; i < n; i++) { const f = this.rr(800, 1700); this.nz(id, x, "pink", 0.02, 0, this.rr(0.12, 0.4), 0.03, "bandpass", f, f * this.rr(0.6, 1.5), 3, p()); x += this.rr(0.1, 0.5); } this.record(t, id, "pencil", [n]); });
       E(id, "whisp", 25, 60, (t) => { const m = pm() + 12; this.choir(id, t, mf(m), this.rr(5, 9), 0.022, p()); this.record(t, id, "whisp", [m]); });
+      E(id, "ghostpair", 22, 52, (t) => { const m = pm() + 12, d = this.rr(4, 7), pn = p(); this.harm(id, t, mf(m), d, 0.045, pn); this.harm(id, t + 0.7, mf(m) * this.rr(1.045, 1.075), d * 0.85, 0.035, -pn); this.record(t, id, "ghostpair", [m]); });
     }
   }
-  /** calm-but-uneasy: warm 3-note lullaby arpeggio in lydian; ~1 in 4 contains one 'wrong' (flat) note, played softer. */
+  /** calm-but-uneasy: warm 2-4 note lullaby arpeggio in lydian across varied voicings; ~1 in 4 contains one 'wrong' (flat) note, played softer. */
   private elevArp(t: number, sc: SceneId = "elev"): number {
-    const r0 = 60 + this.trans + (sc === "elev" ? this.elevShift() : 0), n = this.pick<number>([[3, 5], [4, 3], [2, 2]]), beat = this.rr(1.3, 2.2), tmpl = [0, 4, 2, 7, 9, 5]; let x = t; const out: number[] = [];
+    const r0 = 60 + this.trans + (sc === "elev" ? this.elevShift() : 0), n = this.pick<number>([[3, 5], [4, 3], [2, 2]]), beat = this.rr(1.3, 2.2);
+    const tmpls = [[0, 4, 2, 7, 9, 5], [0, 2, 4, 6, 4, 2], [4, 7, 9, 6, 4, 0], [0, 4, 7, 11, 7, 4]];
+    const tmpl = tmpls[Math.floor(this.r() * tmpls.length)]!;
+    let x = t; const out: number[] = [];
     const wrong = sc === "elev" && this.r() < 0.28 ? Math.floor(this.r() * n) : -1;
-    for (let i = 0; i < n; i++) { let m = r0 + this.semi(LYDIAN, tmpl[(this.elevNote + i) % tmpl.length]!); if (i === wrong) m -= 1; this.note(sc, "felt", x, m, 3.2, i === wrong ? 0.1 : 0.16, this.rr(-0.3, 0.3)); out.push(m); x += beat * this.rr(0.85, 1.2); }
+    const kind: Flavour["fragTimbre"] = sc === "safe" && this.r() < 0.35 ? "harm" : "felt";
+    for (let i = 0; i < n; i++) { let m = r0 + this.semi(LYDIAN, tmpl[(this.elevNote + i) % tmpl.length]!); if (i === wrong) m -= 1; this.note(sc, kind, x, m, 3.2, i === wrong ? 0.1 : 0.15, this.rr(-0.3, 0.3)); out.push(m); x += beat * this.rr(0.85, 1.2); }
     this.elevNote += this.pick<number>([[1, 3], [2, 2], [3, 1]]); this.record(t, sc, wrong >= 0 ? "arp-wrong" : "arp", out); return x - t;
   }
   /** One bar of the Foreman chase. Rhythm cells chosen by weighted draw (never the same twice in a row), a break bar every 6-10 bars. */
@@ -412,24 +443,30 @@ export class MusicEngine {
     const p = () => this.rr(-0.8, 0.8), on = (th: ThemeId) => () => this.pal.theme === th;
     const pm = () => this.pal.root + this.trans + this.semi(this.pal.scale, Math.floor(this.r() * 8));
     const F = { first: [4, 12] as [number, number] };
-    // flooded_shaft: dense pitched drips on a 0.5 s grid + slow lapping water
+    // flooded_shaft: dense pitched drips on a 0.5 s grid + slow lapping water + muted submerged thump
     E(id, "drip2", 16, 34, (t) => { const n = 4 + Math.floor(this.r() * 6); let x = t; const out: number[] = []; for (let i = 0; i < n; i++) { if (this.r() < 0.3) { x += 0.5; continue; } const m = pm() + 24 + (this.r() < 0.4 ? 12 : 0); this.voice(id, x, mf(m), [["sine", 1, 1]], 0.003, 0, 0.4, 0.08, 2200, p(), 0.6); out.push(m); x += 0.5 * (this.r() < 0.25 ? 2 : 1); } this.record(t, id, "drip2", out); return x - t; }, { ...F, cond: on("flooded_shaft") });
     E(id, "lap", 18, 40, (t) => { const d = this.rr(6, 10); this.nz(id, t, "pink", d * 0.45, 0, d * 0.55, 0.075, "bandpass", this.rr(260, 420), this.rr(500, 800), 1, p()); this.record(t, id, "lap", [d]); }, { ...F, cond: on("flooded_shaft") });
-    // rust_gallery: ringing metal + distant grinding
+    E(id, "submerge", 24, 52, (t) => { const m = this.pal.root + this.trans; this.sub(id, t, mf(m - 12), 2.2, 0.12, 2.5, 4); this.nz(id, t, "brown", 2.2, 0, 3.8, 0.06, "lowpass", 160, 90, 0.9, p()); this.record(t, id, "submerge", [m]); }, { ...F, cond: on("flooded_shaft") });
+    // rust_gallery: ringing metal + distant grinding + swaying chain
     E(id, "clank", 18, 40, (t) => { const f = mf(pm() + 12); this.voice(id, t, f, [["sine", 1, 1], ["sine", 2.76, 0.4], ["sine", 5.4, 0.18]], 0.002, 0, 3.2, 0.09, 3200, p()); this.record(t, id, "clank", [f]); }, { ...F, cond: on("rust_gallery") });
     E(id, "grind", 22, 48, (t) => { const d = this.rr(4, 7), f = mf(pm() - 12); this.voice(id, t, f, [["sawtooth", 1, 0.7], ["sawtooth", 1.01, 0.5]], d * 0.4, 0, d * 0.6, 0.045, 300, p(), this.rr(0.8, 1.15)); this.record(t, id, "grind", [f]); }, { ...F, cond: on("rust_gallery") });
-    // bone_cellar: tiny rattles, very low choir
+    E(id, "chainsway", 20, 46, (t) => { const n = 2 + Math.floor(this.r() * 3), pn = p(); let x = t; for (let i = 0; i < n; i++) { const f = mf(pm() + 12) * this.rr(0.95, 1.1); this.wire(id, x, f, 1.4, 0.055, pn); x += this.rr(0.35, 0.85); } this.record(t, id, "chainsway", [n]); }, { ...F, cond: on("rust_gallery") });
+    // bone_cellar: tiny rattles + very low choir + hollow bone-flute sigh
     E(id, "rattle", 16, 38, (t) => { const n = 3 + Math.floor(this.r() * 4); let x = t; const pn = p(); for (let i = 0; i < n; i++) { this.nz(id, x, "white", 0.001, 0, 0.04, 0.04, "bandpass", this.rr(2200, 4200), 3000, 6, pn); x += this.rr(0.05, 0.22); } this.record(t, id, "rattle", [n]); }, { ...F, cond: on("bone_cellar") });
     E(id, "choirLow", 30, 65, (t) => { const m = pm() - 12; this.choir(id, t, mf(m), this.rr(7, 11), 0.018, p()); this.record(t, id, "choirLow", [m]); }, { first: [8, 20], cond: on("bone_cellar") });
-    // crimson_vein: a heartbeat bed (only when the scene is clearly the foreground) + wet low squelches
+    E(id, "boneflute", 22, 48, (t) => { const m = pm() + 12, pn = p(); this.breath(id, t, mf(m), 3.6, 0.09, pn); this.breath(id, t + 1.8, mf(m - 3), 4.2, 0.075, pn * 0.6); this.record(t, id, "boneflute", [m, m - 3]); }, { ...F, cond: on("bone_cellar") });
+    // crimson_vein: heartbeat bed + wet low squelches + warm sub pulse sigh
     E(id, "heartbeat", 0, 0, (t) => { const bpm = 52 + 12 * (0.5 + 0.5 * Math.sin(t * 0.05)); this.thud(id, t, 54, 0.12, 0.22); this.thud(id, t + 0.22, 48, 0.08, 0.2); return 60 / bpm; }, { thr: 0.4, first: [0.5, 2], cond: on("crimson_vein") });
     E(id, "squelch", 14, 34, (t) => { this.nz(id, t, "brown", 0.05, 0, this.rr(0.3, 0.7), 0.1, "bandpass", this.rr(140, 220), this.rr(70, 110), 3, p()); this.record(t, id, "squelch", [0]); }, { ...F, cond: on("crimson_vein") });
-    // static_hall: crackle bursts + a detuned radio pair that fades
+    E(id, "veinsigh", 20, 44, (t) => { const m = this.pal.root + this.trans; this.sub(id, t, mf(m - 12), 2.5, 0.14, 2.5, 4); this.harm(id, t + 0.6, mf(m + 6), 4.5, 0.045, p()); this.record(t, id, "veinsigh", [m, m + 6]); }, { ...F, cond: on("crimson_vein") });
+    // static_hall: crackle bursts + detuned radio pair + distant numbers-station interval
     E(id, "crackle", 6, 20, (t) => { const n = 1 + Math.floor(this.r() * 4); let x = t; const pn = p(); for (let i = 0; i < n; i++) { this.nz(id, x, "white", 0.002, 0, this.rr(0.02, 0.08), 0.05, "highpass", 3000, 3000, 0.7, pn); x += this.rr(0.04, 0.3); } this.record(t, id, "crackle", [n]); }, { first: [2, 7], cond: on("static_hall") });
     E(id, "radio", 24, 55, (t) => { const f = mf(pm() + 12), pn = p(); this.voice(id, t, f, [["sine", 1, 1], ["sine", 1.06, 0.8]], 1.4, 0, 3.4, 0.03, 2400, pn); this.record(t, id, "radio", [f]); }, { ...F, cond: on("static_hall") });
-    // foremans_rest: anvil strike (thud + inharmonic ring) and a bowed fifth swell
+    E(id, "numtone", 22, 50, (t) => { const m0 = pm() + 12, m1 = m0 + this.pick<number>([[5, 3], [6, 2], [-5, 3]]), pn = p(); this.voice(id, t, mf(m0), [["sine", 1, 1], ["triangle", 2, 0.12]], 0.04, 0.35, 0.6, 0.05, 1600, pn); this.voice(id, t + 0.8, mf(m1), [["sine", 1, 1], ["triangle", 2, 0.12]], 0.04, 0.4, 0.9, 0.045, 1600, pn); this.record(t, id, "numtone", [m0, m1]); }, { ...F, cond: on("static_hall") });
+    // foremans_rest: anvil strike + bowed fifth swell + distant shift-change iron bell
     E(id, "anvil", 20, 35, (t) => { this.thud(id, t, 38, 0.3, 0.5); this.voice(id, t, 190, [["sine", 1, 1], ["sine", 2.76, 0.35], ["sine", 5.4, 0.15]], 0.002, 0, 4.5, 0.07, 2600, p()); this.record(t, id, "anvil", [38]); }, { first: [6, 14], cond: on("foremans_rest") });
     E(id, "fifth", 26, 50, (t) => { const m = this.pal.root + this.trans; this.bow(id, t, mf(m), 3, 0.09, 5, 6); this.bow(id, t + 0.6, mf(m + 7), 3, 0.06, 5, 6); this.record(t, id, "fifth", [m]); }, { first: [8, 18], cond: on("foremans_rest") });
+    E(id, "shiftbell", 24, 48, (t) => { const m = this.pal.root + this.trans + 12, pn = p(); this.bellS(id, t, mf(m), 5, 0.095, pn); this.bellS(id, t + 2.1, mf(m), 5.5, 0.07, pn); this.record(t, id, "shiftbell", [m]); }, { first: [10, 22], cond: on("foremans_rest") });
   }
   /** safe / dark / boss / deep scene content. */
   private buildAreaScenes(E: EvReg) {
@@ -437,13 +474,14 @@ export class MusicEngine {
     E("safe", "lullaby", 5, 10, (t) => this.elevArp(t, "safe"), { first: [0.5, 3], thr: 0.1 });
     E("safe", "safepad", 16, 28, (t) => { const r = 48 + this.trans, d = this.pick<number>([[0, 40], [4, 20], [-3, 20], [2, 20]]); for (const k of [0, 4]) this.bow("safe", t, mf(r + this.semi(LYDIAN, d + k)), 3.5, 0.04, 3.5, 5, this.rr(-0.3, 0.3)); this.record(t, "safe", "pad", [r + d]); }, { first: [0.5, 3], thr: 0.1 });
     E("safe", "musicbox", 10, 18, (t) => { const m = 72 + this.trans + this.pick<number>([[0, 3], [4, 2], [7, 3], [11, 1]]); this.box("safe", t, mf(m), 3.5, 0.06, this.rr(-0.5, 0.5)); this.record(t, "safe", "box", [m]); }, { first: [1.5, 5], thr: 0.1 });
-    // DARK (powerless): sub swell, dead air, an occasional failing generator
+    // DARK (powerless): sub swell, dead air, an occasional failing generator + transformer sigh
     E("dark", "subswell", 14, 24, (t) => { const m = 28 + this.trans + this.pick<number>([[0, 3], [2, 2], [-2, 1]]); this.sub("dark", t, mf(m), 3, 0.2, 4, 6); this.sub("dark", t + 0.4, mf(m + 7), 2.5, 0.08, 4, 5); this.record(t, "dark", "subswell", [m]); }, { first: [0.5, 3], thr: 0.1 });
     E("dark", "deadair", 8, 16, (t) => { const d = this.rr(5, 8); this.nz("dark", t, "brown", d * 0.4, 0, d * 0.6, 0.08, "lowpass", 90, 70, 0.7); this.record(t, "dark", "deadair", [d]); }, { first: [0.2, 2], thr: 0.1 });
     E("dark", "cough", 18, 45, (t) => { const m = 40 + this.trans + this.pick<number>([[0, 2], [3, 2], [7, 1]]); this.voice("dark", t, mf(m), [["sine", 1, 1], ["sine", 2.01, 0.2]], 0.01, 0, 2.2, 0.16, 500, 0, 0.6); this.bellS("dark", t + 0.1, mf(m + 24) * (1 + this.warp()), 3.5, 0.03, this.rr(-0.5, 0.5)); this.record(t, "dark", "cough", [m]); }, { first: [6, 18], thr: 0.1 });
-    // DEEP (floors 7+): slow low swell + a stone groan; drone-free
+    // DEEP (floors 7+): slow low swell + a stone groan + sunken abyss chime; drone-free
     E("deep", "deepswell", 16, 30, (t) => { const m = 28 + Math.floor(this.r() * 7) + this.trans; this.sub("deep", t, mf(m), 2.5, 0.16, 5, 7); this.record(t, "deep", "swell", [m]); }, { first: [2, 8], thr: 0.1 });
     E("deep", "groan", 24, 55, (t) => { const d = this.rr(4, 8), f = mf(33 + this.trans + Math.floor(this.r() * 5)); this.voice("deep", t, f, [["sawtooth", 1, 0.5], ["sine", 1, 0.5]], d * 0.5, 0, d * 0.5, 0.04, 260, this.rr(-0.5, 0.5), this.rr(0.85, 0.97)); this.record(t, "deep", "groan", [f]); }, { first: [8, 20], thr: 0.1 });
+    E("deep", "abyssbell", 28, 60, (t) => { const m = 40 + this.trans + this.pick<number>([[0, 3], [1, 2], [6, 2]]); this.bellS("deep", t, mf(m), 6.5, 0.075, this.rr(-0.5, 0.5)); this.record(t, "deep", "abyssbell", [m]); }, { first: [12, 26], thr: 0.1 });
     // BOSS: continuous half-time heavy bar
     E("boss", "bar", 0, 0, (t) => this.bossBar(t), { first: [0.05, 0.1], thr: 0.1 });
     this.enter.boss = () => { this.bsBar = 0; this.bsCell = -1; };
@@ -451,13 +489,17 @@ export class MusicEngine {
   /** One bar of boss music: 60-70 bpm (x1.2 in phase 2), tolling bell every 4th bar, bowed cluster on bar 3, cells from a boss-only list. Max ~8 voices per bar. */
   private bossBar(t: number): number {
     const bar = this.bsBar++, ph2 = this.s.b2 > 0.5, b = 60 / (this.rr(60, 70) * (ph2 ? 1.2 : 1)), f = this.w.boss, root = 36 + this.trans;
-    const cells = [[0, 6], [0, 3], [0, 4, 7]]; let ci = this.bsCell; for (let k = 0; k < 4 && ci === this.bsCell; k++) ci = Math.floor(this.r() * cells.length); this.bsCell = ci;
+    const cells = [[0, 6], [0, 3], [0, 4, 7], [0, 5], [0, 3, 6]]; let ci = this.bsCell; for (let k = 0; k < 5 && ci === this.bsCell; k++) ci = Math.floor(this.r() * cells.length); this.bsCell = ci;
     const e = b / 2;
     for (const p of cells[ci]!) this.voice("boss", t + p * e, 96, [["sine", 1, 1], ["sine", 0.5, 0.4]], 0.004, 0, 0.45, 0.65 * f, 220, 0, 0.4);
     if (bar % 4 === 0) { this.bellS("boss", t, mf(root + 12) * 0.9, 4, 0.28 * f, 0); this.sub("boss", t, mf(root), b * 2, 0.16 * f, 0.05, 2.5); }
     else if (bar % 4 === 2) { const m = root + 12; for (const k of [0, 1, 6]) this.bow("boss", t, mf(m + k), b * 1.5, 0.045 * f, b * 1.6, b * 1.4, this.rr(-0.4, 0.4)); }
     else if (this.r() < 0.5) this.sub("boss", t + b, mf(root + this.pick<number>([[0, 3], [1, 2], [-2, 1]])), b * 1.2, 0.1 * f, 0.1, 1.5);
-    if (ph2 && bar % 2 === 1) this.bow("boss", t, mf(root + 48), b * 1.6, 0.05 * f, 0.4, 1.2, this.rr(-0.3, 0.3)), this.bow("boss", t, mf(root + 49), b * 1.6, 0.04 * f, 0.4, 1.2, this.rr(-0.3, 0.3));
+    if (ph2 && bar % 2 === 1) {
+      this.bow("boss", t, mf(root + 48), b * 1.6, 0.05 * f, 0.4, 1.2, this.rr(-0.3, 0.3));
+      this.bow("boss", t, mf(root + 49), b * 1.6, 0.04 * f, 0.4, 1.2, this.rr(-0.3, 0.3));
+      if (bar % 4 === 3) this.wire("boss", t + b * 2, mf(root + 24), 1.8, 0.11 * f, this.rr(-0.4, 0.4));
+    }
     this.record(t, "boss", "bar" + ci + (ph2 ? "b" : ""), [root]); return b * 4;
   }
   /** one-shot rising fifth when the power returns. Rides the sting bus (always audible, does not duck the other scenes). */
