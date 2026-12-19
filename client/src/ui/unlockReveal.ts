@@ -20,6 +20,8 @@ const KIND_GLYPH: Record<string, string> = { mutator: "M", startgear: "+", item:
 const CSS = `
 .urv{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.72);touch-action:manipulation;cursor:pointer}
 .urv-card{position:relative;width:min(84vw,320px);padding:18px 16px 16px;text-align:center;background:#0d0c09;border:3px solid #b8902c;box-shadow:0 0 0 3px #000;font:700 12px/1.3 monospace;color:#d8d0b8;letter-spacing:.06em}
+.urv-close{position:absolute;top:0;right:0;min-width:44px;min-height:44px;background:transparent;border:0;color:#d8d0b8;font:bold 22px/1 monospace;cursor:pointer;display:grid;place-items:center}
+.urv-close:hover,.urv-close:focus-visible{color:#fff3c8}
 .urv-card h4{margin:0 0 10px;font-size:11px;letter-spacing:.25em;color:#b8902c}
 .urv-ico{width:64px;height:64px;margin:0 auto 10px;display:flex;align-items:center;justify-content:center;border:3px solid #ffe49a;color:#ffe49a;font-size:32px}
 .urv-card b{display:block;font-size:16px;color:#fff3c8;letter-spacing:.1em;text-transform:uppercase}.urv-card p{margin:6px 0 0;opacity:.85;font-weight:400}
@@ -42,9 +44,11 @@ export function revealUnlocks(ids: readonly string[], o: UnlockRevealOpts = {}):
   if (!list.length) { finished = true; queueMicrotask(() => o.onDone?.()); return hnd; }
   if (!styled) { styled = true; const st = document.createElement("style"); st.textContent = CSS; document.head.append(st); }
 
-  const card = document.createElement("div"), head = document.createElement("h4"), ico = document.createElement("div"), name = document.createElement("b"), desc = document.createElement("p"), hint = document.createElement("small");
+  const card = document.createElement("div"), closeBtn = document.createElement("button"), head = document.createElement("h4"), ico = document.createElement("div"), name = document.createElement("b"), desc = document.createElement("p"), hint = document.createElement("small");
+  closeBtn.type = "button"; closeBtn.className = "urv-close"; closeBtn.textContent = "×"; closeBtn.setAttribute("aria-label", "Close");
+  closeBtn.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); finish(); });
   ico.className = "urv-ico"; head.textContent = "UNLOCKED"; hint.textContent = "tap to continue";
-  card.append(head, ico, name, desc, hint); root.append(card);
+  card.append(closeBtn, head, ico, name, desc, hint); root.append(card);
   (o.parent ?? document.body).append(root);
   let i = -1;
   const stampMs = o.stampMs ?? 1200;

@@ -97,8 +97,9 @@ const CSS = `
 .sz-btn.dn{background:rgba(160,150,110,.55);border-color:#fff}
 .sz-primary{width:calc(var(--u)*20);height:calc(var(--u)*20);right:calc(var(--u)*4 + env(safe-area-inset-right,0px));bottom:calc(var(--u)*17 + env(safe-area-inset-bottom,0px))}
 .sz-eye{width:calc(var(--u)*13);height:calc(var(--u)*13);right:calc(var(--u)*8 + env(safe-area-inset-right,0px));bottom:calc(var(--u)*40 + env(safe-area-inset-bottom,0px))}
-.sz-interact{width:calc(var(--u)*17);height:calc(var(--u)*17);right:calc(var(--u)*26 + env(safe-area-inset-right,0px));bottom:calc(var(--u)*34 + env(safe-area-inset-bottom,0px));flex-direction:column;border-color:#e8d070;background:rgba(60,50,10,.6);display:none}
-.sz-interact span{font-size:calc(var(--u)*2.5);max-width:calc(var(--u)*16);text-align:center;line-height:1.1;overflow:hidden;max-height:calc(var(--u)*7)}
+.sz-interact{width:calc(var(--u)*17);height:calc(var(--u)*17);right:calc(var(--u)*26 + env(safe-area-inset-right,0px));bottom:calc(var(--u)*34 + env(safe-area-inset-bottom,0px));flex-direction:column;gap:2px;padding:3px 4px;box-sizing:border-box;overflow:hidden;border-color:#e8d070;background:rgba(60,50,10,.6);display:none}
+.sz-interact svg{width:40%;height:40%;flex:none}
+.sz-interact span{font-size:clamp(8px,calc(var(--u)*2.0),11px);max-width:100%;text-align:center;line-height:1.05;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;text-overflow:ellipsis;word-break:break-word}
 .sz-lamp{width:calc(var(--u)*11);height:calc(var(--u)*11);right:calc(var(--u)*3 + env(safe-area-inset-right,0px));top:calc(var(--u)*3 + env(safe-area-inset-top,0px))}
 .sz-crouch{width:calc(var(--u)*13);height:calc(var(--u)*13);right:calc(var(--u)*26 + env(safe-area-inset-right,0px));bottom:calc(var(--u)*17 + env(safe-area-inset-bottom,0px))}
 .sz-drop{width:calc(var(--u)*9.5);height:calc(var(--u)*9.5);left:calc(50% + var(--u)*31);bottom:calc(var(--u)*2.4 + env(safe-area-inset-bottom,0px));font-size:calc(var(--u)*2.2);color:#d8c9a0}

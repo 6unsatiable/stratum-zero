@@ -6,7 +6,10 @@ import { prefs } from "./prefs";
  * once per device (Settings > Access > "Replay training and hints" clears them). Hints are queued so two never overlap.
  */
 export class Hints {
-  readonly el = h("div", { class: "hintbar hidden", role: "status", title: "Tap to dismiss" }, h("span", { class: "k" }, "TIP"), h("span", { class: "ht" }));
+  readonly el = h("div", { class: "hintbar hidden", role: "status", title: "Tap to dismiss" },
+    h("span", { class: "k" }, "TIP"),
+    h("span", { class: "ht" }),
+    h("button", { class: "hb-close", type: "button", "aria-label": "Dismiss tip" }, "×"));
   private text = this.el.querySelector(".ht") as HTMLElement;
   private queue: Array<{ id: string; text: string }> = [];
   private showing = false; private cool = 0; private t = 0;

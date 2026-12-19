@@ -106,6 +106,7 @@ function buildFloorProps(level: Level, biome: Biome): FloorProps {
   for (const fu of feats?.fuses ?? []) reserved.add(idx(fu.cx, fu.cy));
   if (feats?.panel) reserved.add(idx(feats.panel.cx, feats.panel.cy));
   for (const st of [midrun.trader, midrun.bench, midrun.altar]) if (st) reserved.add(idx(st.cx, st.cy));
+  for (const [nx, ny] of midrun.notes.slice(0, midrun.noteCount)) reserved.add(idx(nx, ny));
   for (const d of dens) reserved.add(idx(d.cx, d.cy));
 
   // World-space clearance check against already-placed solid colliders (pad > 2*PLAYER_RADIUS prevents pinch traps).

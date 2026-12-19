@@ -21,9 +21,11 @@ const CSS = `
 .tline .tl-p{flex:none;color:var(--amber);font-weight:bold}.tline.sell .tl-p{color:#9fd8a6}.tline.cursed{border-color:#7a3a8a}.tline.cursed .tl-p{color:#d79cff}
 .tline .tl-q{color:var(--dim);font-size:.75em;font-weight:normal}
 .trade-note{min-height:1.3em;color:#bfe8c8;font-weight:normal;font-size:.9em}.trade-note.bad{color:#ffb8a8}
-.trade-close{pointer-events:auto;min-height:44px}
-.notecard{position:fixed;z-index:27;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 18vh);transform:translateX(-50%);width:min(30em,90vw);background:#d8cfb4;color:#1c1710;border:3px solid #000;box-shadow:4px 4px 0 #000;padding:.9em 1.1em;font-family:"Courier New",monospace;font-weight:normal;line-height:1.5;text-shadow:none;cursor:pointer;pointer-events:auto}
-.notecard.hidden{display:none}.notecard .nt{font-weight:bold;letter-spacing:.08em;text-transform:uppercase}.notecard .nb{font-size:.78em;color:#5a5444;margin-bottom:.4em}.notecard .nf{font-size:.72em;color:#7a3a1a;margin-top:.4em}
+.trade-close{pointer-events:auto;min-width:44px;min-height:44px}
+.notecard{position:fixed;z-index:27;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 18vh);transform:translateX(-50%);width:min(30em,90vw);background:#d8cfb4;color:#1c1710;border:3px solid #000;box-shadow:4px 4px 0 #000;padding:.65em .85em .9em 1.05em;font-family:"Courier New",monospace;font-weight:normal;line-height:1.5;text-shadow:none;cursor:pointer;pointer-events:auto}
+.notecard.hidden{display:none}.notecard .nc-head{display:flex;align-items:center;justify-content:space-between;gap:.6em;margin-bottom:.2em}.notecard .nt{font-weight:bold;letter-spacing:.08em;text-transform:uppercase}.notecard .nb{font-size:.78em;color:#5a5444;margin-bottom:.4em}.notecard .nf{font-size:.72em;color:#7a3a1a;margin-top:.4em}
+.notecard .nc-close,#ui .notecard .nc-close{flex:none;min-width:44px;min-height:44px;padding:0;display:grid;place-items:center;background:#1c1710;color:#f3ebd2;border:2px solid #000;font:bold 24px/1 "Courier New",monospace;cursor:pointer;pointer-events:auto;margin:-.25em -.3em 0 0;text-shadow:none}
+.notecard .nc-close:hover,.notecard .nc-close:focus-visible,#ui .notecard .nc-close:hover,#ui .notecard .nc-close:focus-visible{background:#5a1f16;color:#fff}
 @media (pointer:coarse){.tline .tl-k{display:none}}
 @media (max-width:620px) and (orientation:portrait){.trade{right:50%;top:calc(env(safe-area-inset-top,0px) + 8%);transform:translateX(50%);width:94vw;max-height:70vh;font-size:13px}.trade-box{max-height:70vh}.notecard{bottom:34vh}}
 @media (max-height:520px) and (orientation:landscape){.trade{width:min(26em,52vw);max-height:92vh;font-size:11px}.trade-box{max-height:92vh;padding:.5em}.tline{min-height:44px}.trade-sub{display:none}}
@@ -42,12 +44,18 @@ export class TradePanel {
   private wallet = { banked: 0, carried: 0 };
   private last: TradeState | null = null;
 
+  private noteOpenedAt = 0;
   constructor() {
     if (!TradePanel.styled) { TradePanel.styled = true; const st = document.createElement("style"); st.textContent = CSS; document.head.append(st); }
     this.noteEl.addEventListener("click", () => this.hideNote());
+    window.addEventListener("pointerdown", (e) => {
+      if (!this.noteOpen || performance.now() - this.noteOpenedAt < 250) return;
+      if (!this.noteEl.contains(e.target as Node)) this.hideNote();
+    });
   }
 
   get isOpen() { return !this.el.classList.contains("hidden"); }
+  get noteOpen() { return !this.noteEl.classList.contains("hidden"); }
   setWallet(banked: number, carried: number) {
     if (banked === this.wallet.banked && carried === this.wallet.carried) return;
     this.wallet = { banked, carried };
@@ -99,7 +107,7 @@ export class TradePanel {
     this.lastKind = kind;
     clear(this.el);
     this.el.append(h("div", { class: "px trade-box" },
-      h("div", { class: "trade-h" }, h("b", null, title), h("button", { class: "btn trade-close", type: "button", id: "trade-close", on: { click: () => this.onOp("close", "") } }, matchMedia("(pointer:coarse)").matches ? "Close" : "Close (Esc)")),
+      h("div", { class: "trade-h" }, h("b", null, title), h("button", { class: "btn trade-close", type: "button", id: "trade-close", "aria-label": "Close", on: { click: () => this.onOp("close", "") } }, matchMedia("(pointer:coarse)").matches ? "× Close" : "× Close (Esc)")),
       h("div", { class: "trade-sub" }, sub),
       kind === "bench" ? null : h("div", { class: "trade-cash" }, h("b", null, money(m.cash)), h("span", null, `banked ${money(this.wallet.banked)} + carried ${money(this.wallet.carried)}`)),
       list,
@@ -122,8 +130,16 @@ export class TradePanel {
     const n = NOTE_BY_ID.get(id);
     if (!n) return;
     clear(this.noteEl);
-    this.noteEl.append(h("div", { class: "nt" }, n.title), h("div", { class: "nb" }, n.by), h("div", null, n.text));
+    const closeBtn = h("button", {
+      class: "nc-close", id: "note-close", type: "button", "aria-label": "Close note",
+      on: { click: (e: Event) => { e.stopPropagation(); this.hideNote(); } },
+    }, "×");
+    this.noteEl.append(
+      h("div", { class: "nc-head" }, h("div", { class: "nt" }, n.title), closeBtn),
+      h("div", { class: "nb" }, n.by),
+      h("div", null, n.text));
     if (first) this.noteEl.append(h("div", { class: "nf" }, "Added to your journal."));
+    this.noteOpenedAt = performance.now();
     this.noteEl.classList.remove("hidden");
     clearTimeout(this.noteTimer);
     this.noteTimer = window.setTimeout(() => this.hideNote(), 11000);

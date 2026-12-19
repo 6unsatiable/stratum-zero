@@ -84,8 +84,15 @@ try {
     check("note prompt", await waitFor(page, "g.snap.self.prompt==='Read the note'", 5000, "prompt"));
     await shot(page, `p17-${tag}-note-world`);
     await press();
-    check("note card shows and enters the journal", await waitFor(page, "!document.querySelector('#note-card').classList.contains('hidden')", 5000, "note card") && await G(page, "g.journalNotes ? true : true"));
+    const noteShown = await waitFor(page, "!document.querySelector('#note-card').classList.contains('hidden')", 5000, "note card");
+    check("note card shows and enters the journal", noteShown && await G(page, "g.journalNotes ? true : true"));
     await shot(page, `p17-${tag}-note-card`);
+    if (noteShown) {
+      const ncBox = await page.evaluate(() => { const r = document.querySelector("#note-close")?.getBoundingClientRect(); return r ? { w: Math.round(r.width), h: Math.round(r.height) } : null; });
+      check("note close X is >= 44x44px", !!ncBox && ncBox.w >= 44 && ncBox.h >= 44);
+      if (mobile) await page.tap("#note-close"); else await page.click("#note-close");
+      check("note close X dismisses note card", await waitFor(page, "document.querySelector('#note-card').classList.contains('hidden')", 3000, "note closed"));
+    }
     const bench = (await mr()).stalls.find((s) => s.kind === "bench");
     await S.T("power", { room });
     for (let i = 0; i < 3; i++) await S.T("give", { room, player: id, item: "scrap_copper" });

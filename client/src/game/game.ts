@@ -54,8 +54,36 @@ type View = "hub" | "run" | "ended";
 const STEP = TICK_MS / 1000; // client sim/input step == server tick
 const ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // unambiguous room code alphabet
 const randCode = (n: number, prefix = "") => prefix + Array.from({ length: n }, () => ALPHA[Math.floor(Math.random() * ALPHA.length)]).join("");
-/** compact interact label for the touch button: drop "(60)" value suffixes and filler words */
-const shortPrompt = (p: string) => p.replace(/\s*\(.*?\)/g, "").replace(/^Use the /, "").replace(/^Freight Elevator panel/i, "Lift Panel").replace(/^Power the Freight Elevator/, "Power Lift").trim() || null;
+/** Compact interact label for the touch button so no prompt overflows the square button at 844x390 or 390x844. */
+const shortPrompt = (raw: string): string | null => {
+  const s = raw.replace(/\s*\(.*?\)/g, "").trim();
+  if (!s) return null;
+  if (/^Trade with /i.test(s)) return "Trade";
+  if (/^Kneel at /i.test(s)) return "Altar";
+  if (/^Read the note/i.test(s)) return "Read";
+  if (/^Workbench.*dead/i.test(s)) return "No Power";
+  if (/^Use the workbench/i.test(s)) return "Bench";
+  if (/^Elevator dead/i.test(s)) return "No Power";
+  if (/^Locked:/i.test(s)) return "Locked";
+  if (/^Unlock /i.test(s)) return "Unlock";
+  if (/^Insert fuse/i.test(s)) return "Insert Fuse";
+  if (/^Breaker panel/i.test(s)) return "Need Fuse";
+  if (/^Breaker restored/i.test(s)) return "Powered";
+  if (/^Recover /i.test(s)) return "Recover";
+  if (/^Revive /i.test(s)) return "Revive";
+  const cleaned = s
+    .replace(/^Use the /i, "")
+    .replace(/^Pick up /i, "Take ")
+    .replace(/^Freight Elevator panel/i, "Lift Panel")
+    .replace(/^Power the Freight Elevator/i, "Power Lift")
+    .replace(/^Descend.*$/i, "Descend")
+    .trim();
+  if (cleaned.length <= 14) return cleaned;
+  // Keep verb + first word of noun (e.g. "Take Quartz Cluster" -> "Take Quartz")
+  const words = cleaned.split(/\s+/);
+  if (words.length >= 2 && `${words[0]} ${words[1]}`.length <= 14) return `${words[0]} ${words[1]}`;
+  return cleaned.slice(0, 13).trim() + "…";
+};
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 /** Client-side action cooldowns (ms) mirroring the server so we don't spam animations the server will drop. */
@@ -520,6 +548,7 @@ export class Game {
   }
 
   private clearRun() {
+    document.body.classList.remove("panel-open");
     this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null;
     this.entities.sync([], [], 0); this.entities.resetFloor(); this.feat.clear(); setDenList([]);
     juice.reset(); this.hud.setTarget(null); this.tradeOpen = false; this.trade.hide(); this.themeId = "";
@@ -582,7 +611,11 @@ export class Game {
         if (m.open && !isMobileDevice) this.input.exitPointerLock(); // free the mouse for the panel (digits 1-9 also buy)
         else if (!m.open && m.note && this.mode === "run") this.hud.notice(m.note, "info");
         break;
-      case "note_read": this.trade.showNote(m.id, m.first); if (journal.noteFound(m.id)) this.audio.playFx("pickup"); break;
+      case "note_read":
+        this.trade.showNote(m.id, m.first);
+        if (!isMobileDevice) this.input.exitPointerLock();
+        if (journal.noteFound(m.id)) this.audio.playFx("pickup");
+        break;
       case "contract_done":
         if (this.mode === "run") { this.audio.playFx("banked"); this.hud.notice(`Order complete: ${m.name} (+${money(m.reward)})`, "good"); rankToast({ title: "ORDER COMPLETE", sub: m.name, kind: "contract" }); }
         break;
@@ -833,7 +866,7 @@ export class Game {
   private onLockChange() {
     const locked = document.pointerLockElement === this.canvas;
     if (this.mode !== "run") return;
-    if (!locked && !this.pause.visible && !this.modal.isOpen && !this.elevatorOpen && !this.tradeOpen && !isMobileDevice && !this.lockWanted) this.showPause();
+    if (!locked && !this.pause.visible && !this.modal.isOpen && !this.elevatorOpen && !this.tradeOpen && !this.trade.noteOpen && !isMobileDevice && !this.lockWanted) this.showPause();
     this.lockWanted = false;
   }
 
@@ -852,6 +885,7 @@ export class Game {
       if (this.mode === "run") this.hud.notice(st.muted ? "Audio muted (M)" : "Audio on", "good");
     }
     if (this.mode === "run") {
+      if (e.code === "Escape" && this.trade.noteOpen && !this.pause.visible && !this.modal.isOpen) { this.trade.hideNote(); return; }
       if (e.code === "Escape" && this.pause.visible && !this.modal.isOpen) { this.resume(); return; }
       if (this.trade.isOpen && !this.uiBlock && !e.repeat) {
         if (e.code === "Escape") { this.net.trade("close"); return; }
@@ -1038,6 +1072,8 @@ export class Game {
 
     // ── HUD (after render so projection matrices are current) ──
     this.updateHud(dt, s, self, snap, selIdx, state, level);
+    const panelOpen = this.mode === "run" && (this.tradeOpen || this.trade.noteOpen || this.elevatorOpen);
+    document.body.classList.toggle("panel-open", panelOpen);
     this.updateElevatorPanel();
     if (self) this.trade.setWallet(self.banked, self.carried);
     this.leaveWarn.tick();
