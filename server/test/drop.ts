@@ -121,6 +121,7 @@ async function main() {
   a.send({ t: "action", kind: "interact", slot: 0, dir: [0, 0, -1] });
   await sleep(150);
   check(!a.held().includes("rusty_revolver") && a.dropped().length === 1, "dropper pickup is blocked during the cooldown");
+  await waitFor(() => !a.self.prompt, 1500, "stale pre-drop snapshot to clear");
   check(!a.self.prompt, "no pickup prompt for the dropper during the cooldown");
   // Bob stands next to the item and takes it at once
   const it = (await api("state")); void it;
