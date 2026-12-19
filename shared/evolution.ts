@@ -68,6 +68,8 @@ export const mutDef = (idx: number): MutationDef | undefined => MUTATIONS[idx];
 export const mutById = (id: string): MutationDef | undefined => MUTATIONS.find((m) => m.id === id);
 /** idxs whose behaviour is implemented and may be rolled */
 export const LIVE_MUTATIONS: readonly number[] = MUTATIONS.filter((m) => m.live).map((m) => m.idx);
+/** Alias used by server tests / P3 (same set as LIVE_MUTATIONS). */
+export const ACTIVE_MUTATIONS: readonly number[] = LIVE_MUTATIONS;
 
 /** bitmask for the wire (`mu`); idxs are < 31 */
 export function muMask(muts: readonly number[]): number {

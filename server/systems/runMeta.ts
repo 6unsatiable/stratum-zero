@@ -19,10 +19,12 @@ export class RunMeta {
   readonly log: TestimonyEntry[] = [];
   contracts: ActiveContract[] = [];
   private lastState = new Map<string, string>();
+  /** player id -> "arch:mut" already reported (one bestiary `mut` message per player/arch/mutation) */
+  private mutSent = new Map<string, Set<string>>();
   private runMs = 0;
 
   startRun(mode: RunMode, dailyId?: string): void {
-    this.log.length = 0; this.lastState.clear(); this.runMs = 0; this.contracts = [];
+    this.log.length = 0; this.lastState.clear(); this.runMs = 0; this.contracts = []; this.mutSent.clear();
     for (const p of this.room.players.values()) { beginRunStats(p, mode, dailyId); p.stats.tier = this.room.tier; }
   }
 
@@ -82,8 +84,25 @@ export class RunMeta {
     for (const p of credit) {
       p.stats.killsTotal++;
       p.stats.kills[e.archetype] = (p.stats.kills[e.archetype] ?? 0) + 1;
+      this.noteMuts(p, e, "killed");
+      if (e.elite) { p.stats.elites++; this.note("elite", `${p.name} felled an elite ${e.archetype.replace("_", " ")}.`, 8, p.id); }
       if (e.boss) { p.stats.bossesKilled++; this.note("boss", `${p.name} brought down a ${e.archetype.replace("_", " ")}.`, 9, p.id); }
       if (!p.killedArch.has(e.archetype)) { p.killedArch.add(e.archetype); room.send(p, { t: "bestiary", id: e.archetype, how: "killed" }); }
+    }
+  }
+
+  /** Record mutations a player saw / killed in RunStats and tell their journal once per (arch, mutation). */
+  private noteMuts(p: Player, e: Enemy, how: "seen" | "killed"): void {
+    if (!e.muts.length) return;
+    const list = ((p.stats.muts ??= {})[e.archetype] ??= []);
+    let sent = this.mutSent.get(p.id);
+    if (!sent) { sent = new Set(); this.mutSent.set(p.id, sent); }
+    for (const m of e.muts) {
+      if (!list.includes(m)) list.push(m);
+      const k = e.archetype + ":" + m;
+      if (sent.has(k)) continue;
+      sent.add(k);
+      this.room.send(p, { t: "bestiary", id: e.archetype as EnemyId, how, mut: m });
     }
   }
 
@@ -114,11 +133,16 @@ export class RunMeta {
     const room = this.room;
     for (const p of room.enemies.alive) {
       for (const e of room.enemies.enemies) {
-        if (e.removed || p.seenArch.has(e.archetype)) continue;
+        if (e.removed) continue;
+        const known = p.stats.muts?.[e.archetype as EnemyId];
+        const newMut = e.scope === "shared" && e.muts.some((m) => !known?.includes(m));
+        if (p.seenArch.has(e.archetype) && !newMut) continue;
         if (e.scope === "private" && e.ownerId !== p.id) continue;
         const d = Math.hypot(e.x - p.x, e.z - p.z);
         if (d > (e.archetype === "foreman" ? 26 : 15)) continue;
         if (gazeAngle(p, e.x, e.z) > 100 * DEG || !room.lineClear(p.x, p.z, e.x, e.z, false)) continue;
+        this.noteMuts(p, e, "seen");
+        if (p.seenArch.has(e.archetype)) continue;
         p.seenArch.add(e.archetype);
         if (!p.stats.seen.includes(e.archetype)) p.stats.seen.push(e.archetype);
         room.send(p, { t: "bestiary", id: e.archetype as EnemyId, how: "seen" });
