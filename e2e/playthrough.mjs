@@ -127,6 +127,11 @@ const tp = async (S, page, room, x, z, yaw = 0) => {
   await waitFor(page, `Math.hypot(g.pred.x-${x}, g.pred.z-${z})<0.5`, 6000, "teleport sync");
   await face(page, yaw);
 };
+/** Teleport onto the exit; a random loot/tool spawned there would take the E prompt, so pick such items up first. */
+const tpExit = async (S, page, room, ex) => {
+  await tp(S, page, room, ex[0], ex[1]); await sleep(400);
+  for (let i = 0; i < 4 && /^(Pick up|Take)/i.test((await G(page, "g.snap?.self?.prompt")) ?? ""); i++) { await page.keyboard.press("KeyE"); await sleep(450); }
+};
 // every floor gates its exit behind the breaker: restore power through the test hook (the locked state is asserted in the loop scenario)
 const exitPos = async (S, room) => { await S.T("power", { room }); return (await S.T("info", { room })).exit; };
 const give = async (S, page, room, item, count = 1) => S.T("give", { room, player: await G(page, "g.selfId"), item, count });
@@ -235,14 +240,14 @@ async function scenarioLoop(S, browser) {
   // -- descend (odd floor lift)
   await S.T("hp", { room, player: await G(page, "g.selfId"), value: 100 });
   const exL = (await S.T("info", { room })).exit;
-  await tp(S, page, room, exL[0], exL[1]);
+  await tpExit(S, page, room, exL);
   await sleep(500);
   check("exit is LOCKED until the breaker is restored", /Exit LOCKED/.test((await self(page))?.prompt ?? ""), (await self(page))?.prompt);
   await pressE(page);
   await sleep(600);
   check("pressing E on a locked exit does not descend", (await G(page, "g.floor")) === 1);
   const ex1 = await exitPos(S, room);
-  await tp(S, page, room, ex1[0], ex1[1]);
+  await tpExit(S, page, room, ex1);
   await sleep(500);
   check("lift prompt on odd floor", /Descend to floor 2/.test((await self(page))?.prompt ?? ""), (await self(page))?.prompt);
   await pressE(page);
@@ -259,7 +264,7 @@ async function scenarioLoop(S, browser) {
   const pre = await self(page);
   check("carried value counts the pack", pre.carried >= 3 * 220 + 2 * 60, `carried=${pre.carried}`);
   const ex2 = await exitPos(S, room);
-  await tp(S, page, room, ex2[0], ex2[1]);
+  await tpExit(S, page, room, ex2);
   await sleep(500);
   check("elevator needs power first", /Power the Freight Elevator/.test((await self(page))?.prompt ?? ""), (await self(page))?.prompt);
   await pressE(page);
@@ -619,13 +624,13 @@ async function scenarioExtract(S, browser) {
   const room = await soloRun(page);
   await lockMouse(page);
   await S.T("enemies", { room, clear: 1 });
-  const ex1 = await exitPos(S, room); await tp(S, page, room, ex1[0], ex1[1]); await sleep(500); await pressE(page); await voteCard(page);
+  const ex1 = await exitPos(S, room); await tpExit(S, page, room, ex1); await sleep(500); await pressE(page); await voteCard(page);
   await waitFor(page, "g.floor===2 && g.snap", 15000, "floor 2");
   await S.T("enemies", { room, clear: 1 });
   await give(S, page, room, "mine_log", 2); await give(S, page, room, "survey_compass", 1);
   await sleep(400);
   const carried = (await self(page)).carried;
-  const ex2 = await exitPos(S, room); await tp(S, page, room, ex2[0], ex2[1]); await sleep(500); await pressE(page);
+  const ex2 = await exitPos(S, room); await tpExit(S, page, room, ex2); await sleep(500); await pressE(page);
   await waitFor(page, "g.elevatorOpen", 6000, "panel");
   await page.keyboard.press("KeyB"); await waitFor(page, "g.snap.self.banked>0", 5000);
   const banked = (await self(page)).banked;
@@ -852,11 +857,11 @@ async function scenarioMobile(S, browser) {
     check(`${label}: interact button appears next to loot and picks it up`, !!inter, JSON.stringify(inter));
     if (inter) { await page.tap(".sz-interact"); await waitFor(page, "g.snap.self.pack.some(s=>s.itemId)", 4000); check(`${label}: tapping interact loots`, (await self(page)).pack.length === 1); }
     // elevator panel with touch: go to floor 2 and open it
-    const ex1 = await exitPos(S, room); await tp(S, page, room, ex1[0], ex1[1]); await sleep(600);
+    const ex1 = await exitPos(S, room); await tpExit(S, page, room, ex1); await sleep(600);
     await page.tap(".sz-interact"); await voteCard(page); await waitFor(page, "g.floor===2 && g.snap", 15000, "mobile floor 2");
     await S.T("enemies", { room, clear: 1 });
     await give(S, page, room, "mine_log", 2); await sleep(300);
-    const ex2 = await exitPos(S, room); await tp(S, page, room, ex2[0], ex2[1]); await sleep(700);
+    const ex2 = await exitPos(S, room); await tpExit(S, page, room, ex2); await sleep(700);
     await page.tap(".sz-interact");
     await waitFor(page, "g.elevatorOpen", 6000, "mobile elevator");
     await sleep(500);
@@ -900,7 +905,7 @@ async function scenarioSoak(S, browser) {
     await S.T("enemies", { room, clear: 1 });
     await S.T("hp", { room, player: id, value: 100 });
     const ex = await exitPos(S, room);
-    await tp(S, page, room, ex[0], ex[1]);
+    await tpExit(S, page, room, ex);
     await sleep(350);
     if (floor % 2 === 0) {
       await pressE(page); // power the freight elevator
