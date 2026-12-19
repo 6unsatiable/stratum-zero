@@ -97,6 +97,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         "items": [
           "Real blackout & Foreman telegraph (G2a): blackout fx (B14) now toggles music powerless state, triggers a spatialized unseen prop shift + dust puff in the dark, and restores power when the lamp returns; Foreman proximity (B15) triggers a 3 s pre-burst silence on approach plus distance-scaled falling dust, lamp flicker, and camera tremor (honouring reducedFlicker / reducedShake)."
         ]
+      },
+      {
+        "title": "Changed",
+        "items": [
+          "Loot pop & tier glints + Contracts framing (G2e): floor loot now scales glint colour and size across 4 value tiers (0xfff0c0 -> 0xffe3b0 -> 0xffb347 -> 0xffd23a) with a 0.28 s spawn pop-in, and mutators are surfaced as CONTRACTS (HAZARD TERMS) with live payout multiplier summary in modeSelect.ts / lobby.ts."
+        ]
       }
     ]
   },
