@@ -23,6 +23,7 @@
     "test:e2e:parallel": "node scripts/e2e-parallel.mjs",
     "worktree": "bash scripts/worktree.sh",
     "test:e2e:drop": "node e2e/drop.mjs",
+    "test:e2e:touch-hotbar": "node e2e/touch-hotbar.mjs",
     "start": "npm start -w server",
     "test:audio": "node scripts/audio-test.mjs"
   },

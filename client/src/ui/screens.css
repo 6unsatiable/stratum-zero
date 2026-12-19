@@ -240,7 +240,7 @@ body.mobile .sz-touch .sz-crouch { width: var(--C); height: var(--C); right: cal
 body.mobile .sz-touch .sz-interact { width: calc(var(--C) + 8px); height: calc(var(--C) + 8px); right: calc(var(--u) * 3 + var(--P) + 6px + env(safe-area-inset-right, 0px)); bottom: calc(var(--u) * 14 + var(--C) + 10px + env(safe-area-inset-bottom, 0px)); }
 body.mobile .sz-touch .sz-lamp { width: var(--btn); height: var(--btn); right: calc(var(--u) * 2 + env(safe-area-inset-right, 0px)); top: calc(var(--u) * 2 + env(safe-area-inset-top, 0px)); }
 body.mobile .sz-touch .sz-slot { width: var(--S); height: var(--S); }
-body.mobile .sz-touch .sz-drop { width: var(--btn); height: var(--btn); left: calc(50% + var(--S) * 2 + var(--u) * 2.4); bottom: calc(var(--u) * 2 + env(safe-area-inset-bottom, 0px)); }
+body.mobile .sz-touch .sz-drop { width: var(--btn); height: var(--btn); left: calc(50% + var(--S) * 2 + var(--u) * 2.4 + 14px); bottom: calc(var(--u) * 2 + env(safe-area-inset-bottom, 0px)); }
 body.mobile .sz-touch.lefty .sz-primary { right: auto; left: calc(var(--u) * 3 + env(safe-area-inset-left, 0px)); }
 body.mobile .sz-touch.lefty .sz-eye { right: auto; left: calc(var(--u) * 3 + (var(--P) - var(--E)) / 2 + env(safe-area-inset-left, 0px)); }
 body.mobile .sz-touch.lefty .sz-crouch { right: auto; left: calc(var(--u) * 3 + var(--P) + 10px + env(safe-area-inset-left, 0px)); }

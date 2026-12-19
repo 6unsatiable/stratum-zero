@@ -85,6 +85,7 @@ function pixIcon(name: string, color = "#e8e0c8"): string {
   return `<svg viewBox="0 0 8 8" shape-rendering="crispEdges" fill="${color}" style="width:62%;height:62%;image-rendering:pixelated">${rects}</svg>`;
 }
 
+const LONG_PRESS_MS = 600;
 const CSS = `
 .sz-touch,.sz-touch *{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}
 .sz-touch{position:fixed;inset:0;z-index:30;pointer-events:none;--bs:1;--u:calc(min(100vw,100vh)/100);font-family:"Courier New",monospace;font-weight:bold;image-rendering:pixelated}
@@ -100,10 +101,14 @@ const CSS = `
 .sz-interact span{font-size:calc(var(--u)*2.5);max-width:calc(var(--u)*16);text-align:center;line-height:1.1;overflow:hidden;max-height:calc(var(--u)*7)}
 .sz-lamp{width:calc(var(--u)*11);height:calc(var(--u)*11);right:calc(var(--u)*3 + env(safe-area-inset-right,0px));top:calc(var(--u)*3 + env(safe-area-inset-top,0px))}
 .sz-crouch{width:calc(var(--u)*13);height:calc(var(--u)*13);right:calc(var(--u)*26 + env(safe-area-inset-right,0px));bottom:calc(var(--u)*17 + env(safe-area-inset-bottom,0px))}
-.sz-drop{width:calc(var(--u)*9.5);height:calc(var(--u)*9.5);left:calc(50% + var(--u)*27.4);bottom:calc(var(--u)*2.4 + env(safe-area-inset-bottom,0px));font-size:calc(var(--u)*2.2);color:#d8c9a0}
+.sz-drop{width:calc(var(--u)*9.5);height:calc(var(--u)*9.5);left:calc(50% + var(--u)*31);bottom:calc(var(--u)*2.4 + env(safe-area-inset-bottom,0px));font-size:calc(var(--u)*2.2);color:#d8c9a0}
 .sz-hotbar{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--u)*2 + env(safe-area-inset-bottom,0px));display:flex;gap:calc(var(--u)*1.2);pointer-events:none}
 .sz-slot{pointer-events:auto;position:relative;width:calc(var(--u)*12);height:calc(var(--u)*12);display:flex;align-items:center;justify-content:center;color:#cfc7a8;background:rgba(18,16,12,.55);
  border:calc(var(--u)*.6) solid #5d5a4c;box-shadow:calc(var(--u)*.6) calc(var(--u)*.6) 0 #000;font-size:calc(var(--u)*2.6)}
+.sz-slot u{position:absolute;inset:0;pointer-events:none;display:none;background:conic-gradient(rgba(232,112,80,.55) var(--lp,0deg),transparent 0)}
+.sz-slot.lp u{display:block;animation:szlp 600ms linear forwards}
+@property --lp{syntax:"<angle>";inherits:false;initial-value:0deg}
+@keyframes szlp{from{--lp:0deg}to{--lp:360deg}}
 .sz-slot.sel{border-color:#f0e6b0;color:#fff;background:rgba(110,92,44,.6)}
 .sz-slot b{position:absolute;right:calc(var(--u)*.6);bottom:calc(var(--u)*.2);font-size:calc(var(--u)*2.4);color:#e8d070}
 .sz-slot i{position:absolute;left:calc(var(--u)*.7);top:calc(var(--u)*.2);font-style:normal;font-size:calc(var(--u)*2.2);color:#7d7a6c}
@@ -224,9 +229,12 @@ export class Input {
     this.hotbarSlots = slots; this.hotbarSel = selected;
     this.slotEls.forEach((el, i) => {
       const s = slots[i];
-      el.className = "sz-slot" + (i === selected ? " sel" : "");
+      // never reassign className/innerHTML of a slot mid-gesture: this runs every snapshot and used to wipe the "dn" press state
+      // (so release never fired: no select, and the long-press timer dropped the item)
+      el.classList.toggle("sel", i === selected);
       const abbr = s?.itemId ? (itemIconResolver?.(s.itemId) ?? ITEM_ABBR[s.itemId] ?? s.itemId.slice(0, 4).toUpperCase()) : "";
-      el.innerHTML = `<i>${i + 1}</i>${abbr}${s?.count && s.count > 1 ? `<b>${s.count}</b>` : ""}`;
+      const html = `<i>${i + 1}</i>${abbr}${s?.count && s.count > 1 ? `<b>${s.count}</b>` : ""}<u></u>`;
+      if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
     });
   }
   setPrimaryLabel(text: string) { if (this.primaryBtn) this.primaryBtn.innerHTML = text ? `<span>${text}</span>` : pixIcon("hit"); }
@@ -352,21 +360,46 @@ export class Input {
     const hb = document.createElement("div"); hb.className = "sz-hotbar"; root.appendChild(hb);
     for (let i = 0; i < 4; i++) {
       const s = document.createElement("div"); s.className = "sz-slot"; s.innerHTML = `<i>${i + 1}</i>`; hb.appendChild(s); this.slotEls.push(s);
-      // tap = select / use; long-press (>=550ms) = drop that slot
-      let timer = 0, longPressed = false;
-      this.hold(s, () => {
-        longPressed = false;
-        timer = window.setTimeout(() => { longPressed = true; this.dropReq = { from: "hotbar", slot: i }; navigator.vibrate?.(15); }, 550);
-      }, () => {
+      // tap (released < LONG_PRESS_MS, finger still) = select / use; deliberate still long-press (>=600ms) = drop that slot,
+      // shown by a radial fill; moving the finger or a cancelled touch aborts with no action. Own pointer tracking: DOM class state is not trusted.
+      let timer = 0, pid = -1, sx = 0, sy = 0, longPressed = false;
+      const abort = () => { window.clearTimeout(timer); pid = -1; s.classList.remove("dn", "lp"); };
+      s.addEventListener("pointerdown", (e) => {
+        e.preventDefault(); e.stopPropagation();
+        if (pid >= 0) return;
+        pid = e.pointerId; sx = e.clientX; sy = e.clientY; longPressed = false;
+        try { s.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+        s.classList.add("dn", "lp");
         window.clearTimeout(timer);
-        if (longPressed) return;
-        if (i === this.hotbarSel) this.secondaryEdge = true; else this.hotbarReq = i;
+        timer = window.setTimeout(() => {
+          if (pid < 0) return;
+          longPressed = true; s.classList.remove("lp"); this.dropReq = { from: "hotbar", slot: i }; navigator.vibrate?.(15);
+        }, LONG_PRESS_MS);
       });
+      s.addEventListener("pointermove", (e) => {
+        if (e.pointerId !== pid) return;
+        if (!longPressed && Math.hypot(e.clientX - sx, e.clientY - sy) > 12) { abort(); s.classList.remove("dn"); pid = -2; }
+      });
+      const up = (e: PointerEvent) => {
+        e.stopPropagation();
+        if (e.pointerId !== pid && !(pid === -2 && e.type !== "pointerdown")) return;
+        const act = pid >= 0 && !longPressed && e.type === "pointerup";
+        abort();
+        if (act) { if (i === this.hotbarSel) this.secondaryEdge = true; else this.hotbarReq = i; }
+      };
+      s.addEventListener("pointerup", up); s.addEventListener("pointercancel", up);
     }
     this.hold(this.primaryBtn, () => { this.primaryEdge = true; this.primaryDown = true; }, () => { this.primaryDown = false; });
     this.hold(this.eyeBtn, () => { this.realityDown = this.realityToggle ? !this.realityDown : true; this.realityEdge = true; }, () => { if (!this.realityToggle) this.realityDown = false; });
     this.hold(this.interactBtn, () => { this.interactEdge = true; });
-    this.hold(this.dropBtn, () => { this.dropReq = { from: "hotbar" }; });
+    // drop button fires on release inside the button (a slid-off or cancelled touch does nothing)
+    this.dropBtn.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); this.dropBtn!.setPointerCapture(e.pointerId); this.dropBtn!.classList.add("dn"); });
+    this.dropBtn.addEventListener("pointerup", (e) => {
+      e.stopPropagation(); const b = this.dropBtn!; if (!b.classList.contains("dn")) return; b.classList.remove("dn");
+      const r = b.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) this.dropReq = { from: "hotbar" };
+    });
+    this.dropBtn.addEventListener("pointercancel", (e) => { e.stopPropagation(); this.dropBtn!.classList.remove("dn"); });
     this.hold(this.lampBtn, () => { this.lamp = !this.lamp; this.lampEdge = true; this.syncButtons(); });
     this.hold(this.crouchBtn, () => { this.crouchToggle = !this.crouchToggle; this.syncButtons(); });
 
