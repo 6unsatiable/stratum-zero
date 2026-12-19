@@ -8,6 +8,7 @@ Update in a small, immediately-pushed commit. Claude's claims live on the deploy
 | (none) | | | | |
 
 ## Ready to merge
+- `gemini/hub-camp-wings` (Wave 3: growing Surface Camp wings Depot/Infirmary/Radio Lv 1-3 in `campWings.ts`, `lobby.ts`)
 (none)
 
 ## Requests between agents

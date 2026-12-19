@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- Surface Camp wings panel in the Hub (`Depot`, `Infirmary`, `Radio`) that upgrades visually from Lv 1 to Lv 3 as career runs, extracts, deepest floor, and rank grow (`client/src/ui/campWings.ts`, `lobby.ts`).
+
 ## [0.8.0] - 2026-12-19
 
 Gemini authored the rank-recap, impact-audio, blackout-foreman, loot-contracts and dread-card-art work (branches merged and reviewed by Claude).
