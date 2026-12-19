@@ -86,6 +86,7 @@ export class RunMeta {
       p.stats.kills[e.archetype] = (p.stats.kills[e.archetype] ?? 0) + 1;
       this.noteMuts(p, e, "killed");
       if (e.elite) { p.stats.elites++; this.note("elite", `${p.name} felled an elite ${e.archetype.replace("_", " ")}.`, 8, p.id); }
+      if (e.isApex) { p.stats.apexKilled++; const ak = (p.stats.apexKills ??= {}); ak[e.archetype] = (ak[e.archetype] ?? 0) + 1; this.note("apex", `${p.name} felled the apex ${e.archetype.replace("_", " ")}.`, 10, p.id); }
       if (e.boss) { p.stats.bossesKilled++; this.note("boss", `${p.name} brought down a ${e.archetype.replace("_", " ")}.`, 9, p.id); }
       if (!p.killedArch.has(e.archetype)) { p.killedArch.add(e.archetype); room.send(p, { t: "bestiary", id: e.archetype, how: "killed" }); }
     }

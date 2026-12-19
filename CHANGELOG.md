@@ -5,6 +5,24 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [Unreleased]
+
+### Added
+- Mid-run trader (P17). The Lamplighter keeps a stall on trader floors (2, 5, 8, 9 and every even endless floor) in a quiet side room: no hostile spawns within 14 m, no Occupant jolt, no den props in the room. Seeded stock (med kit, battery, flares always, plus two seeded extras; blast charge and revolver on tier-2 floors for rank 10+). Prices scale with depth (+5% per floor). Purchases spend banked cash first, then carried relics cheapest-first (change goes back to banked); relics sell at 60% straight into your bank, so carry-versus-spend is a real choice and buy/sell loops always lose money. Server checks distance (3.2 m), funds, hotbar room, stock and a 12-transaction cap per visit; he leaves when the collapse passes 80% (under 20% left).
+- The cursed line: a Chalk Idol at 80% off. It is a 520-value relic with a Lucidity drain, it can never be sold back, and it calls a Whisper Storm on the squad 30 seconds after you buy it (counts for the Bad Trade mark).
+- Workbench (floors 3, 6, 9 and odd endless floors, needs the breaker restored): five recipes (scrap copper to noise-makers, quartz + flare to smoke flares, ore to a battery, mine log + pills to a chalk ward, Overbored Rivet Gun) and a headlamp cell refill. Hammering is heard 8 m away.
+- Idol Altar (seeded, floor 3+): one offering per altar for a Dread Card boon. Pay cash (clean) or offer your nerve (free, but you drop to the fractured Lucidity band and a private shadow answers; never visible to teammates).
+- Wall notes: 2-4 per floor, 40 short lore scraps. Some are warnings tied to what is really on the floor (hound-pack note only on floors with hounds, sump note only with flooded cells). Reading shows a note card, adds the note to a new Wall notes list in the Journal and counts toward the Lorekeeper mark; each squadmate reads their own copy.
+- Trade panel UI (desktop right-hand panel with 1-9 shortcuts, touch layouts for 390x844 and 844x390 with 44 px targets), low-poly stall, bench, altar and note props with no extra lights.
+- New `note_read` server message (journal blob gains an optional `notes` list); server tests `server/test/trade.ts`, shared `midrun.test.ts`, e2e `e2e/midrun.mjs`.
+- Apex monsters are live: floors 7+ can roll an apex (guaranteed on floor 12 and every 5th endless floor) that replaces the floor's mini-boss. Matron Static (husk: slag + howler + lampwise) winds up a visible 1.6 s static pulse that drains lucidity and blurs vision for anyone within 9 m in line of sight, never hp; Alpha Spiral (hound: howler + flanker + sniffer) brings two 20 hp pups and calls them the moment it hunts. Apex purse: two gem geodes at double value, med kit, rx pills; a floor notice announces them.
+- Mutations 3, 6, 8, 10 and 11 are live (they were reserved ids): Lampwise (husk, grinner: after two lamp recoils it stops backing off, flare stagger capped at 1.2 s, and it routes around lit cells), Ashen (hound: darker, 1.12x speed, always a 2 s growl before it commits), Ceilingborn (mimic: crawls the ceiling with a skitter, hangs overhead for 1.2 s, then drops; not hittable on the ceiling, light brings it down), Gaunt (shadow: only hunts players with the lamp off or crouched, 1.2 s lean-in before a lunge that cannot out-run a sprint), Fluent (mimic: a fake teammate ping sent privately to its victim, 40 s cooldown, harmless).
+- Occupant variants 2 (doorway: stands in the doorway cell, fires on approach or when someone who walked past turns back, 6 m reach) and 3 (dead end turnaround: fires when a player at the end turns to leave), from floors 5 and 6; no jolt while an apex is alive.
+- `e2e/apex.mjs` (screenshots of every new monster at 1280x720 and 390x844, wire and draw-call checks) and server tests for all of the above.
+
+### Deferred
+- Weapon durability and per-weapon repair, the Sealed Vault, Collapsed Cart and Radio Room event rooms, the timed 4 s craft and 1.2 s note read, recipe discovery by notes, hub trader-discount upgrades.
+
 ## [0.5.0] - 2026-12-19
 
 ### Security

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { ACHIEVEMENTS, CELL_SIZE, bestiaryDef, computeDens, type Den, type Level, type ServerMsg, type StatusTag, type Vec3 } from "@stratum/shared";
+import { ACHIEVEMENTS, CELL_SIZE, bestiaryDef, computeDens, midrunCells, type Den, type Level, type ServerMsg, type StatusTag, type Vec3 } from "@stratum/shared";
 import type { FxKind } from "@stratum/shared";
 import { FEATURE_KINDS, FeatureVisuals } from "../world/featureVisuals";
 import type { ItemView } from "@stratum/shared";
@@ -81,7 +81,7 @@ export class FeatureLayer {
     this.vis = new FeatureVisuals(level, biome);
     this.host.scene.add(this.vis.group);
     this.scan = scanLevel;
-    dens = computeDens(level); // default; wiring may override with setDenList when midrun cells are excluded
+    dens = computeDens(level, midrunCells(level)); // default; wiring may override with setDenList when midrun cells are excluded
     this.fstate = null; this.lastKey = ""; this.render();
   }
 
