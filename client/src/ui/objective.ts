@@ -26,7 +26,7 @@ export class Objective {
   /** fired when a step completes, so game.ts can play a sound / flash */
   onComplete: (text: string) => void = () => {};
 
-  constructor() { this.el.append(h("div", { class: "ob-k" }, "OBJECTIVE"), this.title, this.prog, this.exit); }
+  constructor() { this.el.append(h("i", { class: "ob-pip" }), this.title, this.prog, this.exit); }
   mount(parent: HTMLElement) { parent.append(this.el, this.arrow, this.done); }
   reset() { this.lastId = ""; this.stepStartedAt = 0; this.el.classList.add("hidden"); this.arrow.classList.add("hidden"); this.done.classList.add("hidden"); }
 
@@ -40,9 +40,9 @@ export class Objective {
         // point at the nearest fuse spot the player has not collected (hint is delayed, so this is a nudge, not a wallhack)
         let best: [number, number] | null = null, bd = 1e9;
         for (const f of feat?.fuses ?? []) { const p = cellPos(f.cx, f.cy), d = Math.hypot(p[0] - c.px, p[1] - c.pz); if (d < bd) { bd = d; best = p; } }
-        return { id: "fuses", text: "Find the breaker fuses", progress: `Fuses ${have}/${need}`, locked: true, target: ov?.target ?? best, hintAfter: 75 };
+        return { id: "fuses", text: "Find the breaker fuses", progress: `${have}/${need}`, locked: true, target: ov?.target ?? best, hintAfter: 75 };
       }
-      return { id: "panel", text: "Install the fuses at the breaker panel", progress: `Seated ${ins}/${need}`, locked: true, target: ov?.target ?? (feat?.panel ? cellPos(feat.panel.cx, feat.panel.cy) : null), hintAfter: 45 };
+      return { id: "panel", text: "Install the fuses at the breaker panel", progress: `seated ${ins}/${need}`, locked: true, target: ov?.target ?? (feat?.panel ? cellPos(feat.panel.cx, feat.panel.cy) : null), hintAfter: 45 };
     }
     const label = c.hasElevator ? "Reach the Freight Elevator" : "Reach the Descent Lift";
     return { id: "exit", text: ov?.text ?? label, progress: ov?.progress, locked: ov?.locked ?? false, target: ov?.target ?? exitT, hintAfter: 90 };
@@ -60,7 +60,7 @@ export class Objective {
     const pt = s.progress ?? ""; if (this.prog.textContent !== pt) this.prog.textContent = pt;
     this.prog.classList.toggle("hidden", !pt);
     const exitLocked = c.needsBreaker && !(c.floorState?.powered ?? false);
-    const xt = `EXIT ${exitLocked ? "LOCKED" : c.elevOpen ? "OPEN" : "UNLOCKED"}`;
+    const xt = exitLocked ? "EXIT LOCKED" : c.elevOpen ? "EXIT OPEN" : "EXIT UNLOCKED";
     if (this.exit.textContent !== xt) this.exit.textContent = xt;
     this.exit.classList.toggle("locked", exitLocked);
     // rim arrow: appears after a delay or when close, so it nudges rather than reveals
@@ -78,8 +78,20 @@ export class Objective {
       } else show = false;
     }
     this.arrow.classList.toggle("hidden", !show);
+    this.mergeFuseBanner(dt);
     this.doneT = Math.max(0, this.doneT - dt);
     if (this.doneT <= 0) this.done.classList.add("hidden");
+  }
+
+  /** The feature layer's "FUSES n HELD - INSERT AT PANEL" banner says what this one line already says: hide it (twice a second, not per frame). */
+  private bannerT = 0;
+  private mergeFuseBanner(dt: number) {
+    this.bannerT -= dt; if (this.bannerT > 0) return;
+    this.bannerT = 0.5;
+    for (const c of Array.from(document.querySelectorAll<HTMLElement>(".fl-chip.quest"))) {
+      const dup = /^FUSES \d/i.test(c.textContent ?? "");
+      if (c.hidden !== dup) c.hidden = dup;
+    }
   }
 
   private complete(text: string) {
