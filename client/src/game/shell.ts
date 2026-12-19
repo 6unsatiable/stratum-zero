@@ -273,7 +273,7 @@ export class Shell {
   // ───────── notices ─────────
   private onNotice(n: UnlockNotice) {
     this.toasts.drop = () => this.recap.visible || this.endScreen.visible;
-    this.toasts.hold = () => this.screens.isActive
+    this.toasts.hold = () => this.screens.isActive || !!document.querySelector(".pause:not(.hidden), .modal:not(.hidden)") /* never float over the pause menu or a dialog */
     this.toasts.show(n);
   }
   /** server pushes (achievement / bestiary / chat) are accepted structurally */

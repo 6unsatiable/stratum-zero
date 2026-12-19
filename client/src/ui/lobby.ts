@@ -159,7 +159,7 @@ export class Lobby {
   }
   setBusy(msg: string | null) { this.busy = msg; this.renderBody(); }
   setError(msg: string) { this.errEl.textContent = msg; this.errEl.classList.toggle("show", !!msg); if (msg) { clearTimeout((this.errEl as unknown as { _t?: number })._t); (this.errEl as unknown as { _t?: number })._t = window.setTimeout(() => this.errEl.classList.remove("show"), 6000); } }
-  setTab(t: Tab) { this.tab = t; this.syncCreatorStage(); this.renderTabs(); this.renderBody(); this.refreshStage(); }
+  setTab(t: Tab) { if (t !== this.tab) this.body.scrollTop = 0; this.tab = t; this.syncCreatorStage(); this.renderTabs(); this.renderBody(); this.refreshStage(); }
   private syncCreatorStage() {
     const on = this.tab === "character" && !this.el.classList.contains("hidden");
     this.creator.setActive(on); this.stageEl.classList.toggle("creating", on); this.el.classList.toggle("is-creator", this.tab === "character");

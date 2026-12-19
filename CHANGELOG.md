@@ -5,6 +5,17 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [Unreleased]
+
+### Fixed
+- Touch: every tappable control (menu, hub tabs, creator, shop, settings segments, chat wheel, pack chip, dialogs) is now at least 44 px on phones.
+- Mobile hub: the fullscreen button no longer sits on the logo, and is hidden during a run where it covered the vitals and floor card.
+- Mobile creator: the stage tool column no longer runs over the panel tabs and Save button on small phones.
+- Lobby: the Start button stays pinned on screen instead of hiding below the fold; switching hub tabs resets the panel scroll.
+- Mark / journal toasts no longer float over the pause menu or dialogs.
+- Landscape HUD: the connection bars no longer overlap the squad button; the reconnect card no longer doubles a banner over the HUD.
+- New touch UI e2e (`npm run test:e2e:touch-ui`).
+
 ## [0.4.0] - 2026-12-19
 
 ### Added
