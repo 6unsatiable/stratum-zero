@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
 import { GameRoom } from "./rooms/GameRoom";
@@ -101,7 +102,11 @@ wss.on("connection", (ws: WebSocket, req) => {
       const fresh = r.players.size === 0;
       let p: Player | null = null;
       try { p = r.join(ws, { roomCode: msg.roomCode, name: msg.name, character: msg.character, token: msg.token, sessionToken: msg.sessionToken, newbie: msg.newbie }); }
-      catch (err) { counters.handlerErrors++; logger.error("join failed", { room: msg.roomCode, err }); ws.close(1011, "join failed"); return; }
+      catch (err) { // tell the client why (1008 = it will not retry-loop into a generic "connection lost") instead of a bare 1011
+        counters.handlerErrors++; logger.error("join failed", { room: msg.roomCode, err });
+        try { ws.send(JSON.stringify({ t: "notice", text: "Could not join: server error. Try again in a moment." })); } catch { /* ignore */ }
+        ws.close(1008, "join failed"); return;
+      }
       if (!p) return;
       setPlayerIp(p, ip);
       if (fresh && msg.public) setPublic(r, true);
@@ -109,7 +114,12 @@ wss.on("connection", (ws: WebSocket, req) => {
       clearTimeout(joinTimer);
       return;
     }
-    try { room?.handleMessage(player, msg); } catch (err) { counters.handlerErrors++; logger.error("handler error", { room: room?.code, msgType: msg.t, err }); }
+    try { room?.handleMessage(player, msg); }
+    catch (err) { // never drop the socket for a handler exception: log with context (account id hashed), tell the client, keep the connection
+      counters.handlerErrors++;
+      logger.error("handler error", { room: room?.code, msgType: msg.t, acct: player.accountId ? createHash("sha256").update(player.accountId).digest("hex").slice(0, 8) : "guest", err });
+      try { ws.send(JSON.stringify({ t: "notice", text: msg.t === "start" ? "Could not start the run: server error. Try again." : "Server error handling that action." })); } catch { /* ignore */ }
+    }
   });
 
   ws.on("close", (code) => {

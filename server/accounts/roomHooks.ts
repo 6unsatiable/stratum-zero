@@ -11,7 +11,9 @@ import type { AccountMeta } from "./store";
 
 /** Resolve a join's session token. Returns the account id bound (or "" for guest), or null if the account is already in this room. */
 export function bindJoin(room: GameRoom, p: Player, sessionToken: string | undefined): { ok: true } | { ok: false; reason: string } {
-  const a = sessionToken ? accounts().accountFor(sessionToken) : undefined;
+  let a: ReturnType<ReturnType<typeof accounts>["accountFor"]>;
+  try { a = sessionToken ? accounts().accountFor(sessionToken) : undefined; }
+  catch (err) { console.error("[accounts] store unavailable at join:", (err as Error).message); return { ok: false, reason: "Accounts are unavailable right now. Sign out to play as a guest, or try again shortly." }; }
   if (a) {
     for (const q of room.players.values()) if (q.accountId === a.id) return { ok: false, reason: "This account is already in the room" };
     // One live seat per account across ALL rooms: two rooms resuming the same run save would both pay it out (cash/loot dupe).
@@ -22,7 +24,12 @@ export function bindJoin(room: GameRoom, p: Player, sessionToken: string | undef
     }
     seats.set(a.id, { room, player: p });
   }
-  accounts().bind(p, a);
+  try { accounts().bind(p, a); }
+  catch (err) {
+    if (a && seats.get(a.id)?.player === p) seats.delete(a.id);
+    console.error("[accounts] bind failed at join:", (err as Error).message);
+    return { ok: false, reason: "Your saved data could not be loaded. Sign out to play as a guest, or try again shortly." };
+  }
   return { ok: true };
 }
 const seats = new Map<string, { room: GameRoom; player: Player }>();

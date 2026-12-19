@@ -71,6 +71,23 @@ export function newSessionToken(): string { return randomBytes(32).toString("bas
 
 export function emptyMeta(): AccountMeta { return { cash: 0, upgrades: {}, character: null, stash: [], profile: emptyProfile(), journal: emptyJournal() }; }
 
+/** Fill in anything an older / damaged save lacks so the rest of the server can rely on the Account shape. Throws if the record is unusable (no id / username / key). */
+function repairAccount(a: Account | null | undefined): Account {
+  if (!a || typeof a !== "object" || typeof a.id !== "string" || !a.id || typeof a.username !== "string" || !a.username || typeof a.keyHash !== "string") throw new Error("missing id / username / keyHash");
+  if (!a.meta || typeof a.meta !== "object") a.meta = emptyMeta();
+  const m = a.meta;
+  if (typeof m.cash !== "number" || !Number.isFinite(m.cash)) m.cash = 0;
+  if (!m.upgrades || typeof m.upgrades !== "object") m.upgrades = {};
+  if (!Array.isArray(m.stash)) m.stash = [];
+  if (m.character === undefined) m.character = null;
+  if (!m.profile || typeof m.profile !== "object") m.profile = emptyProfile();
+  else m.profile = { ...emptyProfile(), ...m.profile, ...(typeof m.profile.xp === "number" && Number.isFinite(m.profile.xp) ? {} : { xp: undefined }) }; // pre-0.4 careers lack the newer counters; NaN/null xp falls back to the runs-based migration
+  if (!m.journal || typeof m.journal !== "object") m.journal = emptyJournal();
+  else m.journal = { ...emptyJournal(), ...m.journal };
+  if (a.run && (typeof a.run !== "object" || !Array.isArray(a.run.hotbar) || !Array.isArray(a.run.pack))) delete a.run; // an unreadable checkpoint is dropped, never allowed to break join/resume
+  return a;
+}
+
 export class AccountStore {
   private accounts = new Map<string, Account>();
   private byName = new Map<string, string>();
@@ -105,7 +122,14 @@ export class AccountStore {
       console.error(`[accounts] ${this.file} is corrupt (${(err as Error).message}); restored from ${bak}`);
     }
     if (!raw || typeof raw !== "object") throw new Error(`accounts file ${this.file} is not an object`);
-    for (const a of Object.values(raw.accounts ?? {})) this.index(a);
+    // One malformed record (hand-edited, half-written by an old version) must never take every other account's sign-in down: repair what can be
+    // repaired, set aside what cannot (kept next to the file for forensics) and carry on.
+    const rejected: unknown[] = [];
+    for (const a of Object.values(raw.accounts ?? {})) {
+      try { this.index(repairAccount(a)); }
+      catch (err) { rejected.push(a); console.error(`[accounts] skipped an unreadable account record (${(err as Error).message})`); }
+    }
+    if (rejected.length) { try { writeFileSync(`${this.file}.rejected-${Date.now()}.json`, JSON.stringify(rejected)); } catch { /* best effort */ } }
     const now = Date.now();
     for (const [k, s] of Object.entries(raw.sessions ?? {})) if (s.exp > now && this.accounts.has(s.accountId)) this.sessions.set(k, s);
   }
