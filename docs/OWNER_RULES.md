@@ -5,6 +5,13 @@ These are the standing instructions from the project owner. Read this, `docs/AGE
 ## Goal
 STRATUM ZERO is a first-person co-op (1-4), split-reality extraction roguelike horror game for browsers (desktop and mobile). The owner wants it fully built, flawless, ridiculously fun, somewhat scary, addictive and endlessly playable, with evolving enemies that depend on level. Keep working; don't stop to ask for input. Use your best judgement. If a usage limit hits, resume when it resets.
 
+## Standing ambition rule (owner, 2026-12-19)
+A game-dev friend of the owner says this game can be far better than it is. The bar is "100x better, built 100x faster". Every agent, on every task, must:
+- Ask "what would make a player say wow / tell a friend / play one more run?" and build toward that, not just close tickets. Prefer features and polish that change how the game FEELS (juice, tension, readable feedback, surprise, mastery, variety) over invisible plumbing.
+- Compare against the best in the genre (Lethal Company, Phasmophobia, Content Warning, REPO, Deep Rock Galactic, Darktide, Risk of Rain) and close the gaps: moment-to-moment feel, first 5 minutes, clear goals, risk/reward, build variety, co-op moments, memorable monsters, audio, visual identity.
+- Go fast: parallelize everything independent, ship small, playtest immediately, never wait for permission, cut scope before cutting quality. Keep `docs/IMPROVEMENT_PLAN.md` (the ranked plan) current and pull work from the top of it.
+- Never trade correctness for speed: authority, leaks, mobile perf and the test gate still apply.
+
 ## Working style
 - Keep replies to the owner brief and concise.
 - Do not ask the owner for approval on routine decisions. Decide, do it, report.
