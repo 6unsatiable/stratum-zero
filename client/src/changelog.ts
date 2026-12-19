@@ -3,8 +3,8 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
-    "version": "Unreleased",
-    "date": "",
+    "version": "0.6.0",
+    "date": "2026-12-19",
     "sections": [
       {
         "title": "Fixed",
@@ -14,7 +14,8 @@ export const CHANGELOG: ChangelogRelease[] = [
           "PUSH, EXTRACT and the descent lift drag the whole squad, including miners who are away from the exit or downed. With teammates in the run the first press now only arms a 6 s warning shown to everyone (who pressed, what it does, who is not aboard, a countdown); a second press from the same miner or another miner in the exit confirms. Solo miners are never asked.",
           "Phones: mark / journal toasts show one at a time (a burst folds into \"+N more\"), sit above the centre prompt so they can no longer bury the break hint, and hold shorter.",
           "Settings dialog was see-through over the pause menu; bestiary list rows no longer clip long names (\"Doppelganger\") against their badge.",
-          "Flaky checks: the touch hotbar long-press timer can no longer turn a tap into a drop when the page stalls (the release and slide-off are now judged by their own timestamps / a grace window); music_scribble_core bass floor failed on about 3 in 10 composition seeds (swells and fragments now sit on a soft sub-root); the features ore-vein check polls instead of sleeping a fixed 700 ms."
+          "Flaky checks: the touch hotbar long-press timer can no longer turn a tap into a drop when the page stalls (the release and slide-off are now judged by their own timestamps / a grace window); music_scribble_core bass floor failed on about 3 in 10 composition seeds (swells and fragments now sit on a soft sub-root); the features ore-vein check polls instead of sleeping a fixed 700 ms.",
+          "Trader review fixes: the cursed Chalk Idol no longer counts as spendable cash (buying it and paying with it, then pocketing the change, was a cash dupe); a downed teammate in reach now outranks the stall prompt (revive wins); the altar's nerve offer gate matches the panel's Lucidity requirement; dens are recomputed with the mid-run cells on a floor swap."
         ]
       },
       {

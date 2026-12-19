@@ -5,7 +5,7 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## [Unreleased]
+## [0.6.0] - 2026-12-19
 
 ### Fixed
 - Abandon then Resume is no longer a free escape: a saved run now remembers how much of the floor's collapse timer was left, and Resume continues from there (never below a 30 s grace, so a chase in progress is paused rather than skipped; creatures and loot on the floor are still regenerated).
@@ -14,6 +14,8 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - Phones: mark / journal toasts show one at a time (a burst folds into "+N more"), sit above the centre prompt so they can no longer bury the break hint, and hold shorter.
 - Settings dialog was see-through over the pause menu; bestiary list rows no longer clip long names ("Doppelganger") against their badge.
 - Flaky checks: the touch hotbar long-press timer can no longer turn a tap into a drop when the page stalls (the release and slide-off are now judged by their own timestamps / a grace window); `music_scribble_core` bass floor failed on about 3 in 10 composition seeds (swells and fragments now sit on a soft sub-root); the `features` ore-vein check polls instead of sleeping a fixed 700 ms.
+
+- Trader review fixes: the cursed Chalk Idol no longer counts as spendable cash (buying it and paying with it, then pocketing the change, was a cash dupe); a downed teammate in reach now outranks the stall prompt (revive wins); the altar's nerve offer gate matches the panel's Lucidity requirement; dens are recomputed with the mid-run cells on a floor swap.
 
 ### Changed
 - Squad balance: creature counts grow 35% (was 20%) and creature hp 15% per extra miner. The new `test:balance` sim (floors 6-8, squads of 1-4, scripted bots on the real server/AI) showed a pair losing about half the hp per head a solo does.

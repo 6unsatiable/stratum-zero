@@ -95,6 +95,8 @@ Playwright + Chromium are preinstalled in the Claude cloud sandbox; use swiftsha
 - Trait unlocks are not enforced server-side.
 - A fun/fear improvement backlog was being generated (4 lenses: fear, combat feel, co-op/progression, juice); check recent commits / `docs/` for the resulting plan.
 
+- **0.6.0 (integ5):** merges day2-trader (P17 trader, workbench, idol altar, wall notes: `server/systems/midrun.ts`, `shared/midrun.ts`, `shared/notes.ts`, `server/test/trade.ts`), day2-apex (apex monsters, mutations 3/6/8/10/11, Occupant variants, `midrunCells` passed to every `computeDens`), day2-fixes (resume keeps collapse timer, squad leave warning, toast queue, `server/test/balance.ts`) plus review fixes (idol is not currency, revive outranks stall prompt). New e2e: `e2e/midrun.mjs`, `e2e/apex.mjs`, `e2e/day2.mjs`. Deferred: weapon durability, Sealed Vault / Collapsed Cart / Radio Room, timed craft, recipe discovery, hub trader discounts. `test:balance` and the midrun/apex/day2 e2e were not part of the merge gate unless noted in the release report.
+
 ## 9. How to verify a change
 0. While iterating: `npm run test:quick`.
 1. `npm run typecheck && npm run build && npm run test:unit && npm run test:leak` (`npm test` is the serial equivalent).
