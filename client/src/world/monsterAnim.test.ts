@@ -1,5 +1,5 @@
 // Pure-logic tests for the pose layer. Run: npx tsx client/src/world/monsterAnim.test.ts (no DOM needed).
-import { poseFor, deathPose, canonAnim, defaultDurMs, mutHas, mutationLook, MUT, poseCanvasPlan, isThreatAnim } from "./monsterAnim";
+import { poseFor, deathPose, canonAnim, defaultDurMs, mutHas, mutationLook, MUT, poseCanvasPlan, isThreatAnim, hitFlash, hitLean } from "./monsterAnim";
 import type { EnemyId } from "@stratum/shared";
 
 let n = 0;
@@ -71,4 +71,7 @@ const d0 = deathPose(0, 900), d1 = deathPose(450, 900), d2 = deathPose(900, 900)
 ok(d0.sy === 1 && d0.alpha === 1 && d0.deathFrame === 0 && d1.deathFrame === 2 && d2.deathFrame === 3 && Math.abs(d2.sy - 0.15) < 1e-9 && d2.alpha === 0 && deathPose(10, 900, -1).rz < 0, "death curve");
 // canvas budget: low tier <= 3 extra canvases, full <= 5
 ok(poseCanvasPlan(true).length <= 3 && poseCanvasPlan(false).length <= 5 && !poseCanvasPlan(true).includes("strike") && !poseCanvasPlan(true).includes("death"), "pose canvas budget");
+// hit flash: 90 ms on, auto-reset, none without a hit (miss)
+ok(hitFlash(0) === 1 && hitFlash(89) === 1 && hitFlash(90) === 0 && hitFlash(500) === 0 && hitFlash(-1) === 0 && hitFlash(NaN) === 0, "hit flash 90 ms then reset; none on miss");
+ok(hitLean(-1).rz === 0 && hitLean(500).rz === 0 && hitLean(40).rz > 0 && hitLean(40).toCam < 0, "hit lean bounded");
 console.log(`monsterAnim: ${n} assertions ok`);
