@@ -1,4 +1,4 @@
-import { CAMPAIGN_FLOORS, PACING, TICK_MS, beatData, microMeanMs, type Vec3 } from "@stratum/shared";
+import { CAMPAIGN_FLOORS, HELD_BREATH, PACING, TICK_MS, beatData, microMeanMs, type Vec3 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import type { Player } from "../rooms/state";
 import { round2 } from "../rooms/state";
@@ -83,8 +83,19 @@ export class Pacing {
   private lootSeen = 0;
   private startTick = 0;
   newbie = false;
+  /** Held Breath (A9): end tick of the guaranteed calm (0 = none) and whether the next swell still owes the squad its tell. */
+  private heldUntil = 0;
+  private tellPending = false;
+  /** a swell may not start before this tick (set when the tell is shown) */
+  private swellAt = 0;
+  private lastDecision = 0;
+  private lastCue = 0;
+  private caches = 0;
+  private lootSeenTotal = -1;
   /** Counters for tests / telemetry. */
-  readonly stats = { shocks: 0, shockTicks: 0, falseAlarms: 0, payoffs: 0, relaxes: 0, huddles: 0 };
+  readonly stats = { shocks: 0, shockTicks: 0, falseAlarms: 0, payoffs: 0, relaxes: 0, huddles: 0, heldBreaths: 0, caches: 0, tells: 0, watchdogCaches: 0, watchdogCues: 0 };
+  /** The squad is inside a Held Breath calm right now. */
+  get holdingBreath(): boolean { return this.heldUntil > 0 && this.room.tick < this.heldUntil; }
 
   constructor(private readonly room: GameRoom) {}
 
@@ -98,6 +109,7 @@ export class Pacing {
     this.intensity = Math.min(this.intensity, 0.2);
     this.stats.relaxes++;
     this.room.broadcast({ t: "event", kind: "lull", ms, text: "" });
+    this.lastCue = t;
   }
 
   /**
@@ -129,6 +141,8 @@ export class Pacing {
     this.falseAlarm = null; this.nextAlarm = t + ticks(rnd(60_000, 100_000));
     this.huddleSince = -1; this.houndDone = false; this.lootSeen = -1; this.startTick = t;
     this.newbie = newbie;
+    this.heldUntil = 0; this.tellPending = false; this.swellAt = 0; this.caches = 0; this.lootSeenTotal = -1;
+    this.lastDecision = t; this.lastCue = t;
     this.tutorialAt = newbie && this.room.floor === 1 ? t + ticks(PACING.tutorialBeatMs) : -1;
   }
 
@@ -148,6 +162,7 @@ export class Pacing {
     if (this.relaxing || t - s.lastDmgTick < ticks(PACING.postDamageQuietMs) || t - s.lastShockTick < ticks(PACING.shockBudgetMs)) {
       this.stats.shockTicks++;
       room.fx(pl, "shock_tick", [round2(pl.x), 1, round2(pl.z)], 0.3);
+      this.lastCue = t;
       return false;
     }
     s.lastShockTick = t; this.stats.shocks++;
@@ -167,6 +182,7 @@ export class Pacing {
     const alive = room.enemies.alive;
     if (alive.length === 0) return;
     for (const pl of alive) { const s = this.p(pl); if (pl.hp < s.lastHp - 0.01) s.lastDmgTick = t; s.lastHp = pl.hp; }
+    this.noteLoot(alive, t);
 
     // intensity: rises while a shared enemy is alerted near someone, otherwise decays
     let threat = false;
@@ -179,12 +195,19 @@ export class Pacing {
     this.intensity = Math.max(0, Math.min(1, this.intensity + (threat ? PACING.intensityRiseOnThreat : -PACING.decayPerSec) * dt));
 
     if (this.state === "build" && this.intensity >= PACING.buildToPeak) {
-      this.state = "peak"; this.until = t + ticks(PACING.peakMs);
-      room.broadcast({ t: "event", kind: "swell", ms: PACING.peakMs, text: "" });
+      if (t < this.swellAt) { /* the tell was shown: the swell waits out its lead */ }
+      else if (this.tellPending) this.showTell(t); // Held Breath: no swell without the visible tell first
+      else {
+        this.state = "peak"; this.until = t + ticks(PACING.peakMs);
+        room.broadcast({ t: "event", kind: "swell", ms: PACING.peakMs, text: "" });
+        this.lastCue = this.lastDecision = t;
+      }
     } else if (this.state === "peak" && (t >= this.until || (this.intensity <= PACING.peakToRelax && !threat))) {
       this.state = "relax"; this.relaxTotal = ticks(rnd(PACING.relaxMsMin, PACING.relaxMsMax)); this.until = t + this.relaxTotal; this.intensity = Math.min(this.intensity, 0.2);
       this.stats.relaxes++;
       room.broadcast({ t: "event", kind: "lull", ms: this.until - t > 0 ? (this.until - t) * TICK_MS : 0, text: "" });
+      this.lastCue = t;
+      this.heldBreath(alive, t); // a natural peak just ended: the squad gets its held breath
     } else if (this.state === "relax" && t >= this.until) {
       this.state = "build";
     }
@@ -194,13 +217,77 @@ export class Pacing {
     this.huddleTick(alive, t);
     this.tutorialTick(alive, t);
     this.microTick(alive, t);
+    this.watchdog(alive, t);
+  }
+
+  /** Any alive player's loot total rising is a decision the squad just made. */
+  private noteLoot(alive: Player[], t: number): void {
+    let total = 0;
+    for (const p of alive) total += p.stats?.lootValue ?? 0;
+    if (this.lootSeenTotal >= 0 && total > this.lootSeenTotal) this.lastDecision = t;
+    this.lootSeenTotal = total;
+  }
+
+  /** The chase never softens, and a collapse nearly spent has no room for a breather. */
+  private canBreathe(): boolean {
+    const room = this.room;
+    if (room.collapseMsLeft <= 0 || room.enemies.hasForeman) return false;
+    return room.collapseTotalMs <= 0 || room.collapseMsLeft / room.collapseTotalMs >= HELD_BREATH.minCollapseFrac;
+  }
+
+  /**
+   * Held Breath (A9): right after a natural peak, announce a 20-30 s calm (squad-wide, one timer for solo and party), put a small cache on the
+   * path to the exit so the calm has something in it, and owe the squad a visible tell before the next swell. Pacing already holds back random
+   * scares during the RELAX this sits in; this adds the guarantee, the cache and the tell. Never during the Foreman chase or the last quarter of the collapse.
+   */
+  private heldBreath(alive: Player[], t: number): void {
+    const room = this.room;
+    if (!this.canBreathe()) return;
+    const ms = Math.round(rnd(HELD_BREATH.minMs, HELD_BREATH.maxMs));
+    this.heldUntil = t + ticks(ms); this.tellPending = true; this.stats.heldBreaths++;
+    room.broadcast({ t: "event", kind: "held_breath", ms, text: "" });
+    room.soul?.radio("held_breath", 45_000);
+    this.placeCache(alive, t, false);
+    this.lastCue = t;
+  }
+
+  /** The tell before a swell: the lamp ticks and the air moves (clients flicker the lamp on held_breath ms 0), the swell follows after the lead. */
+  private showTell(t: number): void {
+    this.tellPending = false; this.heldUntil = 0; this.swellAt = t + ticks(HELD_BREATH.tellLeadMs); this.stats.tells++;
+    this.room.broadcast({ t: "event", kind: "held_breath", ms: 0, text: "" });
+    this.lastCue = t;
+  }
+
+  private placeCache(alive: Player[], t: number, watchdog: boolean): boolean {
+    if (this.caches >= HELD_BREATH.maxCaches) return false;
+    if (!this.room.world.placeHeldCache(alive, watchdog ? 1 : 2)) return false;
+    this.caches++; this.stats.caches++; if (watchdog) this.stats.watchdogCaches++;
+    this.lastDecision = t;
+    return true;
+  }
+
+  /**
+   * Numbness guard (docs/SOUL_PLAN.md S11): never 90 s without a decision (a cache to take, a swell to answer, loot picked up) or 120 s without a cue
+   * (a sound or a visible beat). Only acts in calm: never inside a peak, the chase, or while an enemy is already alerted near the squad.
+   */
+  private watchdog(alive: Player[], t: number): void {
+    const room = this.room;
+    if (this.state === "peak" || !this.canBreathe()) return;
+    if (t - this.lastDecision >= ticks(HELD_BREATH.decisionWatchMs)) {
+      if (!this.placeCache(alive, t, true)) this.lastDecision = t - ticks(HELD_BREATH.decisionWatchMs) + ticks(10_000); // nothing placeable: retry in 10 s
+    }
+    if (t - this.lastCue >= ticks(HELD_BREATH.cueWatchMs)) {
+      const pl = alive[Math.floor(Math.random() * alive.length)]!, a = Math.random() * Math.PI * 2, r = rnd(14, 22);
+      room.fxAll("heard", [round2(pl.x + Math.cos(a) * r), 1.4, round2(pl.z + Math.sin(a) * r)], 0.35, "chain"); // a distant clank: a cue, not a threat
+      this.stats.watchdogCues++; this.lastCue = t;
+    }
   }
 
   private falseAlarmTick(alive: Player[], t: number): void {
     const room = this.room;
-    if (this.falseAlarm && t >= this.falseAlarm.at) {
+    if (this.falseAlarm && t >= this.falseAlarm.at && t >= this.heldUntil) { // never pays off inside a Held Breath
       const fa = this.falseAlarm; this.falseAlarm = null;
-      if (room.collapseMsLeft > 0) { room.director.spawnFar(fa.arch, 1, fa.x, fa.z); this.stats.payoffs++; }
+      if (room.collapseMsLeft > 0) { room.director.spawnFar(fa.arch, 1, fa.x, fa.z); this.stats.payoffs++; this.lastDecision = t; }
     }
     if (this.state !== "build" || this.falseAlarm || t < this.nextAlarm || room.floor < 2 && this.newbie) return;
     this.nextAlarm = t + ticks(rnd(120_000, 200_000));
@@ -209,6 +296,7 @@ export class Pacing {
     const x = pl.x + Math.cos(a) * r, z = pl.z + Math.sin(a) * r;
     // shared cue with NO enemy behind it; carries no private information
     room.fxAll("heard", [round2(x), 1.4, round2(z)], 0.7, Math.random() < 0.5 ? "slam" : "chain");
+    this.lastCue = t;
     this.falseAlarm = { at: t + ticks(rnd(PACING.falseAlarmDelayMin, PACING.falseAlarmDelayMax)), x, z, arch: room.floor >= 3 && Math.random() < 0.5 ? "spiral_hound" : "static_husk" };
     this.stats.falseAlarms++;
   }
@@ -258,7 +346,7 @@ export class Pacing {
       if (t < s.nextMicro || pl.lucidity < 70 || pl.inWard || room.lucidity.isPinned(pl)) continue;
       if (t - s.lastMicro < ticks(FAST ? 1000 : PACING.microGapMs) || t - s.lastDmgTick < ticks(PACING.postDamageQuietMs)) continue;
       s.nextMicro = t + ticks(FAST ? 1500 : rnd(0.6, 1.4) * microMeanMs(room.floor) * (this.room.director.beat?.microMult ?? 1));
-      s.lastMicro = t;
+      s.lastMicro = t; this.lastCue = t;
       const k = s.micro++ % 3;
       if (k === 0) s.foot = { until: t + ticks(9000) };
       else if (k === 1) { room.split.audio(pl, "knock", [round2(rnd(-8, 8)), 1, round2(rnd(-8, 8))], 1, 900); room.fx(pl, "shock_tick", [round2(pl.x), 1, round2(pl.z)], 0.2, "flicker"); }

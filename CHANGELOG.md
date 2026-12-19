@@ -16,6 +16,9 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - Truth Dividend: a Reality Check that dissolves a hallucination now pays. Everyone who took part is Grounded for 2 s (stamina recovers at once, three times faster, and the lamp holds its charge), with a private `grounded` cue to exactly those players. A check that confirms a real threat marks it for the whole squad for 8 s (`verified`; it is a shared fact, no private entity or id is ever on the wire). A lone check on a private hallucination still proves nothing and pays nothing. The 40 s clasp pair cooldown is unchanged, and clasped teammates now carry a per-pair handprint flag (`hand`) in the snapshot for the pip glow.
 - New superlative "The Anchor" (most lies dissolved for teammates) and run counters `fakesTotal` / `fakesSpotted` / `anchored`, delivered with the run summary stats.
 
+### Gameplay (Held Breath, Soul A9)
+- Held Breath: when a peak ends naturally the squad gets a guaranteed 20-30 s calm (one squad-wide timer, same for solo and co-op): a `held_breath` event and a Dispatch radio line, a small supply cache a few cells ahead on the way to the exit, and no false-alarm payoff inside it. The next swell is announced by a visible tell (the lamp ticks) and starts at least 3 s later; it never applies during the Foreman chase or the last quarter of the collapse. A numbness guard keeps any stretch under 90 s without a decision (a cache to take, loot, a swell) and 120 s without a cue (a distant clank). Occupant and ambush gates are unchanged; nothing in this system targets a single player or sends private data, and the Scares setting only filters the Wren lines it triggers.
+
 ## [0.8.0] - 2026-12-19
 
 Gemini authored the rank-recap, impact-audio, blackout-foreman, loot-contracts and dread-card-art work (branches merged and reviewed by Claude).

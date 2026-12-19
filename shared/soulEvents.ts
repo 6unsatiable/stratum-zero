@@ -49,7 +49,7 @@ export type SoulEvent =
   | { k: "teammate_down"; name: string }
   | { k: "radio"; id: RadioId }
   // ── added by A8/A9 and the ambush gate (additive) ──
-  /** Held Breath lull begins (server, squad-wide). ms = length of the guaranteed calm. */
+  /** Held Breath (server, squad-wide). ms > 0: the guaranteed calm begins (its length). ms 0: the TELL, the calm is over and a swell may follow in ~3 s. */
   | { k: "held_breath"; ms: number }
   /** A Reality Check dissolved a fake and paid Grounded (owner / verifier only). */
   | { k: "grounded" }
@@ -137,6 +137,7 @@ export interface BarkWhen {
   /** run_end */ cause?: RunEndCause[];
   /** radio */ radioId?: RadioId[];
   /** paused: true = you paused, false = a teammate paused */ self?: boolean;
+  /** held_breath: "begin" = the guaranteed calm starts, "tell" = the lamp ticks and a swell may follow */ breath?: "begin" | "tell";
   /** teammates within 12 m: at least / at most */ nearbyMin?: number; nearbyMax?: number;
 }
 export interface BarkLine {
@@ -187,6 +188,7 @@ export function lineMatches(line: BarkLine, ev: SoulEvent, ctx: SoulCtx): boolea
   if (w.pctMax !== undefined && (ev.k !== "collapse" || ev.pct > w.pctMax)) return false;
   if (w.cause && (ev.k !== "run_end" || !w.cause.includes(ev.cause))) return false;
   if (w.radioId && (ev.k !== "radio" || !w.radioId.includes(ev.id))) return false;
+  if (w.breath && (ev.k !== "held_breath" || (ev.ms > 0 ? "begin" : "tell") !== w.breath)) return false;
   if (w.self !== undefined && (ev.k !== "paused" || ev.self !== w.self)) return false;
   return true;
 }

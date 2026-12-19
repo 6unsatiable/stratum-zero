@@ -70,7 +70,7 @@ function mkRoom(opts: { floor?: number; mutators?: string[]; flags?: Partial<Mut
     collapseTotalMs: 480_000, collapseMsLeft: 480_000,
     get tuning() { return roomTuning(this.floor, [], 0, this.mutators); }, epoch: epochRules(opts.floor ?? 4),
     players: new Map([["p1", pl]]), noises: [] as any[],
-    world: { blocks: () => false, inSecretRoom: () => false, dirty: false },
+    world: { blocks: () => false, inSecretRoom: () => false, dirty: false, placeHeldCache: () => true },
     enemies: { alive: [pl], enemies: made, hasForeman: false, spawnForeman() { this.hasForeman = true; },
       make: (arch: string) => ({ archetype: arch, x: 0, z: 0, hp: 10, scope: "shared", removed: false, boss: false, radius: 0.5, spawnMs: 0, alertLevel: () => 0 }), add: (e: any) => made.push(e), privateOf: () => [] },
     broadcast: (m: any) => events.push(m), broadcastNotice: (t: string) => notices.push(t), fx: (_p: any, kind: string) => fxs.push(kind), fxAll: () => {},

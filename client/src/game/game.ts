@@ -634,7 +634,7 @@ export class Game {
         else { this.lobby.setError(m.text); if (this.shell.screens.isActive && !this.autoStart) void this.shell.screens.reveal(300); }
         break;
       case "event":
-        if (m.kind === "blackout" && m.ms > 0) soul.emit({ k: "blackout" }); else if (m.kind === "ambush") soul.emit({ k: "ambush" }); else if (m.kind === "held_breath") soul.emit({ k: "held_breath", ms: m.ms });
+        if (m.kind === "blackout" && m.ms > 0) soul.emit({ k: "blackout" }); else if (m.kind === "ambush") soul.emit({ k: "ambush" }); else if (m.kind === "held_breath") { if (m.ms <= 0) this.renderer.lamp.flicker(0.35); /* the tell: the lamp ticks, the swell follows in ~3 s */ soul.emit({ k: "held_breath", ms: m.ms }); }
         if (m.kind === "lull" || m.kind === "swell") dispatchFx({ t: "fx", kind: m.kind as never, value: m.ms, text: m.text }, this.fxEnv(), 99); this.feat.onMsg(m); break;
       case "floor_state": case "achievement": this.feat.onMsg(m); break;
       case "bestiary": this.feat.onMsg(m); break; // journal.onServerMsg already ran via shell.onServerMsg above (seen/killed + mutation idx)

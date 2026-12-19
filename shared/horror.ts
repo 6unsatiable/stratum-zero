@@ -54,6 +54,24 @@ export const TRUTH = {
   verifiedMs: 8000,
 } as const;
 
+/**
+ * Held Breath (docs/SOUL_PLAN.md A9): after a natural peak the squad gets a guaranteed calm with something to do in it, and the next swell
+ * is announced by a visible tell. The watchdog keeps any stretch from going numb: never more than 90 s without a decision (something to
+ * choose or pick up) or 120 s without a cue (a sound or a visible beat); thresholds leave a margin for the 4 Hz update.
+ */
+export const HELD_BREATH = {
+  minMs: 20_000, maxMs: 30_000,
+  /** the tell (lamp tick, draught) comes this long before a swell may start */
+  tellLeadMs: 3000,
+  /** a held breath needs this much collapse time left (it never softens the chase) */
+  minCollapseFrac: 0.25,
+  /** watchdog: act when this long has passed (limits are 90 s / 120 s) */
+  decisionWatchMs: 75_000, cueWatchMs: 105_000,
+  decisionMaxMs: 90_000, cueMaxMs: 120_000,
+  /** loot caches per floor (held breath: 2 small pieces, watchdog: 1) */
+  maxCaches: 10,
+} as const;
+
 export const PACING = {
   relaxMsMin: 60_000, relaxMsMax: 90_000,
   peakMs: 25_000,

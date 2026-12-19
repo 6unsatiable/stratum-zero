@@ -14,11 +14,12 @@ import { SoulHook } from "../systems/soulHook";
 import { roomTuning } from "../systems/mutatorRuntime";
 import { SplitReality } from "../systems/splitReality";
 import { RunMeta } from "../systems/runMeta";
+import { Pacing, joltWindow } from "../systems/pacing";
 import { ShadowTall, StaticHusk } from "../systems/enemyAI";
 import { ClaspRing, CLASP_COOLDOWN_MS, CLASP_RING_MS } from "../systems/clasp";
 import { GameRoom } from "../rooms/GameRoom";
 import { createPlayer } from "../rooms/state";
-import { emptyRunStats, superlatives, REALITY_VERIFY_LUCIDITY, TRUTH, type CharacterConfig } from "@stratum/shared";
+import { HELD_BREATH, PACING, mulberry32, emptyRunStats, superlatives, REALITY_VERIFY_LUCIDITY, TRUTH, type CharacterConfig } from "@stratum/shared";
 
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const check = (c: unknown, m: string) => { if (!c) { console.error("FAIL: " + m); process.exit(1); } console.log("  ok  " + m); };
@@ -214,4 +215,140 @@ const ids = (xs: Json[]) => JSON.stringify(xs);
   check(TRUTH.groundedMs === 2000 && TRUTH.regenMult === 3 && TRUTH.verifiedMs === 8000, "Truth Dividend constants");
 }
 
-console.log("soul tests (A0 + A8) passed");
+
+
+// ───────────────────────── A9: Held Breath ─────────────────────────
+console.log("A9 Held Breath");
+interface Ev { tick: number; kind: string; ms?: number }
+function mkPacing(nPlayers = 1, opts: { scarePref?: number; lucidity?: number } = {}) {
+  const level = generateLevel(1234, 6);
+  const sp = cellCenter(level.spawn.x, level.spawn.y);
+  const players: Json[] = [];
+  for (let i = 0; i < nPlayers; i++) players.push({ id: "p" + i, x: sp[0] + i, z: sp[1], yaw: 0, hp: 100, maxHp: 100, state: "alive", headlamp: true, lamp: 1, inWard: false, lucidity: opts.lucidity ?? 100, scarePref: opts.scarePref ?? 0, stats: { lootValue: 0 } });
+  const evs: Ev[] = [], caches: number[] = [], cacheAt: number[] = [], spawns: number[] = [], audio: number[] = [], radios: string[] = [], fxs: Array<{ tick: number; kind: string; to?: string }> = [];
+  const room: Json = {
+    level, tick: 0, floor: 6, players: new Map(players.map((p) => [p.id, p])), noises: [], collapseTotalMs: 900_000, collapseMsLeft: 600_000,
+    blockFn: () => false, lineClear: () => true, lucidity: { isPinned: () => false },
+    enemies: { alive: players, enemies: [] as Json[], hasForeman: false, privateOf: () => [] },
+    director: { blackoutActive: false, startBlackout() {}, spawnFar() { spawns.push(room.tick); }, beat: { microMult: 1 } },
+    world: { placeHeldCache(_a: unknown, n: number) { caches.push(n); cacheAt.push(room.tick); return true; }, inSecretRoom: () => false },
+    split: { audio() { audio.push(room.tick); } },
+    broadcast: (m: Json) => evs.push({ tick: room.tick, kind: String(m.kind ?? m.t), ms: m.ms }),
+    fx: (p: Json, kind: string) => fxs.push({ tick: room.tick, kind, to: p.id }),
+    fxAll: (kind: string, _pos?: unknown, _v?: unknown, text?: string) => { fxs.push({ tick: room.tick, kind }); if (kind === "radio") radios.push(text!); },
+  };
+  room.soul = new SoulHook(room);
+  const pc = new Pacing(room); room.director.pacing = pc;
+  pc.reset(false);
+  const husk: Json = { scope: "shared", removed: false, alertLevel: () => 1, x: players[0]!.x + 3, z: players[0]!.z };
+  const threat = (on: boolean) => { const i = room.enemies.enemies.indexOf(husk); if (on && i < 0) room.enemies.enemies.push(husk); if (!on && i >= 0) room.enemies.enemies.splice(i, 1); };
+  const run = (ticks: number, until?: () => boolean) => { for (let i = 0; i < ticks && !(until?.()); i++) { room.tick++; pc.update(); } };
+  return { room, pc, players, evs, caches, cacheAt, spawns, audio, radios, fxs, threat, run };
+}
+const T9 = (ms: number) => Math.round(ms / TICK_MS);
+{
+  const { room, pc, evs, caches, radios, threat, run } = mkPacing();
+  threat(true); run(T9(120_000), () => evs.some((e) => e.kind === "swell"));
+  check(evs.some((e) => e.kind === "swell") && pc.state === "peak", "a hunter near the squad builds to a swell (peak)");
+  check(!evs.some((e) => e.kind === "held_breath"), "no held breath before the peak ends");
+  threat(false); run(T9(120_000), () => evs.some((e) => e.kind === "held_breath"));
+  const hb = evs.find((e) => e.kind === "held_breath")!;
+  check(hb && hb.ms! >= HELD_BREATH.minMs && hb.ms! <= HELD_BREATH.maxMs, `after the peak a held_breath of ${hb?.ms} ms (20-30 s) is announced`);
+  check(evs.filter((e) => e.kind === "lull").length === 1 && pc.relaxing && pc.holdingBreath, "the lull event fires with it and the squad is in RELAX holding its breath");
+  check(caches.length === 1 && caches[0] === 2 && pc.stats.caches === 1, "exactly one small cache (2 pieces) is placed on the path");
+  check(radios.includes("held_breath"), "Dispatch says so (honest radio id held_breath)");
+  run(T9(hb.ms! - 1000)); check(pc.holdingBreath && !evs.some((e) => e.kind === "swell" && e.tick > hb.tick), "no swell inside the calm, even with a hunter back in range");
+  threat(true); run(T9(2500)); check(pc.state === "relax", "RELAX still holds with a hunter back in range (nothing swells in the lull)");
+  run(T9(120_000), () => pc.state === "build" || pc.state === "peak"); check(!pc.holdingBreath, "the calm ends");
+  const swells0 = evs.filter((e) => e.kind === "swell").length, t0 = room.tick;
+  run(T9(60_000), () => evs.some((e) => e.kind === "held_breath" && e.ms === 0) || evs.filter((e) => e.kind === "swell").length > swells0);
+  const tell = evs.find((e) => e.kind === "held_breath" && e.ms === 0);
+  check(tell && evs.filter((e) => e.kind === "swell").length === swells0, "the visible tell (held_breath ms 0) comes before any new swell");
+  run(T9(60_000), () => evs.filter((e) => e.kind === "swell").length > swells0);
+  const swell = evs.filter((e) => e.kind === "swell").at(-1)!;
+  check(swell.tick - tell!.tick >= T9(HELD_BREATH.tellLeadMs) - 1 && swell.tick > t0, `the swell waits its lead after the tell (${((swell.tick - tell!.tick) * TICK_MS / 1000).toFixed(1)} s)`);
+  check(evs.filter((e) => e.kind === "held_breath" && e.ms === 0).length === 1, "one tell per held breath");
+}
+{
+  // the chase and the last quarter of the collapse never get a breather; Foreman present = no calm
+  for (const [label, patch] of [["Foreman", { hasForeman: true }], ["collapse < 25%", { collapse: 100_000 }], ["collapse over", { collapse: 0 }]] as const) {
+    const { room, pc, evs, caches, threat, run } = mkPacing();
+    threat(true); run(T9(120_000), () => pc.state === "peak");
+    if ("hasForeman" in patch) room.enemies.hasForeman = true; else room.collapseMsLeft = patch.collapse;
+    threat(false); run(T9(120_000), () => pc.state === "relax" || pc.state === "build");
+    check(!evs.some((e) => e.kind === "held_breath") && caches.length === 0 && !pc.holdingBreath, `no held breath during ${label}`);
+  }
+}
+{
+  // a false alarm armed before the peak never pays off inside the calm
+  const { room, pc, spawns, evs, threat, run } = mkPacing();
+  threat(true); run(T9(120_000), () => pc.state === "peak"); threat(false);
+  run(T9(120_000), () => evs.some((e) => e.kind === "held_breath"));
+  (pc as Json).falseAlarm = { at: room.tick, x: 1, z: 1, arch: "static_husk" };
+  run(T9(5000)); check(pc.holdingBreath && spawns.length === 0, "the false-alarm payoff waits while the squad holds its breath");
+  run(T9(40_000), () => !pc.holdingBreath && spawns.length > 0); check(spawns.length === 1, "...and lands afterwards");
+}
+{
+  // fairness gates unchanged: the Occupant's pacing window logic is the same pure rule; a held breath never opens it early
+  const { pc, evs, threat, run } = mkPacing();
+  threat(true); run(T9(120_000), () => pc.state === "peak"); check(!pc.joltWindowOpen() && !joltWindow("peak", 0, 0), "never in PEAK");
+  threat(false); run(T9(120_000), () => evs.some((e) => e.kind === "held_breath"));
+  check(pc.state === "relax" && !pc.joltWindowOpen(), "a held breath is early RELAX: the Occupant window stays shut until late RELAX");
+}
+
+/** 20 seeded 10-minute sims: the numbness guard holds whatever the squad does (fights, loots or idles). */
+function gap(ticks: number[], end: number): number {
+  const xs = [0, ...ticks, end].sort((a, b) => a - b);
+  let g = 0; for (let i = 1; i < xs.length; i++) g = Math.max(g, xs[i]! - xs[i - 1]!);
+  return g;
+}
+function simulate(seed: number, nPlayers: number, scarePref = 0) {
+  const real = Math.random, rng = mulberry32(seed * 7919 + 13);
+  (Math as Json).random = rng;
+  try {
+    const m = mkPacing(nPlayers, { scarePref, lucidity: scarePref ? 50 : 100 });
+    const pattern = seed % 5; // 0: nobody ever shows up, 1..4: hunters in bursts of growing length
+    const lootAt: number[] = [];
+    let on = false, next = 0;
+    for (let i = 0; i < T9(600_000); i++) {
+      if (pattern > 0 && i >= next) { on = !on; next = i + T9(on ? 15_000 + rng() * 45_000 * pattern : 20_000 + rng() * 150_000 / pattern); m.threat(on); }
+      if (rng() < 0.0004) { m.players[0].stats.lootValue += 40; lootAt.push(m.room.tick); } // the squad picks something up now and then
+      m.run(1);
+    }
+    const end = m.room.tick;
+    const decisions = [...m.evs.filter((e) => e.kind === "swell").map((e) => e.tick), ...m.cacheAt, ...m.spawns, ...lootAt];
+    const cues = [...m.evs.map((e) => e.tick), ...m.audio, ...m.fxs.filter((f) => f.kind === "heard" || f.kind === "shock_tick").map((f) => f.tick)];
+    return { ...m, end, decisionGap: gap(decisions, end), cueGap: gap(cues, end) };
+  } finally { (Math as Json).random = real; }
+}
+{
+  let maxDec = 0, maxCue = 0, holds = 0, watchdogs = 0, tellsOk = true, swellsAfterHeld = 0, soloHolds = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const nP = seed % 3 === 0 ? 3 : 1; // party and solo alike
+    const m = simulate(seed, nP);
+    maxCue = Math.max(maxCue, m.cueGap); maxDec = Math.max(maxDec, m.decisionGap);
+    holds += m.pc.stats.heldBreaths; watchdogs += m.pc.stats.watchdogCaches + m.pc.stats.watchdogCues; if (nP === 1) soloHolds += m.pc.stats.heldBreaths;
+    // every swell after a held breath was announced by a tell at least tellLead earlier
+    let pending = false, tellAt = -1;
+    for (const e of m.evs) {
+      if (e.kind === "held_breath" && (e.ms ?? 0) > 0) pending = true;
+      else if (e.kind === "held_breath") { pending = false; tellAt = e.tick; }
+      else if (e.kind === "swell") { if (pending) tellsOk = false; if (tellAt >= 0) { swellsAfterHeld++; if (e.tick - tellAt < T9(HELD_BREATH.tellLeadMs) - 1) tellsOk = false; tellAt = -1; } }
+    }
+    check(m.caches.length === m.pc.stats.caches && m.pc.stats.caches <= HELD_BREATH.maxCaches, `seed ${seed} (${nP} player${nP > 1 ? "s" : ""}): caches within the floor cap (${m.pc.stats.caches}), longest gaps ${(m.decisionGap * TICK_MS / 1000).toFixed(0)} s decision / ${(m.cueGap * TICK_MS / 1000).toFixed(0)} s cue`);
+  }
+  check(maxCue <= HELD_BREATH.cueMaxMs / TICK_MS && maxCue > 0, `over 20 seeded 10-minute sims no stretch went ${HELD_BREATH.cueMaxMs / 1000} s without a cue (longest ${(maxCue * TICK_MS / 1000).toFixed(0)} s)`);
+  check(maxDec <= HELD_BREATH.decisionMaxMs / TICK_MS && maxDec > 0, `...and none went ${HELD_BREATH.decisionMaxMs / 1000} s without a decision (longest ${(maxDec * TICK_MS / 1000).toFixed(0)} s)`);
+  check(holds >= 10 && soloHolds >= 3, `held breaths happened in solo and party sims (${holds}, ${soloHolds} solo)`);
+  check(watchdogs >= 5, `the numbness guard actually fired in the quiet sims (${watchdogs} times)`);
+  check(tellsOk && swellsAfterHeld >= 3, `every swell after a held breath came after its tell (${swellsAfterHeld} checked)`);
+}
+{
+  // Scares: Off players get no per-player startle from the held-breath machinery (only broadcast events and shared cues); solo and party see the same single timer
+  const solo = simulate(3, 1, 2), party = simulate(3, 4, 2);
+  check(!solo.fxs.some((f) => f.kind === "shock_tick") && !party.fxs.some((f) => f.kind === "shock_tick"), "Scares Off: held breath, tell and watchdog send no shock_tick to anyone");
+  check(party.evs.filter((e) => e.kind === "held_breath" && (e.ms ?? 0) > 0).length === party.pc.stats.heldBreaths && solo.evs.filter((e) => e.kind === "held_breath" && (e.ms ?? 0) > 0).length === solo.pc.stats.heldBreaths, "one squad-wide held_breath broadcast per calm, not one per player");
+  check(party.fxs.filter((f) => f.to).every((f) => f.kind !== "held_breath"), "no per-player held-breath fx exists");
+}
+
+console.log("soul tests (A0 + A8 + A9) passed");

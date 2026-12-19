@@ -43,6 +43,7 @@ check(lineMatches(line({ on: "collapse", when: { pctMax: 25 } }), { k: "collapse
 check(lineMatches(line({ on: "radio", when: { radioId: ["blackout"] } }), { k: "radio", id: "blackout" }, ctx()) && !lineMatches(line({ on: "radio", when: { radioId: ["blackout"] } }), { k: "radio", id: "floor_open" }, ctx()), "radio id condition");
 check(!lineMatches(line({ when: { theme: ["flooded"] } }), pick, ctx({ theme: "dry" })), "theme condition");
 check(lineMatches(line({ on: "paused", when: { self: false } }), { k: "paused", by: "A", self: false }, ctx()) && !lineMatches(line({ on: "paused", when: { self: false } }), { k: "paused", by: "A", self: true }, ctx()), "paused self condition");
+check(lineMatches(line({ on: "held_breath", when: { breath: "begin" } }), { k: "held_breath", ms: 24000 }, ctx()) && !lineMatches(line({ on: "held_breath", when: { breath: "begin" } }), { k: "held_breath", ms: 0 }, ctx()) && lineMatches(line({ on: "held_breath", when: { breath: "tell" } }), { k: "held_breath", ms: 0 }, ctx()), "held_breath begin / tell condition");
 check(fillText("{by} stopped for you.", { k: "paused", by: "Sam", self: false }) === "Sam stopped for you." && fillText("{name}?", { k: "teammate_down", name: "Dobbs" }) === "Dobbs?", "placeholders are filled");
 check(fillText("{by}", { k: "kill" }) === "Someone", "a missing name falls back to Someone");
 

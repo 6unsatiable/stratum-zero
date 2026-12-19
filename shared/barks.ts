@@ -11,5 +11,7 @@ export const BARKS: readonly BarkLine[] = [
   { id: "bark_grounded_floor", text: "Floor under my boots. Walls where walls go.", reg: "wren", on: "grounded", soothing: true },
   { id: "bark_verified_marked", text: "Real, and now everyone knows where it is.", reg: "wren", on: ["verified", "check_real"] },
   { id: "bark_paused_someone", text: "{by} stopped the clock for you.", reg: "crew", on: "paused", when: { self: false }, soothing: true },
+  { id: "bark_breath_begin", text: "Quiet. Good. Breathe out and count the lamp ticks.", reg: "wren", on: "held_breath", when: { breath: "begin" }, soothing: true },
+  { id: "bark_breath_tell", text: "Lamp ticked. Okay. Eyes up, hands ready.", reg: "wren", on: "held_breath", when: { breath: "tell" } },
   { id: "bark_blackout_behind", text: "Someone is standing behind you.", reg: "intrusive", on: "blackout", when: { band: ["fractured", "psychosis"] }, lie: true },
 ];
