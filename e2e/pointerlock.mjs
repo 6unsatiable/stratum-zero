@@ -18,7 +18,7 @@ try {
   });
   const calls = () => page.evaluate(() => window.__lk.calls);
   const hintVisible = () => page.evaluate(() => { const h = document.querySelector(".lockhint"); return !!h && !h.classList.contains("hidden"); });
-  const openNote = () => page.evaluate(() => { const g = window.__game; g.trade.showNote("note_gas", false); });
+  const openNote = () => page.evaluate(() => { const g = window.__game; g.trade.showNote("note_gas", false); document.exitPointerLock(); /* the real note_read path frees the mouse */ });
   const G2 = (e) => G(page, e);
 
   // 1. note card: Close button
@@ -39,7 +39,7 @@ try {
   check("closing the note with Esc requests pointer lock", (await calls()) > n0, `${n0}->${await calls()}`);
 
   // 3. trade panel closing (server reply simulated: tradeOpen flips off)
-  await page.evaluate(() => { const g = window.__game; g.tradeOpen = true; });
+  await page.evaluate(() => { const g = window.__game; g.tradeOpen = true; document.exitPointerLock(); /* trade_state open frees the mouse */ });
   await sleep(300); n0 = await calls();
   await page.evaluate(() => { const g = window.__game; g.tradeOpen = false; });
   await page.keyboard.press("KeyE"); await sleep(300);
@@ -49,6 +49,7 @@ try {
   await page.evaluate(() => { window.__lk.deny = true; document.exitPointerLock(); });
   await sleep(300);
   await page.evaluate(() => { const g = window.__game; if (g.pause.visible) g.resume(); });
+  await waitFor(page, "!g.roomPause && !g.pause.visible", 12000, "room-pause resume countdown (3-2-1) to finish"); // the Esc-menu pause now freezes the room: resume ends with a countdown
   await sleep(300);
   check("lock denied while wanted: 'Click to look around' hint is shown", await hintVisible());
   n0 = await calls();
@@ -62,7 +63,7 @@ try {
   // 5. pause menu intentionally open: do not re-lock, no hint
   await page.evaluate(() => { const g = window.__game; g.showPause(); });
   await sleep(300); n0 = await calls();
-  await page.mouse.click(5, 5); await sleep(200);
+  const pb = await page.locator(".pausebox").boundingBox(); await page.mouse.click(pb.x + pb.width - 4, pb.y + pb.height - 4); await sleep(200); // padding inside the pause box (a click on the bare backdrop resumes)
   check("pause open: no re-lock attempts and no hint", (await calls()) === n0 && !(await hintVisible()));
 } catch (e) { console.log("FATAL", e.message); failed = 1; }
 finally { await browser.close(); await S.stop?.(); }
