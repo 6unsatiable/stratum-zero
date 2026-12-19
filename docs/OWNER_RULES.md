@@ -1,0 +1,49 @@
+# Owner rules (apply to every agent: Claude, Gemini, anyone)
+
+These are the standing instructions from the project owner. Read this, `docs/AGENTS.md` and `docs/AGENT_HANDOFF.md` before doing anything.
+
+## Goal
+STRATUM ZERO is a first-person co-op (1-4), split-reality extraction roguelike horror game for browsers (desktop and mobile). The owner wants it fully built, flawless, ridiculously fun, somewhat scary, addictive and endlessly playable, with evolving enemies that depend on level. Keep working; don't stop to ask for input. Use your best judgement. If a usage limit hits, resume when it resets.
+
+## Working style
+- Keep replies to the owner brief and concise.
+- Do not ask the owner for approval on routine decisions. Decide, do it, report.
+- Run independent work in parallel (separate branches/worktrees or sub-agents).
+- Playtest early after each stream: real Playwright runs, view the screenshots (desktop 1280x720, phone 390x844 and 844x390).
+- Merge small batches as each stream finishes, not one giant merge.
+- Use lower effort/cheaper agents for mechanical work.
+- Stable test seeds: `STRATUM_SEED=424242`; a failing test prints its seed and rerun command.
+- After feature work, do a thorough bug sweep and quality check: everything works, gameplay makes sense and flows, no weird logic (e.g. an object that looks walkable but blocks you, textures/assets that look wrong).
+- Report honestly: say what failed, what was skipped, what was not verified.
+
+## Fast loop and gates
+- Fast loop: `npm run test:quick` (about 9 s).
+- Before each push run: `npm run typecheck`, `npm run build`, `npm run test:quick`, and `npm test`. Also relevant: `test:leak`, `test:accounts`, `test:social`, `test:audio`, and e2e (`playthrough`, `features`, `juice`, `drop`, `touch-hotbar`, `touch-creator`, `touch-ui`).
+- A flaky check is not a pass: rerun it alone and find the real cause.
+- Do not skip, disable or quarantine a test to get green.
+- A `shared/protocol.ts` change must update the server handlers and `client/src/net/wsClient.ts`.
+
+## Every push
+1. Bump the version (root `package.json`) and add a `CHANGELOG.md` entry (`npm run changelog` regenerates the in-game copy; CI runs `check:changelog`). The main menu shows the version and a Changelog button.
+2. Keep `docs/AGENT_HANDOFF.md` and `README.md` current.
+3. Push only to your own branch. The deploy branch is `claude/optimistic-mayer-e4vozq`; the LXC auto-updates from it. Other agents work on their own branch (e.g. `gemini/<topic>`) and merge in only when green.
+4. Do not open a pull request unless the owner asks.
+5. Commit trailers for Claude work: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` plus the `Claude-Session:` URL. Other agents use their own co-author line.
+
+## Hard constraints
+- No secrets, tokens, API keys or Discord webhook URLs in chat or in the repo (use `/etc/stratum/notify.env` on the server or GitHub secrets).
+- Do not put the owner's email or personal details in requests to outside services.
+- Stop only processes you started.
+- Do not build a staging preview (owner declined).
+- Never force-push or rewrite another agent's branch.
+
+## Game rules (details in `docs/AGENTS.md`)
+- Server is authoritative; deterministic grid collision in `shared/movement.ts`.
+- Never send private hallucination entities, fake crates or hallucination audio to non-owners.
+- Level generation only in `shared/levelGen.ts` with `shared/rng.ts` (no `Math.random`).
+- Mobile: one low-res render target and ONE Bayer-dither blit; no SSAO/bloom/SSR; constant light count; dispose on floor swap; canvas `touch-action: none`; test 390x844 and 844x390; keep draw calls under 400.
+- Scares setting (Full/Soft/Off) must be respected by every scare.
+- Visuals must match logic: anything solid must look solid, anything walkable must look walkable.
+
+## Done so far / next
+See `docs/AGENT_HANDOFF.md` for the current state and the queue. Backlog ideas: prestige, quests, event rooms, weekly leaderboard, more content, depth and replayability from `docs/FUN_SCARE_PLAN.md`.
