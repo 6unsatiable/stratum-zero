@@ -19,6 +19,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - The objective guide arrow now follows the walkable route around walls (deterministic pathfinding in `shared/pathfind.ts`) and points at a waypoint 4-8 m ahead instead of through solid rock. It carries a label with the target and walking distance (e.g. "FUSE 23 m"; "no route" falls back to a straight arrow), routes to the right key when a locked door is in the way, and picks the fuse nearest by walking distance. Hold T (or tap the objective panel on phones) to show it on demand; it also appears automatically after 30 s on floor 1 for new accounts / 60 s otherwise, when you make no progress for 20 s, or within 14 m. Faint floor dots mark the next ~12 m of the route. Hidden within 3 m of the target and while the pack or trade panel is open. Secret rooms are never routed through or revealed.
 - Fix: on desktop the mouse is captured again whenever a panel (trade, note, journal, settings, pause...) closes; central `engine/pointerLock.ts` re-acquires on close or the next click/key, with a small "Click to look around" hint if the browser refuses. New e2e/pointerlock.mjs.
+- Fixed: Esc no longer drops the game out of fullscreen on Chromium (keyboard lock on Esc, released when fullscreen ends); E now also closes trade/bench/altar/note panels; hint shown when fullscreen is lost mid-run; one-time tip on browsers without keyboard lock.
 
 ## [0.7.0] - 2026-12-19
 
