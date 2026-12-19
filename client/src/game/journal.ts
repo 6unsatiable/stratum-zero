@@ -148,6 +148,19 @@ class Journal {
   }
   subscribe(f: () => void) { this.subs.add(f); return () => { this.subs.delete(f); }; }
 
+  private knownBeforeRun = new Set<EnemyId>();
+  private revealedThisRun = new Set<EnemyId>();
+
+  /** Snapshot already-known archetypes at run start so brand-new creatures stay unnamed until first hit (B08). */
+  beginRun() {
+    this.knownBeforeRun = new Set(Object.keys(this.data.seen) as EnemyId[]);
+    this.revealedThisRun.clear();
+  }
+  /** Reveal an archetype's name/bar in the current run (called on first hit or kill). */
+  reveal(id: EnemyId) { this.revealedThisRun.add(id); }
+  /** True if the player already knew this archetype before this run, or has hit/killed it this run. */
+  isRevealed(id: EnemyId): boolean { return this.knownBeforeRun.has(id) || this.revealedThisRun.has(id); }
+
   hasSeen(id: EnemyId) { return !!this.data.seen[id]; }
   seenCount() { return Object.keys(this.data.seen).length; }
   hasLog(id: string) { return this.data.logs.includes(id); }
@@ -212,6 +225,7 @@ class Journal {
 
   /** Record a creature kill reported by the server (`bestiary` message with how: "killed"). */
   noteKill(id: EnemyId) {
+    this.reveal(id);
     const r = this.data.seen[id] ?? (this.data.seen[id] = { count: 1, first: Date.now(), floor: 1 });
     r.kills = (r.kills ?? 0) + 1; this.save();
   }
