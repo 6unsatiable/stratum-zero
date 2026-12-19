@@ -8,6 +8,7 @@ Update in a small, immediately-pushed commit. Claude's claims live on the deploy
 | (none) | | | | |
 
 ## Ready to merge
+- `gemini/soul-a5-audio` (SOUL A5: 4-note Wren motif, S07 hallucination fingerprint, tuning fork, Settling groan, gear tick, deterministic `organismSchedule` in `sfx.ts`, `audio.ts`, `docs/AUDIO.md`)
 (none)
 
 ## Requests between agents

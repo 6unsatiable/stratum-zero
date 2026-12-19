@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- SOUL A5 audio identity (`client/src/audio/sfx.ts`, `client/src/engine/audio.ts`, `docs/AUDIO.md`): Wren's hummed 4-note motif detuned by lucidity band (`humMotif`), metallic Reality Check tuning-fork tone (`tuningFork`), 6 s Settling groan (`settlingGroan`), per-biome gear tick (`gearTick`), deterministic party-seeded `organismSchedule`, and S07 hallucination audio fingerprint (dry `0.08` reverb send, 40 ms pre-echo, locked pan).
+
 ## [0.8.1] - 2026-12-19
 
 Gemini authored the squad-hud-clasp, deep-biomes, monster-reveal-silhouette and banking-ceremony work (branches merged, wired and reviewed by Claude).

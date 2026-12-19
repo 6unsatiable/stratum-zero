@@ -237,6 +237,14 @@ export class AudioEngine {
   musicSting(kind: "wipe" | "extract") { this.music?.sting(kind); }
   ui(kind: "click" | "hover" | "back" | "error" = "click") { sfx.ui(this, kind); }
   breath(intensity = 0.5) { if (this.ready()) sfx.breath(this, intensity); }
+  /** S18: hummed 4-note Wren motif detuned by lucidity band. */
+  humMotif(lucidity = 100, gain = 0.08) { if (this.ready()) sfx.humMotif(this, lucidity, gain); }
+  /** S07: Reality Check tuning-fork tone (owner local). */
+  tuningFork() { if (this.ready()) sfx.tuningFork(this); }
+  /** S12: 6 s shared floor Settling groan. */
+  settlingGroan() { if (this.ready()) sfx.settlingGroan(this); }
+  /** S18: subtle per-biome gear tick. */
+  gearTick(biome: string) { if (this.ready()) sfx.gearTick(this, biome); }
   /** Per-archetype positional vocalisation (HRTF). */
   enemy(archetype: string, kind: sfx.EnemyVoiceKind, pos?: XYZ) { sfx.enemyVoice(this, archetype, kind, pos); }
   /** 0..100 */
@@ -518,7 +526,7 @@ export class AudioEngine {
    */
   playHallucination(soundId: string, offset: XYZ, pitch = 1, durationMs = 1500) {
     if (!this.ready()) return;
-    const c = this.ctx!, t = c.currentTime, dur = Math.max(0.2, durationMs / 1000);
+    const c = this.ctx!, t0 = c.currentTime, t = t0 + 0.04, dur = Math.max(0.2, durationMs / 1000);
     const off = xyz(offset);
     const start: Vec3 = [this.lpos[0] + off[0], this.lpos[1] + off[1], this.lpos[2] + off[2]];
     const kinds = ["whisper", "footsteps", "breath", "scratch", "reverse_voice", "knock", "chain", "static"];
@@ -529,12 +537,9 @@ export class AudioEngine {
     }
     const g = c.createGain(); g.gain.value = 1;
     const p = this.makePanner(start); g.connect(p); p.connect(this.bus);
-    const send = c.createGain(); send.gain.value = 0.7; g.connect(send); send.connect(this.reverbIn);
-    // drift the source slowly so it feels alive
-    if (p.positionX && id !== "footsteps") {
-      const end: Vec3 = [start[0] + rr(-1.5, 1.5), start[1], start[2] + rr(-1.5, 1.5)];
-      p.positionX.linearRampToValueAtTime(end[0], t + dur); p.positionZ.linearRampToValueAtTime(end[2], t + dur);
-    }
+    // S07 fingerprint: dry (low reverb send), 40 ms pre-echo breath/tick, pan locked at source angle (no spatial drift).
+    const send = c.createGain(); send.gain.value = 0.08; g.connect(send); send.connect(this.reverbIn);
+    this.burst(t0, 0.03, g, { type: "bandpass", f0: 1900 * pitch, q: 2.5, gain: 0.11, attack: 0.008 });
     switch (id) {
       case "whisper": {
         const syl = Math.max(3, Math.floor(dur * 5));
