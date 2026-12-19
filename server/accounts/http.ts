@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { dailyId, dailyMutators, weeklyId, weeklyMutators } from "@stratum/shared";
 import { accounts, type AccountService } from "./service";
 
 /** JSON account API under /api/*. Mount from index.ts with `if (handleAccountsRequest(req, res)) return;`. */
@@ -75,6 +76,10 @@ export function createAccountsHandler(svc: () => AccountService, limits: Limits 
     if (path === "/api/me" && isGet) {
       const a = s.accountFor(bearer());
       return a ? send(res, 200, s.profile(a)) : send(res, 401, { error: "Not signed in" });
+    }
+    if (path === "/api/today" && isGet) { // public, deterministic: the UTC day's forced mutator + the ISO week's contract mutators
+      const dayId = dailyId(), weekId = weeklyId();
+      return send(res, 200, { dayId, mutators: dailyMutators(dayId), weekId, weeklyMutators: weeklyMutators(weekId) });
     }
     if (!isPost) return send(res, 404, { error: "Not found" });
     const body = await readBody(req);

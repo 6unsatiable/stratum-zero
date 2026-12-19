@@ -3,6 +3,7 @@ import type { GameRoom } from "./GameRoom";
 import type { PrivateArchetype } from "../systems/splitReality";
 import { CELL_SIZE, ITEMS, veinWorld } from "@stratum/shared";
 import { addToHotbar } from "../systems/loot";
+import { buildMods, ELITE } from "../systems/mutations";
 
 /**
  * Test-only control plane, mounted by server/index.ts ONLY when STRATUM_TEST=1.
@@ -14,11 +15,12 @@ import { addToHotbar } from "../systems/loot";
  *   GET /__test/clear?room                           -> remove every private entity
  *   GET /__test/watch?room&player[&ticks=40]         -> pocket watch active for N ticks
  *   GET /__test/teleport?room&player&x&z&yaw         -> place a player
+ *   GET /__test/scare?room&player[&dud=1]            -> arm the nearest den, open the pacing gate, stand the player in front of it
  *   GET /__test/hp?room&player&value                 -> set hp (0 downs the player through the normal damage path)
  *   GET /__test/give?room&player&item[&count]        -> loot into the pack / tool into the hotbar
  *   GET /__test/collapse?room&ms                     -> set the remaining collapse timer (ms)
  *   GET /__test/enemies?room[&clear=1]               -> list (and optionally remove) shared enemies with positions
- *   GET /__test/spawnshared?room&arch&x&z            -> add a shared enemy (static_husk, spiral_hound, ...)
+ *   GET /__test/spawnshared?room&arch&x&z[&yaw&mu=1,2&el=1] -> add a shared enemy (static_husk, spiral_hound, ...), optionally mutated / elite
  *   GET /__test/info?room                            -> floor, exit pos, spawn pos, collapse, tick timing
  *   GET /__test/world?room                           -> floor features runtime: ore, doors, cracks, rubble, hazards, keys/fuses, panel
  *   GET /__test/power?room                           -> restore breaker power on the current floor
@@ -95,6 +97,12 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
       p.watchUntilTick = room.tick + num("ticks", 40);
       return out(200, {});
     }
+    case "scare": {
+      const p = player("player");
+      if (!p) return out(404, { error: "no player" });
+      const r = room.occupant.forceScareForTest(p, q("dud") === "1");
+      return r ? out(200, r) : out(404, { error: "no den" });
+    }
     case "teleport": {
       const p = player("player");
       if (!p) return out(404, { error: "no player" });
@@ -131,6 +139,13 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
       const arch = q("arch");
       const e = room.enemies.make(arch as never, 1, 1);
       e.x = num("x", o?.x ?? 0); e.z = num("z", o?.z ?? 0);
+      e.yaw = num("yaw", e.yaw);
+      const mu = q("mu").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0 && n < 31), el = num("el", 0);
+      if (mu.length || el) { // forced mutation / elite for visual QA (`mu=1,2&el=1`)
+        e.muts = mu; e.elite = el === 2 ? 2 : el === 1 ? 1 : 0; e.evolved = true;
+        e.mods = buildMods(mu, e.elite);
+        e.hp *= e.mods.hpK; e.maxHp *= e.mods.hpK; if (e.elite) e.radius *= ELITE.radius;
+      }
       room.enemies.add(e);
       return out(200, { id: e.id });
     }

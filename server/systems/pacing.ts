@@ -114,6 +114,9 @@ export class Pacing {
   /** Floor breather after a mini-boss falls (the squad just spent resources): a RELAX, but the shock budget is untouched. */
   noteBreather(ms = 60_000): void { if (!this.relaxing || this.until - this.room.tick < ticks(ms)) this.relax(ms); }
 
+  /** Test hook: calm BUILD so the Occupant pacing gate is open. */
+  testOpenWindow(): void { this.state = "build"; this.intensity = 0.1; this.until = 0; this.relaxTotal = 0; }
+
   /** Pacing half of the Occupant gate (see `joltWindow`). */
   joltWindowOpen(): boolean {
     const left = this.relaxTotal > 0 ? Math.max(0, this.until - this.room.tick) / this.relaxTotal : 1;

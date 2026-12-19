@@ -93,6 +93,7 @@ export class Director {
   noteJolt(): void { this.pacing.noteJolt(); }
   /** Pacing half of the Occupant gate: outside PEAK and (late RELAX or a calm BUILD). P4 adds its own distance/hp gates. */
   joltWindowOpen(): boolean { return this.pacing.joltWindowOpen(); }
+  testOpenJoltWindow(): void { this.pacing.testOpenWindow(); }
 
   update(): void {
     const room = this.room, tick = room.tick;

@@ -307,7 +307,9 @@ async function scenarioLoop(S, browser) {
   await page.click("#leave-hub");
   await sleep(600);
   const stashTxt = (await page.locator(".stash .cash").innerText()).replace(/[^0-9]/g, "");
-  check("hub stash shows the banked cash", Number(stashTxt) === afterBank.banked, `stash=${stashTxt}`);
+  // achievements unlocked during the run pay their tier cash (50/150/400) on top of the banked payout
+  const stash1 = Number(stashTxt), bonus1 = stash1 - afterBank.banked;
+  check("hub stash shows the banked cash (+ achievement tier cash)", bonus1 >= 0 && bonus1 % 50 === 0 && bonus1 <= 800, `stash=${stashTxt} bonus=${bonus1}`);
   await page.click(".tab >> text=Shop");
   await sleep(300);
   await shot(page, "12-shop");
@@ -318,7 +320,7 @@ async function scenarioLoop(S, browser) {
   await page.locator(".up", { hasText: "Starting Grounding Kit" }).locator(".buy").click();
   await sleep(300);
   const stash2 = Number((await page.locator(".stash .cash").innerText()).replace(/[^0-9]/g, ""));
-  check("buying upgrades spends cash (150 + 200)", stash2 === afterBank.banked - 350, `stash=${stash2}`);
+  check("buying upgrades spends cash (150 + 200)", stash2 === stash1 - 350, `stash=${stash2}`);
   await page.reload();
   await waitFor(page, "g && g.mode==='hub'", 20000, "reload");
   await skipTitle(page);
@@ -726,7 +728,7 @@ async function scenarioMenu(S, browser) {
   check("persisted settings are re-applied on boot", (await G(page, "g.renderer.ditherStrength")) === 0.4 && (await page.evaluate(() => document.body.classList.contains("cb-deuteranopia"))));
   // bestiary / achievements / logs reachable from the title
   await page.click("#menu-bestiary"); await sleep(400);
-  check("bestiary lists all eight creatures with art", (await page.locator(".bcard").count()) === 8 && (await page.locator(".bdetail canvas.sketch").count()) >= 1);
+  check("bestiary lists all nine creatures with art", (await page.locator(".bcard").count()) === 9 && (await page.locator(".bdetail canvas.sketch").count()) >= 1);
   await shot(page, "63-bestiary");
   await page.keyboard.press("Escape"); await sleep(150);
   await page.click("#menu-achievements"); await sleep(250);
