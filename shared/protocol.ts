@@ -139,6 +139,8 @@ export type ServerMsg =
   | { t: "hallucination_audio"; soundId: string; offset: Vec3; pitch: number; durationMs: number }
   | { t: "reality_result"; targetPos: Vec3; outcome: "real" | "dissolved" | "spread" }
   | { t: "elevator_state"; open: boolean; floor: number; banked: number; carried: number; multiplier: number; countdownMs?: number; kind?: "hoist" | "last_call"; recallCost?: number; recallable?: boolean }
+  /** A squad member pressed PUSH / EXTRACT / the lift with teammates alive: everyone is warned, a second press within `ms` confirms. ms 0 = cleared. `away` = names not in the exit room. */
+  | { t: "leave_pending"; kind: "push" | "extract" | "descend"; by: string; byId: string; ms: number; away: string[] }
   | { t: "cards_offer"; floor: number; offers: CardView[]; deadlineMs: number; votes?: Record<string, string>; picked?: string }
   | { t: "contract_progress"; id: string; progress: number; target: number }
   | { t: "contract_done"; id: string; name: string; reward: number }
@@ -149,6 +151,8 @@ export type ServerMsg =
   | { t: "achievement"; id: string; name: string; description: string }
   | { t: "bestiary"; id: EnemyId; how: "seen" | "killed"; /** mutation idx newly seen / killed on this archetype */ mut?: number }
   /** Trader / bench / altar panel. open=false closes it (walked away, collapse closed the trader, or a `close`). cash = run cash available to spend (banked + carried). */
+  /** A wall note the receiving player just read (owner only). `first` = not read earlier this run. The text lives in shared/notes.ts. */
+  | { t: "note_read"; id: string; first: boolean }
   | { t: "trade_state"; open: boolean; kind?: "trader" | "bench" | "altar"; stock?: TradeLine[]; cash: number; /** why a panel closed or an action failed (toast text) */ note?: string }
   | { t: "notice"; text: string }
   | { t: "pong_keepalive"; ts: number };

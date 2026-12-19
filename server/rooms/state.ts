@@ -29,7 +29,7 @@ export interface Channel {
 export interface WorldItem {
   id: string;
   itemId: string;
-  kind: "loot" | "tool" | "crate" | "flare" | "key" | "fuse";
+  kind: "loot" | "tool" | "crate" | "flare" | "key" | "fuse" | "note";
   x: number; y: number; z: number;
   value?: number;
   count?: number; // tool stack / ammo count

@@ -238,6 +238,7 @@ export class Director {
     for (let y = 0; y < level.h; y++) for (let x = 0; x < level.w; x++) {
       if (!isWalkable(level, x, y) || d[y * level.w + x]! < 0 || room.world.blocks(x, y) || room.world.inSecretRoom(x, y)) continue;
       const [wx, wz] = cellCenter(x, y);
+      if ((room.midrun as GameRoom["midrun"] | undefined)?.inSafe(wx, wz)) continue; // trader / bench safe zone: hunters may walk in, nothing spawns there
       if (room.enemies.alive.some((p) => Math.hypot(p.x - wx, p.z - wz) < minPlayer)) continue;
       cands.push([x, y]);
     }

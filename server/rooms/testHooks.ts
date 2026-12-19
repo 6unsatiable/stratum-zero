@@ -1,9 +1,10 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { GameRoom } from "./GameRoom";
 import type { PrivateArchetype } from "../systems/splitReality";
-import { CELL_SIZE, ITEMS, veinWorld } from "@stratum/shared";
+import { CELL_SIZE, ITEMS, isWalkable, veinWorld, worldToCell } from "@stratum/shared";
 import { addToHotbar } from "../systems/loot";
 import { buildMods, ELITE } from "../systems/mutations";
+import { sendProfile } from "../accounts/roomHooks";
 
 /**
  * Test-only control plane, mounted by server/index.ts ONLY when STRATUM_TEST=1.
@@ -19,6 +20,8 @@ import { buildMods, ELITE } from "../systems/mutations";
  *   GET /__test/occ?room                              -> armed dens, their state, and the gate reason currently blocking a jolt
  *   GET /__test/hp?room&player&value                 -> set hp (0 downs the player through the normal damage path)
  *   GET /__test/give?room&player&item[&count]        -> loot into the pack / tool into the hotbar
+ *   GET /__test/midrun?room                          -> trader / bench / altar stalls, trader stock, wall notes, open panels (P17)
+ *   GET /__test/bank?room&player&value               -> set banked run cash
  *   GET /__test/collapse?room&ms                     -> set the remaining collapse timer (ms)
  *   GET /__test/enemies?room[&clear=1]               -> list (and optionally remove) shared enemies with positions
  *   GET /__test/spawnshared?room&arch&x&z[&yaw&mu=1,2&el=1] -> add a shared enemy (static_husk, spiral_hound, ...), optionally mutated / elite
@@ -28,6 +31,8 @@ import { buildMods, ELITE } from "../systems/mutations";
  *   GET /__test/jump?room&floor=N                    -> jump the running room to floor N
  *   GET /__test/event?room&kind=blackout|whisper_storm|breaker -> fire a scripted event now
  *   GET /__test/upgrade?room&player&id&level         -> set an upgrade level on the (server-owned) player profile
+ *   GET /__test/xp?room&player&value                  -> set the player's career xp (rank follows) and resend the profile (rank-gated UI checks)
+ *   GET /__test/nearbarricade?room&player             -> stand the player in the open cell next to the nearest barricade, facing it (break-hint checks)
  *   GET /__test/stats?room&player                    -> that player's RunStats
  */
 export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMessage, res: ServerResponse): boolean {
@@ -48,6 +53,27 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
       p.upgrades[q("id")] = num("level", 1);
       return out(200, { upgrades: p.upgrades });
     }
+    case "xp": {
+      const p = player("player");
+      if (!p) return out(404, { error: "no player" });
+      p.meta.profile.xp = Math.max(0, num("value", 0));
+      sendProfile(room, p);
+      return out(200, { xp: p.meta.profile.xp });
+    }
+    case "nearbarricade": {
+      const p = player("player");
+      if (!p) return out(404, { error: "no player" });
+      let best: { cx: number; cy: number } | null = null, bd = Infinity;
+      for (const b of room.barricades.values()) { const d = Math.hypot((b.cx + 0.5) * CELL_SIZE - p.x, (b.cy + 0.5) * CELL_SIZE - p.z); if (d < bd) { bd = d; best = b; } }
+      if (!best) return out(404, { error: "no barricade on this floor" });
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const nx = best.cx + dx, ny = best.cy + dy;
+        if (room.blockFn(nx, ny) || !isWalkable(room.level, nx, ny)) continue;
+        p.x = (nx + 0.5) * CELL_SIZE - dx * 0.5; p.z = (ny + 0.5) * CELL_SIZE - dy * 0.5; p.yaw = Math.atan2(dx, dy);
+        return out(200, { x: p.x, z: p.z, barricade: best });
+      }
+      return out(404, { error: "no open neighbour" });
+    }
     case "state": {
       const priv: Record<string, Array<{ id: string; archetype: string; x: number; z: number }>> = {};
       for (const e of room.enemies.enemies) {
@@ -58,7 +84,7 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
       for (const p of room.players.values()) fakes[p.id] = room.split.fakeItemsFor(p).map((f) => f.id);
       return out(200, {
         tick: room.tick, phase: room.phase, priv, fakes,
-        players: [...room.players.values()].map((p) => ({ id: p.id, name: p.name, lucidity: p.lucidity, x: p.x, z: p.z, yaw: p.yaw, state: p.state, crouch: p.crouch, hp: p.hp })),
+        players: [...room.players.values()].map((p) => ({ id: p.id, name: p.name, lucidity: p.lucidity, x: p.x, z: p.z, yaw: p.yaw, state: p.state, crouch: p.crouch, hp: p.hp, scarePref: p.scarePref })),
         shared: room.enemies.enemies.filter((e) => e.scope === "shared").map((e) => ({ id: e.id, archetype: e.archetype })),
       });
     }
@@ -101,8 +127,8 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
     case "scare": {
       const p = player("player");
       if (!p) return out(404, { error: "no player" });
-      const r = room.occupant.forceScareForTest(p, q("dud") === "1", num("skip", 0));
-      return r ? out(200, r) : out(404, { error: "no den" });
+      const r = room.occupant.forceScareForTest(p, q("dud") === "1", num("skip", 0), (q("kind") || "locker") as "locker" | "vent" | "doorway" | "deadend");
+      return r ? out(200, { ...r, px: p.x, pz: p.z, pyaw: p.yaw }) : out(404, { error: "no den" });
     }
     case "occ": { // armed dens + the gate reason that currently blocks a jolt at (x, z)
       const dens = room.occupant.armedDens();
@@ -131,6 +157,19 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
       else addToHotbar(p, id, n);
       return out(200, { pack: p.pack.length });
     }
+    case "clearinv": { // empty the pack and every hotbar slot but the pickaxe
+      const p = player("player");
+      if (!p) return out(404, { error: "no player" });
+      p.pack = []; p.hotbar = p.hotbar.map((s, i) => (i === 0 ? s : { itemId: "", count: 0 }));
+      return out(200, {});
+    }
+    case "midrun": return out(200, room.midrun.debug());
+    case "bank": { // set banked run cash
+      const p = player("player");
+      if (!p) return out(404, { error: "no player" });
+      p.banked = Math.max(0, num("value", 0));
+      return out(200, { banked: p.banked });
+    }
     case "collapse": {
       room.collapseMsLeft = Math.max(0, num("ms", 0));
       return out(200, { collapseMsLeft: room.collapseMsLeft });
@@ -145,6 +184,12 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
       const e = room.enemies.make(arch as never, 1, 1);
       e.x = num("x", o?.x ?? 0); e.z = num("z", o?.z ?? 0);
       e.yaw = num("yaw", e.yaw);
+      if (q("apex") === "1") { // the real apex (Matron Static / Alpha Spiral) with its pups, for visual QA
+        const ctx = { runSeed: room.runSeed, mode: room.mode, rank: 0, daily: false, floor: Math.max(room.floor, 7), tier: 2 as const };
+        const ae = room.enemies.spawnApex(arch === "spiral_hound" ? "spiral_hound" : "static_husk", worldToCell(e.x, e.z), ctx, 1, 1, room.level);
+        ae.x = e.x; ae.z = e.z; ae.yaw = e.yaw;
+        return out(200, { id: ae.id, hp: ae.hp, muts: ae.muts });
+      }
       const mu = q("mu").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0 && n < 31), el = num("el", 0);
       if (mu.length || el) { // forced mutation / elite for visual QA (`mu=1,2&el=1`)
         e.muts = mu; e.elite = el === 2 ? 2 : el === 1 ? 1 : 0; e.evolved = true;

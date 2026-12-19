@@ -11,10 +11,12 @@
  *  - leak: the entity is created at floor start but only joins `room.enemies` at `fire`, and its id is in `hiddenIds()` until then
  *    (splitReality.entitiesFor also skips hidden ids), so it is neither serialized, hittable nor reality-checkable beforehand.
  *    `den_tell` goes only to players within 24 m, `den_open` within 30 m, `jolt` only to players within 3.2 m of it.
+ * Variants: 0 locker, 1 vent (floor 4+), 2 doorway (floor 5+: it stands IN the doorway cell, fires on approach within 2.4 m or when someone who walked past
+ *   turns back to look; its reach is `JOLT.doorHitRangeM` with line of sight), 3 dead-end turnaround (floor 6+: fires when a player who reached 2.4 m turns to leave).
  * Armed selection is seeded (`mulberry32(runSeed ^ floor ^ 0x0cc0)`): arm roll, dud roll and den order are identical for a daily squad.
  */
 import {
-  CELL_SIZE, ITEMS, JOLT, LOOT_WEIGHTS, TICK_MS, bfs, computeDens, mulberry32, resolveCollision, rngShuffle, worldToCell,
+  CELL_SIZE, ITEMS, JOLT, LOOT_WEIGHTS, TICK_MS, bfs, computeDens, midrunCells, mulberry32, resolveCollision, rngShuffle, worldToCell,
   type Den, type Level,
 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
@@ -25,6 +27,7 @@ import { DEG, gazeAngle } from "./perception";
 /** Optional probes the trader/bench runtime (P17) may expose; absent while that package is a stub. */
 interface MidrunProbe { safeZones?: () => ReadonlyArray<readonly [number, number]>; tradeOpen?: () => boolean }
 
+export type Variant = 0 | 1 | 2 | 3;
 type DenState = "dormant" | "primed" | "tell" | "ready" | "fired" | "spent";
 type Phase = "lunge" | "linger" | "retreat";
 
@@ -53,7 +56,7 @@ class OccupantEntity extends Enemy {
 
 interface Armed {
   den: Den;
-  variant: 0 | 1;
+  variant: Variant;
   dud: boolean;
   state: DenState;
   ent: OccupantEntity;
@@ -61,12 +64,22 @@ interface Armed {
   tellLeft: number; tellTotal: number; fxGap: number;
   tells: number;
   holdUntil: number;
+  /** doorway: which side of the doorway each player was first seen on within 8 m (sign of the dot with the den's facing) */
+  side: Map<string, number>;
 }
 
 interface Active { a: Armed; ent: OccupantEntity; fromX: number; fromZ: number; toX: number; toZ: number }
 
-export interface ArmedView { id: number; state: DenState; variant: 0 | 1; dud: boolean; x: number; z: number }
+export interface ArmedView { id: number; state: DenState; variant: Variant; dud: boolean; x: number; z: number }
 
+const FIRE_TEXT: Record<Variant, string> = {
+  0: "Something unfolded from the locker.", 1: "Something dropped out of the ceiling.",
+  2: "Something was standing in the doorway.", 3: "Something was waiting at the end of the dead end.",
+};
+const DUD_TEXT: Record<Variant, string> = {
+  0: "The locker stays shut. Something was breathing in there.", 1: "The grate stays shut. Something was breathing behind it.",
+  2: "The doorway is empty. The curtain is still moving.", 3: "Nothing at the dead end. You are sure you heard it breathe.",
+};
 const ticks = (ms: number) => Math.round(ms / TICK_MS);
 const lookAt = (fromX: number, fromZ: number, toX: number, toZ: number) => Math.atan2(-(toX - fromX), -(toZ - fromZ));
 
@@ -77,7 +90,7 @@ export class OccupantSystem {
   private rng: () => number = Math.random;
   // run-level squad state (survives floor swaps, cleared when a new run starts)
   private runFired = 0;
-  private lastVariant: 0 | 1 | -1 = -1;
+  private lastVariant: Variant | -1 = -1;
   private lastSquadTick = -1e9;
   private lastFloor = 0;
   private lastSeed = NaN;
@@ -136,19 +149,25 @@ export class OccupantSystem {
   armedDens(): ArmedView[] { return this.armed.map((a) => ({ id: a.den.id, state: a.state, variant: a.variant, dud: a.dud, x: a.x, z: a.z })); }
   /** Test hook: arm an explicit den (bypasses the roll and the path rules; every runtime gate still applies). */
   armForTest(den: Den, opts: { dud?: boolean } = {}): void { this.arm(den, !!opts.dud); }
+  /** Test hook: force a den's variant (the choice is otherwise derived from the den; every rule for that variant still applies). */
+  setVariantForTest(denId: number, v: Variant): void { const a = this.armed.find((x) => x.den.id === denId); if (a) a.variant = v; }
   /** Test hook (STRATUM_TEST only): arm the nearest locker/vent den to the player, clear the squad-level gates, and stand the player 1.9 m in front of it facing it. */
-  forceScareForTest(p: Player, dud = false, skip = 0): { den: number; x: number; z: number } | null {
+  forceScareForTest(p: Player, dud = false, skip = 0, kind: "locker" | "vent" | "doorway" | "deadend" = "locker"): { den: number; x: number; z: number; variant: Variant } | null {
     const room = this.room;
-    const dens = computeDens(room.level).filter((d) => d.kind === "locker" || d.kind === "vent");
+    const all = computeDens(room.level, midrunCells(room.level));
+    const dens = kind === "vent" ? all.filter((d) => d.kind === "vent") : kind === "doorway" ? all.filter((d) => d.kind === "doorway")
+      : kind === "deadend" ? all.filter((d) => d.deadEnd && d.kind === "locker") : all.filter((d) => d.kind === "locker" || d.kind === "vent");
     if (!dens.length) return null;
     dens.sort((a, b) => Math.hypot((a.cx + 0.5) * CELL_SIZE - p.x, (a.cy + 0.5) * CELL_SIZE - p.z) - Math.hypot((b.cx + 0.5) * CELL_SIZE - p.x, (b.cy + 0.5) * CELL_SIZE - p.z));
     const den = dens[Math.min(skip, dens.length - 1)]!;
     this.armForTest(den, { dud });
+    const variant: Variant = kind === "vent" ? 1 : kind === "doorway" ? 2 : kind === "deadend" ? 3 : den.kind === "vent" ? 1 : 0;
+    this.setVariantForTest(den.id, variant);
     this.lastSquadTick = -1e9; this.lastDisturbTick = -1e9; this.runFired = 0; p.lastDamageTick = -1e9; p.lastJoltTick = -1e9;
     room.director.testOpenJoltWindow();
     const x = (den.cx + 0.5) * CELL_SIZE, z = (den.cy + 0.5) * CELL_SIZE;
     p.x = x - Math.sin(den.face) * 3.2; p.z = z - Math.cos(den.face) * 3.2; p.yaw = Math.atan2(-(x - p.x), -(z - p.z));
-    return { den: den.id, x, z };
+    return { den: den.id, x, z, variant };
   }
   get firedThisRun(): number { return this.runFired; }
   /** Why the gate blocks a jolt for players near (x, z) right now; null = fair to fire. Pure read (tests + tell start). */
@@ -159,7 +178,7 @@ export class OccupantSystem {
     const ent = new OccupantEntity(this.room.enemies.newId());
     const x = (den.cx + 0.5) * CELL_SIZE, z = (den.cy + 0.5) * CELL_SIZE;
     ent.x = x; ent.z = z;
-    this.armed.push({ den, variant: this.variantOf(den), dud, state: "dormant", ent, x, z, tellLeft: 0, tellTotal: 0, fxGap: 0, tells: 0, holdUntil: 0 });
+    this.armed.push({ den, variant: this.variantOf(den), dud, state: "dormant", ent, x, z, tellLeft: 0, tellTotal: 0, fxGap: 0, tells: 0, holdUntil: 0, side: new Map() });
     this.hidden.add(ent.id);
   }
 
@@ -176,12 +195,17 @@ export class OccupantSystem {
     return JOLT.runCap + (room.mode === "endless" && room.floor > 12 ? Math.floor((room.floor - 12) / JOLT.runCapEndlessEvery) : 0);
   }
 
-  /** MVP variants: locker = 0, vent = 1 (vents only from floor 4). Doorway / dead-end variants 2, 3 are deferred. */
-  private variantOf(d: Den): 0 | 1 { return d.kind === "vent" ? 1 : 0; }
+  /** locker 0, vent 1 (floor 4+), doorway 2 (floor 5+), dead-end turnaround 3 (floor 6+; half of the dead ends, picked by a hash of the den id so it is stable). */
+  private variantOf(d: Den): Variant {
+    if (d.kind === "vent") return 1;
+    if (d.kind === "doorway") return 2;
+    if (d.deadEnd && this.room.floor >= 6 && (Math.imul(d.id + 1, 0x9e3779b1) >>> 7 & 1) === 1) return 3;
+    return 0;
+  }
 
   private candidates(level: Level): Den[] {
     const room = this.room;
-    const dens = computeDens(level).filter((d) => d.kind === "locker" || (d.kind === "vent" && room.floor >= 4));
+    const dens = computeDens(level, midrunCells(level)).filter((d) => d.kind === "locker" || (d.kind === "vent" && room.floor >= 4) || (d.kind === "doorway" && room.floor >= 5));
     const fromS = bfs(level, level.spawn.x, level.spawn.y);
     const fromE = bfs(level, level.exit.x, level.exit.y);
     const total = fromS[level.exit.y * level.w + level.exit.x]!;
@@ -217,6 +241,7 @@ export class OccupantSystem {
     if (this.runFired >= this.runCap()) return "run_cap";
     if (tick - this.lastSquadTick < ticks(JOLT.cooldownSquadMs)) return "squad_cooldown";
     if (room.enemies.hasForeman) return "foreman";
+    if (room.enemies.apex && !room.enemies.apex.removed && room.enemies.apex.hp > 0) return "apex";
     if (room.collapseTotalMs > 0 && room.collapseMsLeft / room.collapseTotalMs < JOLT.collapseMinFrac) return "collapse";
     if (tick - this.lastDisturbTick < ticks(JOLT.quietAfterEventMs)) return "recent_event";
     const wit: Player[] = [];
@@ -265,6 +290,13 @@ export class OccupantSystem {
       return;
     }
 
+    if (a.variant === 2) { // note which side of the doorway each player first approached from
+      const fx = -Math.sin(a.den.face), fz = -Math.cos(a.den.face);
+      for (const p of alive) {
+        const d = Math.hypot(p.x - a.x, p.z - a.z);
+        if (d <= 8 && d >= 0.4 && !a.side.has(p.id)) a.side.set(p.id, Math.sign((p.x - a.x) * fx + (p.z - a.z) * fz) || 1);
+      }
+    }
     switch (a.state) {
       case "dormant":
       case "primed": {
@@ -294,8 +326,8 @@ export class OccupantSystem {
       }
       case "ready": {
         if (!alive.some((p) => Math.hypot(p.x - a.x, p.z - a.z) <= JOLT.giveUpM)) { this.abandon(a, JOLT.primedHoldMs, true); return; }
-        // fire when somebody comes within reach (and everything is still fair)
-        const reach = near(JOLT.fireRangeM).filter((p) => gazeAngle(p, a.x, a.z) <= JOLT.fireGazeDeg * DEG || Math.hypot(p.x - a.x, p.z - a.z) <= JOLT.fireCloseM);
+        // fire when somebody comes within reach (and everything is still fair); doorway / dead-end have their own trigger
+        const reach = this.triggerers(a, alive);
         if (!reach.length || this.gate(a.x, a.z)) return;
         reach.sort((p, q) => Math.hypot(p.x - a.x, p.z - a.z) - Math.hypot(q.x - a.x, q.z - a.z));
         if (a.dud) this.resolveDud(a, reach[0]!); else this.fire(a, reach[0]!, players);
@@ -303,6 +335,26 @@ export class OccupantSystem {
       }
       default: return;
     }
+  }
+
+  /**
+   * Who sets the den off right now. 0/1: within 2.4 m. 2 (doorway): within 2.4 m, or a player who walked past it (crossed to the far side
+   * of the doorway, >= 3 m away, <= 8 m) and turned to look back within 40 degrees. 3 (dead end): within 2.4 m and facing away (> 100 degrees off the den)
+   * so it appears behind them, never in a cell they already left.
+   */
+  private triggerers(a: Armed, alive: Player[]): Player[] {
+    const fx = -Math.sin(a.den.face), fz = -Math.cos(a.den.face);
+    return alive.filter((p) => {
+      const d = Math.hypot(p.x - a.x, p.z - a.z);
+      if (a.variant === 3) return d <= JOLT.fireRangeM && gazeAngle(p, a.x, a.z) > 100 * DEG;
+      if (a.variant === 2) {
+        if (d <= JOLT.fireRangeM) return true;
+        const was = a.side.get(p.id);
+        const now = Math.sign((p.x - a.x) * fx + (p.z - a.z) * fz) || 1;
+        return d >= 3 && d <= 8 && was !== undefined && was !== now && gazeAngle(p, a.x, a.z) <= 40 * DEG;
+      }
+      return d <= JOLT.fireRangeM && (gazeAngle(p, a.x, a.z) <= JOLT.fireGazeDeg * DEG || d <= JOLT.fireCloseM);
+    });
   }
 
   /** Players left (or something unfair came up): back to primed with a hold. Two abandoned tells and the den is spent as a dud. */
@@ -317,7 +369,7 @@ export class OccupantSystem {
     const room = this.room;
     for (const q of room.players.values()) if (Math.hypot(q.x - a.x, q.z - a.z) <= JOLT.tellRangeM) room.fx(q, "den_tell", [round2(a.x), 1, round2(a.z)], 0);
     this.dropReward(a, true);
-    room.notice(p, a.variant === 1 ? "The grate stays shut. Something was breathing behind it." : "The locker stays shut. Something was breathing in there.");
+    room.notice(p, DUD_TEXT[a.variant]);
     a.state = "spent"; this.hidden.delete(a.ent.id);
   }
 
@@ -331,7 +383,7 @@ export class OccupantSystem {
     const soft = players.some((p) => p.scarePref === 1 && p.state === "alive" && Math.hypot(p.x - a.x, p.z - a.z) <= JOLT.fireRangeM + 2);
     const stop = soft ? JOLT.softMinDistM : JOLT.aheadM;
     const dx = primary.x - a.x, dz = primary.z - a.z, d = Math.hypot(dx, dz) || 1;
-    const go = Math.max(0, d - stop);
+    const go = a.variant === 2 ? 0 : Math.max(0, d - stop); // the doorway figure stands where it is; it is never relocated
     const [tx, tz] = resolveCollision(room.level, a.x + (dx / d) * go, a.z + (dz / d) * go, ent.radius, room.blockFn);
     ent.x = a.x; ent.z = a.z; ent.yaw = lookAt(a.x, a.z, primary.x, primary.z);
     ent.ageMs = 0; ent.retreatAt = 0; ent.phase = "lunge"; ent.setAnim("jolt"); ent.staggerMs = 0; ent.hitBy.clear();
@@ -365,16 +417,18 @@ export class OccupantSystem {
   /** The figure arrived: drain / slow / fx for every living player within 3.2 m, drop the reward, record the testimony. hp is never touched. */
   private impact(act: Active): void {
     const room = this.room, ent = act.ent, a = act.a, tick = room.tick;
+    const reachM = a.variant === 2 ? JOLT.doorHitRangeM : JOLT.hitRangeM;
     for (const p of room.players.values()) {
       if (p.state !== "alive" || p.scarePref === 2) continue;
-      if (Math.hypot(p.x - ent.x, p.z - ent.z) > JOLT.hitRangeM) continue;
+      const dd = Math.hypot(p.x - ent.x, p.z - ent.z);
+      if (dd > reachM || (a.variant === 2 && dd > JOLT.hitRangeM && !room.lineClear(ent.x, ent.z, p.x, p.z, false))) continue;
       const soft = p.scarePref === 1;
       room.lucidity.drain(p, soft ? JOLT.softDrain : JOLT.lucDrain);
       p.slowUntilTick = Math.max(p.slowUntilTick, tick + ticks(JOLT.slowMs));
       p.slowK = soft ? JOLT.softSlowK : JOLT.slowK;
       p.joltsSeen++; p.lastJoltTick = tick; p.stats.jolts++;
       room.fx(p, "jolt", [round2(ent.x), 1.4, round2(ent.z)], soft ? 0.5 : 1, ent.hitBy.has(p.id) ? "hit" : "miss");
-      room.meta.note("jolt", a.variant === 1 ? "Something dropped out of the ceiling." : "Something unfolded from the locker.", 9, p.id);
+      room.meta.note("jolt", FIRE_TEXT[a.variant], 9, p.id);
     }
     this.dropReward(a, false);
   }

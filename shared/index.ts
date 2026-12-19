@@ -18,3 +18,5 @@ export * from "./dens";
 export * from "./mutators";
 export * from "./pacingCurve";
 export * from "./progression";
+export * from "./midrun";
+export * from "./notes";

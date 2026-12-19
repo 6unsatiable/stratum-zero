@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS as SERVER_ACHIEVEMENTS, type EnemyId, type JournalData as ServerJournal, type ProfileData } from "@stratum/shared";
+import { ACHIEVEMENTS as SERVER_ACHIEVEMENTS, NOTE_BY_ID, type EnemyId, type JournalData as ServerJournal, type ProfileData } from "@stratum/shared";
 import { ACH_BY_ID, ACHIEVEMENTS, BEASTS, MINE_LOGS, type BeastEntry } from "./lore";
 
 /**
@@ -61,6 +61,8 @@ export const JOURNAL_BEASTS: readonly BeastEntry[] = [...BEASTS, OCCUPANT_BEAST]
 interface JournalData {
   seen: Partial<Record<EnemyId, SeenRec>>;
   logs: string[];
+  /** wall notes found (P17) */
+  notes: string[];
   ach: Record<string, { at: number }>;
   progress: Record<string, number>;
 }
@@ -69,11 +71,12 @@ const BEAST_IDS = new Set<string>([...BEASTS.map((b) => b.id), "occupant"]);
 const cleanMuts = (v: unknown): number[] | undefined => Array.isArray(v) ? [...new Set(v.filter((x): x is number => Number.isInteger(x) && x >= 1 && x <= 30))].sort((a, b) => a - b) : undefined;
 
 function load(): JournalData {
-  const d: JournalData = { seen: {}, logs: [], ach: {}, progress: {} };
+  const d: JournalData = { seen: {}, logs: [], notes: [], ach: {}, progress: {} };
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<JournalData>;
     if (raw.seen && typeof raw.seen === "object") for (const [k, v] of Object.entries(raw.seen)) if (BEAST_IDS.has(k) && v && typeof v.count === "number") d.seen[k as EnemyId] = { count: v.count, first: Number(v.first) || 0, floor: Number(v.floor) || 1, kills: typeof v.kills === "number" ? v.kills : undefined, muts: cleanMuts(v.muts), apex: typeof v.apex === "number" && v.apex > 0 ? v.apex : undefined };
     if (Array.isArray(raw.logs)) d.logs = raw.logs.filter((x): x is string => typeof x === "string" && MINE_LOGS.some((l) => l.id === x));
+    if (Array.isArray(raw.notes)) d.notes = raw.notes.filter((x): x is string => typeof x === "string" && NOTE_BY_ID.has(x));
     if (raw.ach && typeof raw.ach === "object") for (const [k, v] of Object.entries(raw.ach)) if (v && typeof v.at === "number") d.ach[k] = { at: v.at };
     if (raw.progress && typeof raw.progress === "object") for (const [k, v] of Object.entries(raw.progress)) if (typeof v === "number" && Number.isFinite(v)) d.progress[k] = v;
   } catch { /* corrupt -> empty journal */ }
@@ -107,7 +110,7 @@ class Journal {
   flush() {
     if (!this.bound || !this.dirty || !this.persist) return;
     const d = this.data;
-    const blob: ServerJournal = { logs: [...d.logs], ach: {}, progress: { ...d.progress }, seen: {} };
+    const blob: ServerJournal = { logs: [...d.logs], notes: [...d.notes], ach: {}, progress: { ...d.progress }, seen: {} };
     for (const [id, v] of Object.entries(d.ach)) if (id.startsWith("c_")) blob.ach[id] = v.at;
     for (const [id, r] of Object.entries(d.seen)) if (r) blob.seen[id] = { count: r.count, first: r.first, floor: r.floor };
     if (this.persist(blob)) this.dirty = false;
@@ -115,7 +118,7 @@ class Journal {
 
   /** Switch to the signed-in account's journal. First bind replaces the local data; later binds merge so unsynced edits survive. */
   bindServer(career: ProfileData, blob?: ServerJournal) {
-    const fresh: JournalData = { seen: {}, logs: [...(blob?.logs ?? [])].filter((x) => MINE_LOGS.some((l) => l.id === x)), ach: {}, progress: { ...(blob?.progress ?? {}) } };
+    const fresh: JournalData = { seen: {}, logs: [...(blob?.logs ?? [])].filter((x) => MINE_LOGS.some((l) => l.id === x)), notes: [...(blob?.notes ?? [])].filter((x) => NOTE_BY_ID.has(x)), ach: {}, progress: { ...(blob?.progress ?? {}) } };
     for (const [id, e] of Object.entries(career.bestiary)) {
       if (!e || !BEAST_IDS.has(id) || !(e.seen || e.kills > 0)) continue;
       const j = blob?.seen[id];
@@ -127,6 +130,7 @@ class Journal {
     if (this.bound) {
       const cur = this.data;
       for (const l of cur.logs) if (!fresh.logs.includes(l)) fresh.logs.push(l);
+      for (const n of cur.notes) if (!fresh.notes.includes(n)) fresh.notes.push(n);
       for (const [k, v] of Object.entries(cur.ach)) fresh.ach[k] ??= v;
       for (const [k, v] of Object.entries(cur.progress)) fresh.progress[k] = Math.max(fresh.progress[k] ?? 0, v);
       for (const [k, r] of Object.entries(cur.seen)) { const f = fresh.seen[k as EnemyId]; if (!f && r) fresh.seen[k as EnemyId] = r; else if (f && r) { f.count = Math.max(f.count, r.count); f.kills = Math.max(f.kills ?? 0, r.kills ?? 0) || undefined; f.muts = cleanMuts([...(f.muts ?? []), ...(r.muts ?? [])]); f.apex = Math.max(f.apex ?? 0, r.apex ?? 0) || undefined; } }
@@ -147,6 +151,12 @@ class Journal {
   hasSeen(id: EnemyId) { return !!this.data.seen[id]; }
   seenCount() { return Object.keys(this.data.seen).length; }
   hasLog(id: string) { return this.data.logs.includes(id); }
+  hasNote(id: string) { return this.data.notes.includes(id); }
+  /** A wall note was read in the mine: add it to the journal (once). */
+  noteFound(id: string): boolean {
+    if (!NOTE_BY_ID.has(id) || this.hasNote(id)) return false;
+    this.data.notes.push(id); this.save(); return true;
+  }
   hasAch(id: string) { return !!this.data.ach[id]; }
   progress(id: string) { return this.data.progress[id] ?? 0; }
 
@@ -227,6 +237,6 @@ class Journal {
   total() { return ACHIEVEMENTS.length + SERVER_ACHIEVEMENTS.length; }
   unlockedCount() { return [...ACHIEVEMENTS, ...SERVER_ACHIEVEMENTS].filter((a) => this.hasAch(a.id)).length; }
   /** Forget everything (debug / settings "reset journal"). */
-  reset() { this.data = { seen: {}, logs: [], ach: {}, progress: {} }; this.save(); }
+  reset() { this.data = { seen: {}, logs: [], notes: [], ach: {}, progress: {} }; this.save(); }
 }
 export const journal = new Journal();

@@ -362,7 +362,7 @@ export class Input {
       const s = document.createElement("div"); s.className = "sz-slot"; s.innerHTML = `<i>${i + 1}</i>`; hb.appendChild(s); this.slotEls.push(s);
       // tap (released < LONG_PRESS_MS, finger still) = select / use; deliberate still long-press (>=600ms) = drop that slot,
       // shown by a radial fill; moving the finger or a cancelled touch aborts with no action. Own pointer tracking: DOM class state is not trusted.
-      let timer = 0, pid = -1, sx = 0, sy = 0, longPressed = false;
+      let timer = 0, pid = -1, sx = 0, sy = 0, longPressed = false, downTs = 0;
       const abort = () => { window.clearTimeout(timer); pid = -1; s.classList.remove("dn", "lp"); };
       s.addEventListener("pointerdown", (e) => {
         e.preventDefault(); e.stopPropagation();
@@ -371,19 +371,32 @@ export class Input {
         try { s.setPointerCapture(e.pointerId); } catch { /* ignore */ }
         s.classList.add("dn", "lp");
         window.clearTimeout(timer);
-        timer = window.setTimeout(() => {
+        downTs = e.timeStamp;
+        const t0 = performance.now();
+        let graced = false;
+        const fire = () => {
           if (pid < 0) return;
+          // A stalled main thread (slow frame, GC, swiftshader) runs this timer late with the finger's release (or slide-off) still queued behind it, and a
+          // frame can be drawn in between: a tap must never become a drop because of that. Running late = the decision is unreliable, so give the queued
+          // input one grace window to land (a real hold is still down afterwards and drops a moment later).
+          if (!graced && performance.now() - t0 > LONG_PRESS_MS + 80) { graced = true; timer = window.setTimeout(fire, 250); return; }
           longPressed = true; s.classList.remove("lp"); this.dropReq = { from: "hotbar", slot: i }; navigator.vibrate?.(15);
-        }, LONG_PRESS_MS);
+        };
+        timer = window.setTimeout(fire, LONG_PRESS_MS);
       });
       s.addEventListener("pointermove", (e) => {
         if (e.pointerId !== pid) return;
-        if (!longPressed && Math.hypot(e.clientX - sx, e.clientY - sy) > 12) { abort(); s.classList.remove("dn"); pid = -2; }
+        const slid = Math.hypot(e.clientX - sx, e.clientY - sy) > 12;
+        if (longPressed && slid && e.timeStamp - downTs < LONG_PRESS_MS - 30 && this.dropReq?.slot === i) this.dropReq = undefined, longPressed = false; // the slide happened before the (late) timer: not a hold
+        if (!longPressed && slid) { abort(); s.classList.remove("dn"); pid = -2; }
       });
       const up = (e: PointerEvent) => {
         e.stopPropagation();
         if (e.pointerId !== pid && !(pid === -2 && e.type !== "pointerdown")) return;
-        const act = pid >= 0 && !longPressed && e.type === "pointerup";
+        let act = pid >= 0 && !longPressed && e.type === "pointerup";
+        // A stalled main thread (slow frame, GC, swiftshader) runs the 600 ms timer late with this release still queued behind it. The release's own
+        // hardware timestamp says the finger lifted in time: it was a tap, so retract the drop the timer just asked for (it is only consumed on the next poll).
+        if (pid >= 0 && longPressed && e.type === "pointerup" && e.timeStamp - downTs < LONG_PRESS_MS - 30 && this.dropReq?.slot === i) { this.dropReq = undefined; act = true; }
         abort();
         if (act) { if (i === this.hotbarSel) this.secondaryEdge = true; else this.hotbarReq = i; }
       };
