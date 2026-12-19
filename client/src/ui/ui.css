@@ -238,7 +238,7 @@ body { margin: 0; -webkit-tap-highlight-color: transparent; }
 
 /* ───── modals / panels ───── */
 .modal { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .66); display: flex; align-items: center; justify-content: center; pointer-events: auto; padding: 2vmin; }
-.modal-box { width: min(92vw, 44em); max-height: 92vh; display: flex; flex-direction: column; }
+.modal-box { width: min(92vw, 44em); max-height: 92vh; display: flex; flex-direction: column; background: rgb(12, 10, 8); } /* opaque: the pause menu text showed through the settings dialog */
 .modal-head { display: flex; justify-content: space-between; align-items: center; padding: .7em 1em; border-bottom: 2px solid var(--line); }
 .modal-title { text-transform: uppercase; letter-spacing: .15em; color: var(--amber); }
 .modal-body { padding: 1em; overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
@@ -386,3 +386,10 @@ body.reduce-flicker .lamppip.low i { animation: none; }
 .runsetup { border: 1px solid var(--faint); background: rgba(0,0,0,.25); padding: .4em .7em; }
 .runsetup > summary { cursor: pointer; color: #d8cfb4; font-size: .82em; letter-spacing: .06em; text-transform: uppercase; }
 .runsetup[open] > summary { margin-bottom: .4em; }
+
+/* squad-dragging PUSH / EXTRACT / lift warning */
+.leavewarn { position: fixed; z-index: 70; left: 50%; top: 14%; transform: translateX(-50%); width: min(30em, 92vw); display: flex; flex-direction: column; gap: .3em; text-align: center; padding: .6em 1em .9em; background: rgba(40, 8, 6, .94); border: 2px solid var(--blood, #c0392b); box-shadow: 0 0 0 2px #000; pointer-events: none; }
+.leavewarn b { color: #ffb4a0; letter-spacing: .08em; } .leavewarn .lw-how { color: var(--amber); }
+.leavewarn .lw-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: var(--amber); transform-origin: left; transform: scaleX(var(--p, 1)); }
+.ebtn.armed { border-color: #ff7a5a; box-shadow: 0 0 0 2px #ff7a5a; }
+body.mobile .leavewarn { top: 9%; font-size: .85em; }

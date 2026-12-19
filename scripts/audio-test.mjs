@@ -18,6 +18,7 @@ const root = resolve(here, "..");
 const args = process.argv.slice(2);
 const OUT = args.includes("--out") ? args[args.indexOf("--out") + 1] : join(root, ".audio-test");
 const QUICK = args.includes("--quick");
+const SEED = args.includes("--seed") ? Number(args[args.indexOf("--seed") + 1]) : undefined; // fixed music composition seed for the music_* jobs (default: random per run: sweep with --seed to reproduce a flake)
 const ONLY = args.includes("--only") ? args[args.indexOf("--only") + 1] : ""; // only the music_* jobs whose name contains this (fast iteration on one scene)
 const AREA = args.includes("--area"); // only the area scenes + jolt (fast iteration): skips the generic music/sfx matrix and the long generative checks
 mkdirSync(OUT, { recursive: true });
@@ -114,8 +115,9 @@ const check = (name, m, opt) => {
   if (bad.length) fails.push(`${name}: ${bad.join(", ")}`);
 };
 for (const [name, state] of AREA ? [] : ONLY ? musicJobs.filter((j) => j[0].includes(ONLY)) : musicJobs) {
-  const r = await page.evaluate((j) => window.render(j), { kind: "music", seconds: S, state });
+  const r = await page.evaluate((j) => window.render(j), { kind: "music", seconds: S, state, musicSeed: SEED });
   const L = dec(r.L), R = dec(r.R), m = analyse(L, R, r.sr); rows.push({ name, ...m, ms: r.ms, nodes: r.nodes, rt: r.ms / 1000 / S });
+  if (ONLY && process.env.AUDIO_LOG) console.log(name, (r.log ?? []).map((x) => `${x.t?.toFixed?.(1) ?? ""}:${x.scene}/${x.kind}`).join(" "));
   writeFileSync(join(OUT, `${name}.wav`), wav(L, R, r.sr));
   check(name, m, { minPeak: 0.003, maxCentroid: 1800, minBass: 0.15 });
   if (m.peakDb > -5) fails.push(`${name}: music peak ${m.peakDb.toFixed(1)} dBFS too hot (music must sit under sfx)`);

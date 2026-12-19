@@ -87,7 +87,7 @@ export function checkpointAll(room: GameRoom): void {
   for (const p of room.players.values()) checkpointOne(room, p);
 }
 export function checkpointOne(room: GameRoom, p: Player): void {
-  if (room.phase === "run" && p.accountId) accounts().checkpoint(p, room.runId, room.runSeed, room.floor, carriedValue(p), room.mode, room.dailyId, room.cards, room.tier, room.mutators);
+  if (room.phase === "run" && p.accountId) accounts().checkpoint(p, room.runId, room.runSeed, room.floor, carriedValue(p), room.mode, room.dailyId, room.cards, room.tier, room.mutators, room.collapseTotalMs > 0 ? room.collapseMsLeft / room.collapseTotalMs : 1);
 }
 
 /** Run over: credit cash + persist the career server-side and clear run saves. Returns achievement ids newly unlocked on the account. */

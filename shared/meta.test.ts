@@ -1,5 +1,5 @@
 import {
-  CAMPAIGN_FLOORS, ENEMY_STATS, MAX_SHARED_ENEMIES, collapseMsForFloor, miniBossFor, scaledCount, tuningFor, type SpawnArch,
+  CAMPAIGN_FLOORS, ENEMY_STATS, MAX_SHARED_ENEMIES, collapseMsForFloor, miniBossFor, scaledCount, squadHpMult, tuningFor, type SpawnArch,
 } from "./constants";
 import { ITEMS, UPGRADES, LOCK_COLORS, keyItemFor } from "./items";
 import { ItemDeltaEncoder, ItemMirror, ITEM_FULL_EVERY } from "./itemSync";
@@ -35,6 +35,8 @@ check(tuningFor(CAMPAIGN_FLOORS).miniBoss === "grinning_man", "final campaign fl
 check(tuningFor(30).collapseMin >= 5 && tuningFor(30).dmgMult <= 2.6, "endless extrapolation is capped");
 for (const k of Object.keys(ENEMY_STATS)) check(k in ENEMY_STATS, k);
 check(scaledCount("mimic", 3, 1) === 0 && scaledCount("mimic", 3, 2) === 3, "mimics need a squad");
+check(scaledCount("static_husk", 4, 1) === 4 && scaledCount("static_husk", 4, 2) > 4 && scaledCount("static_husk", 4, 4) > scaledCount("static_husk", 4, 2), "a bigger squad meets more roaming threats");
+check(squadHpMult(1) === 1 && squadHpMult(2) > 1 && squadHpMult(4) > squadHpMult(3) && squadHpMult(9) === squadHpMult(4), "creature hp scales with squad size (1 at a solo, capped at four)");
 check(UPGRADES.every((u) => u.costs.length > 0 && u.costs.every((c, i) => c > 0 && (i === 0 || c > u.costs[i - 1]!))), "upgrade costs positive and increasing");
 for (const id of ["lucidity_res", "stamina", "harness", "med_eff", "kit_slots", "ore_scanner", "ping_range"]) check(UPGRADES.some((u) => u.id === id), "upgrade " + id);
 for (const id of ["sledgehammer", "blast_charge", "noise_maker", "chalk_ward", "smoke_flare", "battery", "gas_mask", "fuse", ...LOCK_COLORS.map(keyItemFor)]) check(ITEMS[id], "item " + id);
