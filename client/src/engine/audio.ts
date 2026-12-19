@@ -2,6 +2,7 @@ import type { Biome, FxKind, Vec3 } from "@stratum/shared";
 import { MusicEngine, type MusicState } from "../audio/music";
 import { softClipCurve } from "../audio/dsp";
 import * as sfx from "../audio/sfx";
+import * as joltFx from "../audio/jolt";
 
 /**
  * Fully procedural Web Audio engine (no files). HRTF positional sound, biome drones, footsteps, drips,
@@ -47,7 +48,9 @@ export class AudioEngine {
   private volume = 0.8; private musicVol = 0.7; private sfxVol = 1; private muted = false; private forceReady = false;
   /** adaptive score (created on unlock). */
   music: MusicEngine | null = null; /** fixed composition seed (tests); default = fresh per session */ musicSeed?: number;
-  private musicState: Partial<MusicState> = { biome: "menu" };
+  private musicState: Partial<MusicState> = { biome: "menu", theme: "", floor: 1, boss: false, boss2: false, foreman: false, safe: false, flooded: false, powerless: false, nextBiome: "menu", nextTheme: "" };
+  /** accessibility prefs that shape the jolt sting (set from settings; scare 2 = never play). */
+  private joltPrefs: { reducedFlicker: boolean; reducedShake: boolean; scare: 0 | 1 | 2 } = { reducedFlicker: false, reducedShake: false, scare: 0 };
   private surface: sfx.Surface | null = null;
   private pendingBiome: Biome | null = null;
   private unlocked = false;
@@ -208,8 +211,28 @@ export class AudioEngine {
     if (!this.ctx) return; const g = this.duckG.gain, t = this.ctx.currentTime;
     g.cancelScheduledValues(t); g.setTargetAtTime(1 - depth, t, 0.015); g.setTargetAtTime(1, t + 0.12, release / 3);
   }
-  /** Adaptive music state (biome/lucidity/collapse/threat/inElevator/down/chase). Safe before unlock. */
-  setMusicState(p: Partial<MusicState>) { Object.assign(this.musicState, p); this.music?.setState(p); }
+  /**
+   * Adaptive music state. Core: biome/lucidity/collapse/threat/inElevator/down/chase. Area: theme (floor_init.theme), floor, boss, boss2 (<50 % hp),
+   * foreman (in earshot), safe (spawn room / lobby / trader open), flooded, powerless (blackout / breaker off), nextBiome/nextTheme (elevator foreshadow).
+   * Every field is optional and merged; undefined values are ignored. Safe before unlock (replayed when the music engine is created).
+   */
+  setMusicState(p: Partial<MusicState>) { for (const k in p) { const v = (p as Record<string, unknown>)[k]; if (v !== undefined) (this.musicState as Record<string, unknown>)[k] = v; } this.music?.setState(p); }
+  /** Clear the per-floor area flags (floor swap / back to hub or title) so a boss/safe/dark state never leaks into the next scene. */
+  resetMusicArea() { this.setMusicState({ boss: false, boss2: false, foreman: false, safe: false, flooded: false, powerless: false, chase: false, inElevator: false, down: false, theme: "", nextTheme: "" }); }
+  get musicStateSnapshot(): Readonly<Partial<MusicState>> { return this.musicState; }
+  /** Settings hook: reduced flicker / reduced shake / scare level soften the jolt sting (scare 2 silences it). */
+  setJoltPrefs(p: Partial<{ reducedFlicker: boolean; reducedShake: boolean; scare: 0 | 1 | 2 }>) { Object.assign(this.joltPrefs, p); }
+  /** Occupant sting: variant 0 locker, 1 vent, 2 doorway, 3 dead end; value = fx `jolt` intensity (0.5 = soft). Gain-capped, honors the jolt prefs. */
+  jolt(variant = 0, value = 1) { const jp = this.joltPrefs; if (jp.scare === 2) return; joltFx.playSting(this, variant, { value, soft: jp.scare === 1, reducedFlicker: jp.reducedFlicker, reducedShake: jp.reducedShake }); }
+  /** Occupant den tell (scratch + breath) at pos; `urgency` 0..1 tightens the ticks as the tell runs out. */
+  joltTell(pos?: XYZ, urgency = 0) { if (this.joltPrefs.scare === 2) return; joltFx.playTell(this, pos, urgency); }
+  /** The held breath at the end of a tell: music/ambience drop for ~0.6 s. */
+  joltHush() { if (this.joltPrefs.scare !== 2) joltFx.playHush(this); }
+  /** Temporary lowpass on the whole mix (jolt aftermath); returns to the rx_pills muffle level after `seconds`. */
+  joltMuffle(hz: number, seconds: number) {
+    if (!this.ctx) return; const f = this.muffle.frequency, t = this.ctx.currentTime, rest = 22000 * Math.pow(500 / 22000, this.muffleAmt);
+    f.cancelScheduledValues(t); f.setTargetAtTime(Math.min(hz, rest), t, 0.04); f.setTargetAtTime(rest, t + seconds, 0.6);
+  }
   /** Run-end stinger (somber wipe / hopeful extract). */
   musicSting(kind: "wipe" | "extract") { this.music?.sting(kind); }
   ui(kind: "click" | "hover" | "back" | "error" = "click") { sfx.ui(this, kind); }
@@ -223,7 +246,7 @@ export class AudioEngine {
     this.muffleAmt = a;
     if (!this.ctx) return;
     const f = 22000 * Math.pow(500 / 22000, a);
-    this.muffle.frequency.setTargetAtTime(f, this.ctx.currentTime, 0.25); this.applyMaster();
+    this.muffle.frequency.cancelScheduledValues(this.ctx.currentTime); this.muffle.frequency.setTargetAtTime(f, this.ctx.currentTime, 0.25); this.applyMaster();
   }
   // ───────── dread layer (B3) ─────────
   private threatNodes(ambLP: BiquadFilterNode) {

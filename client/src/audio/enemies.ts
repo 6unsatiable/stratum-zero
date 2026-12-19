@@ -2,8 +2,14 @@ import type { AudioEngine } from "../engine/audio";
 import { clamp } from "./dsp";
 
 /** Minimal entity shape (EntityView / snapshot entity). */
-export interface AEnt { id: string; archetype: string; scope?: string; pos: readonly [number, number, number]; anim?: string; alert?: number }
-export interface Pressure { threat: number; chase: boolean }
+export interface AEnt { id: string; archetype: string; scope?: string; pos: readonly [number, number, number]; anim?: string; alert?: number; hp?: number; maxHp?: number; boss?: boolean }
+/**
+ * Music pressure derived from SHARED enemies. `boss`: a (mini-)boss is awake within BOSS_R; `boss2`: that boss is below half hp (bossHp01 = its hp 0..1, 1 when none);
+ * `foreman`: the Foreman is within earshot (FOREMAN_R) whether or not he hunts; `chase`: he is hunting. Wire these straight into audio.setMusicState (they are
+ * plain booleans; the music engine does its own on/off hysteresis).
+ */
+export interface Pressure { threat: number; chase: boolean; boss: boolean; boss2: boolean; foreman: boolean; bossHp01: number }
+export const BOSS_R = 42, FOREMAN_R = 48;
 
 const IDLE: Record<string, [number, number]> = {
   shadow_tall: [7, 14], eye_cluster: [5, 11], static_husk: [4, 9], mimic: [9, 18], whisperer: [5, 10], grinning_man: [8, 15], spiral_hound: [3, 6], foreman: [2.4, 2.8],
@@ -17,18 +23,19 @@ interface S { idle: number; alert: number; anim: string; x: number; z: number; s
  */
 export class EnemyAudio {
   private st = new Map<string, S>(); private frame = 0; private cd = 0;
-  private out: Pressure = { threat: 0, chase: false };
+  private out: Pressure = { threat: 0, chase: false, boss: false, boss2: false, foreman: false, bossHp01: 1 };
   private pos: [number, number, number] = [0, 0, 0];
 
   update(dt: number, ents: readonly AEnt[], px: number, pz: number, audio: AudioEngine): Pressure {
     this.frame++; this.cd -= dt;
-    let calm = 1, chase = false, fdist = Infinity, near = 0;
+    let calm = 1, chase = false, fdist = Infinity, near = 0, bossD = Infinity, bossHp = 1;
     for (const e of ents) {
       if (e.scope === "private") continue;
       const dx = e.pos[0] - px, dz = e.pos[2] - pz, d = Math.hypot(dx, dz), al = e.alert ?? 0, fore = e.archetype === "foreman";
       const w = Math.pow(clamp(1 - d / 24), 1.5) * (0.55 + 0.45 * al) * (fore ? 1.35 : 1);
       calm *= 1 - clamp(w);
       if (fore) fdist = Math.min(fdist, d);
+      if (e.boss && !fore && d < bossD) { bossD = d; bossHp = e.hp !== undefined && e.maxHp ? clamp(e.hp / e.maxHp) : 1; }
       if (!fore) near = Math.max(near, w);
       if (fore && (d < 22 || (al > 0.3 && d < 42))) chase = true;
       let s = this.st.get(e.id);
@@ -55,7 +62,8 @@ export class EnemyAudio {
       s.alert = al; s.anim = e.anim ?? "";
     }
     if (this.frame % 120 === 0) for (const [id, s] of this.st) if (this.frame - s.seen > 120) this.st.delete(id);
-    this.out.threat = 1 - calm; this.out.chase = chase;
+    this.out.threat = 1 - calm; this.out.chase = chase; this.out.foreman = fdist < FOREMAN_R;
+    this.out.boss = bossD < BOSS_R; this.out.bossHp01 = this.out.boss ? bossHp : 1; this.out.boss2 = this.out.boss && bossHp < 0.5;
     audio.setThreat(this.out.threat, fdist);
     void near;
     return this.out;
