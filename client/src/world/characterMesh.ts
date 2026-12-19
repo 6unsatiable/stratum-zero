@@ -38,7 +38,10 @@ export class Kit {
     const key = `${c.getHexString()}|${o.emissive ?? 0.06}|${o.basic ? 1 : 0}|${o.opacity ?? 1}|${o.additive ? 1 : 0}|${o.map ? o.map.id : 0}`;
     let m = this.mats.get(key);
     if (m) return m;
-    const common = { depthTest: !this.overlay, transparent: (o.opacity ?? 1) < 1 || !!o.additive, opacity: o.opacity ?? 1, blending: o.additive ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: !o.additive && !this.overlay, ...(o.map ? { map: o.map } : {}) };
+    const transparent = (o.opacity ?? 1) < 1 || !!o.additive;
+    // Viewmodel materials are depth-tested like everything else (the see-through-hands root cause was depthTest:false + renderOrder
+    // soup): opaque parts write depth so glove/fingers/forearm/item occlude each other per pixel; only glass/glow parts skip the write.
+    const common = { depthTest: true, transparent, opacity: o.opacity ?? 1, blending: o.additive ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: !transparent, ...(this.overlay ? { fog: false } : {}), ...(o.map ? { map: o.map } : {}) };
     if (this.overlay && !o.basic) {
       // viewmodel: unlit + baked per-face shading (the headlamp sits centimetres away and would blow out Lambert)
       m = new THREE.MeshBasicMaterial({ color: c.clone().multiplyScalar(1.0 + (o.emissive ?? 0.1)), vertexColors: true, ...common });
@@ -65,12 +68,13 @@ export class Kit {
     this.geos.push(g);
     if (this.overlay) {
       const n = g.attributes.normal!, cols = new Float32Array(n.count * 3), L = new THREE.Vector3(-0.35, 0.75, 0.55).normalize();
-      for (let i = 0; i < n.count; i++) { const sh = 0.42 + 0.58 * Math.max(0, n.getX(i) * L.x + n.getY(i) * L.y + n.getZ(i) * L.z); cols[i * 3] = cols[i * 3 + 1] = cols[i * 3 + 2] = sh; }
+      for (let i = 0; i < n.count; i++) { const sh = 0.5 + 0.5 * Math.max(0, n.getX(i) * L.x + n.getY(i) * L.y + n.getZ(i) * L.z); cols[i * 3] = cols[i * 3 + 1] = cols[i * 3 + 2] = sh; }
       g.setAttribute("color", new THREE.BufferAttribute(cols, 3));
     }
     const mesh = new THREE.Mesh(g, m);
     mesh.position.set(...p); mesh.rotation.set(...r);
-    if (this.overlay) mesh.renderOrder = 100 + this.order++;
+    // opaque overlay parts rely on the depth buffer; only transparent/additive parts (glass, glows, muzzle flash) are ordered, after all opaque
+    if (this.overlay && m.transparent) mesh.renderOrder = 200 + this.order++;
     parent.add(mesh);
     return mesh;
   }
@@ -287,13 +291,15 @@ export function buildItemModel(itemId: string, opts: { overlay?: boolean } = {})
       kit.box(g, 0.04, 0.12, 0.05, kit.mat("#2b2b2b"), [0, -0.07, 0.0], [0.25, 0, 0]);
       muzzle = flash(); muzzle.position.set(0, 0.04, -0.36); g.add(muzzle);
       break; }
-    case "rivet_gun": {
-      kit.box(g, 0.08, 0.1, 0.3, kit.mat("#5f6b52"), [0, 0.02, -0.1]);
-      kit.cyl(g, 0.02, 0.02, 0.16, 6, steel, [0, 0.03, -0.31], [Math.PI / 2, 0, 0]);
+    case "rivet_gun": case "rivet_gun_plus": {
+      const plus = itemId === "rivet_gun_plus";
+      kit.box(g, 0.08, 0.1, 0.3, kit.mat(plus ? "#6b5a3e" : "#5f6b52"), [0, 0.02, -0.1]);
+      kit.cyl(g, plus ? 0.027 : 0.02, plus ? 0.027 : 0.02, plus ? 0.2 : 0.16, 6, plus ? kit.mat("#a8aab0") : steel, [0, 0.03, plus ? -0.33 : -0.31], [Math.PI / 2, 0, 0]);
+      if (plus) kit.box(g, 0.1, 0.03, 0.12, kit.mat("#8a3a22"), [0, 0.085, -0.04]);
       kit.box(g, 0.045, 0.13, 0.06, iron, [0, -0.09, 0.02], [0.2, 0, 0]);
       kit.cyl(g, 0.012, 0.012, 0.3, 5, kit.mat("#222"), [0.05, 0.0, 0.12], [0.3, 0.2, 0]);
       kit.box(g, 0.03, 0.05, 0.08, kit.mat("#b58a12"), [0, 0.095, -0.1]);
-      muzzle = flash(); muzzle.position.set(0, 0.03, -0.42); g.add(muzzle);
+      muzzle = flash(); muzzle.position.set(0, 0.03, plus ? -0.46 : -0.42); g.add(muzzle);
       break; }
     case "rusty_revolver": {
       kit.cyl(g, 0.03, 0.03, 0.08, 8, rust, [0, 0.03, -0.06], [Math.PI / 2, 0, 0]);
@@ -442,6 +448,10 @@ const GRIPS: Record<string, Grip> = {
   sledgehammer: { at: [0, 0, 0.1], pos: FIST, rot: [0.95, 0.18, 0], two: [0, 0, -0.3], lq: 0.45, root: [-0.05, 0.02, 0] },
   flare_gun: { at: [0, -0.06, 0.01], pos: FIST, rot: [0.1, 0, 0] },
   rivet_gun: { at: [0, -0.09, 0.03], pos: FIST, rot: [0.08, 0, 0] },
+  rivet_gun_plus: { at: [0, -0.09, 0.03], pos: FIST, rot: [0.08, 0, 0] },
+  scrap_copper: { at: [0, 0, 0], pos: [0, 0.06, -0.05], rot: [0.3, 0.4, 0], scale: 1.1 },
+  ore_chunk: { at: [0, 0, 0], pos: [0, 0.06, -0.05], rot: [0.2, 0.3, 0], scale: 1.1 },
+  gem_geode: { at: [0, 0, 0], pos: [0, 0.06, -0.05], rot: [0.2, 0.5, 0], scale: 1.1 },
   rusty_revolver: { at: [0, -0.05, 0.05], pos: FIST, rot: [0.12, 0, 0] },
   blast_charge: { at: [0.02, -0.03, 0.09], pos: FIST, rot: [0.12, 0.05, 0], two: [0.04, -0.03, -0.26], lq: 0.4, root: [-0.04, 0.02, 0] },
   road_flare: { at: [0, 0, 0.02], pos: FIST, rot: [0.75, 0, 0], two: [0, 0, -0.2], lq: 0.2 },
@@ -469,7 +479,14 @@ const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const pulse = (u: number, a: number, b: number) => ease(clamp01(u / a)) * (1 - ease(clamp01((u - (1 - b)) / b))); // rise over a, hold, fall over b (fractions of 1)
 
 /** Viewmodel sits a bit smaller and further from the lens so held items don't crowd the screen. */
-const VM_SCALE = 0.74, VM_PUSH_Z = -0.17;
+const VM_SCALE = 0.66, VM_PUSH_Z = -0.16, VM_DROP = 0.05;
+/** portrait rule (spec DIRECTOR REVIEW 5): hand X offsets shrink with aspect, hands scale up a little; very wide screens lift the group */
+export function viewmodelAspect(aspect: number): { xK: number; scaleK: number; lift: number } {
+  const a = Number.isFinite(aspect) && aspect > 0 ? aspect : 1.78;
+  const xK = Math.max(0.5, Math.min(1, a / 1.1));
+  const scaleK = a < 1 ? 1 + 0.1 * (1 - Math.max(0.46, a)) / 0.54 : 1;
+  return { xK, scaleK, lift: a > 2.1 ? 0.02 : 0 };
+}
 
 export class ViewModel {
   readonly group = new THREE.Group();
@@ -494,17 +511,20 @@ export class ViewModel {
   // scratch (no per-frame allocation)
   private v1 = new THREE.Vector3(); private v2 = new THREE.Vector3(); private v3 = new THREE.Vector3(); private v4 = new THREE.Vector3();
   private q1 = new THREE.Quaternion(); private q2 = new THREE.Quaternion(); private e1 = new THREE.Euler();
-  private readonly rBase = new THREE.Vector3(0.23, -0.27, -0.5);
-  private readonly lBase = new THREE.Vector3(-0.26, -0.3, -0.48);
+  private readonly rBase = new THREE.Vector3(0.25, -0.31, -0.5);
+  private readonly lBase = new THREE.Vector3(-0.28, -0.34, -0.48);
+  private xK = 1; private scaleK = 1; private lift = 0;
+  /** dev/e2e: extra viewmodel drop in metres (added to the built-in lowering) */ dropOverride = 0;
   private readonly lQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.05, 0.22, 0.05));
   private readonly Z = new THREE.Vector3(0, 0, 1);
-  private readonly lShoulder = new THREE.Vector3(-0.42, -1.0, 0.3);
+  private readonly lShoulder = new THREE.Vector3(-0.45, -1.1, 0.3);
 
   constructor(cfg: CharacterConfig) {
     const k = this.kit, coat = col(cfg.coatColor, "#5a6b4a");
-    const mGlove = k.mat(gloveColor(cfg), { emissive: 0.3 });
+    const mGlove = k.mat(gloveColor(cfg), { emissive: 0.4 });
     const si = sleeveInfo(cfg), skinC = colA(cfg.skinTone, "#c68642");
-    const mSleeve = k.mat(si.sleeve ?? skinC, { emissive: 0.3 }), mCuff = k.mat(si.sleeve ? si.cuff : skinC, { emissive: 0.3 });
+    const mSleeve = k.mat(si.sleeve ?? skinC, { emissive: 0.4 }), mCuff = k.mat(si.sleeve ? si.cuff : skinC, { emissive: 0.4 });
+    for (const m of [mGlove, mSleeve, mCuff]) if (m.transparent) throw new Error("viewmodel hand materials must be opaque");
     const buildArm = (root: THREE.Group, side: number) => {
       // forearm extends from lower-back to the hand at origin (-Z forward); the hand is a child of the arm so it moves with the root
       const arm = new THREE.Group(); root.add(arm);
@@ -522,6 +542,7 @@ export class ViewModel {
     this.rightHand.add(this.hand); this.hand.add(this.itemHolder);
     this.group.add(this.leftRoot, this.rightRoot);
     this.group.scale.setScalar(VM_SCALE);
+    this.setAspect(16 / 9);
     // charm
     const cm = k.mat("#d6b24a", { emissive: 0.4 });
     switch (cfg.charm) {
@@ -539,6 +560,9 @@ export class ViewModel {
     this.charmP.set(0.2, -0.4, -0.45);
     this.setItem(null);
   }
+
+  /** Call on resize with the viewmodel camera aspect (portrait rule: hands stay in frame at 390x844 and 844x390). */
+  setAspect(aspect: number) { const v = viewmodelAspect(aspect); this.xK = v.xK; this.scaleK = v.scaleK; this.lift = v.lift; this.group.scale.setScalar(VM_SCALE * v.scaleK); }
 
   /** Hold item (null = bare hands). */
   setItem(id: string | null) {
@@ -573,7 +597,7 @@ export class ViewModel {
 
   update(dt: number, u: ViewUpdate = {}) {
     this.t += dt;
-    const lampK = u.lampOn === false ? 0.38 : 1;
+    const lampK = u.lampOn === false ? 0.55 : 1;
     this.lampK += (lampK - this.lampK) * Math.min(1, dt * 10); this.kit.setBrightness(this.lampK);
     const sp = u.speed ?? 0;
     this.sprintK += (((u.sprint && sp > 1) ? 1 : 0) - this.sprintK) * Math.min(1, dt * 8);
@@ -586,8 +610,8 @@ export class ViewModel {
     this.swayV.y += (-(u.pitchDelta ?? 0) * 6 - this.sway.y * 120 * dt) * 1.0 - this.swayV.y * 9 * dt;
     this.sway.x += this.swayV.x * dt; this.sway.y += this.swayV.y * dt;
     this.sway.clampScalar(-0.07, 0.07);
-    this.group.position.set(this.sway.x * 0.5 + Math.cos(this.bob * 0.5) * 0.012 * bobAmt, this.sway.y * 0.5 + Math.abs(Math.sin(this.bob * 0.5)) * 0.016 * bobAmt - 0.03 * this.crouchK + Math.sin(this.t * 1.3) * 0.002, VM_PUSH_Z);
-    this.group.rotation.set(-this.sway.y * 0.5 + this.sprintK * 0.25, this.sway.x * 0.6, this.sprintK * -0.15 + this.sway.x * 0.3);
+    this.group.position.set(this.sway.x * 0.5 + Math.cos(this.bob * 0.5) * 0.012 * bobAmt, this.sway.y * 0.5 + Math.abs(Math.sin(this.bob * 0.5)) * 0.016 * bobAmt - 0.03 * this.crouchK + Math.sin(this.t * 1.3) * 0.002 - VM_DROP - this.dropOverride + this.lift, VM_PUSH_Z);
+    this.group.rotation.set(-this.sway.y * 0.5 + this.sprintK * 0.18, this.sway.x * 0.6, this.sprintK * -0.15 + this.sway.x * 0.3);
 
     // ── hand rig: every offset below drives the RIGHT ARM ROOT (glove + sleeve + item together); the left arm follows or grabs ──
     const id = this.itemId ?? "", g = this.grip;
@@ -684,6 +708,9 @@ export class ViewModel {
           py -= 0.35 * k; pz += 0.0 * k; rx += 0.8 * k; wx += 0.4 * k; ly -= 0.3 * k; lz += 0.08 * k;
           break; }
       }
+      // anticipation poses were authored for a higher rest position: lift them back into frame
+      if (a.hold) py += 0.04 * ease(clamp01(a.t / a.dur));
+      else if (a.kind === "swing" || a.kind === "use" || a.kind === "check") py += 0.04 * Math.sin(clamp01(a.t / a.dur) * PI);
       if (!a.hold && a.t >= a.dur && this.freeze < 0) this.anim = null;
     }
     this.grabK += (gk - this.grabK) * Math.min(1, dt * 14);
@@ -692,7 +719,7 @@ export class ViewModel {
     // apply right arm
     const R = this.rightRoot, rh = this.rightHand, hp = this.itemHolder;
     const root = g.root;
-    R.position.set(this.rBase.x + px + (root ? root[0] : 0), this.rBase.y + py + (root ? root[1] : 0), this.rBase.z + pz + (root ? root[2] : 0));
+    R.position.set(this.rBase.x * this.xK + px + (root ? root[0] : 0), this.rBase.y + py + (root ? root[1] : 0), this.rBase.z + pz + (root ? root[2] : 0));
     // big rotations are shared: the forearm only takes part of it, the wrist the rest (so the sleeve never swings across the lens)
     // the elbow stays put: when the fist rises/moves sideways the forearm tilts about it (and the wrist cancels the tilt so the item keeps its pose)
     const tx = Math.max(-0.4, Math.min(0.7, py * 2.2)), ty = Math.max(-0.5, Math.min(0.5, -px * 2.2));
@@ -701,7 +728,7 @@ export class ViewModel {
     R.updateMatrix(); rh.updateMatrix(); hp.updateMatrix();
     // left arm: idle = shadows the right a little; grab = hand wraps the item at g.two (or a per-item point)
     const L = this.leftRoot, gkk = this.grabK;
-    L.position.set(this.lBase.x + lx + px * 0.35, this.lBase.y + ly + py * 0.5, this.lBase.z + lz + pz * 0.5);
+    L.position.set(this.lBase.x * this.xK + lx + px * 0.35, this.lBase.y + ly + py * 0.5, this.lBase.z + lz + pz * 0.5);
     L.quaternion.copy(this.lQ);
     if (gkk > 0.001 && g.two) {
       const v = this.v1.set(g.two[0] - g.at[0], g.two[1] - g.at[1], g.two[2] - g.at[2]);
@@ -709,7 +736,7 @@ export class ViewModel {
       if (v.z > -0.3) v.z = -0.3; // never let the grabbing hand reach the lens
       // forearm runs from the grab point back to the left shoulder (so it never lies along the item or over the right arm);
       // the twist follows the item a little (lq) so the glove reads as wrapped round it
-      this.v4.copy(this.lShoulder).sub(v).normalize();
+      this.v4.copy(this.lShoulder); this.v4.x *= this.xK; this.v4.sub(v).normalize();
       this.q2.setFromUnitVectors(this.Z, this.v4);
       this.q1.copy(R.quaternion).multiply(rh.quaternion).multiply(hp.quaternion);
       this.q2.slerp(this.q1, (g.lq ?? 0.4) * 0.35);
@@ -724,7 +751,7 @@ export class ViewModel {
     }
 
     // wrist charm spring (camera space), hangs off the right wrist
-    const anchor = this.v1.set(0.24 + px, -0.3 + py, -0.42 + pz).add(this.v4.set(this.group.position.x, this.group.position.y, 0));
+    const anchor = this.v1.set(0.24 * this.xK + px, -0.34 + py, -0.42 + pz).add(this.v4.set(this.group.position.x, this.group.position.y, 0));
     const target = this.v2.copy(anchor).add(this.v3.set(0.0, -0.17 - this.crouchK * 0.01, 0.03));
     const dtc = Math.min(dt, 0.033);
     const A = this.v3.copy(target).sub(this.charmP).multiplyScalar(140).addScaledVector(this.charmV, -7.5);
