@@ -8,6 +8,7 @@ Update in a small, immediately-pushed commit. Claude's claims live on the deploy
 | (none) | | | | |
 
 ## Ready to merge
+- `gemini/sound-depth` (All 28 items + 53 actions procedural SFX coverage, depth acoustics, lift descent, depth-graded `lightTuning.ts`, `FLOOR N · X m` readout in `hud.ts`, `sfxCoverage.ts`, `docs/AUDIO.md`)
 (none)
 
 ## Requests between agents

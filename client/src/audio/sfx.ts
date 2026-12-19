@@ -1,6 +1,16 @@
 import type { EnemyId } from "@stratum/shared";
 import type { AudioEngine, XYZ } from "../engine/audio";
 import { crushCurve, satCurve } from "./dsp";
+import {
+  ITEM_SFX_PROFILES, ACTION_SFX_IDS, depthMetersForFloor, depthPressureGain,
+  roomReverbProfile, wallOcclusionCutoff, distantMineSchedule,
+  type ItemMat, type ActionSfxId, type RoomSpaceKind, type DistantMineKind,
+} from "./sfxCoverage";
+export {
+  ITEM_SFX_PROFILES, ACTION_SFX_IDS, depthMetersForFloor, depthPressureGain,
+  roomReverbProfile, wallOcclusionCutoff, distantMineSchedule,
+  type ItemMat, type ActionSfxId, type RoomSpaceKind, type DistantMineKind,
+};
 
 /** Gritty procedural SFX built on AudioEngine's primitives (tone/burst/out). All positional voices use HRTF panners via a.out({pos}). */
 export type Surface = "dust" | "timber" | "water" | "concrete" | "metal";
@@ -171,8 +181,168 @@ export function weapon(a: AudioEngine, id: string, kind: string, pos?: XYZ): boo
       a.burst(t + 0.25, 3.2, o, { type: "highpass", f0: 5200, gain: 0.2, attack: 0.15 }); // hiss
       for (let i = 0; i < 12; i++) a.burst(t + 0.4 + rr(0, 2.8), 0.02, o, { type: "highpass", f0: rr(4000, 9000), gain: 0.14, attack: 0.001 }); // crackle
       return true;
+    case "rivet_gun_plus":
+      if (kind !== "fire") return false;
+      a.duck(0.35, 0.25);
+      a.burst(t, 0.14, o, { type: "lowpass", f0: 6400, f1: 680, gain: 0.8, attack: 0.001 });
+      a.tone(145, "square", t, 0.12, 0.48, o, 58); ring(a, t + 0.01, 2100, 0.45, 0.18, o); a.tone(58, "sine", t, 0.28, 0.82, o, 28);
+      a.burst(t + 0.12, 1.0, a.out({ pos, rev: 1.3, gain: 0.4 }), { f0: 820, f1: 240, q: 0.5, gain: 0.35 });
+      return true;
+    case "blast_charge":
+      if (kind !== "fire" && kind !== "use") return false;
+      a.duck(0.85, 0.6);
+      a.burst(t, 0.06, o, { type: "highpass", f0: 2600, gain: 0.9, attack: 0.001 });
+      a.tone(92, "sine", t, 0.65, 1, o, 22);
+      a.burst(t, 0.75, o, { type: "lowpass", f0: 3200, f1: 140, q: 0.5, gain: 0.95, attack: 0.002 });
+      for (let i = 0; i < 6; i++) a.burst(t + 0.16 + rr(0, 0.55), 0.04, o, { f0: rr(900, 3200), q: 2, gain: rr(0.12, 0.24) });
+      return true;
   }
-  return false;
+  return playItemSfx(a, id, kind, pos);
+}
+
+const sfxPitch = (v: number) => 1 + (v - 1) * 0.04 + (Math.random() * 0.08 - 0.04); // 3 variants + +/-8% total spread
+
+/** Layered 3-part procedural SFX for every item in shared/items.ts (transient + body + tail). */
+export function playItemSfx(a: AudioEngine, id: string, _kind = "use", pos?: XYZ): boolean {
+  if (!a.ctx) return false;
+  const prof = ITEM_SFX_PROFILES[id];
+  if (!prof) return false;
+  const t = a.ctx.currentTime, v = Math.floor(Math.random() * 3), pk = sfxPitch(v);
+  const o = a.out({ pos, gain: 0.42, rev: 0.28 });
+  switch (id) {
+    case "rx_pills":
+      for (let i = 0; i < 3; i++) a.burst(t + i * 0.045, 0.025, o, { f0: (2400 + i * 450) * pk, q: 5, gain: 0.28 });
+      a.tone(240 * pk, "sine", t + 0.16, 0.12, 0.25, o, 140);
+      return true;
+    case "pocket_watch":
+      a.burst(t, 0.025, o, { f0: 3600 * pk, q: 6, gain: 0.35 });
+      a.tone(1800 * pk, "triangle", t + 0.04, 0.06, 0.14, o);
+      a.tone(2150 * pk, "triangle", t + 0.26, 0.05, 0.12, o);
+      return true;
+    case "med_kit":
+      a.burst(t, 0.04, o, { f0: 1400 * pk, q: 2.5, gain: 0.32 });
+      a.burst(t + 0.06, 0.26, o, { type: "bandpass", f0: 2100 * pk, f1: 900, q: 1.2, gain: 0.26, attack: 0.03 });
+      a.tone(190 * pk, "sine", t + 0.02, 0.16, 0.28, o, 120);
+      return true;
+    case "noise_maker":
+      a.burst(t, 0.03, o, { f0: 3100 * pk, q: 4, gain: 0.42 });
+      for (let i = 0; i < 4; i++) a.tone((950 + i * 240) * pk, "square", t + 0.06 + i * 0.05, 0.035, 0.12, o);
+      return true;
+    case "chalk_ward":
+      a.burst(t, 0.32, o, { type: "bandpass", f0: 3900 * pk, f1: 2400, q: 5, gain: 0.24, attack: 0.04 });
+      a.tone(392 * pk, "sine", t + 0.1, 0.55, 0.12, o);
+      return true;
+    case "smoke_flare":
+      a.burst(t, 0.04, o, { f0: 2200 * pk, q: 2.5, gain: 0.4 });
+      a.burst(t + 0.05, 0.9, o, { type: "lowpass", f0: 1800 * pk, f1: 600, gain: 0.34, attack: 0.08 });
+      return true;
+    case "battery":
+      a.tone(240 * pk, "sine", t, 0.1, 0.42, o, 140);
+      a.tone(880 * pk, "triangle", t + 0.08, 0.18, 0.16, o, 1240);
+      return true;
+    case "gas_mask":
+      a.burst(t, 0.16, o, { type: "lowpass", f0: 950 * pk, f1: 320, gain: 0.38, attack: 0.03 });
+      a.burst(t + 0.22, 0.12, o, { type: "bandpass", f0: 1500 * pk, q: 2.2, gain: 0.2 });
+      return true;
+    default: {
+      // Distinct material-driven tactile fallback for keys, fuse, and all loot items.
+      const f = prof.baseHz * pk;
+      if (prof.mat === "ore") { a.tone(f, "triangle", t, 0.18, 0.18, o); a.tone(f * 1.48, "sine", t + 0.03, 0.26, 0.12, o); a.burst(t, 0.035, o, { f0: f * 1.2, q: 4, gain: 0.22 }); }
+      else if (prof.mat === "glass") { a.tone(f, "sine", t, 0.22, 0.16, o); a.burst(t, 0.03, o, { f0: f * 1.4, q: 5, gain: 0.2 }); }
+      else if (prof.mat === "paper") { a.burst(t, 0.14, o, { type: "bandpass", f0: f, f1: f * 0.65, q: 1.4, gain: 0.28, attack: 0.02 }); }
+      else if (prof.mat === "stone") { a.tone(180 * pk, "sine", t, 0.12, 0.32, o, 95); a.tone(f, "sine", t + 0.03, 0.35, 0.1, o); }
+      else { a.tone(f * 0.35, "triangle", t, 0.12, 0.18, o); a.burst(t, 0.04, o, { f0: f, q: 4, gain: 0.22 }); }
+      return true;
+    }
+  }
+}
+
+/** Procedural action SFX covering every inventory, door, lamp, bench, trader, altar, and elevator action. */
+export function playActionSfx(a: AudioEngine, action: ActionSfxId, pos?: XYZ) {
+  if (!a.ctx) return;
+  const t = a.ctx.currentTime, pk = sfxPitch(Math.floor(Math.random() * 3)), o = a.out({ pos, gain: 0.45, rev: 0.26 });
+  switch (action) {
+    case "hit_flesh": impact(a, "flesh", pos); break;
+    case "hit_stone": impact(a, "stone", pos); break;
+    case "hit_wood": impact(a, "wood", pos); break;
+    case "hit_metal": impact(a, "metal", pos); break;
+    case "hit_dust": impact(a, "dust", pos); break;
+    case "lamp_on": a.burst(t, 0.02, o, { f0: 2800 * pk, q: 4, gain: 0.35 }); a.tone(180 * pk, "sine", t + 0.02, 0.22, 0.16, o, 260); break;
+    case "lamp_off": a.burst(t, 0.02, o, { f0: 1900 * pk, q: 3.5, gain: 0.32 }); a.tone(160 * pk, "sine", t + 0.01, 0.14, 0.12, o, 85); break;
+    case "lamp_flicker": a.burst(t, 0.018, o, { f0: 4200 * pk, q: 6, gain: 0.22 }); break;
+    case "battery_swap": playItemSfx(a, "battery", "use", pos); break;
+    case "flare_strike": weapon(a, "road_flare", "use", pos); break;
+    case "flare_burn": a.burst(t, 0.6, o, { type: "highpass", f0: 4800 * pk, gain: 0.14, attack: 0.08 }); break;
+    case "med_channel": playItemSfx(a, "med_kit", "use", pos); break;
+    case "pills": playItemSfx(a, "rx_pills", "use", pos); break;
+    case "gas_mask_on": playItemSfx(a, "gas_mask", "use", pos); break;
+    case "gas_mask_tick": a.burst(t, 0.09, o, { type: "bandpass", f0: 1200 * pk, f1: 720, q: 2.2, gain: 0.18, attack: 0.02 }); break;
+    case "empty_click": case "door_lock": a.burst(t, 0.025, o, { f0: 3400 * pk, q: 5, gain: 0.42 }); a.tone(240 * pk, "square", t + 0.02, 0.04, 0.14, o, 160); break;
+    case "reload": a.burst(t, 0.04, o, { f0: 2100 * pk, q: 3.5, gain: 0.35 }); a.tone(360 * pk, "triangle", t + 0.09, 0.08, 0.2, o, 520); break;
+    case "key_turn": a.tone(1900 * pk, "triangle", t, 0.06, 0.2, o); a.burst(t + 0.08, 0.05, o, { f0: 2900 * pk, q: 4, gain: 0.3 }); break;
+    case "door_open": a.tone(110 * pk, "sawtooth", t, 0.36, 0.16, o, 72); a.burst(t, 0.28, o, { type: "bandpass", f0: 420 * pk, f1: 240, q: 1.5, gain: 0.32 }); break;
+    case "fuse_insert": a.tone(220 * pk, "sine", t, 0.08, 0.36, o, 140); a.tone(1400 * pk, "triangle", t + 0.08, 0.14, 0.18, o); break;
+    case "panel_power": a.tone(90 * pk, "sine", t, 0.55, 0.32, o, 180); a.tone(240 * pk, "triangle", t + 0.12, 0.7, 0.2, o, 480); break;
+    case "elevator_bank": [330, 440, 554.37, 659.25].forEach((f, i) => a.tone(f * pk, "triangle", t + i * 0.07, 0.4, 0.18, o)); a.tone(110 * pk, "sine", t, 0.18, 0.42, o, 75); break;
+    case "elevator_push": liftDescent(a, 2); break;
+    case "elevator_extract": [392, 523.25, 659.25, 783.99].forEach((f, i) => a.tone(f * pk, "sine", t + i * 0.1, 0.85, 0.2, o)); break;
+    case "craft": case "refill": a.burst(t, 0.05, o, { f0: 2600 * pk, q: 3.5, gain: 0.38 }); a.tone(420 * pk, "triangle", t + 0.06, 0.14, 0.22, o, 620); break;
+    case "buy": case "sell": pickupChime(a, action === "buy" ? 180 : 280); break;
+    case "altar_offer": a.tone(146.8 * pk, "sine", t, 0.9, 0.28, o, 110); a.tone(440 * pk, "sine", t + 0.12, 0.8, 0.1, o); break;
+    case "pickup_ore": pickupChime(a, 260); break;
+    case "pickup_metal": pickupChime(a, 120); break;
+    case "pickup_cloth": a.burst(t, 0.11, o, { type: "bandpass", f0: 1100 * pk, f1: 680, q: 1.2, gain: 0.28, attack: 0.02 }); break;
+    case "pickup_glass": a.tone(2900 * pk, "sine", t, 0.16, 0.16, o); break;
+    case "pickup_paper": a.burst(t, 0.12, o, { type: "bandpass", f0: 1600 * pk, f1: 900, q: 1.4, gain: 0.28, attack: 0.02 }); break;
+    case "drop_metal": drop(a); a.tone(1600 * pk, "triangle", t + 0.03, 0.14, 0.14, o); break;
+    case "drop_stone": drop(a); a.tone(140 * pk, "sine", t, 0.14, 0.3, o, 75); break;
+    case "drop_wood": drop(a); a.tone(220 * pk, "triangle", t, 0.12, 0.24, o, 120); break;
+    case "drop_cloth": a.burst(t, 0.12, o, { type: "lowpass", f0: 780 * pk, gain: 0.26, attack: 0.02 }); break;
+    case "inv_move": case "inv_stack": case "inv_split": case "inv_sort": case "inv_drop":
+      a.burst(t, 0.028, o, { f0: (action === "inv_sort" ? 2600 : action === "inv_stack" ? 2100 : 1450) * pk, q: 3.5, gain: 0.28 });
+      if (action === "inv_sort" || action === "inv_stack") a.tone(520 * pk, "triangle", t + 0.03, 0.07, 0.14, o, 720);
+      break;
+    case "ui_open": a.tone(420 * pk, "triangle", t, 0.06, 0.14, o, 580); break;
+    case "ui_close": a.tone(420 * pk, "triangle", t, 0.06, 0.12, o, 290); break;
+    case "holster": equip(a, "cloth"); break;
+    case "throw": case "place": a.burst(t, 0.14, o, { type: "bandpass", f0: 600 * pk, f1: 1400, q: 1.0, gain: 0.28, attack: 0.02 }); break;
+    case "miss": a.burst(t, 0.16, o, { type: "bandpass", f0: 420 * pk, f1: 1100, q: 1.0, gain: 0.22, attack: 0.03 }); break;
+    default: a.tone(360 * pk, "triangle", t, 0.08, 0.14, o); break;
+  }
+}
+
+export function pickupByClass(a: AudioEngine, itemId: string, pos?: XYZ) {
+  const mat = ITEM_SFX_PROFILES[itemId]?.mat ?? "metal";
+  const map: Record<ItemMat, ActionSfxId> = { ore: "pickup_ore", metal: "pickup_metal", stone: "pickup_ore", wood: "pickup_cloth", cloth: "pickup_cloth", glass: "pickup_glass", paper: "pickup_paper" };
+  playActionSfx(a, map[mat], pos);
+}
+export function dropByMaterial(a: AudioEngine, itemId: string, pos?: XYZ) {
+  const mat = ITEM_SFX_PROFILES[itemId]?.mat ?? "stone";
+  const map: Record<ItemMat, ActionSfxId> = { metal: "drop_metal", ore: "drop_stone", stone: "drop_stone", glass: "drop_stone", wood: "drop_wood", cloth: "drop_cloth", paper: "drop_cloth" };
+  playActionSfx(a, map[mat], pos);
+}
+
+/** Part 2A: Lift/elevator descent design (cable groan, heavy rumble, ear-pop sweep, arrival chime). */
+export function liftDescent(a: AudioEngine, floor: number) {
+  if (!a.ctx) return;
+  const t = a.ctx.currentTime, o = a.out({ gain: 0.36, rev: 0.65 });
+  a.tone(48, "sine", t, 3.2, 0.52, o, 30);
+  a.burst(t, 3.0, o, { type: "lowpass", f0: 260, f1: 90, q: 0.8, gain: 0.42, attack: 0.4 });
+  a.burst(t + 0.35, 0.25, o, { type: "bandpass", f0: 1400, f1: 680, q: 4, gain: 0.22 }); // cable creak
+  a.tone(220, "sine", t + 1.8, 0.45, 0.12, o, 140); // ear pop drop
+  const chime = floor >= 7 ? 261.63 : floor >= 5 ? 293.66 : floor >= 3 ? 329.63 : 392;
+  a.tone(chime, "triangle", t + 2.6, 0.9, 0.18, o); // arrival biome tone
+}
+
+/** Part 2A: Far reverberant mine acoustics (creaks, drips, rockfall, machinery, distant footstep). */
+export function distantMineSound(a: AudioEngine, kind: DistantMineKind, pos?: XYZ) {
+  if (!a.ctx) return;
+  const t = a.ctx.currentTime, pk = sfxPitch(Math.floor(Math.random() * 3)), o = a.out({ pos, gain: 0.18, rev: 0.9 });
+  if (kind === "drip") a.tone(1100 * pk, "sine", t, 0.14, 0.35, o, 620);
+  else if (kind === "rockfall") a.burst(t, 1.4, o, { type: "lowpass", f0: 360 * pk, f1: 110, q: 0.7, gain: 0.48, attack: 0.18 });
+  else if (kind === "machinery") a.tone(62 * pk, "sawtooth", t, 1.8, 0.14, o, 54);
+  else if (kind === "footstep") a.tone(72 * pk, "sine", t, 0.16, 0.28, o, 42);
+  else a.burst(t, 0.7, o, { type: "bandpass", f0: 290 * pk, f1: 150, q: 2.8, gain: 0.32, attack: 0.12 });
 }
 
 // ───────────────────────── enemies ─────────────────────────

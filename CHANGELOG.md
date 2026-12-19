@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- Tool/item sound coverage and depth feeling (`client/src/audio/sfxCoverage.ts`, `sfx.ts`, `engine/audio.ts`, `lightTuning.ts`, `hud.ts`, `docs/AUDIO.md`): all 28 items have unique 3-layer/3-variant procedural sounds (+/-8% pitch); 53 actions covered; room-size reverb, wall-occlusion low-pass, floor pressure bed, lift descent sequence, deterministic distant mine schedule, depth-graded lamp tuning, and `FLOOR N · X m` readout.
+
 ## [0.8.1] - 2026-12-19
 
 Gemini authored the squad-hud-clasp, deep-biomes, monster-reveal-silhouette and banking-ceremony work (branches merged, wired and reviewed by Claude).

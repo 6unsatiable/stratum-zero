@@ -17,17 +17,21 @@ export const HARD_RANGE_MIN = 3.5;
 export const HARD_RANGE_AT_LOW = 6;
 
 const cl = (v: number) => Math.max(0, Math.min(1, v));
-export function getLightTuning(biome: string | undefined, battery: number): LightTuning {
+export function getLightTuning(biome: string | undefined, battery: number, floor = 1): LightTuning {
   const b = cl(battery);
   const low = b < LOW_BATTERY ? b / LOW_BATTERY : 1; // 0..1 inside the danger zone
+  // Part 2B depth grading: deeper floors feel slightly darker, colder, and tighter without changing light counts.
+  const dk = cl((Math.max(1, floor) - 1) / 11);
+  const depthAmbMul = 1 - dk * 0.22;
+  const depthAngleMul = 1 - dk * 0.08;
   return {
-    ambBase: AMBIENT_BASE[biome ?? ""] ?? 4.5,
+    ambBase: +((AMBIENT_BASE[biome ?? ""] ?? 4.5) * depthAmbMul).toFixed(3),
     intensityMul: b >= 0.5 ? 1 : 0.55 + 0.45 * (b / 0.5) ** 0.8,
-    angleMul: b >= 0.5 ? 1 : 0.7 + 0.3 * (b / 0.5),
+    angleMul: (b >= 0.5 ? 1 : 0.7 + 0.3 * (b / 0.5)) * depthAngleMul,
     // hard falloff: 3.5 m when dead, easing up to 6 m at 30%, then free
     maxRange: b >= LOW_BATTERY ? Infinity : HARD_RANGE_MIN + (HARD_RANGE_AT_LOW - HARD_RANGE_MIN) * low * low,
     flicker: b >= 0.5 ? 0 : cl(1 - b / 0.5),
   };
 }
 /** Effective lamp reach (m) for an upgrade-derived base range. */
-export const effectiveRange = (baseRange: number, biome: string | undefined, battery: number) => Math.min(baseRange, getLightTuning(biome, battery).maxRange);
+export const effectiveRange = (baseRange: number, biome: string | undefined, battery: number, floor = 1) => Math.min(baseRange, getLightTuning(biome, battery, floor).maxRange);
