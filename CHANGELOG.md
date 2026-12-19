@@ -16,6 +16,14 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - Lowered flat sprite emissive lift so ink-black creatures keep deep dark silhouettes while pale chalk rims, eyes, smiles, and searchlights still pop clearly; enriched `eye_cluster` contrast and `occupant` mask shading.
 - Refined procedural wall, floor, and mirror textures (`coal`, `timber`, `concrete`, `rust`, `copper`, `floor_dirt`, `floor_mud`, `mirror`) to reduce repeating seams and headlamp glare.
 
+### Audio
+- Expanded per-area music and ambience variety in `client/src/audio/music.ts`: added `harm` (reed swell) and `wire` (plucked cable) timbres, varied melodic fragment contours (`walk`, `lament`, `sigh`, `echo`), and varied swell voicings.
+- Added distinct per-biome ambient textures (`draft` in `timber_shafts`, `plop` in `seepage`, `ventsigh` in `sub_basalt`, `ghostpair` in `scribble_core`) and per-theme textures (`submerge`, `chainsway`, `boneflute`, `veinsigh`, `numtone`, `shiftbell`), plus `hub` hearth warmth, `deep` abyss bells, varied elevator arpeggio voicings, and extra boss rhythm cells.
+
+### Content
+- Added 8 new recoverable Mine Logs (`log_13`–`log_20`) and 6 new loading tips in `client/src/game/lore.ts`.
+- Added typed per-biome/theme ambient event, batched prop, and candidate room-variant data tables in `client/src/game/ambientContent.ts` (with unit tests in `client/src/game/journal.test.ts` and a `shared/features.ts` coordination note in `docs/WORK_CLAIMS.md`).
+
 ## [0.5.0] - 2026-12-19
 
 ### Security

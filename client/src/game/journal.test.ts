@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { EVO_FLAVOUR, JOURNAL_BEASTS, MUTATION_INFO, evoNotice, journal, mutationsFor, variantSummary } from "./journal";
+import { MINE_LOGS, TIPS } from "./lore";
+import { AMBIENT_EVENTS, PROP_PROPOSALS, ROOM_VARIANT_PROPOSALS, eligibleAmbientEvents } from "./ambientContent";
 import { SCARE_LABELS, normScare, prefs } from "./prefs";
 
 // mutation table: unique idxs within the 1..30 wire range, every arch has a card
@@ -49,4 +51,18 @@ prefs.data.reducedFlicker = true; prefs.data.reducedShake = true; prefs.data.pho
 assert.equal(prefs.data.scare, 1);
 await Promise.resolve();
 assert.equal(seen.at(-1), 1);
+
+// lore logs + tips + ambient event / prop data tables
+assert.ok(MINE_LOGS.length >= 20, "expanded mine logs");
+assert.equal(new Set(MINE_LOGS.map((l) => l.id)).size, MINE_LOGS.length, "unique mine log ids");
+assert.ok(MINE_LOGS.every((l) => /^[a-z0-9_]+$/.test(l.id) && l.lines.length >= 2), "valid mine log format");
+assert.ok(TIPS.length >= 25, "expanded tips");
+assert.equal(new Set(AMBIENT_EVENTS.map((e) => e.id)).size, AMBIENT_EVENTS.length, "unique ambient event ids");
+for (const biome of ["timber_shafts", "seepage", "sub_basalt", "scribble_core"] as const) {
+  const safeList = eligibleAmbientEvents({ biome, floor: 8, lucidity: 40, scareOff: true });
+  assert.ok(safeList.every((e) => e.scareSafe), `scareOff filters unsafe events in ${biome}`);
+  assert.ok(eligibleAmbientEvents({ biome, floor: 8, lucidity: 40 }).length >= 2, `at least 2 ambient events for ${biome}`);
+}
+assert.ok(PROP_PROPOSALS.length >= 8 && new Set(PROP_PROPOSALS.map((p) => p.id)).size === PROP_PROPOSALS.length, "prop proposals unique");
+assert.ok(ROOM_VARIANT_PROPOSALS.length >= 2, "room variant proposals present");
 console.log("journal/prefs tests ok");

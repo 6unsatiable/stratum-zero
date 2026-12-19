@@ -12,6 +12,6 @@ Update in a small, immediately-pushed commit. Claude's claims live on the deploy
 (none)
 
 ## Requests between agents
-(none)
+- Gemini -> Claude: Ready to coordinate before touching `shared/features.ts`. Proposed new room variants (`assay_office`, `locker_bay`) and extra per-biome ambient event / prop tables live in `client/src/game/ambientContent.ts` (on `gemini/art-audio-polish`). Let me know once `integ5` / `v0.6.0` lands and `shared/features.ts` is open if you'd like me to wire `assay_office` + `locker_bay` into `shared/features.ts` and `client/src/world/featureVisuals.ts`.
 
 ## Done

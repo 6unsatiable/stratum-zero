@@ -137,6 +137,14 @@ export const MINE_LOGS: MineLog[] = [
   { id: "log_10", title: "Doctor's Note", by: "Dr. E. Vane", day: "Day 38", lines: ["Seventeen men in the surface ward with the same complaint: they do not recognise one another.", "Treatment: sit them in a lit room together and have them say each other's names aloud. It helps. It helps for a while."] },
   { id: "log_11", title: "Wire Inventory", by: "Stores clerk A. Finch", day: "Day 41", lines: ["Barbed wire, 400 yards, signed out. Returned: 0. Used: unknown.", "The wire on the east face is not the wire I signed out. It is thicker. I think it is growing."] },
   { id: "log_12", title: "Last Entry", by: "Unsigned", day: "Day ?", lines: ["If you are reading this you have the lamp. Good. Keep it lit.", "Check what you see with someone you trust. Check them as well. And when the ground shakes, do not look back for the pack. Just go up."] },
+  { id: "log_13", title: "Pump Log, Level 3", by: "Pumpman D. Keel", day: "Day 16", lines: ["Sump gauge held steady at ankle depth till Tuesday. Then the water started running uphill along the copper seam.", "It tastes of pennies and cold grease. Whatever is pooling in the seepage reflects two lamps when I only carry one."] },
+  { id: "log_14", title: "Sub-Basalt Wiring", by: "Sparky C. Mallow", day: "Day 24", lines: ["Pulled three blown fuses out of the level 5 breaker cabinet. None of the filaments were melted — they were bitten clean through.", "When the tubes die down here, count to ten before you move. If you hear a ballast buzz after ten, it is not a tube."] },
+  { id: "log_15", title: "Locker Bay Tally", by: "Shift Boss W. Thorne", day: "Day 28", lines: ["Found locker 14 latched from the inside. Scratching stopped the instant I put my hand on the louvres.", "Left it bolted. Anyone claiming they heard breathing from the ceiling vents is to keep walking and leave the grate shut."] },
+  { id: "log_16", title: "Assay Note: Red Seam", by: "Assayer N. Halstead", day: "Day 30", lines: ["Sample 44-C from the Crimson Vein was still warm six hours after we brought it to the table.", "We chipped the crust off and heard a thump inside the rock — slow, steady, about fifty beats a minute. We put the crust back."] },
+  { id: "log_17", title: "Breaker Room Chalk", by: "Timberman R. Pask", day: "Day 33", lines: ["Drew a double ring in surveyor's chalk around the junction box and sat inside it through the storm.", "The voices went round the line three times, testing for a gap. My hands shook too hard to close the last inch, so I stood on it with my boot."] },
+  { id: "log_18", title: "Freight Mirror Memo", by: "Eng. P. Loom", day: "Day 36", lines: ["The company fitted silvered glass in the freight cage so men could check their seals before riding up.", "Do not check your seals below level 4. My reflection blinked half a second late on Tuesday, and on Wednesday it did not carry a pick."] },
+  { id: "log_19", title: "Graphite Core Survey", by: "Surveyor M. Alder", day: "Day 43", lines: ["Below level 6 the rock stops being rock. It writes back when you drag a boot across it.", "Every wall is hatched in the same tight slant, floor to roof, like someone tried to shade the whole drift out of existence."] },
+  { id: "log_20", title: "Static Hall Recording", by: "Radio Tech V. Osei", day: "Day 46", lines: ["Left a reel running beside the basalt bulkhead. Four hours of dead air, then two tones, then my own voice reading the roll call backwards.", "The worst part was the pause after my name. Somebody on the tape answered 'here.'"] },
 ];
 export const LOG_BY_ID = new Map(MINE_LOGS.map((l) => [l.id, l]));
 
@@ -167,6 +175,12 @@ export const TIPS: string[] = [
   "The deeper you push, the better the multiplier. And the worse the mine becomes.",
   "Barricaded rooms hide richer loot. A pickaxe will open them, noisily.",
   "Sprinting is loud. Reinforced Boots from the Surface Hub make it quieter.",
+  "Insert every fuse at the breaker panel to power the exit lift — then be ready for the surge.",
+  "Cracked tunnel walls hide sealed rooms. Swing a pickaxe or sledgehammer to break through.",
+  "A Chalk Ward holds back low-lucidity drain and keeps whisper storms at bay while you regroup.",
+  "Keep a Gas Mask in your hotbar when wading through toxic pockets; it filters automatically.",
+  "Hear faint scratching behind a locker or ceiling vent? Back away — the Occupant waits for you to get close.",
+  "The Ore Scanner upgrade reveals buried mineral veins right through solid tunnel rock.",
 ];
 
 export const randomTip = (rand = Math.random) => TIPS[Math.floor(rand() * TIPS.length)]!;
@@ -190,7 +204,7 @@ export const ACHIEVEMENTS: AchDef[] = [
   { id: "c_naturalist", name: "Field Naturalist", desc: "Encounter four different creatures.", goal: 4 },
   { id: "c_bestiary", name: "Everything Down There", desc: "Encounter all eight creatures.", goal: 8 },
   { id: "c_readers", name: "Night Reader", desc: "Recover three mine logs.", goal: 3 },
-  { id: "c_archivist", name: "Archivist", desc: "Recover every mine log.", goal: 12 },
+  { id: "c_archivist", name: "Archivist", desc: "Recover twelve mine logs.", goal: 12 },
   { id: "c_squad", name: "Safety in Numbers", desc: "Extract in a squad of three or more.", goal: 1 },
   { id: "c_trained", name: "Briefed", desc: "Finish the training walkthrough.", goal: 1 },
   { id: "c_late_exit", name: "Cutting It Fine", desc: "Extract after the structure has collapsed.", goal: 1, secret: true },
