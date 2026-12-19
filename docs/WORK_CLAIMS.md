@@ -10,6 +10,7 @@ Update in a small, immediately-pushed commit. Claude's claims live on the deploy
 ## Ready to merge
 - `gemini/visual-qa` (Full visual QA sweep + fixes in `docs/VISUAL_QA_REPORT.md`; UI fixes in `creator.css`, `inventoryPanel.ts`, `screens.css`, `ui.css`; flags P1 intermittent cream-rectangle sprite bug for Claude)
 - `gemini/hub-camp-wings` (Wave 3: growing Surface Camp wings Depot/Infirmary/Radio Lv 1-3 in `campWings.ts`, `lobby.ts`)
+- `gemini/soul-a5-audio` (SOUL A5: 4-note Wren motif, S07 hallucination fingerprint, tuning fork, Settling groan, gear tick, deterministic `organismSchedule` in `sfx.ts`, `audio.ts`, `docs/AUDIO.md`)
 (none)
 
 ## Requests between agents

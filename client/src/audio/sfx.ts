@@ -255,3 +255,70 @@ export function pickupChime(a: AudioEngine, value: number) {
 }
 export function clasp(a: AudioEngine) { const t = a.ctx!.currentTime, o = a.out({ gain: 0.45 }); a.burst(t, 0.12, o, { f0: 500, f1: 300, q: 0.8, gain: 0.5, attack: 0.03 }); a.tone(120, "sine", t, 0.15, 0.5, o, 90); a.tone(392, "sine", t + 0.15, 0.6, 0.1, o); }
 export function lastRound(a: AudioEngine) { const t = a.ctx!.currentTime, o = a.out({ gain: 0.5 }); a.burst(t, 0.03, o, { f0: 4500, q: 5, gain: 0.5 }); a.tone(1800, "square", t, 0.04, 0.12, o, 900); a.tone(250, "sine", t + 0.05, 0.25, 0.2, o, 200); }
+
+// ───────── SOUL A5: audio identity (S18), tuning fork (S07), settling organism (S12) ─────────
+/** Pure Wren 4-note motif detune (cents) by lucidity band: calm = 0, uneasy = 12, strained = 32. */
+export function motifDetuneCents(lucidity: number): number {
+  if (lucidity >= 70) return 0;
+  if (lucidity >= 40) return 12;
+  return 32;
+}
+const WREN_MOTIF_HZ: readonly number[] = [293.66, 329.63, 261.63, 293.66]; // D4 - E4 - C4 - D4
+/** Pure Wren 4-note motif frequencies detuned subtly by lucidity band. */
+export function motifNotesHz(lucidity: number): number[] {
+  const c = motifDetuneCents(lucidity);
+  const dirs = [0, 1, -1, 0.5];
+  return WREN_MOTIF_HZ.map((f, i) => +(f * Math.pow(2, (c * (dirs[i] ?? 0)) / 1200)).toFixed(2));
+}
+/** S18: Hummed 4-note motif (breathy sine + soft filtered noise), played in menu, hub, lift, extract. */
+export function humMotif(a: AudioEngine, lucidity = 100, gain = 0.08) {
+  if (!a.ctx) return;
+  const t = a.ctx.currentTime, o = a.out({ gain, rev: 0.45 });
+  const notes = motifNotesHz(lucidity);
+  notes.forEach((hz, i) => {
+    const st = t + i * 0.56;
+    a.tone(hz, "sine", st, 0.52, 0.55, o);
+    a.tone(hz * 0.5, "triangle", st, 0.52, 0.12, o);
+    a.burst(st, 0.42, o, { type: "bandpass", f0: hz * 2.2, q: 3.5, gain: 0.09, attack: 0.09 });
+  });
+}
+/** S07: Clean metallic tuning-fork tone for Reality Check (owner local only). */
+export function tuningFork(a: AudioEngine) {
+  if (!a.ctx) return;
+  const t = a.ctx.currentTime, o = a.out({ gain: 0.24, rev: 0.25 });
+  a.tone(440, "sine", t, 1.4, 0.65, o);
+  a.tone(1210, "sine", t, 0.55, 0.12, o);
+  a.burst(t, 0.015, o, { type: "highpass", f0: 2800, gain: 0.16, attack: 0.001 });
+}
+/** S12: 6 s rock/timber Settling groan shared across a floor. */
+export function settlingGroan(a: AudioEngine) {
+  if (!a.ctx) return;
+  const t = a.ctx.currentTime, o = a.out({ gain: 0.28, rev: 0.6 });
+  a.tone(42, "sine", t, 6.0, 0.55, o, 33);
+  a.burst(t, 5.8, o, { type: "lowpass", f0: 190, f1: 75, q: 0.9, gain: 0.48, attack: 1.4 });
+  a.burst(t + 1.8, 0.4, o, { type: "bandpass", f0: 280, f1: 140, q: 3.0, gain: 0.22, attack: 0.05 });
+  a.burst(t + 3.9, 0.35, o, { type: "bandpass", f0: 340, f1: 180, q: 3.2, gain: 0.18, attack: 0.04 });
+}
+/** S18: Subtle per-biome gear tick at low volume. */
+export function gearTick(a: AudioEngine, biome: string) {
+  if (!a.ctx) return;
+  const t = a.ctx.currentTime, o = a.out({ gain: 0.06, rev: 0.2 });
+  if (biome === "seepage") a.tone(1180, "sine", t, 0.09, 0.45, o, 680);
+  else if (biome === "sub_basalt") a.burst(t, 0.03, o, { type: "bandpass", f0: 1600, q: 4, gain: 0.4 });
+  else if (biome === "scribble_core") a.burst(t, 0.05, o, { type: "bandpass", f0: 3600, q: 3, gain: 0.35 });
+  else a.burst(t, 0.04, o, { type: "bandpass", f0: 620, q: 2.5, gain: 0.45 });
+}
+/** S12: Deterministic seeded schedule of shared floor organism/Settling events (identical for every client in a party). */
+export function organismSchedule(floorSeed: number, count = 4, floorDurSec = 420): Array<{ tSec: number; kind: "settling" | "creak" | "drip" }> {
+  let s = (floorSeed ^ 0x5011a512) >>> 0;
+  const rnd = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const kinds: ReadonlyArray<"settling" | "creak" | "drip"> = ["settling", "creak", "drip"];
+  const out: Array<{ tSec: number; kind: "settling" | "creak" | "drip" }> = [];
+  const step = Math.max(30, floorDurSec / Math.max(1, count));
+  for (let i = 0; i < count; i++) {
+    const tSec = Math.round(25 + i * step + rnd() * (step * 0.45));
+    const kind = i === 0 ? "settling" : kinds[Math.floor(rnd() * kinds.length)]!;
+    out.push({ tSec, kind });
+  }
+  return out;
+}
