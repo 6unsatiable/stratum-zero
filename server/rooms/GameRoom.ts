@@ -24,6 +24,7 @@ import { Director } from "../systems/director";
 import { RunMeta } from "../systems/runMeta";
 import { OccupantSystem } from "../systems/occupant";
 import { MidrunRuntime } from "../systems/midrun";
+import { RoomPause } from "../systems/roomPause";
 import { resolveRunMutators, roomTuning, startMutators, tickMutators } from "../systems/mutatorRuntime";
 import { endFloorEvolution, evoInfoFor, prepareFloorEvolution, resetEvolution, sampleEvolution } from "../systems/evolution";
 import { runRewardsFor, setLoadout } from "../accounts/progression";
@@ -114,6 +115,8 @@ export class GameRoom {
   lastLoopAt = Date.now();
   readonly createdAt = Date.now();
 
+  /** Room-wide pause (systems/roomPause.ts): while on, loop() never calls step(), so the whole simulation is frozen. */
+  readonly pause = new RoomPause(this);
   private idCounter = 0;
   private timer: NodeJS.Timeout | null = null;
   private lastTime = Date.now();
@@ -126,8 +129,18 @@ export class GameRoom {
   }
 
   // ───────────── Lifecycle ─────────────
+  /** Drop the real time that passed while paused so the sim does not try to catch up. */
+  resyncClock() { this.lastTime = Date.now(); this.acc = 0; }
+
   private loop() {
     const now = Date.now();
+    this.pause.update();
+    if (this.pause.on) { // frozen: no simulation, no snapshots; sockets, chat, keepalives, leave/disconnect and the reconnect grace keep working
+      this.lastTime = now; this.acc = 0;
+      this.housekeep(now);
+      this.lastLoopAt = now;
+      return;
+    }
     this.acc += Math.min(now - this.lastTime, 250);
     this.lastTime = now;
     let steps = 0;
@@ -164,7 +177,10 @@ export class GameRoom {
         this.send(existing, { t: "joined", id: existing.id, token: existing.token, roomCode: this.code, hostId: this.hostId });
         sendProfile(this, existing);
         this.broadcastLobby();
-        if (this.phase === "run") this.sendFloorInit(existing);
+        if (this.phase === "run") {
+          this.sendFloorInit(existing);
+          if (this.pause.on) { this.pause.sendTo(existing); this.send(existing, this.buildSnapshot(existing)); } // no snapshot is coming while frozen: hand over the frozen world
+        }
         return existing;
       }
     }
@@ -193,6 +209,7 @@ export class GameRoom {
   handleDisconnect(p: Player, ws: WebSocket) {
     if (p.ws !== ws) return; // stale socket (already replaced by a reconnect)
     p.ws = null; p.connected = false; p.disconnectedAt = Date.now();
+    this.pause.onGone(p);
     checkpointOne(this, p);
     p.inputQueue = []; p.sprint = false;
     // a host who dropped must not stall the lobby: hand the room to someone who is still here
@@ -209,6 +226,7 @@ export class GameRoom {
 
   /** Free a slot permanently (grace expired). */
   removePlayer(p: Player) {
+    this.pause.onGone(p);
     checkpointOne(this, p);
     if (this.phase === "run" && p.state !== "dead") {
       p.state = "dead";
@@ -263,8 +281,12 @@ export class GameRoom {
     p.lastMsgAt = Date.now();
     if (!this.gate(p, msg.t === "action" && msg.kind === "ping" ? "ping" : msg.t)) return;
     if (isSocialMsg(msg)) { handleSocial(this, p, msg); return; }
+    if (this.pause.on) { // frozen world: nothing may change it (pings, picks, drops, trades, votes, lift buttons); input is queued, closing a trade panel is harmless
+      if (msg.t === "action" || msg.t === "hotbar" || msg.t === "drop" || msg.t === "elevator" || msg.t === "card_vote" || (msg.t === "trade" && msg.op !== "close")) return;
+    }
     switch (msg.t) {
       case "ping_keepalive": this.send(p, { t: "pong_keepalive", ts: msg.ts }); return;
+      case "pause": this.pause.handle(p, msg.on); return;
       case "start": this.handleStart(p, msg.mode, msg.resume === true, msg.tier ?? 0, msg.mutators, msg.weekly === true); return;
       case "buy_upgrade": case "set_character": case "journal_sync": handleProfileMsg(this, p, msg); return;
       case "return_hub": this.handleReturnHub(); return;
@@ -362,6 +384,7 @@ export class GameRoom {
 
   // ───────────── Floors ─────────────
   private startFloor() {
+    this.pause.onFloorStart();
     this.level = generateLevel(this.runSeed, this.floor);
     this.items.clear(); this.barricades.clear();
     const content = populateFloor(this.level, this.runSeed, this.floor, this.tuning);
@@ -447,7 +470,7 @@ export class GameRoom {
   private clasp(a: Player, b: Player) {
     if (!this.claspReady(a, b) || b.state !== "alive") return;
     this.claspCooldown.set(this.pairKey(a, b), this.tick + Math.ceil(40_000 / TICK_MS));
-    const until = Date.now() + 60_000;
+    const until = this.pause.gameNow() + 60_000; // game clock: paused time does not burn the ring
     for (const q of [a, b]) {
       q.verifiedUntil = until; q.lucidity = Math.min(100, q.lucidity + 6);
       q.stats.clasps = (q.stats.clasps ?? 0) + 1;
@@ -511,6 +534,7 @@ export class GameRoom {
   }
 
   private endRun(reason: "extract" | "wipe") {
+    this.pause.forceOff();
     if (this.phase !== "run") return;
     const mult = pushMultiplier(this.floor);
     endFloorEvolution(this);
@@ -807,23 +831,27 @@ export class GameRoom {
   }
 
   // ───────────── Simulation ─────────────
-  private step() {
-    this.tick++;
-    const now = Date.now();
-    for (const q of this.players.values()) {
-      q.noiseNow *= 0.9; if (q.noiseNow < 0.05) q.noiseNow = 0;
-      if (q.headlamp && q.state === "alive") q.lamp = Math.max(0, q.lamp - TICK_MS / (7 * 60_000));
-    }
-
+  /** Real-time upkeep that must run even while the world is frozen: reconnect grace, idle sockets, empty room, host hand-over. False = the room is gone. */
+  private housekeep(now: number): boolean {
     for (const p of [...this.players.values()]) {
       if (!p.connected && now - p.disconnectedAt > RECONNECT_GRACE_MS) this.removePlayer(p);
       else if (p.connected && now - p.lastMsgAt > 75_000) { try { p.ws?.terminate(); } catch { /* ignore */ } }
     }
     if (this.players.size === 0) {
       if (!this.disposed) { this.dispose(); this.onEmpty?.(); }
-      return;
+      return false;
     }
     if (this.hostId === "" || !this.players.has(this.hostId)) { this.reassignHost(); this.broadcastLobby(); }
+    return true;
+  }
+
+  private step() {
+    this.tick++;
+    for (const q of this.players.values()) {
+      q.noiseNow *= 0.9; if (q.noiseNow < 0.05) q.noiseNow = 0;
+      if (q.headlamp && q.state === "alive") q.lamp = Math.max(0, q.lamp - TICK_MS / (7 * 60_000));
+    }
+    if (!this.housekeep(Date.now())) return;
     if (this.phase !== "run") return;
 
     for (const p of this.players.values()) {

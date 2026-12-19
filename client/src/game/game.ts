@@ -21,7 +21,7 @@ import { Hud, biomeName, subtitleFor, type HudState, type MarkerView, type TagVi
 import { Lobby, type RoomView } from "../ui/lobby";
 import { CardDraft } from "../ui/cards";
 import { TradePanel } from "../ui/tradePanel";
-import { ElevatorPanel, LeaveWarn, Modal, PausePanel, type ElevatorData } from "../ui/overlays";
+import { ElevatorPanel, LeaveWarn, Modal, PausePanel, type ElevatorData, type RoomPauseView } from "../ui/overlays";
 import { Social } from "../ui/social";
 import { itemIconHtml } from "../ui/icons";
 import { h, money } from "../ui/dom";
@@ -113,6 +113,11 @@ export class Game {
   private leaveWarn = new LeaveWarn();
   private cardDraft = new CardDraft();
   private pause = new PausePanel();
+  /** Server room pause (co-op: the whole mine is frozen). Local deadlines in performance.now() terms. */
+  private roomPause: RoomPauseView | null = null;
+  private pauseReq = false; private pausedClock = 0; private pausedSince = 0;
+  /** performance.now() minus every ms the room spent paused: interpolation and local game-time deadlines run on this, so a pause never makes entities vanish or snap. */
+  private gameClock(): number { const n = performance.now(); return n - this.pausedClock - (this.pausedSince ? n - this.pausedSince : 0); }
   private modal = new Modal();
   readonly shell: Shell;
   private get runEnd() { return this.shell.recap; }
@@ -145,8 +150,8 @@ export class Game {
   private level: Level | null = null;
   private pred: Prediction | null = null;
   private avatars = new Map<string, Avatar>();
-  private interpP = new Interpolator<PlayerSnap>();
-  private interpE = new Interpolator<EntityView & { id: string }>();
+  private interpP = new Interpolator<PlayerSnap>(() => this.gameClock());
+  private interpE = new Interpolator<EntityView & { id: string }>(() => this.gameClock());
   private lastFootPos = new Map<string, [number, number, number]>();
   private footAcc = new Map<string, number>();
 
@@ -499,7 +504,7 @@ export class Game {
 
   private toHubOffline(err: string) {
     this.selfId = ""; this.roomCode = ""; this.hostId = ""; this.lobbyPlayers = []; this.lobbyMutators = undefined; this.lobbyPhase = "hub"; this.autoStart = false; this.autoResume = false; this.joining = false;
-    this.social.reset(); this.runEnd.hide(); this.pause.show(false); this.elevator.update(null); this.leaveWarn.set(null, ""); this.hud.show(false); this.input.exitPointerLock();
+    this.social.reset(); this.runEnd.hide(); this.pause.show(false); this.dropRoomPause(); this.elevator.update(null); this.leaveWarn.set(null, ""); this.hud.show(false); this.input.exitPointerLock();
     this.shell.tutorial.stop(); this.shell.resetRun(); this.shell.endScreen.hide(); this.shell.confirm.dismiss(); this.deathCard = false;
     if (this.shell.screens.isActive) void this.shell.screens.reveal(300);
     this.clearRun();
@@ -601,6 +606,7 @@ export class Game {
       case "cards_offer": if (this.mode === "run") this.cardDraft.show(m, this.selfId, new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string]))); break;
       case "run_end": this.cardDraft.hide(); this.onRunEnd(m); break;
       case "notice":
+        if (this.pause.visible && /^(Pause limit|You can pause again|You can't pause)/.test(m.text)) this.pause.note(m.text); // the menu covers the HUD toasts
         if (this.mode === "run" || this.mode === "ended") this.hud.notice(m.text, /down|died|dead|collapse|bleed|empty|spent|snaps|locked|gas|flood/i.test(m.text) ? "warn" : "info");
         else { this.lobby.setError(m.text); if (this.shell.screens.isActive && !this.autoStart) void this.shell.screens.reveal(300); }
         break;
@@ -620,9 +626,32 @@ export class Game {
       case "contract_done":
         if (this.mode === "run") { this.audio.playFx("banked"); this.hud.notice(`Order complete: ${m.name} (+${money(m.reward)})`, "good"); rankToast({ title: "ORDER COMPLETE", sub: m.name, kind: "contract" }); }
         break;
+      case "paused": this.onPaused(m); break;
       case "pong_keepalive": break;
     }
   }
+
+  /** Server room pause: freeze the local world on the last snapshot, show who paused, count the resume down. */
+  private onPaused(m: Extract<ServerMsg, { t: "paused" }>) {
+    this.pauseReq = false;
+    if (this.mode !== "run") return;
+    if (!m.on) { this.endRoomPause(); return; }
+    const now = performance.now();
+    if (!this.roomPause) this.pausedSince = now;
+    this.roomPause = { by: m.by, byMe: m.byId === this.selfId, left: m.left, autoAt: m.until > 0 ? now + m.until : 0, countdownAt: m.cd ? now + m.cd : 0 };
+    this.pause.setRoom(this.roomPause);
+    if (!this.pause.visible) { this.pause.show(true); this.input.exitPointerLock(); }
+    this.updateBlocking();
+  }
+  /** Resume: game-time deadlines that kept ticking on the wall clock are pushed back by the time the room stood still. */
+  private endRoomPause() {
+    if (!this.roomPause) return;
+    const d = Math.max(0, performance.now() - this.pausedSince);
+    this.pausedClock += d; this.pausedSince = 0;
+    this.leaveWarn.shift(d); this.elevAt += d; this.cooldownUntil += d; for (const p of this.pings) p.until += d;
+    this.roomPause = null; this.pause.setRoom(null); this.pause.show(false); this.updateBlocking();
+  }
+  private dropRoomPause() { this.roomPause = null; this.pausedSince = 0; this.pauseReq = false; this.pause.setRoom(null); }
 
   private onLobby(m: Extract<ServerMsg, { t: "lobby" }>) {
     this.hostId = m.hostId; this.lobbyPlayers = m.players; this.lobbyPhase = m.phase; this.roomPublic = !!m.public; this.lobbyMutators = m.mutators;
@@ -652,6 +681,7 @@ export class Game {
   }
 
   private onFloorInit(m: Extract<ServerMsg, { t: "floor_init" }>) {
+    this.endRoomPause();
     this.cardDraft.hide(); this.leaveWarn.set(null, "");
     this.shell.toasts.holdFor(5000); // the floor card owns the centre of the screen for ~4.6 s; mark/journal toasts wait their turn
     const first = this.mode !== "run";
@@ -838,7 +868,7 @@ export class Game {
     this.mode = "ended";
     const extracted = m.reason === "extract";
     if (!this.cashApplied) { this.cashApplied = true; if (!account.loggedIn) meta.recordRun({ extracted, floor: m.floor, earned: m.earned }); } // accounts: the server folds the run into the persisted career
-    this.hud.show(false); this.elevator.update(null); this.leaveWarn.set(null, ""); this.pause.show(false); this.lastRewards = m.rewards; clearRankToasts();
+    this.hud.show(false); this.elevator.update(null); this.leaveWarn.set(null, ""); this.pause.show(false); this.dropRoomPause(); this.lastRewards = m.rewards; clearRankToasts();
     this.input.exitPointerLock(); this.lockHint.classList.add("hidden");
     this.dust.style.opacity = "0";
     this.audio.playFx(extracted ? "banked" : "down");
@@ -875,10 +905,14 @@ export class Game {
   private showPause() {
     if (this.mode !== "run") return;
     this.pause.show(true); this.input.exitPointerLock(); this.updateBlocking();
+    // opening the menu asks the server to pause the whole room (only while alive; the server also enforces the co-op limits and answers with `paused` or a notice)
+    if (!this.roomPause && this.snap?.self.state === "alive") { this.pauseReq = true; this.net.pause(true); }
   }
   private resume() {
-    this.pause.show(false); this.modal.close(); this.updateBlocking();
-    if (!isMobileDevice) { this.lockWanted = true; try { this.input.requestPointerLock(); } catch { /* ignore */ } }
+    if (this.roomPause || this.pauseReq) this.net.pause(false); // any player can resume; the server answers with a 3-2-1 countdown and then `paused` off
+    this.modal.close();
+    if (!this.roomPause) { this.pause.show(false); this.updateBlocking(); } // room paused: the overlay stays (countdown) until the server releases the world
+    if (!isMobileDevice) { this.lockWanted = true; try { this.input.requestPointerLock(); } catch { /* ignore */ } } // this click/key is the user gesture the browser wants for re-capturing the mouse
   }
 
   private onKey(e: KeyboardEvent) {
@@ -887,6 +921,7 @@ export class Game {
       if (this.mode === "run") this.hud.notice(st.muted ? "Audio muted (M)" : "Audio on", "good");
     }
     if (this.mode === "run") {
+      if (e.code === "KeyP" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !this.modal.isOpen && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement | null)?.tagName ?? "")) { if (this.pause.visible) this.resume(); else if (!this.shell.blocking) this.showPause(); return; }
       if (e.code === "Escape" && this.trade.noteOpen && !this.pause.visible && !this.modal.isOpen) { this.trade.hideNote(); return; }
       if (e.code === "Escape" && this.pause.visible && !this.modal.isOpen) { this.resume(); return; }
       if (this.trade.isOpen && !this.uiBlock && !e.repeat) {
@@ -911,8 +946,11 @@ export class Game {
 
   private frame(now: number) {
     requestAnimationFrame((t) => this.frame(t));
-    const dt = Math.min(0.1, Math.max(0.0001, (now - this.lastFrame) / 1000)); this.lastFrame = now;
-    this.fps += (1 / dt - this.fps) * 0.05; this.tAbs += dt; this.frameCount++;
+    const realDt = Math.min(0.1, Math.max(0.0001, (now - this.lastFrame) / 1000)); this.lastFrame = now;
+    this.fps += (1 / realDt - this.fps) * 0.05; this.frameCount++;
+    const frozen = !!this.roomPause && this.mode === "run"; // room pause: the world stands still on the last snapshot (no animation, interpolation or timers advance)
+    const dt = frozen ? 0.0001 : realDt; this.tAbs += dt;
+    if (frozen) this.pause.tick();
     try {
       if (this.mode === "run" && this.pred && this.level && this.fm) this.runFrame(dt);
       else this.hubFrame(dt);
@@ -1008,7 +1046,7 @@ export class Game {
     this.renderer.setLucidity(luc); this.audio.setLucidity(luc);
     this.renderer.setBreathing(snap?.hudOverride?.breathingWallIntensity ?? 0);
     const blurring = (self?.blurMs ?? 0) > 0;
-    this.renderer.setBlur(blurring ? 1 : 0); this.audio.setMuffle(blurring ? 1 : 0);
+    this.renderer.setBlur(blurring ? 1 : 0); this.audio.setMuffle(blurring || this.roomPause ? 1 : 0); // a paused room low-passes the music and ambience
     this.renderer.lamp.setOn(s.headlamp && state !== "dead");
     this.renderer.lamp.setCold(luc < 25 ? (25 - luc) / 25 * 0.8 : 0);
     this.flickerT -= dt;
@@ -1088,7 +1126,7 @@ export class Game {
       this.runEnd.show({ kind: "died", floor: this.floor, earned: 0, banked: self.banked, carried: self.carried, stash: meta.data.cash, summary: this.tracker.summary("dead") }, false);
       this.updateBlocking();
     }
-    this.shell.frame(dt, { self, state, rtt: this.net.rtt, status: this.net.status, stale: this.tracker.snapAge(), tracker: this.tracker, floor: this.floor, spectatorName: this.spectateName, mode: this.mode });
+    this.shell.frame(dt, { self, state, rtt: this.net.rtt, status: this.net.status, stale: this.roomPause ? 0 : this.tracker.snapAge(), tracker: this.tracker, floor: this.floor, spectatorName: this.spectateName, mode: this.mode });
   }
 
   private handleActions(s: InputState, alive: boolean, self: Snap["self"] | null) {

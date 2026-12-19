@@ -48,6 +48,8 @@ export class LeaveWarn {
     (this.el.querySelector(".lw-bar") as HTMLElement | null)?.style.setProperty("--p", String(Math.max(0, Math.min(1, left / 6000))));
   }
   get pending() { return this.cur; }
+  /** A room pause froze the world for `ms`: the warning's own deadline is game time, so push it back. */
+  shift(ms: number) { if (this.cur) this.cur.until += ms; }
 }
 
 export interface ElevatorData { open: boolean; floor: number; banked: number; carried: number; multiplier: number; /** the choice a squad-mate has armed (second press confirms) */ armed?: "push" | "extract"; /** campaign bottom: nothing deeper to push to */ final?: boolean }
@@ -83,24 +85,60 @@ export class ElevatorPanel {
   }
 }
 
-/** Pause menu (desktop: Esc; touch: pause button). */
+/** Room pause state as the overlay shows it (from the server `paused` message; times are local performance.now() deadlines). */
+export interface RoomPauseView { by: string; byMe: boolean; autoAt: number; left: number; countdownAt: number }
+
+/** Pause menu (desktop: Esc; touch: pause button). Doubles as the co-op room-pause overlay: "PAUSED by NAME", auto-resume timer, Resume button, 3-2-1 countdown. */
 export class PausePanel {
   readonly el = h("div", { class: "pause hidden" });
   onResume: () => void = () => {};
   onSettings: () => void = () => {};
   onHelp: () => void = () => {};
   onLeave: () => void = () => {};
+  private titleEl = h("div", { class: "rtitle" }, "PAUSED");
+  private subEl = h("div", { class: "rsub" }, "The mine does not pause. Your squad is still down here.");
+  private timerEl = h("div", { class: "pause-timer hidden", "aria-live": "off" });
+  private cdEl = h("div", { class: "pause-cd hidden", role: "status", "aria-live": "assertive" });
+  private resumeBtn = h("button", { class: "btn primary", id: "resume-btn", type: "button", on: { click: () => this.onResume() } }, "Resume");
+  private room: RoomPauseView | null = null;
   constructor() {
     this.el.append(h("div", { class: "px pausebox" },
       h("button", { class: "xclose", type: "button", id: "pause-close", "aria-label": "Close pause menu", on: { click: () => this.onResume() } }, "×"),
-      h("div", { class: "rtitle" }, "PAUSED"),
-      h("div", { class: "rsub" }, "The mine does not pause. Your squad is still down here."),
-      h("button", { class: "btn primary", id: "resume-btn", type: "button", on: { click: () => this.onResume() } }, "Resume"),
+      this.titleEl, this.subEl, this.timerEl,
+      this.resumeBtn,
       h("button", { class: "btn", type: "button", on: { click: () => this.onHelp() } }, "Controls & Rules"),
       h("button", { class: "btn", type: "button", on: { click: () => this.onSettings() } }, "Settings"),
-      h("button", { class: "btn ghost", type: "button", on: { click: () => this.onLeave() } }, "Abandon Descent")));
-    this.el.addEventListener("pointerdown", (e) => { if (e.target === this.el) this.onResume(); });
+      h("button", { class: "btn ghost", type: "button", on: { click: () => this.onLeave() } }, "Abandon Descent")), this.cdEl);
+    this.el.addEventListener("pointerdown", (e) => { if (e.target === this.el && !this.room?.countdownAt) this.onResume(); });
   }
+  /** Room paused (view) or running (null). Re-renders the static text; tick() animates the timers. */
+  setRoom(v: RoomPauseView | null) {
+    this.room = v;
+    this.el.classList.toggle("room", !!v);
+    this.el.classList.toggle("cd", !!v?.countdownAt);
+    this.titleEl.textContent = v ? `PAUSED by ${v.byMe ? "you" : v.by}` : "PAUSED";
+    this.subEl.textContent = v
+      ? (v.byMe ? "The whole mine is frozen for everyone. Resume when you are ready." : "The whole mine is frozen. Anyone can resume.")
+      : "The mine keeps going. Your squad is still down here.";
+    this.resumeBtn.textContent = v ? "Resume for everyone" : "Resume";
+    this.timerEl.classList.toggle("hidden", !v);
+    this.tick();
+  }
+  /** Per frame while visible: auto-resume timer + 3-2-1 countdown. */
+  tick() {
+    const v = this.room;
+    if (!v) return;
+    const now = performance.now();
+    if (v.countdownAt) { this.cdEl.textContent = String(Math.max(1, Math.ceil((v.countdownAt - now) / 1000))); this.cdEl.classList.remove("hidden"); return; }
+    this.cdEl.classList.add("hidden");
+    const parts: string[] = [];
+    if (v.autoAt) { const s = Math.max(0, Math.ceil((v.autoAt - now) / 1000)); parts.push(`Auto-resume in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`); }
+    if (v.byMe && v.autoAt) parts.push(`${v.left} pause${v.left === 1 ? "" : "s"} left this floor`);
+    this.timerEl.textContent = parts.join(" · ");
+  }
+  /** A refusal reason (pause limit etc.) while no room pause is active: shown in the menu because it covers the HUD toasts. */
+  note(text: string) { if (!this.room) this.subEl.textContent = text; }
+  get counting() { return !!this.room?.countdownAt; }
   show(v: boolean) { this.el.classList.toggle("hidden", !v); }
   get visible() { return !this.el.classList.contains("hidden"); }
 }
