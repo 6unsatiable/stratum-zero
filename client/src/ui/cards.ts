@@ -1,0 +1,68 @@
+import type { ServerMsg } from "@stratum/shared";
+import { h, clear } from "./dom";
+
+type Offer = Extract<ServerMsg, { t: "cards_offer" }>;
+
+/** Dread Card draft: shown when the squad takes the exit; vote for one card (keys 1-3 or tap). The server resolves on majority / timeout. */
+export class CardDraft {
+  readonly el = h("div", { class: "cards hidden", role: "dialog", "aria-label": "Choose a Dread Card" });
+  onVote: (id: string) => void = () => {};
+  private offer: Offer | null = null;
+  private mine = "";
+  private timer: HTMLElement | null = null;
+  private hideT = 0;
+
+  get open() { return !this.el.classList.contains("hidden"); }
+
+  constructor() {
+    window.addEventListener("keydown", (e) => {
+      if (!this.open || !this.offer || this.offer.picked || e.repeat) return;
+      const i = ["Digit1", "Digit2", "Digit3", "Numpad1", "Numpad2", "Numpad3"].indexOf(e.code) % 3;
+      if (i < 0 || e.code === "") return;
+      const c = this.offer.offers[i];
+      if (c) { e.stopImmediatePropagation(); e.preventDefault(); this.vote(c.id); }
+    }, true);
+  }
+
+  private vote(id: string) { this.mine = id; this.onVote(id); this.render(); }
+
+  show(m: Offer, selfId: string, names: Map<string, string>) {
+    window.clearTimeout(this.hideT);
+    if (!this.offer || this.offer.floor !== m.floor || this.el.classList.contains("hidden")) this.mine = "";
+    this.offer = m;
+    if (m.votes?.[selfId]) this.mine = m.votes[selfId]!;
+    this.deadlineAt = performance.now() + m.deadlineMs;
+    this.names = names;
+    this.el.classList.remove("hidden");
+    this.render();
+    if (m.picked) this.hideT = window.setTimeout(() => this.hide(), 1800);
+  }
+  private deadlineAt = 0;
+  private names = new Map<string, string>();
+
+  hide() { window.clearTimeout(this.hideT); this.offer = null; this.mine = ""; this.el.classList.add("hidden"); clear(this.el); }
+
+  tick() {
+    if (!this.open || !this.offer || this.offer.picked || !this.timer) return;
+    this.timer.textContent = `${Math.max(0, Math.ceil((this.deadlineAt - performance.now()) / 1000))}s`;
+  }
+
+  private render() {
+    const m = this.offer; if (!m) return;
+    clear(this.el);
+    const tally = new Map<string, number>();
+    for (const id of Object.values(m.votes ?? {})) tally.set(id, (tally.get(id) ?? 0) + 1);
+    if (this.mine && !Object.values(m.votes ?? {}).includes(this.mine)) tally.set(this.mine, (tally.get(this.mine) ?? 0) + 1);
+    this.timer = h("b", { class: "cd-time" }, "");
+    const cards = m.offers.map((c, i) => h("button", {
+      class: `cd-card${c.boon ? " boon" : " curse"}${this.mine === c.id ? " mine" : ""}${m.picked === c.id ? " picked" : ""}${m.picked && m.picked !== c.id ? " lost" : ""}`,
+      type: "button", disabled: !!m.picked, on: { click: () => this.vote(c.id) },
+    }, h("span", { class: "cd-k" }, String(i + 1)), h("b", { class: "cd-n" }, c.name), h("span", { class: "cd-d" }, c.desc),
+      h("span", { class: "cd-v" }, tally.get(c.id) ? `${tally.get(c.id)} vote${tally.get(c.id)! > 1 ? "s" : ""}` : "")));
+    this.el.append(h("div", { class: "px cd-box" },
+      h("div", { class: "cd-h" }, h("span", { class: "k" }, "DREAD CARD"), h("b", null, m.picked ? "The squad has chosen" : "Choose what follows you down"), this.timer),
+      h("div", { class: "cd-row" }, ...cards),
+      h("div", { class: "cd-f" }, m.picked ? "Descending..." : this.mine ? "Vote cast. Majority wins, the host breaks ties." : "Press 1-3 or tap a card. No vote picks the first.")));
+    this.tick();
+  }
+}

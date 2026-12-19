@@ -18,6 +18,7 @@ import { EntityRenderer, type EntityView } from "../world/entityVisuals";
 import { WsClient, clearSession, loadSession, type NetStatus } from "../net/wsClient";
 import { Hud, biomeName, subtitleFor, type HudState, type MarkerView, type TagView } from "../ui/hud";
 import { Lobby, type RoomView } from "../ui/lobby";
+import { CardDraft } from "../ui/cards";
 import { ElevatorPanel, Modal, PausePanel, type ElevatorData } from "../ui/overlays";
 import { Social } from "../ui/social";
 import { itemIconHtml } from "../ui/icons";
@@ -74,6 +75,7 @@ export class Game {
   private root: HTMLElement;
   private hud = new Hud();
   private elevator = new ElevatorPanel();
+  private cardDraft = new CardDraft();
   private pause = new PausePanel();
   private modal = new Modal();
   readonly shell: Shell;
@@ -213,7 +215,7 @@ export class Game {
     this.objective.onComplete = () => { this.audio.playFx("banked"); this.hud.flash("#ffe08a", 320); this.shake = Math.max(this.shake, 0.15); };
     window.addEventListener("keydown", () => this.hud.dismissFloorCard()); canvas.addEventListener("pointerdown", () => this.hud.dismissFloorCard());
     this.feat = new FeatureLayer(this.featureHost(), root);
-    root.append(this.dust, this.elevator.el, this.pause.el, this.modal.el, this.lockHint, this.connBanner, this.pauseBtn, this.boot);
+    root.append(this.dust, this.elevator.el, this.cardDraft.el, this.pause.el, this.modal.el, this.lockHint, this.connBanner, this.pauseBtn, this.boot);
     root.append(...this.shell.elements);
     this.boot.classList.add("hidden");
 
@@ -299,6 +301,7 @@ export class Game {
   // ───────────────────────── wiring ─────────────────────────
   private wireUi() {
     this.elevator.onChoice = (c) => this.net.send({ t: "elevator", choice: c });
+    this.cardDraft.onVote = (id) => this.net.send({ t: "card_vote", id });
     this.runEnd.onLobby = () => { this.net.send({ t: "return_hub" }); this.runEnd.hide(); this.clearRun(); this.enterHubView(); this.lobby.setRoom(this.roomView()); this.shell.resetRun(); };
     this.runEnd.onLeave = () => { this.leaveRoom(); };
     this.runEnd.onSpectate = () => { this.runEnd.hide(); this.updateBlocking(); };
@@ -529,7 +532,8 @@ export class Game {
         if (m.open && !this.elevData?.open) this.shell.hintElevator();
         this.elevData = { open: m.open, floor: m.floor, banked: m.banked, carried: m.carried, multiplier: m.multiplier }; this.elevAt = performance.now();
         break;
-      case "run_end": this.onRunEnd(m); break;
+      case "cards_offer": if (this.mode === "run") this.cardDraft.show(m, this.selfId, new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string]))); break;
+      case "run_end": this.cardDraft.hide(); this.onRunEnd(m); break;
       case "notice":
         if (this.mode === "run" || this.mode === "ended") this.hud.notice(m.text, /down|died|collapse/i.test(m.text) ? "warn" : "info");
         else { this.lobby.setError(m.text); if (this.shell.screens.isActive && !this.autoStart) void this.shell.screens.reveal(300); }
@@ -564,6 +568,7 @@ export class Game {
   }
 
   private onFloorInit(m: Extract<ServerMsg, { t: "floor_init" }>) {
+    this.cardDraft.hide();
     const first = this.mode !== "run";
     if (first) {
       this.cashApplied = false;
@@ -1129,6 +1134,7 @@ export class Game {
 
   private updateElevatorPanel() {
     this.elevator.update(this.elevatorOpen ? this.elevData : null);
+    this.cardDraft.tick();
     if (this.elevatorOpen && this.elevData) { /* panel keeps pointer lock; B/N/X keys or click after Esc */ }
   }
 
