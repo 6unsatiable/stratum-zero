@@ -55,6 +55,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         "items": [
           "Visual QA fixes (docs/VISUAL_QA_REPORT.md): hid MARK EARNED unlock toasts, tip bars, floor cards, and HUD toasts behind the open Inventory screen (z-index: 55 + body.inv-open); fixed portrait collapse bar overlapping the pack/BAG chips; moved desktop MARK EARNED toasts out of the headlamp cone (top: 5.2em); gave #pause-close (×) breathing room next to \"PAUSED by you\"; centered the portrait creator pose bar onto one row and wrapped multi-word creator thumbnail labels on landscape phones; bumped tiny <10 px labels to >= 10 px across Creator, Inventory, and Objective UI."
         ]
+      },
+      {
+        "title": "Added",
+        "items": [
+          "Surface Camp wings panel in the Hub (Depot, Infirmary, Radio) that upgrades visually from Lv 1 to Lv 3 as career runs, extracts, deepest floor, and rank grow (client/src/ui/campWings.ts, lobby.ts)."
+        ]
       }
     ]
   },

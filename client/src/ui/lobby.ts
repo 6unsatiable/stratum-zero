@@ -11,6 +11,7 @@ import { Social } from "./social";
 
 import { account } from "../net/account";
 import { rankChip, ordersPanel, mutatorChips } from "./hubPanels";
+import { campWingsPanel } from "./campWings";
 
 /** Hub run-setup disclosure state (module-level so it survives lobby re-renders). */
 let runSetupOpen = false;
@@ -256,6 +257,7 @@ export class Lobby {
         h("div", null, h("b", null, String(s.deepest)), "deepest floor"), h("div", null, h("b", null, money(s.totalEarned)), "lifetime")),
       h("div", { class: "kit" }, h("span", { class: "k" }, "STARTING KIT"), ...this.kitIcons()),
       account.loggedIn ? ordersPanel() : null,
+      campWingsPanel(),
     );
   }
 
