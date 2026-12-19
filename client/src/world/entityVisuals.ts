@@ -85,21 +85,21 @@ function drawShadowTall(g: G, f: number, base: Rng, j: Rng) {
 }
 
 function drawEyeCluster(g: G, f: number, base: Rng, j: Rng) {
-  g.fillStyle = "rgba(20,20,22,0.85)";
+  g.fillStyle = "rgba(10,10,12,0.92)";
   for (let i = 0; i < 9; i++) { g.beginPath(); ellipsePath(g, 64 + (base() - 0.5) * 60, 64 + (base() - 0.5) * 60, 22 + base() * 18, 16 + base() * 16, base() * 3); g.fill(); }
-  hatch(g, () => { ellipsePath(g, 64, 64, 56, 52); }, 0.7, 4, 1, GREY, j, 128, 128, 0.35);
+  hatch(g, () => { ellipsePath(g, 64, 64, 56, 52); }, 0.7, 4, 1, GREY, j, 128, 128, 0.38);
   const n = 15;
   for (let i = 0; i < n; i++) {
-    const ang = base() * 6.28, rad = base() * 42, x = 64 + Math.cos(ang) * rad, y = 64 + Math.sin(ang) * rad * 0.9, sz = 6 + base() * 9, rot = (base() - 0.5) * 1.2;
+    const ang = base() * 6.28, rad = base() * 42, x = 64 + Math.cos(ang) * rad, y = 64 + Math.sin(ang) * rad * 0.9, sz = 6.5 + base() * 9.5, rot = (base() - 0.5) * 1.2;
     const blink = j() < 0.12;
     g.save(); g.translate(x, y); g.rotate(rot);
-    if (blink) { jl(g, [[-sz, 0], [0, 2], [sz, 0]], 1.6, CHALK, j, 0.6); g.restore(); continue; }
-    g.fillStyle = "#e4e1d4"; g.beginPath(); g.moveTo(-sz, 0); g.quadraticCurveTo(0, -sz * 0.75, sz, 0); g.quadraticCurveTo(0, sz * 0.75, -sz, 0); g.fill();
-    g.strokeStyle = INK; g.lineWidth = 1.4; g.stroke();
+    if (blink) { jl(g, [[-sz, 0], [0, 2], [sz, 0]], 1.8, CHALK, j, 0.6); g.restore(); continue; }
+    g.fillStyle = "#ece9dc"; g.beginPath(); g.moveTo(-sz, 0); g.quadraticCurveTo(0, -sz * 0.75, sz, 0); g.quadraticCurveTo(0, sz * 0.75, -sz, 0); g.fill();
+    g.strokeStyle = INK; g.lineWidth = 1.6; g.stroke();
     const px = (j() - 0.5) * sz * 0.5, py = (j() - 0.5) * sz * 0.3;
-    g.fillStyle = "#101012"; g.beginPath(); g.arc(px, py, sz * 0.38, 0, 7); g.fill();
-    g.fillStyle = "#fff"; g.beginPath(); g.arc(px - sz * 0.12, py - sz * 0.12, Math.max(1, sz * 0.1), 0, 7); g.fill();
-    jl(g, [[-sz * 1.1, -sz * 0.1], [0, -sz * 0.9], [sz * 1.1, -sz * 0.1]], 1.2, GREY, j, 0.8);
+    g.fillStyle = "#08080a"; g.beginPath(); g.arc(px, py, sz * 0.4, 0, 7); g.fill();
+    g.fillStyle = "#fff"; g.beginPath(); g.arc(px - sz * 0.13, py - sz * 0.13, Math.max(1.2, sz * 0.12), 0, 7); g.fill();
+    jl(g, [[-sz * 1.1, -sz * 0.1], [0, -sz * 0.9], [sz * 1.1, -sz * 0.1]], 1.2, LGREY, j, 0.8);
     g.restore();
   }
   for (let i = 0; i < 8; i++) jl(g, [[base() * 128, base() * 128], [base() * 128, base() * 128]], 0.8, LGREY, j, 2);
@@ -314,17 +314,17 @@ function glintTexture(): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; return t;
 }
 
-/** Lambert billboard material with emissive highlights (white chalk, eyes, searchlight stay visible in the dark). */
+/** Lambert billboard material with emissive highlights (white chalk, eyes, searchlight stay visible in the dark while keeping ink bodies deep black). */
 function spriteMaterial(): THREE.MeshLambertMaterial {
-  const m = new THREE.MeshLambertMaterial({ transparent: false, alphaTest: 0.3, fog: false, side: THREE.DoubleSide, emissive: 0x16161b });
-  const glow = { value: 0.55 }, fade = { value: 1 };
+  const m = new THREE.MeshLambertMaterial({ transparent: false, alphaTest: 0.3, fog: false, side: THREE.DoubleSide, emissive: 0x09090c });
+  const glow = { value: 0.65 }, fade = { value: 1 };
   m.userData.glow = glow; m.userData.fade = fade;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uGlow = glow; sh.uniforms.uFade = fade;
     // stipple fade (interleaved-gradient noise): no transparency, so no sorting / blending cost and it matches the dithered look
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uGlow;\nuniform float uFade;")
       .replace("#include <alphatest_fragment>", "#include <alphatest_fragment>\n if (uFade < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > uFade) discard;")
-      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * smoothstep(0.55, 0.9, dot(diffuseColor.rgb, vec3(0.333))) * uGlow + diffuseColor.rgb * 0.3 + vec3(0.02, 0.02, 0.026);");
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * smoothstep(0.45, 0.88, dot(diffuseColor.rgb, vec3(0.333))) * uGlow + diffuseColor.rgb * 0.24 + vec3(0.005, 0.005, 0.007);");
   };
   m.customProgramCacheKey = () => "sprite";
   return m;
@@ -739,8 +739,8 @@ export class EntityRenderer {
     // ── material: tint, glow, flash, stipple fade ──
     const df = 1 - far * 0.3; // replaces fog (off for sprites): fades, never vanishes
     v.mat.color.setRGB(look.tint[0] * df, look.tint[1] * df * (1 - pose.tint * 0.5), look.tint[2] * df * (1 - pose.tint * 0.55));
-    v.mat.emissive.setScalar(0.085 + Math.min(1, Math.max(0, (camD - 6) / 12)) * 0.14 + pose.flash * 0.8);
-    (v.mat.userData.glow as { value: number }).value = 0.5 + alert * 0.9 + (e.archetype === "foreman" ? 0.6 : 0) + Math.min(1, Math.max(0, (camD - 6) / 10)) * 0.9 + pose.glow + look.glow; // brighter with distance: pale figure against dark walls
+    v.mat.emissive.setScalar(0.018 + Math.min(1, Math.max(0, (camD - 6) / 12)) * 0.205 + pose.flash * 0.75); // near: deep ink black; at 18 m+ the same lift as before (0.223) so far silhouettes stay readable
+    (v.mat.userData.glow as { value: number }).value = 0.65 + alert * 0.9 + (e.archetype === "foreman" ? 0.6 : 0) + Math.min(1, Math.max(0, (camD - 6) / 10)) * 0.9 + pose.glow + look.glow; // brighter with distance: pale rims/eyes pop against dark walls while ink bodies stay charcoal-black
     (v.mat.userData.fade as { value: number }).value = pose.alpha;
     if (v.arch === "occupant") { // huge pale mask at the lens: keep it shaded (no distance glow, no wash-out) so the face reads instead of blowing out in the dither
       v.mat.color.multiplyScalar(0.72); v.mat.emissive.setScalar(0.04 + pose.flash * 0.5);

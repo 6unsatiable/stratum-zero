@@ -44,18 +44,21 @@ function glove(g: G, x: number, y: number, a: number, len: number, j: Rng, sprea
 }
 
 function mask(g: G, cx: number, cy: number, rx: number, ry: number, j: Rng, open: number) {
-  // smooth eyeless oval, shaded on the left, hairline mouth down the centre
-  const grad = g.createLinearGradient(cx - rx, cy, cx + rx, cy); grad.addColorStop(0, SHADE); grad.addColorStop(0.35, PALE); grad.addColorStop(1, PALE2);
-  g.fillStyle = grad; g.strokeStyle = INK; g.lineWidth = 2.2; g.beginPath(); ell(g, cx, cy, rx, ry, (j() - 0.5) * 0.04); g.fill(); g.stroke();
-  hatchClip(g, () => ell(g, cx, cy, rx, ry), 1.2, 6, 0.9, SHADE, j, 0.4);
-  // faint brow ridge where the eyes should be (reads as absence)
-  line(g, [[cx - rx * 0.55, cy - ry * 0.32], [cx, cy - ry * 0.4], [cx + rx * 0.55, cy - ry * 0.32]], Math.max(1, rx * 0.04), SHADE, j, 0.5);
+  // smooth eyeless oval with stronger chiaroscuro shading so it retains porcelain depth under the headlamp
+  const grad = g.createLinearGradient(cx - rx, cy - ry * 0.2, cx + rx, cy + ry * 0.25);
+  grad.addColorStop(0, "#6d6b64"); grad.addColorStop(0.28, PALE2); grad.addColorStop(0.55, PALE); grad.addColorStop(1, "#7b7870");
+  g.fillStyle = grad; g.strokeStyle = INK; g.lineWidth = 2.4; g.beginPath(); ell(g, cx, cy, rx, ry, (j() - 0.5) * 0.04); g.fill(); g.stroke();
+  hatchClip(g, () => ell(g, cx, cy, rx, ry), 1.2, 5.5, 0.95, "#5c5a54", j, 0.48);
+  // hollow eyeless orbital dimples + faint brow ridge (reads as unsettling absence)
+  g.fillStyle = "rgba(58,56,52,0.28)";
+  g.beginPath(); ell(g, cx - rx * 0.34, cy - ry * 0.18, rx * 0.18, ry * 0.12); ell(g, cx + rx * 0.34, cy - ry * 0.18, rx * 0.18, ry * 0.12); g.fill();
+  line(g, [[cx - rx * 0.55, cy - ry * 0.32], [cx, cy - ry * 0.4], [cx + rx * 0.55, cy - ry * 0.32]], Math.max(1.2, rx * 0.045), "#54524c", j, 0.5);
   // vertical hairline mouth, very slightly open in the lunge frames
   const y0 = cy - ry * 0.1, y1 = cy + ry * 0.78;
-  line(g, [[cx, y0], [cx + (j() - 0.5) * 1.6, (y0 + y1) / 2], [cx, y1]], Math.max(1.2, rx * 0.035), INK, j, 0.5);
+  line(g, [[cx, y0], [cx + (j() - 0.5) * 1.6, (y0 + y1) / 2], [cx, y1]], Math.max(1.5, rx * 0.045), INK, j, 0.5);
   if (open > 0) {
-    g.fillStyle = INK; g.beginPath(); ell(g, cx, (y0 + y1) / 2 + ry * 0.1, Math.max(1.2, rx * 0.06 * open), (y1 - y0) * 0.42); g.fill();
-    for (let i = 0; i < 9; i++) { const y = y0 + (y1 - y0) * (0.1 + i * 0.1); line(g, [[cx - rx * 0.07 * open, y], [cx + rx * 0.07 * open, y + 1]], 0.8, GLOVE, j, 0.3); }
+    g.fillStyle = INK; g.beginPath(); ell(g, cx, (y0 + y1) / 2 + ry * 0.1, Math.max(1.5, rx * 0.075 * open), (y1 - y0) * 0.42); g.fill();
+    for (let i = 0; i < 9; i++) { const y = y0 + (y1 - y0) * (0.1 + i * 0.1); line(g, [[cx - rx * 0.075 * open, y], [cx + rx * 0.075 * open, y + 1]], 0.9, GLOVE, j, 0.3); }
   }
 }
 

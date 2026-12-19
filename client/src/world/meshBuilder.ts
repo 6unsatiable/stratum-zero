@@ -87,21 +87,25 @@ class GeoBuilder {
     }
   }
 
-  /** Append a transformed copy of a primitive geometry with world-space triplanar-ish UVs. */
-  add(g: THREE.BufferGeometry, pos: Vec3, scale: Vec3, rot: Vec3 = [0, 0, 0], uvScale = 1.5) {
+  /** Append a transformed copy of a primitive geometry with world-space triplanar-ish UVs (or the primitive's native 0..1 UVs when localUv is true). */
+  add(g: THREE.BufferGeometry, pos: Vec3, scale: Vec3, rot: Vec3 = [0, 0, 0], uvScale = 1.5, localUv = false) {
     _q.setFromEuler(_e.set(rot[0], rot[1], rot[2], "YXZ"));
     _m.compose(_p.set(...pos), _q, _s.set(...scale));
     _nm.getNormalMatrix(_m);
-    const gp = g.attributes.position!, gn = g.attributes.normal!;
+    const gp = g.attributes.position!, gn = g.attributes.normal!, gu = localUv ? g.attributes.uv : undefined;
     const base = this.p.length / 3;
     for (let k = 0; k < gp.count; k++) {
       _v.fromBufferAttribute(gp, k).applyMatrix4(_m);
       _n.fromBufferAttribute(gn, k).applyMatrix3(_nm).normalize();
       this.p.push(_v.x, _v.y, _v.z); this.n.push(_n.x, _n.y, _n.z);
-      const ax = Math.abs(_n.x), ay = Math.abs(_n.y), az = Math.abs(_n.z);
-      if (ay >= ax && ay >= az) this.t.push(_v.x / uvScale, _v.z / uvScale);
-      else if (ax >= az) this.t.push(_v.z / uvScale, _v.y / uvScale);
-      else this.t.push(_v.x / uvScale, _v.y / uvScale);
+      if (gu) {
+        this.t.push(gu.getX(k), gu.getY(k));
+      } else {
+        const ax = Math.abs(_n.x), ay = Math.abs(_n.y), az = Math.abs(_n.z);
+        if (ay >= ax && ay >= az) this.t.push(_v.x / uvScale, _v.z / uvScale);
+        else if (ax >= az) this.t.push(_v.z / uvScale, _v.y / uvScale);
+        else this.t.push(_v.x / uvScale, _v.y / uvScale);
+      }
     }
     if (g.index) for (let k = 0; k < g.index.count; k++) this.i.push(base + g.index.getX(k));
     else for (let k = 0; k < gp.count; k++) this.i.push(base + k);
@@ -162,10 +166,10 @@ class MatLib {
       case "rust": mat = this.lam("rust", 0xd0c0b8, {}, false); break;
       case "concrete": mat = this.lam("concrete", 0xcfd4da, {}, false); break;
       case "coal": mat = this.lam("coal", 0xdddddd, {}, false); break;
-      case "crate": mat = this.lam("crate", 0xe8e0d8, {}, false); break;
+      case "crate": mat = this.lam("crate", 0xc8beb4, {}, false); break;
       case "copper": mat = this.lam("copper", 0xffffff, {}, false); break;
       case "hazard": mat = this.lam("hazard", 0xdddddd, {}, false); break;
-      case "dark": mat = this.solid(0x34383e); break;
+      case "dark": mat = this.solid(0x282c32); break;
       case "ore": mat = this.solid(0x2b2b30); break;
       case "tarp": mat = this.solid(0x2c3a33); break;
       case "pit": mat = new THREE.MeshBasicMaterial({ color: 0x000000 }); break;
@@ -215,7 +219,7 @@ class MatLib {
   getMirror() {
     if (!this.mirror) {
       this.mirror = applyPS1(new THREE.MeshPhongMaterial({
-        map: this.tex.get("mirror"), color: 0x6a747c, specular: 0x444a50, shininess: 90, transparent: true, opacity: 0.6, depthWrite: false,
+        map: this.tex.get("mirror"), color: 0x3e464e, specular: 0x262c32, shininess: 65, transparent: true, opacity: 0.45, depthWrite: false,
       }), { breathe: false });
       this.m.set("mirror", this.mirror);
     }
@@ -337,15 +341,15 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
     }
   };
   const faceYaw = (n: Vec3) => Math.atan2(n[0], n[2]); // rotates +Z to point along normal
-  const addBoxAt = (key: MatKey, pos: Vec3, size: Vec3, rot: Vec3 = [0, 0, 0], opts: { shadow?: boolean; order?: number } = {}) =>
-    B(key, pos[0], pos[2], { shadow: opts.shadow ?? true }).add(BOX, pos, size, rot, 1.5);
+  const addBoxAt = (key: MatKey, pos: Vec3, size: Vec3, rot: Vec3 = [0, 0, 0], opts: { shadow?: boolean; order?: number; localUv?: boolean } = {}) =>
+    B(key, pos[0], pos[2], { shadow: opts.shadow ?? true }).add(BOX, pos, size, rot, 1.5, opts.localUv ?? false);
   const addCyl = (key: MatKey, pos: Vec3, r: number, len: number, rot: Vec3 = [0, 0, 0], seg: 6 | 8 = 6, opts: { shadow?: boolean } = {}) =>
     B(key, pos[0], pos[2], { shadow: opts.shadow ?? true }).add(seg === 6 ? CYL6 : CYL8, pos, [r, len, r], rot, 1.5);
   const addRock = (key: MatKey, pos: Vec3, r: number) => {
     B(key, pos[0], pos[2], { shadow: true }).add(ROCK, pos, [r * rnd(0.8, 1.4), r * rnd(0.5, 0.9), r * rnd(0.8, 1.3)], [rnd(0, 6), rnd(0, 6), rnd(0, 0.6)], 1.2);
   };
   const crate = (x: number, y: number, z: number, s = 0.8, yaw = 0) => {
-    addBoxAt("crate", [x, y + s / 2, z], [s, s, s], [0, yaw, 0]);
+    addBoxAt("crate", [x, y + s / 2, z], [s, s, s], [0, yaw, 0], { localUv: true });
     return y + s;
   };
   const barrel = (x: number, z: number, y = 0) => addCyl("rust", [x, y + 0.45, z], 0.34, 0.9, [0, 0, 0], 8);
@@ -411,7 +415,7 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
       const fc = faceCenter(f, 0.2);
       if (band > 0.72) {
         const along = f.side < 2;
-        addCyl("rust", [fc.p[0], 2.9, fc.p[2]], 0.09, C, [along ? 0 : Math.PI / 2, 0, along ? Math.PI / 2 : Math.PI / 2], 8, { shadow: false });
+        addCyl("rust", [fc.p[0], 2.9, fc.p[2]], 0.09, C, [along ? 0 : Math.PI / 2, 0, along ? Math.PI / 2 : 0], 8, { shadow: false });
         if (r() < 0.5) addBoxAt("rust", [fc.p[0], 2.9, fc.p[2]], along ? [0.2, 0.28, 0.28] : [0.28, 0.28, 0.2], [0, 0, 0], { shadow: false });
       }
     }
@@ -454,14 +458,16 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
       const fc = faceCenter(f, 0.14);
       const yaw = faceYaw(fc.n);
       if (r() < 0.07 || (cellAt(f.cx, f.cy) === Cell.Alcove && r() < 0.8)) {
-        addBoxAt("dark", [fc.p[0], 1.5, fc.p[2]], [0.85, 1.1, 0.26], [0, yaw, 0], { shadow: false });
-        const lo: Vec3 = [fc.p[0] + fc.n[0] * 0.14, 1.75, fc.p[2] + fc.n[2] * 0.14];
-        B("lampRed", lo[0], lo[2], { name: "bkGreen", mat: mats.get("screen") }).add(BOX, lo, [0.1, 0.07, 0.06], [0, yaw, 0], 1);
-        B("lampRed", lo[0], lo[2], {}).add(BOX, [lo[0] + fc.u[0] * 0.2, lo[1], lo[2] + fc.u[2] * 0.2], [0.1, 0.07, 0.06], [0, yaw, 0], 1);
-        for (let k = 0; k < 3; k++) addBoxAt("rust", [fc.p[0] + fc.n[0] * 0.15 + fc.u[0] * (k - 1) * 0.22, 1.25, fc.p[2] + fc.n[2] * 0.15 + fc.u[2] * (k - 1) * 0.22], [0.06, 0.28, 0.06], [0, yaw, 0.4 * (k - 1)], { shadow: false });
+        // recessed industrial steel breaker cabinet with outer rust trim so it clearly reads against concrete walls
+        addBoxAt("rust", [fc.p[0] - fc.n[0] * 0.02, 1.5, fc.p[2] - fc.n[2] * 0.02], [0.94, 1.18, 0.22], [0, yaw, 0], { shadow: false });
+        addBoxAt("dark", [fc.p[0] + fc.n[0] * 0.02, 1.5, fc.p[2] + fc.n[2] * 0.02], [0.8, 1.04, 0.24], [0, yaw, 0], { shadow: false });
+        const lo: Vec3 = [fc.p[0] + fc.n[0] * 0.15, 1.78, fc.p[2] + fc.n[2] * 0.15];
+        B("lampRed", lo[0], lo[2], { name: "bkGreen", mat: mats.get("screen") }).add(BOX, [lo[0] - fc.u[0] * 0.16, lo[1], lo[2] - fc.u[2] * 0.16], [0.1, 0.07, 0.05], [0, yaw, 0], 1);
+        B("lampRed", lo[0], lo[2], {}).add(BOX, [lo[0] + fc.u[0] * 0.16, lo[1], lo[2] + fc.u[2] * 0.16], [0.1, 0.07, 0.05], [0, yaw, 0], 1);
+        for (let k = 0; k < 3; k++) addBoxAt("rust", [fc.p[0] + fc.n[0] * 0.16 + fc.u[0] * (k - 1) * 0.2, 1.28, fc.p[2] + fc.n[2] * 0.16 + fc.u[2] * (k - 1) * 0.2], [0.06, 0.22, 0.12], [k === 1 ? -0.35 : 0.35, yaw, 0], { shadow: false });
       } else if (r() < 0.2) { // horizontal conduit
         const along = f.side < 2;
-        addCyl("dark", [fc.p[0] + fc.n[0] * 0.08, 2.7, fc.p[2] + fc.n[2] * 0.08], 0.06, C, [along ? 0 : Math.PI / 2, 0, Math.PI / 2], 6, { shadow: false });
+        addCyl("dark", [fc.p[0] + fc.n[0] * 0.08, 2.7, fc.p[2] + fc.n[2] * 0.08], 0.06, C, [along ? 0 : Math.PI / 2, 0, along ? Math.PI / 2 : 0], 6, { shadow: false });
       }
     }
   }
@@ -552,7 +558,8 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
     B("lampWarm", x, z, { name: "lampWarm" }).add(BOX, [x, H - 0.95, z], [0.22, 0.2, 0.22], [0, 0, 0], 1);
     addBoxAt("dark", [x, H - 0.81, z], [0.34, 0.07, 0.34]); // lamp shade: the bulb reads as a lamp, not a floating tan card
     addBoxAt("dark", [x + 1.4, 0.55, z - 1.4], [0.5, 1.1, 0.4]);
-    B("screen", x, z, { name: "screen", mat: mats.get("screen") }).add(BOX, [x + 1.4, 0.9, z - 1.18], [0.22, 0.12, 0.04], [0, 0, 0], 1);
+    addBoxAt("rust", [x + 1.4, 0.9, z - 1.195], [0.28, 0.18, 0.03], [0, 0, 0], { shadow: false });
+    B("screen", x, z, { name: "screen", mat: mats.get("screen") }).add(BOX, [x + 1.4, 0.9, z - 1.175], [0.22, 0.12, 0.03], [0, 0, 0], 1);
     lamp([x, H - 1.6, z], 0xc9dcff, 20, 16, (t) => 0.9 + 0.1 * Math.sin(t * 17) * (Math.sin(t * 3.1) > 0.8 ? 1 : 0.2));
   }
   // exit lift / freight elevator
