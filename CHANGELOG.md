@@ -5,6 +5,12 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+- Look pass: headlamp is now a resource (new `fx/lightTuning.ts`): below 50% battery the cone narrows, dims and flickers, below 30% a hard 3.5-6 m range cap; spot decay 1.5 gives lit walls a visible falloff; ambient bases lowered (about 4-5).
+- Per-biome 5-stop colour ramps (`fx/biomePalettes.ts`) applied in the existing dither blit (uniforms, no extra pass); `__stratum` debug via `Renderer.setPalette(false)`.
+- Lamp wall: darker wall albedo plus baked top/bottom/edge occlusion in wall textures so lit walls show form.
+
 ## [0.6.1] - 2026-12-19
 
 ### Visuals

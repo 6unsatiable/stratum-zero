@@ -3,6 +3,8 @@ import type { Biome } from "@stratum/shared";
 import { isMobileDevice } from "./device";
 import { quality, AdaptiveScale } from "../fx/quality";
 import { beamState } from "../fx/beamDust";
+import { getLightTuning, effectiveRange } from "../fx/lightTuning";
+import { rampFor, PALETTE_MIX } from "../fx/biomePalettes";
 import { VM_NEAR, VM_FAR, vmFovFor, fovKickAmount, VM_FOV } from "./vmMath";
 
 /**
@@ -115,7 +117,8 @@ export class Headlamp {
   private cookie: THREE.CanvasTexture;
   private on = true;
   private level = 0;
-  private baseIntensity = 330;
+  private baseIntensity = 410;
+  private baseRange = 14;
   private flickerBurst = 0;
   private cold = 0;
   private tint = new THREE.Color("#fff2cc");
@@ -129,12 +132,14 @@ export class Headlamp {
   battery = 1;
   /** 0..1 how dim the battery is (cosmetic, e.g. when collapsing). */
   dim = 0;
+  /** biome id for the tuning table (set by Renderer.applyBiome) */
+  biome: string | undefined;
   /** 1 = full flicker, 0 = steady (reduced-flicker accessibility option) */
   flickerScale = 1;
 
   constructor(shadows: boolean) {
     this.cookie = makeCookie();
-    this.light = new THREE.SpotLight(0xfff2cc, this.baseIntensity, 15, 0.62, 0.75, 1.3);
+    this.light = new THREE.SpotLight(0xfff2cc, this.baseIntensity, 15, 0.62, 0.75, 1.5);
     this.light.map = this.cookie;
     this.light.position.set(0, 0.1, 0.45); // set back from the eye so a wall at arm's length is not a clipped white disc
     this.light.target.position.set(0, 0, -5);
@@ -154,8 +159,8 @@ export class Headlamp {
   /** Headlamp upgrade level (0..4): extends range and brightness. */
   setUpgradeLevel(level: number) {
     this.level = THREE.MathUtils.clamp(level, 0, 4);
-    this.light.distance = 14 + this.level * 3.2;
-    this.baseIntensity = 330 + this.level * 58;
+    this.baseRange = 14 + this.level * 3.2;
+    this.baseIntensity = 410 + this.level * 70; // decay 1.5 (was 1.3): lit walls show a falloff curve, compensated near the lamp
   }
   /** Trait hypervigilant: +25% cone. */
   setConeScale(m: number) { this.widthMul = m; }
@@ -184,10 +189,13 @@ export class Headlamp {
     k *= 1 - this.dim * 0.6;
     if (this.black > 0) { this.black = Math.max(0, this.black - dt); k *= this.flickerScale < 1 ? 0.04 : (this.black < 0.25 && Math.sin(this.t * 60) > 0 ? 0.25 : 0); }
     else if (this.recover < 1) { this.recover = Math.min(1, this.recover + dt / 6); k *= this.recoverFloor + (1 - this.recoverFloor) * this.recover; }
-    if (this.battery < 0.2) { k *= 0.55 + 0.45 * this.battery / 0.2; if (this.flickerScale > 0 && Math.sin(this.t * 11) * Math.sin(this.t * 3.1) > 0.85) k *= 0.3; }
+    const lt = getLightTuning(this.biome, this.battery);
+    k *= lt.intensityMul;
+    if (lt.flicker > 0 && this.flickerScale > 0 && Math.sin(this.t * 11) * Math.sin(this.t * 3.1) > 0.97 - lt.flicker * 0.12) k *= 1 - 0.7 * this.flickerScale;
+    this.light.distance = effectiveRange(this.baseRange, this.biome, this.battery);
     // psychosis: cone narrows 0.62 -> 0.45 and goes cold below 35 lucidity
     const psy = Math.max(0, Math.min(1, (0.35 - lucidity01) / 0.35));
-    this.light.angle = 0.62 * this.widthMul * (1 - psy * 0.27);
+    this.light.angle = 0.62 * this.widthMul * (1 - psy * 0.27) * lt.angleMul;
     this.light.intensity = this.baseIntensity * k;
     this.light.color.copy(this.tint).lerp(COLD_TINT, Math.max(this.cold, psy * 0.5));
     if (this.red > 0) this.light.color.lerp(RED, this.red * 0.7);
@@ -214,6 +222,8 @@ uniform float uLevels;
 uniform float uDither;  // 0 = flat posterise, 1 = full Bayer
 uniform float uFlash;   // 0..1 white/hurt flash
 uniform vec3 uFlashColor;
+uniform vec3 uRamp[5]; // biome colour ramp (dark->light)
+uniform float uPalMix;  // 0 = off (debug compare)
 uniform float uInk;     // whisperer lock-on: ink creeping from the edges
 
 float bayer4(vec2 p){
@@ -277,6 +287,15 @@ void main(){
   float h1 = step(0.5, fract((hp.x + hp.y) * 0.25 + floor(uTime * 6.0) * 0.17));
   float h2 = step(0.5, fract((hp.x - hp.y) * 0.25 + 0.31));
   col *= 1.0 - (smoothstep(0.34, 0.08, lm) * 0.22 * h1 + smoothstep(0.14, 0.02, lm) * 0.18 * h2);
+  // biome palette: remap hue through a 5-stop ramp, keeping luminance
+  if (uPalMix > 0.001) {
+    float pl = clamp(dot(col, vec3(0.333)) * 2.4, 0.0, 1.0) * 4.0;
+    int pi = int(min(floor(pl), 3.0));
+    vec3 pa = uRamp[0], pb = uRamp[1];
+    if (pi == 1) { pa = uRamp[1]; pb = uRamp[2]; } else if (pi == 2) { pa = uRamp[2]; pb = uRamp[3]; } else if (pi == 3) { pa = uRamp[3]; pb = uRamp[4]; }
+    vec3 pc = mix(pa, pb, pl - float(pi));
+    col = mix(col, pc / max(dot(pc, vec3(0.333)), 0.02) * dot(col, vec3(0.333)), uPalMix);
+  }
   // 4x4 Bayer ordered dither, quantised to a gritty palette
   float b = bayer4(floor(uv * uRes));
   col = floor(col * uLevels + mix(0.5, b, uDither)) / uLevels;
@@ -367,6 +386,7 @@ export class Renderer {
         uRes: { value: new THREE.Vector2(2, 2) },
         uTime: { value: 0 }, uIns: { value: 0 }, uBlur: { value: 0 }, uBreath: { value: 0 },
         uLevels: { value: this.gradeLevels }, uDither: { value: 1 }, uFlash: { value: 0 }, uInk: { value: 0 }, uFlashColor: { value: this.flashColor },
+        uRamp: { value: rampFor(undefined).map((h) => new THREE.Color(h)) }, uPalMix: { value: PALETTE_MIX },
       },
     });
     this.blitScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.blitMat));
@@ -459,6 +479,13 @@ export class Renderer {
   }
   private sceneRef?: THREE.Scene; private ambient0 = new THREE.Color();
   private fogBase0 = 0.09;
+  private palette = rampFor(undefined);
+  /** Debug: compare biome palettes. `globalThis.__stratumPalette(false)` in the console turns the ramp off. */
+  paletteOn = true;
+  setPalette(on: boolean) { this.paletteOn = on; this.syncPalette(); }
+  private syncPalette() {
+    const u = this.blitMat.uniforms; (u.uRamp!.value as THREE.Color[]).forEach((c, i) => c.set(this.palette[i]!)); u.uPalMix!.value = this.paletteOn ? PALETTE_MIX : 0;
+  }
   private applyAmbient() {
     // Cozy: untouched. Standard: -38% from floor 3. Grim: -45% from floor 3 and -60% by floor 5. Readability floor 0.4.
     const deep = this.floorN >= 3, d5 = THREE.MathUtils.clamp((this.floorN - 3) / 2, 0, 1);
@@ -476,12 +503,13 @@ export class Renderer {
       scribble_core: { fog: 0.108, color: 0x0a0a0a, amb: 0x363636, ambI: 5.0 },
     };
     const c = cfg[biome] ?? cfg.timber_shafts!;
-    this.fogBase = c.fog; this.fogBase0 = c.fog; this.ambBase = c.ambI; this.theme = null;
+    this.lamp.biome = biome; this.palette = rampFor(biome); this.syncPalette();
+    this.fogBase = c.fog; this.fogBase0 = c.fog; this.ambBase = getLightTuning(biome, 1).ambBase; this.theme = null;
     this.fog = new THREE.FogExp2(c.color, c.fog);
     scene.fog = this.fog;
     scene.background = new THREE.Color(c.color);
     this.ambient.color.set(c.amb); this.ambient0.set(c.amb); this.sceneRef = scene;
-    this.ambient.intensity = c.ambI; this.ambColor.copy(this.ambient.color); this.fogColor.set(c.color); this.applyAmbient();
+    this.ambient.intensity = this.ambBase; this.ambColor.copy(this.ambient.color); this.fogColor.set(c.color); this.applyAmbient();
     if (!this.ambient.parent) scene.add(this.ambient);
   }
 
