@@ -933,6 +933,11 @@ export class Game {
     else if (m.kind === "mon_death") soul.emit({ k: "kill" });
     else if (m.kind === "radio" && isRadioId(m.text)) soul.emit({ k: "radio", id: m.text });
     else if (m.kind === "flash" && m.text === "clasp") soul.emit({ k: "clasp" });
+    else if (m.kind === "grounded") soul.emit({ k: "grounded" });
+    else if (m.kind === "verified" && pos) { // Truth Dividend: a confirmed real threat stays marked for the squad
+      const ms = m.value ?? 8000; soul.emit({ k: "verified", ms });
+      this.pings.push({ id: `vf${performance.now()}`, label: "verified", pos, until: performance.now() + ms, kind: "reality" }); this.audio.playFx("flash", pos);
+    }
     if (m.kind === "hurt" && m.text !== "bleed") this.shell.pad.rumble(clamp((m.value ?? 10) / 40, 0.25, 1), 180);
     if (m.kind === "den_tell" && pos && (m.value ?? 0) > 0) this.audio.joltTell(pos, clamp(1 - (m.value ?? 0) / 6000, 0, 1)); // den scratching + held breath (silent under Scares: Off)
     dispatchFx(m, this.fxEnv(), d);
@@ -940,7 +945,7 @@ export class Game {
 
   private onRunEnd(m: Extract<ServerMsg, { t: "run_end" }>) {
     if (this.mode === "ended") return;
-    soul.emit({ k: "run_end", cause: m.reason });
+    soul.emit({ k: "run_end", cause: m.reason }); this.tracker.noteRunStats(m.stats);
     this.mode = "ended";
     const extracted = m.reason === "extract";
     if (!this.cashApplied) { this.cashApplied = true; if (!account.loggedIn) meta.recordRun({ extracted, floor: m.floor, earned: m.earned }); } // accounts: the server folds the run into the persisted career

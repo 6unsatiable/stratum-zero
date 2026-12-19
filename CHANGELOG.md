@@ -12,6 +12,10 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - Server: honest, public `radio` fx (floor open, collapse 50/25/10 percent, Foreman loose, blackout; one per floor, no positions, no private data) and `pausedBy` on the pause broadcast (who stopped the room, for the "someone stopped for you" caption).
 - Copy lint `shared/soulCopy.test.ts` (banned words from the tone bible, word limits, unique ids, second-person intrusive lines) runs in `npm run test -w shared`; new tests `shared/soulEvents.test.ts`, `client/src/game/soul.test.ts`, `server/test/soul.ts`.
 
+### Gameplay (Truth Dividend, Soul A8)
+- Truth Dividend: a Reality Check that dissolves a hallucination now pays. Everyone who took part is Grounded for 2 s (stamina recovers at once, three times faster, and the lamp holds its charge), with a private `grounded` cue to exactly those players. A check that confirms a real threat marks it for the whole squad for 8 s (`verified`; it is a shared fact, no private entity or id is ever on the wire). A lone check on a private hallucination still proves nothing and pays nothing. The 40 s clasp pair cooldown is unchanged, and clasped teammates now carry a per-pair handprint flag (`hand`) in the snapshot for the pip glow.
+- New superlative "The Anchor" (most lies dissolved for teammates) and run counters `fakesTotal` / `fakesSpotted` / `anchored`, delivered with the run summary stats.
+
 ## [0.8.0] - 2026-12-19
 
 Gemini authored the rank-recap, impact-audio, blackout-foreman, loot-contracts and dread-card-art work (branches merged and reviewed by Claude).

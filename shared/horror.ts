@@ -46,6 +46,14 @@ export function flinchMs(damage: number, maxHp: number): number {
 
 export const NOISE = { clang: 8, backstabMult: 0.5, backstabDmgMult: 2 } as const;
 
+/** Truth Dividend (docs/SOUL_PLAN.md A8): what a verified Reality Check pays. */
+export const TRUTH = {
+  /** Grounded after a dissolved fake: stamina regen has no delay and runs x regenMult, the lamp holds its charge */
+  groundedMs: 2000, regenMult: 3,
+  /** a confirmed real shared threat stays marked for the whole squad this long */
+  verifiedMs: 8000,
+} as const;
+
 export const PACING = {
   relaxMsMin: 60_000, relaxMsMax: 90_000,
   peakMs: 25_000,

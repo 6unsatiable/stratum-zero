@@ -42,6 +42,7 @@ check(lineMatches(line({ when: { party: "party" } }), pick, ctx({ soloOrParty: "
 check(lineMatches(line({ on: "collapse", when: { pctMax: 25 } }), { k: "collapse", pct: 25 }, ctx()) && !lineMatches(line({ on: "collapse", when: { pctMax: 25 } }), { k: "collapse", pct: 50 }, ctx()), "collapse pct condition");
 check(lineMatches(line({ on: "radio", when: { radioId: ["blackout"] } }), { k: "radio", id: "blackout" }, ctx()) && !lineMatches(line({ on: "radio", when: { radioId: ["blackout"] } }), { k: "radio", id: "floor_open" }, ctx()), "radio id condition");
 check(!lineMatches(line({ when: { theme: ["flooded"] } }), pick, ctx({ theme: "dry" })), "theme condition");
+check(lineMatches(line({ on: "paused", when: { self: false } }), { k: "paused", by: "A", self: false }, ctx()) && !lineMatches(line({ on: "paused", when: { self: false } }), { k: "paused", by: "A", self: true }, ctx()), "paused self condition");
 check(fillText("{by} stopped for you.", { k: "paused", by: "Sam", self: false }) === "Sam stopped for you." && fillText("{name}?", { k: "teammate_down", name: "Dobbs" }) === "Dobbs?", "placeholders are filled");
 check(fillText("{by}", { k: "kill" }) === "Someone", "a missing name falls back to Someone");
 

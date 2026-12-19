@@ -227,6 +227,11 @@ async function main() {
   await waitFor(() => b.results.length > nB && a.results.length > nA + 1, 2000, "dissolve results");
   check(b.results[b.results.length - 1]!.outcome === "dissolved", "teammate (lucidity>=50) dissolves the hallucination");
   check(a.results[a.results.length - 1]!.outcome === "dissolved", "owner also receives 'dissolved'");
+  // Truth Dividend (A8): Grounded is a private cue to the people in the check, carries no position, and a lone/unproven check pays nothing
+  await waitFor(() => a.fx.some((f) => f.kind === "grounded") && b.fx.some((f) => f.kind === "grounded"), 2000, "grounded fx");
+  check(a.fx.filter((f) => f.kind === "grounded").length === 1 && b.fx.filter((f) => f.kind === "grounded").length === 1, "A8: owner and verifier each get exactly one grounded fx");
+  check([...a.fx, ...b.fx].filter((f) => f.kind === "grounded").every((f) => !f.pos && !f.text), "A8: grounded carries no position, id or text");
+  check(![...a.fx, ...b.fx].some((f) => f.kind === "verified"), "A8: a dissolved private fake never produces a squad-wide verified mark");
   st = await api("state", {});
   const lucAfter = st.players.find((p: Json) => p.id === a.id).lucidity as number;
   check(Math.abs(lucAfter - lucBefore - 8) < 0.01, `owner restored +8 lucidity (${lucBefore} -> ${lucAfter})`);

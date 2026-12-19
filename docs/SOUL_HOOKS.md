@@ -47,7 +47,7 @@ Radio ids (`RADIO_IDS`): `floor_open`, `collapse_half`, `collapse_quarter`, `col
 ## How to add a line
 1. Pick the table: `BARKS` (Wren and intrusive), `DISPATCH_LINES` (radio), `BANTER` (crew/trait), `MEMOS`, `EPITAPHS`, `TIPS`, `MICROCOPY`.
 2. Append one object. For a bark: `{ id: "bark_<unique>", text, reg: "wren" | "intrusive" | "radio" | "crew", on: "<event>" | ["<event>", ...], when?: {...}, soothing?, lie?, weight?, cooldownMs?, ms? }`.
-   - `when` fields (all optional, all must hold): `lucidityMin/Max`, `band`, `theme`, `floorMin/Max`, `party: "solo"|"party"`, `nearbyMin/Max`, `rarity` (pickup), `pctMax` (collapse), `cause` (run_end), `radioId` (radio).
+   - `when` fields (all optional, all must hold): `lucidityMin/Max`, `band`, `theme`, `floorMin/Max`, `party: "solo"|"party"`, `nearbyMin/Max`, `rarity` (pickup), `pctMax` (collapse), `cause` (run_end), `radioId` (radio), `self` (paused: true = you paused).
    - `{by}` / `{name}` in `text` is replaced by the pauser / downed teammate (falls back to "Someone").
 3. Rules (the lint enforces them): ids unique across ALL tables; barks, radio, banter <= 12 words; memos and epitaphs <= 30; tips and microcopy <= 20; none of the banned words (crazy, mad, psycho, insane, lunatic, nuts, schizo, deranged, "in your head", "not real" at a person, slurs); every `reg: "intrusive"` line is second person; Wren lines are first person.
 4. Run `npm run test -w shared` (and `SOUL_STRICT=1 npx tsx shared/soulCopy.test.ts` for the 20-lines-per-register bar; when the tables are full change `MIN_PER_REGISTER` in `shared/soulCopy.test.ts` to the strict values).

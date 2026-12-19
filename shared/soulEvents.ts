@@ -136,6 +136,7 @@ export interface BarkWhen {
   /** collapse: matches when ev.pct <= pctMax */ pctMax?: number;
   /** run_end */ cause?: RunEndCause[];
   /** radio */ radioId?: RadioId[];
+  /** paused: true = you paused, false = a teammate paused */ self?: boolean;
   /** teammates within 12 m: at least / at most */ nearbyMin?: number; nearbyMax?: number;
 }
 export interface BarkLine {
@@ -186,6 +187,7 @@ export function lineMatches(line: BarkLine, ev: SoulEvent, ctx: SoulCtx): boolea
   if (w.pctMax !== undefined && (ev.k !== "collapse" || ev.pct > w.pctMax)) return false;
   if (w.cause && (ev.k !== "run_end" || !w.cause.includes(ev.cause))) return false;
   if (w.radioId && (ev.k !== "radio" || !w.radioId.includes(ev.id))) return false;
+  if (w.self !== undefined && (ev.k !== "paused" || ev.self !== w.self)) return false;
   return true;
 }
 

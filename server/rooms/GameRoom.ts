@@ -5,7 +5,7 @@ import {
   hasLineOfSight, isFinalFloor, needsBreaker, pushMultiplier, solidAt, spawnWorldPos, stepPlayer, tuningFor, worldToCell, CARD_BY_ID, CARD_DRAFT_MS, offerCards, themeFor, MAX_TIER,
   DEFAULT_MUTATOR_FLAGS, epochFor, epochRules, mutatorFlagsFor, type EpochRules, type FloorTuning, mutatorScoreMult, profileRank,
   type ClientMsg, type MutatorFlags, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunMode, type RunPhase, type ServerMsg, type Vec3,
-  inSafeZone, midrunSafeCells, packHasLoot, type ItemView, type Room,
+  inSafeZone, midrunSafeCells, packHasLoot, type ItemView, type Room, TRUTH,
 } from "@stratum/shared";
 import {
   EMPTY_SLOT, carriedValue, createPlayer, packCapFor, pingRange, resetPlayerForRun, round2, sprintCostMult, staminaRegenMult,
@@ -27,6 +27,7 @@ import { OccupantSystem } from "../systems/occupant";
 import { MidrunRuntime } from "../systems/midrun";
 import { RoomPause } from "../systems/roomPause";
 import { SoulHook } from "../systems/soulHook";
+import { ClaspRing } from "../systems/clasp";
 import { resolveRunMutators, roomTuning, startMutators, tickMutators } from "../systems/mutatorRuntime";
 import { endFloorEvolution, evoInfoFor, prepareFloorEvolution, resetEvolution, sampleEvolution } from "../systems/evolution";
 import { runRewardsFor, setLoadout } from "../accounts/progression";
@@ -472,13 +473,11 @@ export class GameRoom {
   }
 
   /** Handshake: +6 lucidity each, a 60s verified ring (mimics can't wear a verified mate), 40s cooldown per pair. */
-  private claspCooldown = new Map<string, number>();
-  private pairKey(a: Player, b: Player) { return a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`; }
-  private claspReady(a: Player, b: Player) { return this.tick >= (this.claspCooldown.get(this.pairKey(a, b)) ?? 0); }
+  private readonly claspRing = new ClaspRing();
+  private claspReady(a: Player, b: Player) { return this.claspRing.ready(a.id, b.id, this.tick); }
   private clasp(a: Player, b: Player) {
     if (!this.claspReady(a, b) || b.state !== "alive") return;
-    this.claspCooldown.set(this.pairKey(a, b), this.tick + Math.ceil(40_000 / TICK_MS));
-    const until = this.pause.gameNow() + 60_000; // game clock: paused time does not burn the ring
+    const until = this.claspRing.start(a.id, b.id, this.tick, this.pause.gameNow()); // game clock: paused time does not burn the ring
     for (const q of [a, b]) {
       q.verifiedUntil = until; q.lucidity = Math.min(100, q.lucidity + 6);
       q.stats.clasps = (q.stats.clasps ?? 0) + 1;
@@ -857,7 +856,7 @@ export class GameRoom {
     this.tick++;
     for (const q of this.players.values()) {
       q.noiseNow *= 0.9; if (q.noiseNow < 0.05) q.noiseNow = 0;
-      if (q.headlamp && q.state === "alive") q.lamp = Math.max(0, q.lamp - TICK_MS / (7 * 60_000));
+      if (q.headlamp && q.state === "alive" && this.tick >= q.groundedUntilTick) q.lamp = Math.max(0, q.lamp - TICK_MS / (7 * 60_000)); // Grounded (Truth Dividend): the lamp holds its charge
     }
     if (!this.housekeep(Date.now())) return;
     if (this.phase !== "run") return;
@@ -942,8 +941,10 @@ export class GameRoom {
   }
 
   private regenStamina(p: Player, dt: number) {
+    const grounded = this.tick < p.groundedUntilTick; // Truth Dividend: no regen delay and triple regen while Grounded
+    if (grounded) p.staminaDelayMs = 0;
     if (p.staminaDelayMs > 0) { p.staminaDelayMs -= dt * 1000; return; }
-    p.stamina = Math.min(100, p.stamina + 15 * dt * staminaRegenMult(p));
+    p.stamina = Math.min(100, p.stamina + 15 * dt * staminaRegenMult(p) * (grounded ? TRUTH.regenMult : 1));
     if (p.exhausted && p.stamina >= 25) p.exhausted = false;
   }
 
@@ -1017,6 +1018,7 @@ export class GameRoom {
       if (held) pl.held = held;
       const dist = this.lucidity.distortionFor(p, o);
       if (dist !== undefined) pl.distortion = dist;
+      if (this.claspRing.handprint(p.id, o.id, this.pause.gameNow())) pl.hand = 1; // A8: only the two who clasped see the handprint
       others.push(pl);
     }
     const snap: SnapshotMsg = {
