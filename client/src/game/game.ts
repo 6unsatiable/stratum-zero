@@ -8,7 +8,7 @@ import {
 import { Renderer, ps1Uniforms } from "../engine/renderer";
 import { Input, setItemIconResolver, type InputState } from "../engine/input";
 import { Prediction } from "../engine/prediction";
-import { enterFullscreen, installFullscreen, autoFullscreen } from "../engine/fullscreen";
+import { enterFullscreen, installFullscreen, autoFullscreen, setFullscreenNotice } from "../engine/fullscreen";
 import { Interpolator } from "../engine/interpolation";
 import { AudioEngine } from "../engine/audio";
 import { EnemyAudio } from "../audio/enemies";
@@ -221,6 +221,7 @@ export class Game {
     this.camera = this.renderer.createCamera();
     this.input = new Input({ element: canvas });
     this.audio.attachUnlock();
+    setFullscreenNotice((m) => this.hud.notice(m, "info"));
     installFullscreen(() => this.mode !== "hub" || this.joining || !!this.roomCode);
     setItemIconResolver(itemIconHtml);
     this.mirrors = new MirrorRig(this.scene);
@@ -887,6 +888,11 @@ export class Game {
       if (this.mode === "run") this.hud.notice(st.muted ? "Audio muted (M)" : "Audio on", "good");
     }
     if (this.mode === "run") {
+      // E closes panels too: the browser's native Esc (pointer-lock exit / fullscreen exit) is not always ours to use.
+      if (e.code === "KeyE" && !e.repeat && !this.pause.visible && !this.modal.isOpen) {
+        if (this.trade.noteOpen) { this.trade.hideNote(); return; }
+        if (this.trade.isOpen && !this.uiBlock) { this.net.trade("close"); return; }
+      }
       if (e.code === "Escape" && this.trade.noteOpen && !this.pause.visible && !this.modal.isOpen) { this.trade.hideNote(); return; }
       if (e.code === "Escape" && this.pause.visible && !this.modal.isOpen) { this.resume(); return; }
       if (this.trade.isOpen && !this.uiBlock && !e.repeat) {

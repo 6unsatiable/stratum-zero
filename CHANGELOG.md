@@ -5,6 +5,10 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+- Fixed: Esc no longer drops the game out of fullscreen on Chromium (keyboard lock on Esc, released when fullscreen ends); E now also closes trade/bench/altar/note panels; hint shown when fullscreen is lost mid-run; one-time tip on browsers without keyboard lock.
+
 ## [0.7.0] - 2026-12-19
 
 Gemini authored the phone-bugs, hud-calm and combat-feedback work (branches merged and reviewed by Claude).
