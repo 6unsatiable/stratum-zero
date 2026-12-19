@@ -261,7 +261,7 @@ export class Hud {
     const showP = !!p && s.state === "alive";
     this.setClass("pr", this.promptEl, "hidden", !showP || this.mobile);
     if (showP) {
-      const progress = /^(Applying|Stabilising)/.test(p);
+      const progress = /^(Applying|Stabilising)|: (Break \(pickaxe\)|needs a pickaxe)$/.test(p); // status/hint lines: no [E] badge
       this.setText("pt", this.promptEl.querySelector(".pt") as HTMLElement, p);
       this.setClass("pk", this.promptEl, "progress", progress);
     }

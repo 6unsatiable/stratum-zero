@@ -649,11 +649,25 @@ export class GameRoom {
     return null;
   }
 
+  /** Prompt for a breakable blocker (barricade, rubble, cracked wall) the player is standing next to; "" when none is close. */
+  private blockerHint(p: Player): string {
+    const near = (cx: number, cy: number) => {
+      const minX = cx * CELL_SIZE, minZ = cy * CELL_SIZE;
+      return Math.hypot(Math.max(minX, Math.min(p.x, minX + CELL_SIZE)) - p.x, Math.max(minZ, Math.min(p.z, minZ + CELL_SIZE)) - p.z) < 2.4;
+    };
+    let what = "";
+    for (const b of this.barricades.values()) if (near(b.cx, b.cy)) { what = "Barricade"; break; }
+    if (!what) what = this.world.blockerNear(near);
+    if (!what) return "";
+    const has = p.hotbar.some((s) => (s.itemId === "pickaxe" || s.itemId === "sledgehammer") && s.count > 0);
+    return has ? `${what}: Break (pickaxe)` : `${what}: needs a pickaxe`;
+  }
+
   private promptFor(p: Player): string {
     if (p.state !== "alive") return "";
     if (p.channel) return p.channel.kind === "medkit" ? "Applying med kit..." : "Stabilising...";
     const t = this.findInteract(p);
-    if (!t) return "";
+    if (!t) return this.blockerHint(p);
     if (t.kind === "item") return promptForItem(t.item);
     if (t.kind === "revive") return `Revive ${t.target.name}`;
     if (t.kind === "clasp") return `Clasp hands with ${t.target.name}`;

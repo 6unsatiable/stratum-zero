@@ -48,7 +48,12 @@ function weightedPick<T>(rng: Rng, entries: Array<[T, number]>): T {
 
 function placeBarricades(level: Level, rng: Rng, floor: number): Barricade[] {
   const doorRooms = new Set(level.features?.doorRooms ?? []);
-  const lootRooms = level.rooms.map((r, i) => ({ r, i })).filter((q) => q.r.kind === "loot" && !doorRooms.has(q.i));
+  // a barricade needs a pickaxe: never wall off a room that holds a key, fuse or the breaker panel (the run could soft-lock)
+  const f = level.features;
+  const required: Array<[number, number]> = [...(f?.keys ?? []).map((k) => [k.cx, k.cy] as [number, number]), ...(f?.fuses ?? []).map((k) => [k.cx, k.cy] as [number, number])];
+  if (f?.panel) required.push([f.panel.cx, f.panel.cy]);
+  const holdsRequired = (r: Level["rooms"][number]) => required.some(([x, y]) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
+  const lootRooms = level.rooms.map((r, i) => ({ r, i })).filter((q) => q.r.kind === "loot" && !doorRooms.has(q.i) && !holdsRequired(q.r));
   const want = floor >= 3 ? 2 : 1;
   // locked doors are already sealing their rooms: start from that state so connectivity checks stay honest
   const blockedCells = new Set<number>((level.features?.doors ?? []).map((d) => d.cy * level.w + d.cx));
@@ -99,7 +104,10 @@ export function populateFloor(level: Level, runSeed: number, floor: number, tuni
     }
   });
 
+  // tools/loot never spawn inside a doorway, barricade or cracked wall (they would be buried in a solid-looking blocker)
+  const blockedCell = new Set<number>([...barricades.map((b) => b.cy * level.w + b.cx), ...(level.features?.doors ?? []).map((d) => d.cy * level.w + d.cx), ...(level.features?.secrets ?? []).map((s) => s.cy * level.w + s.cx)]);
   const placeTool = (cx: number, cy: number) => {
+    if (blockedCell.has(cy * level.w + cx)) return;
     const [itemId, , [lo, hi]] = weightedPick(rng, TOOL_WEIGHTS.filter((t) => t[3] <= floor).map((t) => [t, t[1]] as [typeof t, number]));
     items.push({
       id: nid("t"), itemId, kind: "tool", count: rngInt(rng, lo, hi),
@@ -113,7 +121,7 @@ export function populateFloor(level: Level, runSeed: number, floor: number, tuni
   const corridor: Array<[number, number]> = [];
   for (let y = 0; y < level.h; y++) for (let x = 0; x < level.w; x++) {
     const i = y * level.w + x;
-    if (level.cells[i] === Cell.Floor && dist[i]! >= 4) corridor.push([x, y]);
+    if (level.cells[i] === Cell.Floor && dist[i]! >= 4 && !blockedCell.has(i)) corridor.push([x, y]);
   }
   rngShuffle(rng, corridor);
   const extra = rngInt(rng, 1, 2);

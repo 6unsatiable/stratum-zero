@@ -174,6 +174,7 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
       return out(200, {
         floor: room.floor, mode: room.mode, seed: room.runSeed,
         ore: [...w.ore.values()].map((o) => ({ id: o.v.id, hp: o.hp, tier: o.v.tier, cx: o.v.cx, cy: o.v.cy, ...(({ x, z }) => ({ x, z }))(veinWorld(o.v)), px: (o.v.cx + 0.5) * CELL_SIZE, pz: (o.v.cy + 0.5) * CELL_SIZE })),
+        barricades: [...room.barricades.values()].map((b) => ({ id: b.id, hp: b.hp, ...cc(b.cx, b.cy) })),
         doors: [...w.doors.values()].map((d) => ({ id: d.id, lock: d.lock, ...cc(d.cx, d.cy) })),
         cracks: [...w.cracks].map(([k, c]) => ({ id: c.id, hp: c.hp, ...cell(k) })),
         rubble: [...w.rubble].map(([k, r]) => ({ id: r.id, hp: r.hp, ...cell(k) })),
