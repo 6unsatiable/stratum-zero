@@ -15,7 +15,8 @@ import { buildMods, ELITE } from "../systems/mutations";
  *   GET /__test/clear?room                           -> remove every private entity
  *   GET /__test/watch?room&player[&ticks=40]         -> pocket watch active for N ticks
  *   GET /__test/teleport?room&player&x&z&yaw         -> place a player
- *   GET /__test/scare?room&player[&dud=1]            -> arm the nearest den, open the pacing gate, stand the player in front of it
+ *   GET /__test/scare?room&player[&dud=1&skip=N]            -> arm the nearest den, open the pacing gate, stand the player in front of it
+ *   GET /__test/occ?room                              -> armed dens, their state, and the gate reason currently blocking a jolt
  *   GET /__test/hp?room&player&value                 -> set hp (0 downs the player through the normal damage path)
  *   GET /__test/give?room&player&item[&count]        -> loot into the pack / tool into the hotbar
  *   GET /__test/collapse?room&ms                     -> set the remaining collapse timer (ms)
@@ -100,8 +101,12 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
     case "scare": {
       const p = player("player");
       if (!p) return out(404, { error: "no player" });
-      const r = room.occupant.forceScareForTest(p, q("dud") === "1");
+      const r = room.occupant.forceScareForTest(p, q("dud") === "1", num("skip", 0));
       return r ? out(200, r) : out(404, { error: "no den" });
+    }
+    case "occ": { // armed dens + the gate reason that currently blocks a jolt at (x, z)
+      const dens = room.occupant.armedDens();
+      return out(200, { dens, gate: dens.map((d) => room.occupant.gateReason(d.x, d.z)), fired: room.occupant.firedThisRun, tick: room.tick, dbg: (room.occupant as unknown as { armed: Array<{ holdUntil: number; tells: number; tellLeft: number }> }).armed.map((a) => ({ hold: a.holdUntil, tells: a.tells, left: a.tellLeft })), pw: [...room.players.values()].map((p) => ({ st: p.state, x: p.x, z: p.z, yaw: p.yaw, sp: p.scarePref })) });
     }
     case "teleport": {
       const p = player("player");

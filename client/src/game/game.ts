@@ -607,6 +607,7 @@ export class Game {
 
   private onFloorInit(m: Extract<ServerMsg, { t: "floor_init" }>) {
     this.cardDraft.hide();
+    this.shell.toasts.holdFor(5000); // the floor card owns the centre of the screen for ~4.6 s; mark/journal toasts wait their turn
     const first = this.mode !== "run";
     if (first) {
       this.cashApplied = false;

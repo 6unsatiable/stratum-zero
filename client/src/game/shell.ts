@@ -271,6 +271,8 @@ export class Shell {
 
   // ───────── notices ─────────
   private onNotice(n: UnlockNotice) {
+    this.toasts.drop = () => this.recap.visible || this.endScreen.visible;
+    this.toasts.hold = () => this.screens.isActive
     this.toasts.show(n);
   }
   /** server pushes (achievement / bestiary / chat) are accepted structurally */

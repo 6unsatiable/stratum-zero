@@ -137,14 +137,14 @@ export class OccupantSystem {
   /** Test hook: arm an explicit den (bypasses the roll and the path rules; every runtime gate still applies). */
   armForTest(den: Den, opts: { dud?: boolean } = {}): void { this.arm(den, !!opts.dud); }
   /** Test hook (STRATUM_TEST only): arm the nearest locker/vent den to the player, clear the squad-level gates, and stand the player 1.9 m in front of it facing it. */
-  forceScareForTest(p: Player, dud = false): { den: number; x: number; z: number } | null {
+  forceScareForTest(p: Player, dud = false, skip = 0): { den: number; x: number; z: number } | null {
     const room = this.room;
     const dens = computeDens(room.level).filter((d) => d.kind === "locker" || d.kind === "vent");
     if (!dens.length) return null;
     dens.sort((a, b) => Math.hypot((a.cx + 0.5) * CELL_SIZE - p.x, (a.cy + 0.5) * CELL_SIZE - p.z) - Math.hypot((b.cx + 0.5) * CELL_SIZE - p.x, (b.cy + 0.5) * CELL_SIZE - p.z));
-    const den = dens[0]!;
+    const den = dens[Math.min(skip, dens.length - 1)]!;
     this.armForTest(den, { dud });
-    this.lastSquadTick = -1e9; this.lastDisturbTick = -1e9; this.runFired = 0;
+    this.lastSquadTick = -1e9; this.lastDisturbTick = -1e9; this.runFired = 0; p.lastDamageTick = -1e9; p.lastJoltTick = -1e9;
     room.director.testOpenJoltWindow();
     const x = (den.cx + 0.5) * CELL_SIZE, z = (den.cy + 0.5) * CELL_SIZE;
     p.x = x - Math.sin(den.face) * 3.2; p.z = z - Math.cos(den.face) * 3.2; p.yaw = Math.atan2(-(x - p.x), -(z - p.z));

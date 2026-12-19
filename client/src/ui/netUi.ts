@@ -94,7 +94,27 @@ export class Confirm {
 /** Stacked unlock toasts: new creature met, mine log recovered, achievement earned. */
 export class UnlockToasts {
   readonly el = h("div", { class: "unlocks" });
+  /** true = something else owns the centre of the screen (floor card, run recap): hold toasts back until it is gone */
+  hold: () => boolean = () => false;
+  /** true = the run recap / end screen is up and lists these anyway: drop queued toasts */
+  drop: () => boolean = () => false;
+  private holdUntil = 0;
+  private queue: UnlockNotice[] = [];
+  holdFor(ms: number) { this.holdUntil = performance.now() + ms; }
+  private timer = 0;
   show(n: UnlockNotice) {
+    this.queue.push(n);
+    if (!this.timer) this.pump();
+  }
+  private pump = () => {
+    this.timer = 0;
+    if (this.drop()) this.queue.length = 0;
+    if (!this.queue.length) return;
+    if (performance.now() < this.holdUntil || this.hold()) { this.timer = window.setTimeout(this.pump, 400); return; }
+    this.add(this.queue.shift()!);
+    if (this.queue.length) this.timer = window.setTimeout(this.pump, 700);
+  };
+  private add(n: UnlockNotice) {
     const [k, t, s] = n.kind === "achievement" ? ["MARK EARNED", n.name, n.desc] : n.kind === "beast" ? ["NEW JOURNAL ENTRY", n.name, "Added to the Bestiary"] : ["MINE LOG RECOVERED", n.title, "Added to your Mine Logs"];
     const d = h("div", { class: `unlock ${n.kind}` }, h("span", { class: "k" }, k), h("b", null, t), s ? h("small", null, s) : null);
     this.el.append(d);
