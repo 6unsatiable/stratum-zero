@@ -1,7 +1,7 @@
 {
   "name": "stratum-zero",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.4.0",
   "workspaces": [
     "shared",
     "server",
@@ -26,7 +26,9 @@
     "test:e2e:drop": "node e2e/drop.mjs",
     "test:e2e:touch-hotbar": "node e2e/touch-hotbar.mjs",
     "start": "npm start -w server",
-    "test:audio": "node scripts/audio-test.mjs"
+    "test:audio": "node scripts/audio-test.mjs",
+    "changelog": "node scripts/gen-changelog.mjs",
+    "check:changelog": "node scripts/gen-changelog.mjs --check && node scripts/check-changelog.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.0.0",

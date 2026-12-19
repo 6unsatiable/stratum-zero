@@ -7,6 +7,7 @@
     "dev": "vite",
     "typecheck": "tsc -p tsconfig.json",
     "test": "tsx src/game/journal.test.ts && tsx src/game/meta.test.ts && tsx src/engine/vmMath.test.ts && tsx src/world/monsterAnim.test.ts && tsx src/audio/music.test.ts && tsx test/viewmodel.ts",
+    "prebuild": "node ../scripts/gen-changelog.mjs",
     "build": "tsc -p tsconfig.json && vite build"
   },
   "dependencies": { "@stratum/shared": "*", "three": "^0.170.0" },

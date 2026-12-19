@@ -106,3 +106,4 @@ Playwright + Chromium are preinstalled in the Claude cloud sandbox; use swiftsha
 4. Keep a fast loop: `npm run test:quick` (typecheck + unit tests); full e2e once before each push.
 6. Use lower effort / cheaper agents for mechanical work (docs, art, repetitive edits).
 Also approved: post-deploy smoke tests, repo-managed nginx config, public deploy status (`/health`), optional Discord deploy webhook (URL only in `/etc/stratum/notify.env`).
+7. **Every push bumps the version and adds a changelog entry.** Bump `version` in the root `package.json` (semver: minor for features, patch for fixes) and add a `## [x.y.z] - date` entry to `CHANGELOG.md` (Keep a Changelog; newest first). `client/src/changelog.ts` is generated (`npm run changelog`, also the client `prebuild`); never hand-edit it. CI (`scripts/check-changelog.mjs`) fails a push that touches game code (`client/src`, `server`, `shared`) without both. The title screen shows the version and a Changelog panel.

@@ -8,7 +8,11 @@ export interface VersionInfo { version: string; commit: string; branch?: string;
 export const DATA_DIR = process.env.DATA_DIR ?? "/var/lib/stratum";
 
 function pkgVersion(): string {
-  try { return (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version?: string }).version ?? "0.0.0"; } catch { return "0.0.0"; }
+  // root package.json is the single source of truth (server/package.json is the fallback for server-only images)
+  for (const rel of ["../../package.json", "../package.json"]) {
+    try { const v = (JSON.parse(readFileSync(new URL(rel, import.meta.url), "utf8")) as { version?: string }).version; if (v) return v; } catch { /* next */ }
+  }
+  return "0.0.0";
 }
 
 let cached: VersionInfo | null = null;

@@ -245,3 +245,15 @@ body.mobile .sz-touch.lefty .sz-primary { right: auto; left: calc(var(--u) * 3 +
 body.mobile .sz-touch.lefty .sz-eye { right: auto; left: calc(var(--u) * 3 + (var(--P) - var(--E)) / 2 + env(safe-area-inset-left, 0px)); }
 body.mobile .sz-touch.lefty .sz-crouch { right: auto; left: calc(var(--u) * 3 + var(--P) + 10px + env(safe-area-inset-left, 0px)); }
 body.mobile .sz-touch.lefty .sz-interact { right: auto; left: calc(var(--u) * 3 + var(--P) + 6px + env(safe-area-inset-left, 0px)); }
+
+/* ───── version badge + changelog panel ───── */
+.tver { position: absolute; right: calc(.8em + env(safe-area-inset-right)); bottom: calc(.6em + env(safe-area-inset-bottom)); z-index: 2; background: rgba(0, 0, 0, .55); border: 0; color: #8a8470; font: inherit; font-size: .72em; letter-spacing: .1em; padding: .35em .6em; min-height: 2em; cursor: pointer; text-shadow: 1px 1px 0 #000; pointer-events: auto; }
+.tver:hover, .tver:focus-visible { color: var(--amber); outline: 1px dashed var(--amber); }
+.changelog { display: flex; flex-direction: column; gap: 1.1em; max-height: 70vh; overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; padding-right: .3em; outline: none; }
+.cl-head { display: flex; align-items: baseline; gap: .8em; border-bottom: 2px solid var(--line); padding-bottom: .3em; }
+.cl-ver { color: var(--amber); letter-spacing: .12em; font-size: 1.15em; } .cl-date { color: var(--dim); font-size: .8em; font-weight: normal; }
+.cl-cur { margin-left: auto; color: var(--c-good, #7fbf6a); font-size: .7em; letter-spacing: .15em; text-transform: uppercase; }
+.cl-sec { margin-top: .6em; color: var(--bone); font-size: .8em; letter-spacing: .15em; text-transform: uppercase; }
+.cl-list { margin: .3em 0 0; padding-left: 1.2em; font-weight: normal; line-height: 1.45; color: #cfc8b0; font-size: .9em; } .cl-list li { margin: .2em 0; }
+@media (max-height: 520px) { .changelog { max-height: 62vh; } .tver { font-size: .65em; } }
+@media (max-aspect-ratio: 1/1) { .tver { bottom: auto; top: calc(.6em + env(safe-area-inset-top)); } }
