@@ -1,5 +1,5 @@
 import * as shared from "@stratum/shared";
-import { UPGRADES, DEFAULT_CHARACTER, SKIN_TONES, COAT_COLORS, LAMP_TINTS, cosmeticLocked, sanitizeCharacterConfig, type CharacterConfig, type ProfileData, type QuestState, type StreakState, type LoadoutView } from "@stratum/shared";
+import { UPGRADES, DEFAULT_CHARACTER, SKIN_TONES, COAT_COLORS, LAMP_TINTS, cosmeticLocked, sanitizeCharacterConfig, type CharacterConfig, type EchoRecord, type ProfileData, type QuestState, type StreakState, type LoadoutView } from "@stratum/shared";
 
 // ───────── depth / progression helpers (pure, unit-tested in meta.test.ts) ─────────
 /** Display shape of a mutator. `shared/mutators.ts` (P5) exports `MUTATORS` of this shape (a superset); until it lands the spec table below is used. */
@@ -160,6 +160,8 @@ class MetaStore {
   resume: { floor: number; mode?: string } | null = null;
   /** Persisted career (stats, achievements, bestiary) from the server profile; null for guests. */
   career: ProfileData | null = null;
+  /** SOUL B1: persisted recent echoes for the Hub Memorial Wall (accounts only). */
+  echoes: EchoRecord[] = [];
   /** Server-owned progression spine (rank / xp / unlocks / orders / streak). Zeroed for guests. */
   progress: Progress = { ...NO_PROGRESS, unlocks: [] };
   /** Today's server-announced mutators (GET /api/today, best effort; empty offline). */
@@ -193,8 +195,9 @@ class MetaStore {
     return this.buyHandler(id);
   }
   /** Apply the server-owned profile (cash, upgrades, character). Never written to localStorage. */
-  applyProfile(p: { cash: number; upgrades: Record<string, number>; character: CharacterConfig | null; hasRunSave: boolean; resumeFloor?: number; resumeMode?: string; career?: ProfileData; rank?: number; xp?: number; xpInto?: number; xpNeed?: number; unlocks?: string[]; quests?: QuestState; streak?: StreakState; loadout?: LoadoutView }) {
+  applyProfile(p: { cash: number; upgrades: Record<string, number>; character: CharacterConfig | null; hasRunSave: boolean; resumeFloor?: number; resumeMode?: string; career?: ProfileData; rank?: number; xp?: number; xpInto?: number; xpNeed?: number; unlocks?: string[]; quests?: QuestState; streak?: StreakState; loadout?: LoadoutView; echoes?: EchoRecord[] }) {
     this.career = p.career ?? null;
+    this.echoes = Array.isArray(p.echoes) ? p.echoes : [];
     const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, v) : 0);
     this.progress = {
       rank: Math.floor(n(p.rank ?? p.career?.rank)), xp: n(p.xp ?? p.career?.xp), xpInto: n(p.xpInto), xpNeed: n(p.xpNeed),

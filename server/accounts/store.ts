@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqua
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { promises as fsp } from "node:fs";
 import { join } from "node:path";
-import { emptyJournal, emptyProfile, migrateProfile, type CharacterConfig, type InventorySlot, type JournalData, type LoadoutView, type ProfileData, type RunMode } from "@stratum/shared";
+import { ECHO_MAX_VALUE, capEchoLootValue, emptyJournal, emptyProfile, migrateProfile, pruneEchoes, type CharacterConfig, type EchoRecord, type InventorySlot, type JournalData, type LoadoutView, type ProfileData, type RunMode } from "@stratum/shared";
 
 /** Zero-dependency JSON file store for accounts + sessions. Atomic (tmp+rename), debounced, flushed on exit/SIGTERM. */
 
@@ -18,6 +18,8 @@ export interface AccountMeta {
   journal: JournalData;
   /** Equipped loadout (rank-gated by server/accounts/progression `setLoadout`); absent until first set. */
   loadout?: LoadoutView;
+  /** SOUL B1: Recent deaths for the Hub Memorial Wall (14-day TTL, value capped at 180, max 24). */
+  echoes?: EchoRecord[];
 }
 
 export interface RunSave {
@@ -69,7 +71,34 @@ export async function verifyPassword(pw: string, stored: string | null): Promise
 export function newAccountKey(): string { return `sz-${randomBytes(24).toString("base64url")}`; }
 export function newSessionToken(): string { return randomBytes(32).toString("base64url"); }
 
-export function emptyMeta(): AccountMeta { return { cash: 0, upgrades: {}, character: null, stash: [], profile: emptyProfile(), journal: emptyJournal() }; }
+export const MAX_STORED_ECHOES = 24;
+
+/** Strictly sanitize persisted echoes: drop malformed/corrupt/expired records, cap value & length. Never throws. */
+export function sanitizeEchoes(raw: unknown, nowMs = Date.now()): EchoRecord[] {
+  if (!Array.isArray(raw)) return [];
+  const clean: EchoRecord[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const r = item as Record<string, unknown>;
+    if (typeof r.id !== "string" || !r.id || typeof r.name !== "string" || !r.name) continue;
+    if (typeof r.floor !== "number" || !Number.isFinite(r.floor) || r.floor < 1) continue;
+    if (typeof r.cause !== "string" || !r.cause) continue;
+    if (typeof r.ts !== "number" || !Number.isFinite(r.ts) || r.ts <= 0) continue;
+    const rec: EchoRecord = {
+      id: r.id.slice(0, 64),
+      name: r.name.slice(0, 24),
+      floor: Math.max(1, Math.round(r.floor)),
+      cause: r.cause.slice(0, 32),
+      ts: r.ts,
+    };
+    if (typeof r.topItem === "string" && r.topItem) rec.topItem = r.topItem.slice(0, 40);
+    if (typeof r.value === "number" && Number.isFinite(r.value)) rec.value = Math.min(ECHO_MAX_VALUE, capEchoLootValue(r.value));
+    clean.push(rec);
+  }
+  return pruneEchoes(clean, nowMs).slice(0, MAX_STORED_ECHOES);
+}
+
+export function emptyMeta(): AccountMeta { return { cash: 0, upgrades: {}, character: null, stash: [], profile: emptyProfile(), journal: emptyJournal(), echoes: [] }; }
 
 /** Fill in anything an older / damaged save lacks so the rest of the server can rely on the Account shape. Throws if the record is unusable (no id / username / key). */
 function repairAccount(a: Account | null | undefined): Account {
@@ -84,6 +113,7 @@ function repairAccount(a: Account | null | undefined): Account {
   else m.profile = { ...emptyProfile(), ...m.profile, ...(typeof m.profile.xp === "number" && Number.isFinite(m.profile.xp) ? {} : { xp: undefined }) }; // pre-0.4 careers lack the newer counters; NaN/null xp falls back to the runs-based migration
   if (!m.journal || typeof m.journal !== "object") m.journal = emptyJournal();
   else m.journal = { ...emptyJournal(), ...m.journal };
+  m.echoes = sanitizeEchoes(m.echoes);
   if (a.run && (typeof a.run !== "object" || !Array.isArray(a.run.hotbar) || !Array.isArray(a.run.pack))) delete a.run; // an unreadable checkpoint is dropped, never allowed to break join/resume
   return a;
 }

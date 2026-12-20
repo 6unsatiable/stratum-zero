@@ -12,6 +12,7 @@ import { Social } from "./social";
 import { account } from "../net/account";
 import { rankChip, ordersPanel, mutatorChips } from "./hubPanels";
 import { campWingsPanel } from "./campWings";
+import { memorialWallPanel } from "./memorialWall";
 
 /** Hub run-setup disclosure state (module-level so it survives lobby re-renders). */
 let runSetupOpen = false;
@@ -258,6 +259,7 @@ export class Lobby {
       h("div", { class: "kit" }, h("span", { class: "k" }, "STARTING KIT"), ...this.kitIcons()),
       account.loggedIn ? ordersPanel() : null,
       campWingsPanel(),
+      account.loggedIn ? memorialWallPanel(meta.echoes) : null,
     );
   }
 

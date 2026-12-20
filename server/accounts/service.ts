@@ -1,7 +1,7 @@
-import { UPGRADES, sanitizeCharacterConfig, MAX_LUCIDITY, applyRunResult, type CharacterConfig, type InventorySlot, type RunMode, type RunStats, type ServerMsg } from "@stratum/shared";
+import { UPGRADES, sanitizeCharacterConfig, MAX_LUCIDITY, applyRunResult, pruneEchoes, type CharacterConfig, type EchoRecord, type InventorySlot, type RunMode, type RunStats, type ServerMsg } from "@stratum/shared";
 import { applyProgression, progressionFields, traitAllowed } from "./progression";
 import {
-  AccountStore, emptyMeta, getStore, hashPassword, newAccountKey, sha256, verifyPassword,
+  AccountStore, emptyMeta, getStore, hashPassword, newAccountKey, sanitizeEchoes, sha256, verifyPassword,
   type Account, type AccountMeta, type RunSave,
 } from "./store";
 import type { Player } from "../rooms/state";
@@ -30,7 +30,7 @@ export class AccountService {
   profileOf(meta: AccountMeta, run: RunSave | undefined, username?: string): ProfileMsg {
     const m: ProfileMsg = { t: "profile", cash: meta.cash, upgrades: { ...meta.upgrades }, character: meta.character, hasRunSave: !!run };
     if (run) { m.resumeFloor = run.floor; m.resumeMode = run.mode ?? "normal"; }
-    if (username) { m.username = username; m.career = meta.profile; m.journal = meta.journal; Object.assign(m, progressionFields(meta, true)); }
+    if (username) { m.username = username; m.career = meta.profile; m.journal = meta.journal; m.echoes = pruneEchoes(meta.echoes ?? [], Date.now()); Object.assign(m, progressionFields(meta, true)); }
     return m;
   }
   profile(a: Account): ProfileMsg { return this.profileOf(a.meta, a.run, a.username); }
@@ -149,6 +149,15 @@ export class AccountService {
     if (!p.accountId) return;
     p.meta.journal = journal;
     this.store.touch();
+  }
+
+  /** SOUL B1: Record a death Echo for signed-in accounts (never guests). Value capped, 14-day TTL enforced. */
+  recordEcho(p: Player, entry: EchoRecord, nowMs = Date.now()): EchoRecord | null {
+    if (!p.accountId) return null;
+    const clean = sanitizeEchoes([entry, ...(p.meta.echoes ?? [])], nowMs);
+    p.meta.echoes = clean;
+    this.store.touch();
+    return clean[0] ?? null;
   }
 }
 

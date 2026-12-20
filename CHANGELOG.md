@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- **SOUL B1 Echoes persistence & Hub Memorial Wall** (`shared/protocol.ts`, `server/accounts/store.ts`, `server/accounts/service.ts`, `server/rooms/GameRoom.ts`, `client/src/game/meta.ts`, `client/src/ui/lobby.ts`, `server/test/echoPersistence.ts`): persisted `meta.echoes` with strict `sanitizeEchoes` corruption repair, 14-day TTL expiry, `ECHO_MAX_VALUE = 180` cap, guest isolation, death recording on `killPlayer`, and live brass-plate `memorialWallPanel` in the Surface Hub for signed-in accounts.
+
 ## [0.9.2] - 2026-12-20
 
 ### Added

@@ -641,10 +641,16 @@ export class GameRoom {
     this.broadcastNotice(`${p.name} is down!`);
   }
 
-  killPlayer(p: Player) {
+  killPlayer(p: Player, cause = "the shaft") {
     if (p.state === "dead") return;
     p.state = "dead"; p.hp = 0; p.bleedMs = 0; p.channel = null; p.inputQueue = [];
     p.stats.deaths++;
+    const topItem = p.pack[0]?.itemId;
+    const val = carriedValue(p);
+    accounts().recordEcho(p, {
+      id: randomUUID(), name: p.name, floor: this.floor, cause,
+      ts: Date.now(), ...(topItem ? { topItem } : {}), value: val,
+    });
     dropCrate(this, p);
     this.fxAll("down", [p.x, 0.5, p.z], 1);
     this.broadcastNotice(`${p.name} has died.`);
