@@ -93,6 +93,10 @@
 }
 .cr-hint { flex: none; display: flex; gap: .6em; align-items: center; justify-content: space-between; background: #1d1809; border: 2px dashed #5d5a4c; padding: .4em .6em; font-size: .75em; color: #cfc6a8; }
 .cr-hint .btn { min-height: 0; padding: .3em .6em; flex: none; }
+/* H.4 mobile/controller audit: guarantee 44px touch targets on mobile & clear focus-visible outline */
+body.mobile .cr-tab, body.mobile .cr-acts .btn, body.mobile .cr-hint .btn { min-height: 44px; }
+body.mobile .cr-sb { min-width: 44px; min-height: 44px; height: 44px; }
+.cr-tab:focus-visible, .cr-sb:focus-visible, .cr-tile:focus-visible, .cr-slot:focus-visible, .cr-link:focus-visible { outline: 2px solid var(--amber, #e8b030); outline-offset: 2px; }
 .is-creator .hub-main > *, .is-creator .hub-panel, .is-creator .hub-content, .cr, .cr-body, .cr-top, .cr-tabs { min-width: 0; }
 .hub-main > * { min-width: 0; }
 .is-creator .plates { display: none; }
