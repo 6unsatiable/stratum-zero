@@ -146,7 +146,7 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
       const p = player("player");
       if (!p) return out(404, { error: "no player" });
       const v = num("value", 100);
-      if (v <= 0) room.damagePlayer(p, p.hp + 1, p.x, p.z); else { p.hp = Math.min(p.maxHp, v); p.bleedDotMs = 0; } // a heal also stops hound-bite bleed
+      if (v <= 0) { room.markSecondWindUsed(p); room.damagePlayer(p, p.hp + 1, p.x, p.z); } else { p.hp = Math.min(p.maxHp, v); p.bleedDotMs = 0; } // a heal also stops hound-bite bleed
       return out(200, { hp: p.hp, state: p.state });
     }
     case "give": {

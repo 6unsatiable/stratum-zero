@@ -63,7 +63,7 @@ export function renderQuotaChipModel(currentValue: number, quota: FloorQuota): {
   const prog = quotaProgress(currentValue, quota);
   return {
     label: prog.met
-      ? `QUOTA MET +$${prog.bonusCash}`
+      ? "QUOTA MET"
       : `QUOTA $${prog.current}/$${prog.target}`,
     pct: prog.pct,
     met: prog.met,

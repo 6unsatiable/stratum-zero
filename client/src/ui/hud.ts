@@ -465,7 +465,7 @@ export class Hud {
       this.cashEls = { c, b }; this.el.append(this.bankCard);
     }
     const q = floorQuotaFor(this.curFloor, this.curSquad);
-    const totalVal = Math.round(carried + banked);
+    const totalVal = Math.round(carried);
     const qKey = `${this.curFloor}:${this.curSquad}:${totalVal}`;
     if (this.quotaHost && qKey !== this.lastQuotaKey) {
       this.lastQuotaKey = qKey;

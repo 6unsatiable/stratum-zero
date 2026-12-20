@@ -10,7 +10,8 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Added
 - **Per-floor salvage Quota & Solo Second-Wind (wired live)** (`server/rooms/state.ts`, `server/rooms/GameRoom.ts`, `client/src/ui/hud.ts`): live `QUOTA $X/$Y` / `QUOTA MET` chip in the HUD cash row, and solo-only once-per-floor Second-Wind stand-up (`35% HP`, `>= 35 lucidity`, `2.5 s` invuln grace, grounded Wren line).
 - **Shareable Run Recap card & Tone Bible epitaphs** (`shared/recapCard.ts`, `shared/index.ts`, `client/src/ui/recap.ts`, `client/test/recapShare.ts`): deterministic epitaph picked from `EPITAPHS` on every extract/wipe/death recap plus a one-click `Share Recap` clipboard button with graceful fallback.
-- **Trader / Bench / Altar depth helpers** (`shared/midrunDepth.ts`, `shared/midrunDepth.test.ts`, `shared/index.ts`): weapon durability bands (`sharp` / `worn` / `dull` with `0.7x` floor to prevent soft-locks), Hub Depot wing trader discount scaling (`1.0 / 0.9 / 0.82`), and bench repair cost calculation.
+### Fixed
+- **0.10.2 gate fixes** (`server/rooms/state.ts`, `server/rooms/GameRoom.ts`, `server/rooms/testHooks.ts`, `client/src/ui/quotaChip.ts`, `client/src/ui/hud.ts`, `shared/constants.ts`, `server/test/secondWindGameRoom.ts`): persisted `secondWindUsedFloor` on `Player` (no re-arm on same-floor resume; auto re-arm on next floor), solo rule counts connected non-dead players, clears `bleedDotMs`/`status` and enforces min lucidity on trigger, test hook `hp value=0` bypasses Second Wind so wipe tests stay deterministic, honest `"QUOTA MET"` chip label (no unpaid bonus) tracking current floor `carried`, `LOOT_MULT_CAP = 4.5` on stacked Dread Cards, and wired `midrunDepth.test.ts` + `recapShare.ts` into package test scripts.
 
 ## [0.10.1] - 2026-12-20
 

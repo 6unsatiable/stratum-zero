@@ -359,12 +359,12 @@ export class GameRoom {
     this.broadcastLobby();
   }
 
-  private soloSecondWindUsed = new Set<string>();
+  markSecondWindUsed(p: Player) { p.secondWindUsedFloor = this.floor; }
   private handleReturnHub() {
     if (this.phase !== "ended") return;
     this.phase = "hub";
     this.items.clear(); this.barricades.clear(); this.zones = []; this.noises = [];
-    this.enemies.clear(); this.split.reset(); this.lucidity.reset(); this.soloSecondWindUsed.clear();
+    this.enemies.clear(); this.split.reset(); this.lucidity.reset();
     this.occupant.reset(); this.midrun.reset(); resetEvolution(this);
     this.mutators = []; this.mutatorFlags = { ...DEFAULT_MUTATOR_FLAGS }; this.weekly = false;
     this.world.deploy = [];
@@ -409,7 +409,7 @@ export class GameRoom {
     prepareFloorEvolution(this); // P3 seam: stash spawn context (runSeed, mode, rank, style) for spawnForFloor
     const safeCells = midrunSafeCells(this.level); // no hostile spawns within 14 m of the trader / bench
     this.enemies.spawnForFloor(this.level, this.floor, this.players.size, (x, y) => secretRooms.some((r) => x >= r.x - 1 && x <= r.x + r.w && y >= r.y - 1 && y <= r.y + r.h) || inSafeZone(safeCells, (x + 0.5) * CELL_SIZE, (y + 0.5) * CELL_SIZE), this.tuning);
-    this.split.reset(); this.lucidity.reset(); this.soloSecondWindUsed.clear();
+    this.split.reset(); this.lucidity.reset();
     this.occupant.reset(); this.midrun.reset();
     this.occupant.onFloorStart(); this.midrun.onFloorStart(); // P4 / P17
     this.collapseTotalMs = this.tuning.collapseMin * 60_000;
@@ -638,15 +638,19 @@ export class GameRoom {
   }
 
   private downPlayer(p: Player) {
+    // Solo rule: only connected, non-dead players count (a duo with one disconnected/dead is still deliberate).
+    const activeCount = [...this.players.values()].filter((q) => q.connected && q.state !== "dead").length;
     if (canTriggerSoloSecondWind({
-      isSolo: this.players.size === 1,
-      usedThisFloor: this.soloSecondWindUsed.has(p.id),
+      isSolo: activeCount === 1,
+      usedThisFloor: p.secondWindUsedFloor === this.floor,
       wasAlive: p.state === "alive",
       hpAfterHit: p.hp,
     })) {
-      this.soloSecondWindUsed.add(p.id);
+      p.secondWindUsedFloor = this.floor;
       p.hp = Math.max(1, Math.round(p.maxHp * SOLO_SECOND_WIND_HP_FRAC));
       p.lucidity = Math.max(p.lucidity, SOLO_SECOND_WIND_LUCIDITY_MIN);
+      p.bleedDotMs = 0;
+      p.status = [];
       p.invulnUntilTick = this.tick + Math.ceil((SOLO_SECOND_WIND_INVULN_S * 1000) / TICK_MS);
       this.fx(p, "revive", [p.x, 1, p.z], p.hp);
       this.notice(p, SOLO_SECOND_WIND_LINE);
