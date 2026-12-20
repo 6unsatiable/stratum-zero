@@ -1042,6 +1042,8 @@ export class GameRoom {
     };
     const hud = this.lucidity.hudOverrideFor(p);
     if (hud) snap.hudOverride = hud;
+    const gf = this.split.ghostFeaturesFor(p);
+    if (gf.length) snap.ghostFeatures = gf;
     return snap;
   }
 }

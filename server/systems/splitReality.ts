@@ -1,6 +1,7 @@
 import {
   CELL_SIZE, ITEMS, isWalkable, LOOT_IDS, REALITY_CHECK_RANGE, REALITY_VERIFY_LUCIDITY, REALITY_VERIFY_WINDOW_MS, TICK_MS, TRUTH, worldToCell,
-  type ItemView, type Vec3,
+  assignTwoRoomsFacades, canTriggerTwoRooms, facadeForViewer, resolveTwoRoomsCheck, resolveTwoRoomsClasp,
+  type GhostFeature, type ItemView, type TwoRoomsAssignment, type Vec3,
 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { round2, type Player, type SnapshotEntity, type WorldItem } from "../rooms/state";
@@ -30,10 +31,63 @@ const ENTITY_VIEW_RANGE = 48;
 export class SplitReality {
   private fakes = new Map<string, FakeCrate>();
   private contagionTick = 0;
+  private twoRooms: TwoRoomsAssignment | null = null;
+  private twoRoomsTriggeredThisRun = false;
 
   constructor(private readonly room: GameRoom) {}
 
-  reset(): void { this.fakes.clear(); this.contagionTick = 0; }
+  reset(): void { this.fakes.clear(); this.contagionTick = 0; this.twoRooms = null; }
+  resetRun(): void { this.reset(); this.twoRoomsTriggeredThisRun = false; }
+
+  // ───────────── SOUL B2: Two Rooms (strictly per-viewer visual facade) ─────────────
+  /**
+   * Attempt to start a Two Rooms reality-split set piece on floor >= 4.
+   * Visual-only: never modifies level collision or broadcasts both facades.
+   */
+  tryStartTwoRooms(cellX: number, cellY: number, secondsSinceBlockedEvent: number, scaresOffIds: ReadonlySet<string> = new Set()): "party" | "solo" | "none" {
+    const players = [...this.room.players.values()].map((q) => ({
+      id: q.id,
+      lucidity: q.lucidity,
+      alive: q.state === "alive",
+      scaresOff: scaresOffIds.has(q.id),
+    }));
+    const check = canTriggerTwoRooms({
+      floor: this.room.floor,
+      alreadyTriggeredThisRun: this.twoRoomsTriggeredThisRun,
+      secondsSinceBlockedEvent,
+      players,
+    });
+    if (!check.ok) return "none";
+    this.twoRoomsTriggeredThisRun = true;
+    const a = check.eligibleIds[0]!;
+    const b = check.eligibleIds[1] ?? `__solo_${a}`;
+    this.twoRooms = assignTwoRoomsFacades(cellX, cellY, a, b, false);
+    return check.mode;
+  }
+
+  /** Strictly per-viewer private GhostFeature list for Two Rooms (never broadcast). */
+  ghostFeaturesFor(viewer: Player, nowMs = Date.now()): GhostFeature[] {
+    if (!this.twoRooms) return [];
+    const facade = facadeForViewer(this.twoRooms, viewer.id, nowMs);
+    if (!facade) return [];
+    return [{
+      id: `tr_${viewer.id}_${this.twoRooms.cellX}_${this.twoRooms.cellY}`,
+      pos: [this.twoRooms.cellX * CELL_SIZE, 0, this.twoRooms.cellY * CELL_SIZE],
+      facade,
+    }];
+  }
+
+  /** Reality Check temporarily reveals truth (~3 s) for the checker only. */
+  resolveTwoRoomsCheck(checker: Player, nowMs = Date.now()): void {
+    if (!this.twoRooms) return;
+    resolveTwoRoomsCheck(this.twoRooms, checker.id, nowMs);
+  }
+
+  /** Clasp permanently resolves Two Rooms for both paired players. */
+  resolveTwoRoomsClasp(a: Player, b: Player): void {
+    if (!this.twoRooms) return;
+    resolveTwoRoomsClasp(this.twoRooms, a.id, b.id);
+  }
 
   // ───────────── Outbound private channel ─────────────
   /** Hallucination audio: the one and only emitter; sent to a single player. */

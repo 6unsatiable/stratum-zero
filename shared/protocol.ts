@@ -47,7 +47,7 @@ export interface ContractView { id: string; name: string; desc: string; target: 
 export interface TestimonyEntry { tMs: number; floor: number; kind: string; text: string; playerId?: string; score?: number }
 export interface Superlative { id: string; title: string; playerId: string; name: string; detail: string }
 /** Private per-viewer feature override ("rooms that change"). Only ever sent to the viewer it applies to. */
-export interface GhostFeature { id: string; kind?: ItemKind; state?: number; hidden?: boolean; pos?: Vec3 }
+export interface GhostFeature { id: string; kind?: ItemKind; state?: number; hidden?: boolean; pos?: Vec3; /** SOUL B2: per-viewer visual-only room facade (never broadcast). */ facade?: "collapsed_tunnel" | "open_hall" }
 
 export interface LobbyPlayer { id: string; name: string; character: CharacterConfig; connected: boolean; ready?: boolean }
 export type ItemKind =
