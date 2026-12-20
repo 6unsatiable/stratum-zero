@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- SOUL B1 Echoes of dead squads & Memorial Wall (`shared/echoes.ts`, `shared/echoVoice.ts`, `client/src/ui/memorialWall.ts`, `client/test/soulB1Echoes.ts`): 14-day expiry (`pruneEchoes`), Last Pack value cap (`ECHO_MAX_VALUE = 180`), brass-plate Memorial Wall UI component, and Tone Bible-compliant echo notes / chalk tags.
+
 ## [0.9.1] - 2026-12-20
 
 ### Added
