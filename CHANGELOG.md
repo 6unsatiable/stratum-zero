@@ -8,7 +8,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ## [0.10.1] - 2026-12-20
 
 ### Added
-- **Per-floor salvage Quota & Solo Second-Wind** (`shared/floorQuota.ts`, `shared/index.ts`, `client/src/ui/quotaChip.ts`, `server/test/quotaSecondWind.ts`): deterministic floor/party quota scaling with bonus cap, compact `QUOTA $X/$Y` / `QUOTA MET` HUD chip, and solo-only once-per-floor Second-Wind eligibility helper.
+- **Per-floor salvage Quota & Solo Second-Wind (wired live)** (`shared/floorQuota.ts`, `shared/index.ts`, `server/rooms/state.ts`, `server/rooms/GameRoom.ts`, `client/src/ui/quotaChip.ts`, `client/src/ui/hud.ts`, `server/test/quotaSecondWind.ts`): deterministic floor/party quota scaling with bonus cap, live `QUOTA $X/$Y` / `QUOTA MET` chip in the HUD cash row, and solo-only once-per-floor Second-Wind stand-up (`35% HP`, `>= 35 lucidity`, `2.5 s` invuln grace, grounded Wren line).
 - **Dread Cards x30** (`shared/constants.ts`, `shared/cards30.test.ts`): expanded `CARDS` from 9 to 30 balanced boon/price cards covering hazard shaping, enemy mix, combat, and high-stakes greed across floors 1–12.
 - **Event Rooms (Sealed Vault, Collapsed Cart, Radio Room)** (`shared/eventRooms.ts`, `shared/eventRooms.test.ts`, `shared/index.ts`): deterministic `mulberry32`-seeded floor selector, risk/reward choices, and Tone Bible lint.
 

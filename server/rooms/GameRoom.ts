@@ -7,6 +7,8 @@ import {
   type ClientMsg, type MutatorFlags, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunMode, type RunPhase, type ServerMsg, type Vec3,
   inSafeZone, midrunSafeCells, packHasLoot, type ItemView, type Room, TRUTH,
   buildRollCall, edgeStatusForLucidity,
+  SOLO_SECOND_WIND_HP_FRAC, SOLO_SECOND_WIND_INVULN_S, SOLO_SECOND_WIND_LINE, SOLO_SECOND_WIND_LUCIDITY_MIN,
+  canTriggerSoloSecondWind,
 } from "@stratum/shared";
 import {
   EMPTY_SLOT, carriedValue, createPlayer, packCapFor, pingRange, resetPlayerForRun, round2, sprintCostMult, staminaRegenMult,
@@ -357,11 +359,12 @@ export class GameRoom {
     this.broadcastLobby();
   }
 
+  private soloSecondWindUsed = new Set<string>();
   private handleReturnHub() {
     if (this.phase !== "ended") return;
     this.phase = "hub";
     this.items.clear(); this.barricades.clear(); this.zones = []; this.noises = [];
-    this.enemies.clear(); this.split.reset(); this.lucidity.reset();
+    this.enemies.clear(); this.split.reset(); this.lucidity.reset(); this.soloSecondWindUsed.clear();
     this.occupant.reset(); this.midrun.reset(); resetEvolution(this);
     this.mutators = []; this.mutatorFlags = { ...DEFAULT_MUTATOR_FLAGS }; this.weekly = false;
     this.world.deploy = [];
@@ -406,7 +409,7 @@ export class GameRoom {
     prepareFloorEvolution(this); // P3 seam: stash spawn context (runSeed, mode, rank, style) for spawnForFloor
     const safeCells = midrunSafeCells(this.level); // no hostile spawns within 14 m of the trader / bench
     this.enemies.spawnForFloor(this.level, this.floor, this.players.size, (x, y) => secretRooms.some((r) => x >= r.x - 1 && x <= r.x + r.w && y >= r.y - 1 && y <= r.y + r.h) || inSafeZone(safeCells, (x + 0.5) * CELL_SIZE, (y + 0.5) * CELL_SIZE), this.tuning);
-    this.split.reset(); this.lucidity.reset();
+    this.split.reset(); this.lucidity.reset(); this.soloSecondWindUsed.clear();
     this.occupant.reset(); this.midrun.reset();
     this.occupant.onFloorStart(); this.midrun.onFloorStart(); // P4 / P17
     this.collapseTotalMs = this.tuning.collapseMin * 60_000;
@@ -612,6 +615,7 @@ export class GameRoom {
   // ───────────── Player health ─────────────
   damagePlayer(p: Player, dmg: number, fromX: number, fromZ: number, knock = 0) {
     if (p.state === "dead" || this.phase !== "run") return;
+    if (p.invulnUntilTick !== undefined && this.tick < p.invulnUntilTick) return;
     if (p.channel) cancelChannel(this, p, "Interrupted");
     if (p.state === "down") { this.killPlayer(p); return; }
     p.hp -= dmg;
@@ -634,6 +638,20 @@ export class GameRoom {
   }
 
   private downPlayer(p: Player) {
+    if (canTriggerSoloSecondWind({
+      isSolo: this.players.size === 1,
+      usedThisFloor: this.soloSecondWindUsed.has(p.id),
+      wasAlive: p.state === "alive",
+      hpAfterHit: p.hp,
+    })) {
+      this.soloSecondWindUsed.add(p.id);
+      p.hp = Math.max(1, Math.round(p.maxHp * SOLO_SECOND_WIND_HP_FRAC));
+      p.lucidity = Math.max(p.lucidity, SOLO_SECOND_WIND_LUCIDITY_MIN);
+      p.invulnUntilTick = this.tick + Math.ceil((SOLO_SECOND_WIND_INVULN_S * 1000) / TICK_MS);
+      this.fx(p, "revive", [p.x, 1, p.z], p.hp);
+      this.notice(p, SOLO_SECOND_WIND_LINE);
+      return;
+    }
     p.hp = 0; p.state = "down"; p.bleedMs = BLEED_OUT_MS; p.channel = null; p.pillsMs = 0;
     p.stats.downs++;
     p.inputQueue = [];
