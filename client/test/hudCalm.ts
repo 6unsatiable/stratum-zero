@@ -129,6 +129,16 @@ const tgtEl = (hud as any).tgt as FakeEl;
 const tgtName = (hud as any).tgtName as FakeEl;
 assert.equal(tgtEl.classList.contains("unknown"), true, "unknown target gets .unknown class (hides health bar)");
 assert.equal(tgtName.textContent, "something", "unknown target displays 'something'");
+// stale floor toast: jumping floors quickly must replace the previous "Floor N" toast instead of leaving it up
+const hudF = new Hud();
+hudF.notice("Floor 2", "info", 200000);
+hudF.dropFloorNotices(); hudF.notice("Floor 3", "info", 200100);
+assert.equal(hudF.currentToastText, "Floor 3", "new floor toast replaces the stale on-screen one");
+hudF.notice("Floor 4", "info", 200200); hudF.notice("Found a key", "good", 200300);
+hudF.dropFloorNotices();
+assert.equal(hudF.currentToastText, null, "on-screen floor toast dropped");
+assert.equal(hudF.queuedToasts, 1, "queued floor toasts dropped, other toasts kept");
+
 hud.setTarget({ name: "Static Husk", frac: 0.7, unknown: false });
 assert.equal(tgtEl.classList.contains("unknown"), false, "revealed target clears .unknown class");
 assert.equal(tgtName.textContent, "Static Husk", "revealed target displays real name");

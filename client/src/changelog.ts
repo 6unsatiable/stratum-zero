@@ -44,6 +44,13 @@ export const CHANGELOG: ChangelogRelease[] = [
           "Visual QA fixes (docs/VISUAL_QA_REPORT.md): hid MARK EARNED unlock toasts, tip bars, floor cards, and HUD toasts behind the open Inventory screen (z-index: 55 + body.inv-open); fixed portrait collapse bar overlapping the pack/BAG chips; moved desktop MARK EARNED toasts out of the headlamp cone (top: 5.2em); gave #pause-close (×) breathing room next to \"PAUSED by you\"; centered the portrait creator pose bar onto one row and wrapped multi-word creator thumbnail labels on landscape phones; bumped tiny <10 px labels to >= 10 px across Creator, Inventory, and Objective UI.",
           "Soul hook foundations (A0): typed soul events, quiet() gates, Scares filter, honest public Dispatch radio fx and pausedBy on the pause broadcast, plus a copy lint that bans tone-bible words. near_miss and settling events are defined but not emitted by the server yet."
         ]
+      },
+      {
+        "title": "Fixed (sprites)",
+        "items": [
+          "Monster sprites can no longer render as a solid cream rectangle: the sprite shader now discards explicitly on alpha < 0.3 and on a missing map instead of relying on the alphaTest define alone (worst case is an invisible sprite). New node e2e/sprite-rect.mjs check (sandbox, SwiftShader, every monster at 3/8/16 m, headlamp and palette on/off, hits, mutations, floor swaps, cold boots).",
+          "A stale \"Floor N\" toast no longer lingers under the new floor card after a quick floor jump."
+        ]
       }
     ]
   },
