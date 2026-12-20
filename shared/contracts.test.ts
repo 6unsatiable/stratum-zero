@@ -25,7 +25,7 @@ check(validateMutators(["glass_lamp"], 99).length === 0, "unregistered mutators 
 check(mutatorScoreMult(["x"]) === 1, "neutral score multiplier is 1");
 check(JSON.stringify(mutatorFlagsFor([])) === JSON.stringify(DEFAULT_MUTATOR_FLAGS), "neutral flags = defaults");
 check(Math.abs(tuningFor(12).lootMult - 1.9) < 1e-9 && Math.abs(tuningFor(13).lootMult - 1.9 * 1.07) < 1e-9, "loot curve unchanged (finale bonus is a runtime beat, P5/P6)");
-check(tuningFor(7).blackout === 0.7, "floor 7 dark beat");
+check(tuningFor(7).blackout === 0.62, "floor 7 dark beat");
 
 // epochs
 const E: Array<[number, number]> = [[1, 0], [12, 0], [13, 1], [17, 1], [18, 2], [22, 2], [23, 3], [27, 3], [28, 4], [32, 4], [33, 5]];

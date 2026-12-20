@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.2] - 2026-12-21
+
+### Changed
+- Balance (docs/BALANCE_REPORT.md sim): floor 7 blackout chance 0.70 -> 0.62 (duo wipe 17% -> 8%). Floor 8 left unchanged: collapse timers must not grow with depth (shared/meta test) and the Foreman 0.55 threshold is asserted by several tests; needs a design call.
+
 ## [0.12.1] - 2026-12-20
 
 ### Changed

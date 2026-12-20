@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.2",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Balance (docs/BALANCE_REPORT.md sim): floor 7 blackout chance 0.70 -> 0.62 (duo wipe 17% -> 8%). Floor 8 left unchanged: collapse timers must not grow with depth (shared/meta test) and the Foreman 0.55 threshold is asserted by several tests; needs a design call."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.1",
     "date": "2026-12-20",
     "sections": [
