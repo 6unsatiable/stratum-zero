@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.11.3] - 2026-12-20
+
+### Fixed
+- A miner whose reconnect grace expires mid-run now goes through `killPlayer`, so the memorial echo is recorded (account players) and the death counts.
+
 ## [0.11.2] - 2026-12-20
 
 ### Added

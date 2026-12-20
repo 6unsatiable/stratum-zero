@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.11.3",
+    "date": "2026-12-20",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "A miner whose reconnect grace expires mid-run now goes through killPlayer, so the memorial echo is recorded (account players) and the death counts."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.11.2",
     "date": "2026-12-20",
     "sections": [
