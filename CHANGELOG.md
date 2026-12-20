@@ -5,6 +5,17 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.0] - 2026-12-20
+
+### Added
+- **3D monster pipeline (NEXT_WORK K)** (`client/src/world/monsterModels.ts`, `client/src/world/monsterModelPlan.ts`, `client/src/world/entityVisuals.ts`, `client/public/models/monsters/*.glb`, `scripts/check-monster-glbs.mjs`, `docs/monsters/MODELS.md`): the 11 Blender-built `.glb` monsters (Husk, Matron Static, Mimic, Grinner, Spiral Hound, Alpha Spiral, Shadow, Eye Cluster, Whisperer marks, Foreman, Occupant) now draw as skinned meshes for the nearest 6 monsters inside 25 m (28 m to leave); sprites stay the fallback for everything else, for low-end phones, Scares Off, the Occupant on Soft / Reduce flicker, the `3D monsters` toggle (Settings > Graphics, default on) and any load failure (`?models=0|1` forces it for testing).
+  - Lazy and cheap: GLTFLoader is a dynamic import (sprite-only devices never fetch it), each file loads on first sight within 40 m, rigs are pooled, and everything (skeletons, materials, geometry) is freed on floor swap. One material and one draw call per monster, so the < 400 draw-call budget holds (at most 6 live meshes plus 4 death ghosts).
+  - Server unchanged: the same `anim` / `tl` / `mu` / `el` / `boss` snapshot fields drive both looks. One-shot clips (tell, strike, stagger, emerge, drop, jolt, retreat, death) are scrubbed from the server's own phase clock, so a tell ends exactly when the strike lands; the Occupant's `jolt` and `retreat` hold their end pose, the Mimic `drop` falls from its ceiling anchor while the clip flips it upright and `break` plays when the disguise bursts, the Foreman's howl uses `roar`, stalk is a slowed walk.
+  - Looks: hit flash, ink silhouette, tint and the ground-shadow blob work as on sprites; elite / apex recolour the `_eye` mask red, slag and the Matron light the `_ember` seams, the Foreman's face stays self-lit (`_glow`); hallucinations get the dry 0.9 tint, vertex jitter and flicker. Apex (`el = 2`) husk / hound use the Matron / Alpha meshes. Death ghosts play the model's `death` clip (900 ms, apex 2 s). The Whisperer shows one chalk mark node at a time.
+  - Checks: `client/src/world/monsterModelPlan.test.ts` (selection, gating, clip mapping for every anim against each file's real clip list) and `npm run check:monsters` (GLB structure: header, one material, no extensions or textures, clip names, tell lengths vs the live `WINDUP_MS`, bones, triangles), both in the client test chain. Khronos glTF-Validator: 0 errors and 0 warnings on all 11 files (run in the pack build).
+  - Deviations reviewed and accepted: sizes 12-22 % off the padded sprite boxes (gameplay rules win: hound stays under 1 m), Shadow 752 triangles, Eye Cluster origin at its wall plane (placed with the server's wall-facing yaw), Whisperer marks one at a time, Occupant held end poses, folded Occupant 1.4 m. Not made: LOD1 meshes, Whisperer wisp, Foreman beam quad (all optional in the brief).
+- `nginx.conf` gzips `.glb` (`model/gltf-binary`).
+
 ## [0.11.0] - 2026-12-20
 
 ### Added

@@ -5,6 +5,9 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { generateTexture } from "./textures";
 import { inkState } from "../engine/renderer";
 import { quality } from "../fx/quality";
+import { prefs } from "../game/prefs";
+import { MonsterModels, type MonsterRig } from "./monsterModels";
+import { modelAllowed, modelIdFor, isApexModel, pickModelEntities, whisperMarkAt, type ModelId } from "./monsterModelPlan";
 import { drawOccupant } from "./occupantVisual";
 import { DenLayer, type DenLike } from "./denVisuals";
 import { poseFor, deathPose, canonAnim, defaultDurMs, isThreatAnim, mutationLook, mutHas, MUT, poseCanvasPlan, buildPoseCanvas, type AnimKind, type MutationLook, type Pose, type PoseCanvasKind, hitFlash, hitLean } from "./monsterAnim";
@@ -359,11 +362,11 @@ function spriteMaterial(): THREE.MeshLambertMaterial {
 
 // ───────────────────────── EntityRenderer ─────────────────────────
 interface Deco { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }
-interface Ghost { arch: EnemyId; mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial; t: number; dur: number; dir: 1 | -1; pos: Vec3; apex: boolean; dust: number; seed: number }
-interface SpriteVis { kind: "sprite"; arch: EnemyId; animRaw: string; animKind: AnimKind; animSince: number; animDur: number; ceilY: number; ember?: Deco; mark?: Deco; ashAt: number; mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial; seed: number; jx: number; jy: number; jr: number; js: number; lastStep: number; born: number; lastPos: Vec3; scope: string; glints?: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; nx: number; ny: number }>; blink?: number; lastHp?: number; hitAt: number; haze?: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial } }
+interface Ghost { rig?: MonsterRig; yaw: number; arch: EnemyId; mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial; t: number; dur: number; dir: 1 | -1; pos: Vec3; apex: boolean; dust: number; seed: number }
+interface SpriteVis { kind: "sprite"; arch: EnemyId; rig?: MonsterRig; rigId?: ModelId; animRaw: string; animKind: AnimKind; animSince: number; animDur: number; ceilY: number; ember?: Deco; mark?: Deco; ashAt: number; mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial; seed: number; jx: number; jy: number; jr: number; js: number; lastStep: number; born: number; lastPos: Vec3; scope: string; glints?: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; nx: number; ny: number }>; blink?: number; lastHp?: number; hitAt: number; haze?: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial } }
 interface AvatarVis { kind: "avatar"; avatar: Avatar; cfgKey: string; spider?: SpriteVis; born: number; lastPos: Vec3; jit: number; scope: string }
 interface MarkVis { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; life: number; max: number; vx?: number; vz?: number; smear?: boolean }
-interface WhispVis { kind: "whisper"; ghost?: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }; group: THREE.Group; marks: MarkVis[]; spawn: number; lastPos: Vec3; scope: string; born: number }
+interface WhispVis { kind: "whisper"; rig?: MonsterRig; ghost?: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }; group: THREE.Group; marks: MarkVis[]; spawn: number; lastPos: Vec3; scope: string; born: number }
 type EntVis = SpriteVis | AvatarVis | WhispVis;
 
 interface ItemVis {
@@ -419,6 +422,10 @@ export class EntityRenderer {
   private hazeTex = radialTexture([[0, "rgba(170,176,190,0.5)"], [0.5, "rgba(120,126,140,0.18)"], [1, "rgba(90,95,110,0)"]]);
   private fwd = new THREE.Vector3();
   private lowTier = quality.level === "low";
+  /** 3D monster layer: meshes for the nearest ~6 monsters, sprites for the rest / for low tier / Scares Off / load failures (docs/monsters/MODELS.md). */
+  private models = new MonsterModels();
+  private modelSet = new Set<string>();
+  private modelForce = typeof location !== "undefined" ? new URLSearchParams(location.search).get("models") : null;
   private poseTex = new Map<EnemyId, Map<PoseCanvasKind, THREE.CanvasTexture>>();
   private markTexs: THREE.CanvasTexture[] = [];
   private ghosts: Ghost[] = [];
@@ -548,10 +555,73 @@ export class EntityRenderer {
     }
     if (v.kind === "sprite") { for (const d of [v.ember, v.mark]) if (d) { d.mesh.removeFromParent(); d.mat.dispose(); } v.ember = v.mark = undefined; }
     if (v.kind === "sprite") { v.glints?.forEach((gl) => { gl.mesh.removeFromParent(); gl.mat.dispose(); }); v.glints = undefined; if (v.haze) { v.haze.mesh.removeFromParent(); v.haze.mat.dispose(); v.haze = undefined; } }
-    if (v.kind === "sprite") this.releaseSprite(v.arch, { mesh: v.mesh, mat: v.mat });
+    if (v.kind === "sprite") { if (v.rig) { this.models.release(v.rig); v.rig = undefined; } this.releaseSprite(v.arch, { mesh: v.mesh, mat: v.mat }); }
     else if (v.kind === "avatar") { v.avatar.dispose(); if (v.spider) this.releaseSprite("mimic", { mesh: v.spider.mesh, mat: v.spider.mat }); }
-    else { v.marks.forEach((m) => { m.mesh.removeFromParent(); m.mat.dispose(); }); v.ghost?.mat.dispose(); v.group.removeFromParent(); }
+    else { v.marks.forEach((m) => { m.mesh.removeFromParent(); m.mat.dispose(); }); v.ghost?.mat.dispose(); if (v.rig) { this.models.release(v.rig); v.rig = undefined; } v.group.removeFromParent(); }
     this.ents.delete(id);
+  }
+
+  // ───── 3D models ─────
+  private modelGate() {
+    const f = this.modelForce;
+    return { enabled: f === "0" ? false : f === "1" ? true : prefs.data.monsterModels, lowTier: this.lowTier && f !== "1", scare: prefs.data.scare, reducedFlicker: prefs.data.reducedFlicker };
+  }
+  /** Choose which entities draw as meshes this frame (nearest few, hysteresis) and warm the files they will need. */
+  private pickModels(entities: readonly EntityView[], cam: THREE.Vector3 | undefined) {
+    this.modelSet.clear();
+    const gate = this.modelGate();
+    const cands: Array<{ id: string; dist: number; boss?: boolean; had?: boolean }> = [];
+    for (const e of entities) {
+      if (e.archetype === "whisperer" || !modelAllowed(gate, e.archetype)) continue;
+      const v = this.ents.get(e.id); if (v?.kind === "avatar") continue;
+      const dist = cam ? Math.hypot(cam.x - e.pos[0], cam.z - e.pos[2]) : 0;
+      if (dist < 40) this.models.request(modelIdFor(e.archetype, e.el ?? 0));
+      cands.push({ id: e.id, dist, boss: e.boss, had: v?.kind === "sprite" && !!v.rig });
+    }
+    for (const id of pickModelEntities(cands)) this.modelSet.add(id);
+  }
+  /** Rig for a one-off visual (death ghost) if allowed and loaded; same gate and the same live-mesh ceiling as the entities. */
+  private ghostRig(arch: EnemyId, el: number, pos: Vec3): MonsterRig | null {
+    if (arch === "whisperer" || !modelAllowed(this.modelGate(), arch)) return null;
+    const cam = this.camera?.position; if (cam && Math.hypot(cam.x - pos[0], cam.z - pos[2]) > 25) return null;
+    if (this.models.stats().live >= 9) return null;
+    const rig = this.models.acquire(modelIdFor(arch, el)); if (rig) this.group.add(rig.root);
+    return rig;
+  }
+  /**
+   * Draw this sprite entity as a mesh when it was picked (see pickModels) and its file is loaded; otherwise leaves the sprite alone.
+   * All the sprite-side bookkeeping (pose clock, hit flash, shadow blob, haze, floor mark, lamp light) already ran, so the mesh only replaces the quad.
+   */
+  private updateModel(v: SpriteVis, e: EntityView, dt: number, age: number, pose: Pose, look: MutationLook, kind: AnimKind, tMs: number, camD: number, yawToCam: number, bossK: number, df: number, litK: number, reveal: number) {
+    const want = this.modelSet.has(e.id), id = modelIdFor(v.arch, e.el ?? 0);
+    if (v.rig && (!want || v.rigId !== id)) { this.models.release(v.rig); v.rig = undefined; }
+    if (want && !v.rig) { const r = this.models.acquire(id); if (r) { v.rig = r; v.rigId = id; this.group.add(r.root); } }
+    const rig = v.rig;
+    if (!rig) return;
+    const halluc = HALLUCINATIONS.has(v.arch) && v.scope === "private";
+    // placement: the server owns the position, yaw 0 = -Z (same as the model's front). Mimic ceiling / drop keep the sprite's anchor logic.
+    let y = e.pos[1];
+    if (kind === "ceiling") y = v.ceilY; else if (pose.fall >= 0) y = v.ceilY * (1 - pose.fall);
+    const lunge = v.arch === "occupant" ? pose.toCam : 0; // the jolt comes at the lens
+    rig.root.position.set(e.pos[0] + Math.sin(yawToCam) * lunge, y, e.pos[2] + Math.cos(yawToCam) * lunge);
+    rig.root.rotation.y = e.yaw;
+    const k = isApexModel(id) ? 1 : bossK; // the apex meshes are already apex-sized
+    rig.root.scale.set(k * look.sx, k * look.sy, k * look.sx);
+    const fade = Math.min(pose.alpha, Math.min(1, age * 4));
+    if (v.arch === "mimic" && age < 0.3 && rig.hasClip("break")) rig.poseClip(dt, "break", age * 1000, 300); // the disguise bursts open
+    else rig.pose(dt, kind, tMs, v.animDur);
+    // material: same tint / ink-silhouette / emissive lift as the sprite so a mesh and a sprite of one monster read alike
+    rig.mat.color.setRGB(look.tint[0] * df * litK * (halluc ? 0.9 : 1), look.tint[1] * df * litK * (1 - pose.tint * 0.5) * (halluc ? 0.9 : 1), look.tint[2] * df * litK * (1 - pose.tint * 0.55) * (halluc ? 0.9 : 1));
+    rig.mat.emissive.setScalar(v.arch === "occupant" ? 0.04 + pose.flash * 0.5 : 0.018 + Math.min(1, Math.max(0, (camD - 6) / 12)) * 0.205 + reveal * 0.16 + pose.flash * 0.75);
+    const u = rig.u;
+    u.uFade.value = fade; u.uTime.value = this.t; u.uJit.value = halluc ? 1 : 0; u.uGlowK.value = 1;
+    u.uEmberK.value = look.ember || id === "matron_static" ? 1 : 0;
+    if (look.eyeColor !== null) { u.uEyeCol.value.setHex(look.eyeColor); u.uEyeMix.value = 1; } else u.uEyeMix.value = 0;
+    rig.root.visible = v.mesh.visible; // the sprite already decided (alpha, hallucination flicker)
+    // the mesh carries its own eyes and seams: silence the sprite quad and its additive eye / ember glows
+    v.mesh.visible = false;
+    for (const gl of v.glints ?? []) gl.mat.opacity = 0;
+    if (v.ember) v.ember.mat.opacity = 0;
   }
 
   // ───── main sync ─────
@@ -564,6 +634,7 @@ export class EntityRenderer {
     this.shN = 0;
     const fwd = this.fwd;
     if (this.camera) this.camera.getWorldDirection(fwd);
+    this.pickModels(entities, cam);
     for (const e of entities) {
       seen.add(e.id);
       let v = this.ents.get(e.id);
@@ -644,12 +715,14 @@ export class EntityRenderer {
     for (const m of this.poseTex.values()) for (const t of m.values()) t.dispose();
     this.poseTex.clear();
     for (const t of this.markTexs) t?.dispose(); this.markTexs.length = 0;
-    for (const g of this.ghosts) { g.mesh.removeFromParent(); g.mat.dispose(); }
+    for (const g of this.ghosts) { g.mesh.removeFromParent(); g.mat.dispose(); if (g.rig) this.models.release(g.rig); }
     this.ghosts.length = 0; this.recentDeaths.length = 0;
   }
   /** Floor swap: free pose canvases, mark textures and ghosts (frames stay cached) and clear the den props. Call before building the next floor. */
   resetFloor() {
     this.disposePose(); this.dens.clear();
+    for (const v of this.ents.values()) if (v.kind === "sprite" && v.rig) { this.models.release(v.rig); v.rig = undefined; }
+    this.models.disposeAll(); // skeletons, materials and geometry of the last floor's monsters; the next floor loads only what it spawns
   }
   private markTexture(level: 1 | 2): THREE.CanvasTexture {
     let t = this.markTexs[level - 1];
@@ -679,9 +752,11 @@ export class EntityRenderer {
     const arch = archetype as EnemyId;
     if (!(arch in SPECS) || arch === "whisperer" || arch === "occupant") return 0;
     const apex = el === 2, dur = apex ? 2000 : 900;
-    if (this.ghosts.length >= 4) { const g = this.ghosts.shift()!; this.releaseSprite(g.arch, g); }
+    if (this.ghosts.length >= 4) { const g = this.ghosts.shift()!; if (g.rig) this.models.release(g.rig); this.releaseSprite(g.arch, g); }
     const s = this.takeSprite(arch);
-    this.ghosts.push({ arch, mesh: s.mesh, mat: s.mat, t: 0, dur, dir: yaw >= 0 ? 1 : -1, pos: [pos[0], pos[1], pos[2]], apex, dust: 0, seed: Math.floor(Math.abs(pos[0] * 31 + pos[2] * 17)) % 7 });
+    const rig = this.ghostRig(arch, el, pos) ?? undefined;
+    if (rig) s.mesh.visible = false;
+    this.ghosts.push({ arch, rig, yaw, mesh: s.mesh, mat: s.mat, t: 0, dur, dir: yaw >= 0 ? 1 : -1, pos: [pos[0], pos[1], pos[2]], apex, dust: 0, seed: Math.floor(Math.abs(pos[0] * 31 + pos[2] * 17)) % 7 });
     this.dissolve(pos, "graphite", this.lowTier ? 12 : 20); if (!this.lowTier) this.dissolve(pos, "chalk", 6);
     this.recentDeaths.push({ x: pos[0], z: pos[2], until: this.t + 1.5 });
     if (this.recentDeaths.length > 8) this.recentDeaths.shift();
@@ -690,8 +765,18 @@ export class EntityRenderer {
   private updateGhosts(dt: number, cam: THREE.Vector3 | undefined) {
     for (let i = this.ghosts.length - 1; i >= 0; i--) {
       const g = this.ghosts[i]!; g.t += dt * 1000;
-      if (g.t >= g.dur) { this.releaseSprite(g.arch, g); this.ghosts.splice(i, 1); continue; }
+      if (g.t >= g.dur) { if (g.rig) this.models.release(g.rig); this.releaseSprite(g.arch, g); this.ghosts.splice(i, 1); continue; }
       const spec = SPECS[g.arch], pose = deathPose(g.t, g.dur, g.dir), yawToCam = cam ? Math.atan2(cam.x - g.pos[0], cam.z - g.pos[2]) : 0;
+      if (g.rig) { // the mesh plays its own `death` clip (900 ms, apex 2 s, ends collapsed) and stipple-fades with the sprite's curve
+        const r = g.rig, k = g.apex && !isApexModel(r.id) ? 1.4 : 1;
+        r.root.position.set(g.pos[0], g.pos[1], g.pos[2]); r.root.rotation.y = g.yaw; r.root.scale.setScalar(k);
+        r.poseClip(dt, "death", g.t, g.dur);
+        r.mat.color.setScalar(0.85); r.mat.emissive.setScalar(0.05 + pose.flash * 0.75);
+        r.u.uFade.value = pose.alpha; r.u.uTime.value = this.t;
+        g.dust -= dt;
+        if (g.dust <= 0) { g.dust = 0.09; this.dissolve([g.pos[0], g.pos[1] + 1, g.pos[2]], "graphite", g.apex ? 3 : this.lowTier ? 1 : 2); }
+        continue;
+      }
       const frames = this.framesFor(g.arch);
       let tex: THREE.Texture | null = null;
       if (pose.deathFrame >= 2) tex = this.poseTexture(g.arch, "death");
@@ -804,10 +889,10 @@ export class EntityRenderer {
     this.updateHaze(v, spec, bossK * farK * Math.max(pose.sx, pose.sy), yawToCam, camD, alert, look, pose.alpha);
     this.updateGlints(v, e, alert, yawToCam, pop, look, pose, flipK);
     this.updateDeco(v, spec, look, pose, yawToCam, camD, e.pos[1], sxK, syK);
+    this.updateModel(v, e, dt, age, pose, look, kind, tMs, camD, yawToCam, bossK, df, litK, reveal);
     if (look.ash && cam && camD < 24 && this.t - v.ashAt > (this.lowTier ? 0.3 : 0.14) && (kind === "walk" || kind === "stalk" || kind === "rush" || kind === "flee")) {
       v.ashAt = this.t; this.dissolve([e.pos[0], e.pos[1] - 0.2, e.pos[2]], "graphite", 1);
     }
-    void dt;
     if (e.archetype === "foreman") this.lightSrc.push({ pos: new THREE.Vector3(e.pos[0], 1.9, e.pos[2]), color: 0xffa030, intensity: 28, dist: 13, id: e.id });
   }
 
@@ -903,6 +988,17 @@ export class EntityRenderer {
       g.mesh.position.set(e.pos[0], 0, e.pos[2]);
       if (cam) g.mesh.rotation.y = Math.atan2(cam.x - e.pos[0], cam.z - e.pos[2]);
     }
+    // 3D chalk mark at the whisperer itself: the pack's three decal nodes share one origin, so exactly one shows at a time
+    if (modelAllowed(this.modelGate(), "whisperer") && dist < 14) {
+      if (!v.rig) { const r = this.models.acquire("whisperer"); if (r) { v.rig = r; v.group.add(r.root); } else this.models.request("whisperer"); }
+      if (v.rig) {
+        const r = v.rig, ph = Math.sin(this.t * 17 + e.pos[0]) * Math.sin(this.t * 4.3);
+        r.root.position.set(e.pos[0], 1, e.pos[2]);
+        r.root.rotation.y = (cam ? Math.atan2(cam.x - e.pos[0], cam.z - e.pos[2]) : 0) + Math.PI; // model front is -Z
+        r.showMark(whisperMarkAt(this.t, Math.floor(Math.abs(e.pos[0] * 7))));
+        r.mat.color.setScalar(0.9); r.u.uFade.value = (0.3 + 0.7 * alert) * (ph > 0.9 ? 0 : 1); r.u.uTime.value = this.t; r.u.uJit.value = 1;
+      }
+    } else if (v.rig) { this.models.release(v.rig); v.rig = undefined; }
     v.spawn -= dt;
     const maxMarks = Math.round(7 + 13 * alert);
     if (v.spawn <= 0 && v.marks.length < maxMarks && dist < 28) {

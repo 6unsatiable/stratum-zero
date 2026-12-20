@@ -1,7 +1,7 @@
 {
   "name": "stratum-zero",
   "private": true,
-  "version": "0.11.0",
+  "version": "0.12.0",
   "workspaces": [
     "shared",
     "server",
@@ -36,6 +36,7 @@
     "start": "npm start -w server",
     "test:audio": "node scripts/audio-test.mjs",
     "changelog": "node scripts/gen-changelog.mjs",
+    "check:monsters": "node scripts/check-monster-glbs.mjs",
     "check:changelog": "node scripts/gen-changelog.mjs --check && node scripts/check-changelog.mjs"
   },
   "devDependencies": {

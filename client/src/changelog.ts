@@ -3,6 +3,19 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.0",
+    "date": "2026-12-20",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**3D monster pipeline (NEXT_WORK K)** (client/src/world/monsterModels.ts, client/src/world/monsterModelPlan.ts, client/src/world/entityVisuals.ts, client/public/models/monsters/*.glb, scripts/check-monster-glbs.mjs, docs/monsters/MODELS.md): the 11 Blender-built .glb monsters (Husk, Matron Static, Mimic, Grinner, Spiral Hound, Alpha Spiral, Shadow, Eye Cluster, Whisperer marks, Foreman, Occupant) now draw as skinned meshes for the nearest 6 monsters inside 25 m (28 m to leave); sprites stay the fallback for everything else, for low-end phones, Scares Off, the Occupant on Soft / Reduce flicker, the 3D monsters toggle (Settings > Graphics, default on) and any load failure (?models=0|1 forces it for testing).",
+          "nginx.conf gzips .glb (model/gltf-binary)."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.11.0",
     "date": "2026-12-20",
     "sections": [
