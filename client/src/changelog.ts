@@ -3,6 +3,23 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.11.2",
+    "date": "2026-12-20",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Static shriek flash soften & Apex/Evolution sweep (Section G/I.4)** (client/src/fx/feedback.ts, shared/evolutionSweep.test.ts, shared/package.json): softened static_shriek full-white screen flash from 0.9 #ffffff to 0.55 #dce8ff for OLED/photosensitivity comfort, and added evolutionSweep.test.ts verifying apex floor gating (never <7, guaranteed on 12), sorted unique mutations, and bounded finite stats.",
+          "**Phone squad card overlap fix & A.2 2-client e2e scaffold** (client/src/ui/screens.css, e2e/squad-a2.mjs): moved body.mobile #ui .hud .roster below the 44 px PACK/BAG chip in both portrait (+33px -> +52px) and landscape (+56px -> +100px), and added e2e/squad-a2.mjs checking real downed squad cards + mobile .roster/.packh non-overlap.",
+          "**Screen audit H.4 — creator mobile tap targets & focus ring** (client/src/ui/creator.css, docs/KNOWN_ISSUES.md): enforced 44 px minimum touch targets on body.mobile for .cr-tab, .cr-sb, .cr-acts .btn, .cr-hint .btn, added :focus-visible amber outlines for keyboard/controller nav, and logged screen audit status in KNOWN_ISSUES.md.",
+          "**Smoothness budget H.1 — zero-alloc dynamic light pool** (client/src/world/entityVisuals.ts): eliminated per-frame Vector3, wrapper-object, and .map().sort().slice().map() allocations in EntityVisuals Foreman/flare lighting path using a reusable lightPool + linear 2-minimum scan.",
+          "**Smoothness budget H.1 — zero-alloc MirrorRig.update()** (client/src/world/characterMesh.ts): reused wp Vector3 and iterated this.tracked directly without [...this.tracked] array copies every frame (deferred cleanup via stale).",
+          "**Smoothness budget H.1 — zero-alloc Map cleanup sweeps** (client/src/world/entityVisuals.ts, client/src/world/featureVisuals.ts): replaced per-frame [...this.ents.keys()] / [...this.items.keys()] copies with reusable deadIds scratch arrays."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.11.1",
     "date": "2026-12-20",
     "sections": [
