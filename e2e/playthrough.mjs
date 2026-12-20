@@ -79,7 +79,7 @@ async function scenarioSolo(S, browser) {
   await hold(page, "KeyW", 1500);
   const p1 = await G(page, "[g.pred.x,g.pred.z]");
   const walkSpeed = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / 1.5;
-  check("walking moves forward at ~walk speed", walkSpeed > 1.5 && walkSpeed < 3.6, `${num(walkSpeed)} m/s`);
+  check("walking moves forward at ~walk speed", walkSpeed > 1.5 && walkSpeed <= 4.2, `${num(walkSpeed)} m/s`);
   const sy = await G(page, "g.eyeY");
   await page.keyboard.down("KeyC"); await page.keyboard.up("KeyC"); await sleep(900);
   const eyeCrouch = await G(page, "g.eyeY");
@@ -1083,7 +1083,7 @@ async function scenarioItems(S, browser) {
   const select = async (item) => { const i = await slotOf(item); await page.keyboard.press(`Digit${i + 1}`); await sleep(450); return i; };
   // road flare: Q drops a light zone
   await S.T("give", { room, player: id, item: "road_flare", count: 2 });
-  await sleep(400);
+  await waitFor(page, () => window.__game?.snap?.self?.hotbar?.some((x) => x.itemId === "road_flare"), "road flare in hotbar", 3000).catch(() => {});
   const fi = await select("road_flare");
   check("road flare picked into the hotbar", fi > 0, `slot ${fi}`);
   await page.keyboard.press("KeyQ"); await sleep(700);

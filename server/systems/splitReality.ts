@@ -68,8 +68,12 @@ export class SplitReality {
     return check.mode;
   }
 
+  private gameNowMs(): number {
+    return this.room.pause ? this.room.pause.gameNow() : this.room.tick * TICK_MS;
+  }
+
   /** Strictly per-viewer private GhostFeature list for Two Rooms (never broadcast). */
-  ghostFeaturesFor(viewer: Player, nowMs = Date.now()): GhostFeature[] {
+  ghostFeaturesFor(viewer: Player, nowMs = this.gameNowMs()): GhostFeature[] {
     if (!this.twoRooms) return [];
     const facade = facadeForViewer(this.twoRooms, viewer.id, nowMs);
     if (!facade) return [];
@@ -81,7 +85,7 @@ export class SplitReality {
   }
 
   /** Reality Check temporarily reveals truth (~3 s) for the checker only. */
-  resolveTwoRoomsCheck(checker: Player, nowMs = Date.now()): void {
+  resolveTwoRoomsCheck(checker: Player, nowMs = this.gameNowMs()): void {
     if (!this.twoRooms) return;
     resolveTwoRoomsCheck(this.twoRooms, checker.id, nowMs);
   }

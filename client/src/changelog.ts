@@ -3,6 +3,27 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.10.1",
+    "date": "2026-12-20",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Per-floor salvage Quota & Solo Second-Wind** (shared/floorQuota.ts, shared/index.ts, client/src/ui/quotaChip.ts, server/test/quotaSecondWind.ts): deterministic floor/party quota scaling with bonus cap, compact QUOTA $X/$Y / QUOTA MET HUD chip, and solo-only once-per-floor Second-Wind eligibility helper.",
+          "**Dread Cards x30** (shared/constants.ts, shared/cards30.test.ts): expanded CARDS from 9 to 30 balanced boon/price cards covering hazard shaping, enemy mix, combat, and high-stakes greed across floors 1–12.",
+          "**Event Rooms (Sealed Vault, Collapsed Cart, Radio Room)** (shared/eventRooms.ts, shared/eventRooms.test.ts, shared/index.ts): deterministic mulberry32-seeded floor selector, risk/reward choices, and Tone Bible lint."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "**B2 Two Rooms & B5 Voices that lie pause clock bug** (server/systems/splitReality.ts): switched default clock from Date.now() to room.pause.gameNow() (or room.tick * TICK_MS) so timers freeze cleanly during room pauses.",
+          "**Flaky e2e/playthrough checks** (e2e/playthrough.mjs): raised walk speed ceiling from < 3.6 to <= 4.2 m/s and polled flare check instead of fixed 400 ms sleep."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.10.0",
     "date": "2026-12-20",
     "sections": [
