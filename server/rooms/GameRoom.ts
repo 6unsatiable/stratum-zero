@@ -499,8 +499,9 @@ export class GameRoom {
     const exX = (ex.x + ex.w * 0.5) * CELL_SIZE, exZ = (ex.y + ex.h * 0.5) * CELL_SIZE;
     const candidates = this.level.rooms.filter((r) => {
       if (r.kind === "exit") return false;
-      const rx = (r.x + r.w * 0.5) * CELL_SIZE;
-      const rz = (r.y + r.h * 0.5) * CELL_SIZE;
+      // measure from where the event is actually placed (cell centre), not the room's exact centre: the half-cell snap could otherwise pull it inside the margin
+      const rx = (Math.floor(r.x + r.w * 0.5) + 0.5) * CELL_SIZE;
+      const rz = (Math.floor(r.y + r.h * 0.5) + 0.5) * CELL_SIZE;
       return Math.hypot(rx - sx, rz - sz) > 6 && Math.hypot(rx - exX, rz - exZ) > 10;
     });
     if (!candidates.length) return; // no safe room on this floor: skip the event rather than block the exit

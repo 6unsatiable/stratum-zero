@@ -5,12 +5,31 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## [0.11.6] - 2026-12-20
+## [0.12.2] - 2026-12-20
 
 ### Added
 - **S21 chalk social: protocol + server board** (`shared/protocol.ts`, `server/rooms/validate.ts`, `server/rooms/GameRoom.ts`, `server/systems/chalk.ts`, `server/test/chalk.ts`): new `chalk_mark` client message (reach 4.5 m, 1.5 s cooldown per player, FIFO cap 24 per floor), per-floor reset, full-list `chalk_state` server message, and FX kinds `chalk_mark`, `chalk_dissolve`, `lamp_pop`, `last_lamp`, `cave_arm` (collapse chase server logic follows).
 - **S21 e2e** (`e2e/chalk.mjs`): real-browser chalk placement, cooldown and K-wheel check (7 checks).
 - **S23 collapse chase server** (`server/systems/collapseChase.ts`, `server/systems/director.ts`, `server/test/collapseChase.ts`): below 20% collapse, 4 `lamp_pop` FX behind the squad every 6 s; floors 3+ get one 25 s `last_lamp` (start/end) at 12% with a `cave_arm` tell (2.5 s) mid-way. Seeded, tick-based (pause-safe), broadcast-only, visual tells first (no damage yet).
+
+## [0.12.1] - 2026-12-20
+
+### Changed
+- **Player name is the signed-in username (no more "Miner name")** (`client/src/ui/lobby.ts`, `client/src/ui/creator.ts`, `client/src/net/account.ts`, `server/accounts/roomHooks.ts`): removed the editable Miner name inputs from the lobby and character creator. Signed-in players are always shown and joined as their account username (the server overrides the join name on account bind, so it cannot be spoofed); guests get a fixed random `Guest NNNN` name.
+
+### Fixed
+- **Flaky event-room exit-distance test** (`server/rooms/GameRoom.ts`): `placeEventRoom` measured the 10 m exit margin from the room's exact centre but placed the event on the snapped cell centre; the margin is now measured from the placement point.
+
+## [0.12.0] - 2026-12-20
+
+### Added
+- **3D monster pipeline (NEXT_WORK K)** (`client/src/world/monsterModels.ts`, `client/src/world/monsterModelPlan.ts`, `client/src/world/entityVisuals.ts`, `client/public/models/monsters/*.glb`, `scripts/check-monster-glbs.mjs`, `docs/monsters/MODELS.md`): the 11 Blender-built `.glb` monsters (Husk, Matron Static, Mimic, Grinner, Spiral Hound, Alpha Spiral, Shadow, Eye Cluster, Whisperer marks, Foreman, Occupant) now draw as skinned meshes for the nearest 6 monsters inside 25 m (28 m to leave); sprites stay the fallback for everything else, for low-end phones, Scares Off, the Occupant on Soft / Reduce flicker, the `3D monsters` toggle (Settings > Graphics, default on) and any load failure (`?models=0|1` forces it for testing).
+  - Lazy and cheap: GLTFLoader is a dynamic import (sprite-only devices never fetch it), each file loads on first sight within 40 m, rigs are pooled, and everything (skeletons, materials, geometry) is freed on floor swap. One material and one draw call per monster, so the < 400 draw-call budget holds (at most 6 live meshes plus 4 death ghosts).
+  - Server unchanged: the same `anim` / `tl` / `mu` / `el` / `boss` snapshot fields drive both looks. One-shot clips (tell, strike, stagger, emerge, drop, jolt, retreat, death) are scrubbed from the server's own phase clock, so a tell ends exactly when the strike lands; the Occupant's `jolt` and `retreat` hold their end pose, the Mimic `drop` falls from its ceiling anchor while the clip flips it upright and `break` plays when the disguise bursts, the Foreman's howl uses `roar`, stalk is a slowed walk.
+  - Looks: hit flash, ink silhouette, tint and the ground-shadow blob work as on sprites; elite / apex recolour the `_eye` mask red, slag and the Matron light the `_ember` seams, the Foreman's face stays self-lit (`_glow`); hallucinations get the dry 0.9 tint, vertex jitter and flicker. Apex (`el = 2`) husk / hound use the Matron / Alpha meshes. Death ghosts play the model's `death` clip (900 ms, apex 2 s). The Whisperer shows one chalk mark node at a time.
+  - Checks: `client/src/world/monsterModelPlan.test.ts` (selection, gating, clip mapping for every anim against each file's real clip list) and `npm run check:monsters` (GLB structure: header, one material, no extensions or textures, clip names, tell lengths vs the live `WINDUP_MS`, bones, triangles), both in the client test chain. Khronos glTF-Validator: 0 errors and 0 warnings on all 11 files (run in the pack build).
+  - Deviations reviewed and accepted: sizes 12-22 % off the padded sprite boxes (gameplay rules win: hound stays under 1 m), Shadow 752 triangles, Eye Cluster origin at its wall plane (placed with the server's wall-facing yaw), Whisperer marks one at a time, Occupant held end poses, folded Occupant 1.4 m. Not made: LOD1 meshes, Whisperer wisp, Foreman beam quad (all optional in the brief).
+- `nginx.conf` gzips `.glb` (`model/gltf-binary`).
 
 ## [0.11.5] - 2026-12-20
 
@@ -54,12 +73,6 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - **Floor-start-fixed quota target & clean `room.dispose()` teardown (KI-004, KI-005)** (`shared/protocol.ts`, `server/rooms/GameRoom.ts`, `client/src/ui/hud.ts`, `client/src/game/game.ts`, `server/test/wireEventRooms.ts`, `server/test/wireFloorRules.ts`, `server/test/secondWindGameRoom.ts`): fixed `quotaTarget` at floor start and sent via `floor_init.quotaTarget` so mid-floor disconnects cannot lower the target; replaced `process.exit(0)` with `room.dispose()` across wiring tests.
 - **EnemyAudio pass (Section I.3)** (`client/src/audio/enemies.ts`, `client/test/enemyAudio.ts`, `client/package.json`): removed per-burst `[x, y, z]` array allocations in Foreman chain & Mimic voice cues (reused `rel`), added `occupant` idle interval, added distinct `windup`/`tell` alert cue with no-spam guard, and wired `enemyAudio.ts` unit tests covering private-entity leak isolation, boss phase 2, and Foreman silence hysteresis.
 - **Sound captions & subtitle coverage (Section G accessibility)** (`client/src/ui/captions.ts`, `client/src/game/lore.ts`, `client/test/captions.ts`, `client/package.json`): tracked and cleared `setTimeout` handles on caption eviction/`clear()`, ignored blank captions, added 8 missing `SUBTITLE_FX` entries (`heard`, `blackout`, `chalk_note`, `shock_tick`, `den_tell`, `den_open`, `drop`, `radio`), and wired `captions.ts` unit tests.
-- **Static shriek flash soften & Apex/Evolution sweep (Section G/I.4)** (`client/src/fx/feedback.ts`, `shared/evolutionSweep.test.ts`, `shared/package.json`): softened `static_shriek` full-white screen flash from `0.9` `#ffffff` to `0.55` `#dce8ff` for OLED/photosensitivity comfort, and added `evolutionSweep.test.ts` verifying apex floor gating (never <7, guaranteed on 12), sorted unique mutations, and bounded finite stats.
-- **Phone squad card overlap fix & A.2 2-client e2e scaffold** (`client/src/ui/screens.css`, `e2e/squad-a2.mjs`): moved `body.mobile #ui .hud .roster` below the 44 px `PACK`/`BAG` chip in both portrait (`+33px -> +52px`) and landscape (`+56px -> +100px`), and added `e2e/squad-a2.mjs` checking real downed squad cards + mobile `.roster`/`.packh` non-overlap.
-- **Screen audit H.4 — creator mobile tap targets & focus ring** (`client/src/ui/creator.css`, `docs/KNOWN_ISSUES.md`): enforced `44 px` minimum touch targets on `body.mobile` for `.cr-tab`, `.cr-sb`, `.cr-acts .btn`, `.cr-hint .btn`, added `:focus-visible` amber outlines for keyboard/controller nav, and logged screen audit status in `KNOWN_ISSUES.md`.
-- **Smoothness budget H.1 — zero-alloc dynamic light pool** (`client/src/world/entityVisuals.ts`): eliminated per-frame `Vector3`, wrapper-object, and `.map().sort().slice().map()` allocations in `EntityVisuals` Foreman/flare lighting path using a reusable `lightPool` + linear 2-minimum scan.
-- **Smoothness budget H.1 — zero-alloc `MirrorRig.update()`** (`client/src/world/characterMesh.ts`): reused `wp` `Vector3` and iterated `this.tracked` directly without `[...this.tracked]` array copies every frame (deferred cleanup via `stale`).
-- **Smoothness budget H.1 — zero-alloc Map cleanup sweeps** (`client/src/world/entityVisuals.ts`, `client/src/world/featureVisuals.ts`): replaced per-frame `[...this.ents.keys()]` / `[...this.items.keys()]` copies with reusable `deadIds` scratch arrays.
 
 ### Fixed
 - **Event rooms never block the exit** (`server/rooms/GameRoom.ts`): an event room could be placed in or beside the exit room, and its interact prompt outranked the exit prompt, so E ran the event instead of the elevator (found by the playthrough soak at floor 8). Event rooms now skip the exit room and rooms within 10 m of it, or the floor has no event.

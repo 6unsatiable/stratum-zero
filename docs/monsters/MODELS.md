@@ -100,3 +100,10 @@ Tell lengths follow the live `WINDUP_MS` in `shared/horror.ts`, not the brief: t
      - Every clip runs through `AnimationMixer` frame by frame without errors.
      - Feet at y≈0, and the eye nodes sit at −Z.
      - In three.js the custom channels arrive as geometry attributes `_ember`, `_eye` and `_glow`.
+
+## In the client (0.12.0)
+
+- **Code:** `client/src/world/monsterModels.ts` (lazy GLTFLoader, rig pool, mixer, material with the `_eye` / `_ember` / `_glow` masks), `monsterModelPlan.ts` (pure: who gets a mesh, which file, which clip; unit-tested), hooks in `EntityRenderer` (`pickModels`, `updateModel`, death ghosts, Whisperer mark, `resetFloor`).
+- **Who gets a mesh:** nearest 6 inside 25 m (28 m to leave), boss first. Sprites for the rest, low-end phones, Scares Off, Occupant on Soft / Reduce flicker, `3D monsters` off (Settings > Graphics), load failure. `?models=0|1` overrides for testing; sandbox: `sandbox.html?demo=1&ent=<id>&anim=<anim>&q=high`.
+- **Review decisions:** all deviations above accepted. Mimic `drop`: the entity keeps the sprite's ceiling-anchor fall (`pose.fall`) while the clip flips upright. Occupant `jolt` / `retreat` are scrubbed from the server phase and clamp on the last frame, then crossfade to the next anim. Whisperer: one of the three marks shows at a time, billboarded to the camera. Eye Cluster: placed at the server position with the server's wall-facing `yaw`, so its back plane sits on the wall.
+- **Checks:** `npm run check:monsters` (GLB structure and clip lengths), `client/src/world/monsterModelPlan.test.ts`, and `npx gltf-validator <file>` for the Khronos pass.
