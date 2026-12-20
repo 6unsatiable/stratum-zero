@@ -3,6 +3,20 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.10.2",
+    "date": "2026-12-20",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Per-floor salvage Quota & Solo Second-Wind (wired live)** (server/rooms/state.ts, server/rooms/GameRoom.ts, client/src/ui/hud.ts): live QUOTA $X/$Y / QUOTA MET chip in the HUD cash row, and solo-only once-per-floor Second-Wind stand-up (35% HP, >= 35 lucidity, 2.5 s invuln grace, grounded Wren line).",
+          "**Shareable Run Recap card & Tone Bible epitaphs** (shared/recapCard.ts, shared/index.ts, client/src/ui/recap.ts, client/test/recapShare.ts): deterministic epitaph picked from EPITAPHS on every extract/wipe/death recap plus a one-click Share Recap clipboard button with graceful fallback.",
+          "**Trader / Bench / Altar depth helpers** (shared/midrunDepth.ts, shared/midrunDepth.test.ts, shared/index.ts): weapon durability bands (sharp / worn / dull with 0.7x floor to prevent soft-locks), Hub Depot wing trader discount scaling (1.0 / 0.9 / 0.82), and bench repair cost calculation."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.10.1",
     "date": "2026-12-20",
     "sections": [
