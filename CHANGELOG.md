@@ -9,6 +9,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
 ### Added
 - Server-side `settling` (broadcast shared floor groan, deterministic once per floor) and `near_miss` (private to owner, SHARED threats only, triggers `juice.nearMissSlow(0.25)`) soul events (`shared/protocol.ts`, `server/systems/soulHook.ts`, `server/systems/director.ts`, `client/src/game/game.ts`, `server/test/soulEventsEmit.ts`).
+- SOUL B1 Echoes of dead squads & Memorial Wall (`shared/echoes.ts`, `shared/echoVoice.ts`, `client/src/ui/memorialWall.ts`, `client/test/soulB1Echoes.ts`): 14-day expiry (`pruneEchoes`), Last Pack value cap (`ECHO_MAX_VALUE = 180`), brass-plate Memorial Wall UI component, and Tone Bible-compliant echo notes / chalk tags.
 
 ## [0.9.1] - 2026-12-20
 
