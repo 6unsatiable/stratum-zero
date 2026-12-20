@@ -34,3 +34,4 @@ export { MICROCOPY } from "./microcopy";
 export * from "./echoes";
 export * from "./rollCall";
 export * from "./edge";
+export * from "./eventRooms";

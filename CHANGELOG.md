@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- **Event Rooms (Sealed Vault, Collapsed Cart, Radio Room)** (`shared/eventRooms.ts`, `shared/eventRooms.test.ts`, `shared/index.ts`): deterministic `mulberry32`-seeded floor selector, risk/reward choice definitions (cash vs noise/collapse/lucidity), and Tone Bible lint.
+
 ## [0.9.2] - 2026-12-20
 
 ### Added
