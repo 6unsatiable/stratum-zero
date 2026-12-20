@@ -28,6 +28,8 @@ const EXPECTED = [
 ];
 const MAX_FILE_BYTES = 600 * 1024;
 const MAX_TOTAL_BYTES = 4 * 1024 * 1024;
+/** Mirrors WINDUP_MS in shared/horror.ts (kept standalone so script runs with plain `node`). */
+const MIN_TELL_MS = { static_husk: 650, grinning_man: 750, mimic: 450, spiral_hound: 320, shadow_tall: 550 };
 
 let totalBytes = 0;
 for (const id of EXPECTED) {
@@ -61,6 +63,15 @@ for (const id of EXPECTED) {
   const clips = (gltf.animations ?? []).map((a) => a.name).filter(Boolean);
   if (id !== "whisperer") {
     assert.ok(clips.includes("idle"), `${id}: missing 'idle' animation clip (got ${clips.join(",")})`);
+  }
+  const minTell = MIN_TELL_MS[id];
+  if (minTell !== undefined) {
+    const tellAnim = (gltf.animations ?? []).find((a) => a.name === "tell");
+    assert.ok(tellAnim, `${id}: missing required 'tell' clip (WINDUP_MS=${minTell}ms)`);
+    const tellMs = Math.round(
+      Math.max(...tellAnim.samplers.map((s) => gltf.accessors?.[s.input]?.max?.[0] ?? 0)) * 1000
+    );
+    assert.ok(tellMs >= minTell, `${id}: 'tell' clip ${tellMs}ms < WINDUP_MS ${minTell}ms`);
   }
   console.log(`  ok  ${id.padEnd(14)} ${(buf.byteLength / 1024).toFixed(1).padStart(6)} KB  clips=[${clips.join(",")}]`);
 }
