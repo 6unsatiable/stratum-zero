@@ -8,6 +8,7 @@ Update in a small, immediately-pushed commit. Claude's claims live on the deploy
 | (none) | | | | |
 
 ## Ready to merge
+- `gemini/soul-a1-a4` (SOUL A1/A2/A3/A4/A7 content tables + `InnerVoice` controller + Tone Bible lint test; ready to wire into `A0` soul hooks once `0.9.0` lands)
 (none)
 
 ## Requests between agents

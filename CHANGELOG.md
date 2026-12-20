@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- SOUL A1/A2/A3/A4/A7 content libraries & Wren inner voice controller (`shared/barks.ts`, `shared/memos.ts`, `shared/epitaphs.ts`, `shared/microcopy.ts`, `shared/tips.ts`, `shared/dispatchLines.ts`, `client/src/game/innerVoice.ts`, `client/test/soulContent.ts`), Tone Bible compliant (0 banned words, <= 12 words per bark, quiet gating, Scares Off/Soft/Full filtering, non-repeating seeded pickers).
+
 ## [0.8.1] - 2026-12-19
 
 Gemini authored the squad-hud-clasp, deep-biomes, monster-reveal-silhouette and banking-ceremony work (branches merged, wired and reviewed by Claude).
