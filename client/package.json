@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "tsx src/game/soul.test.ts && tsx src/game/journal.test.ts && tsx src/game/meta.test.ts && tsx src/engine/vmMath.test.ts && tsx src/world/monsterAnim.test.ts && tsx src/audio/music.test.ts && tsx src/fx/lightTuning.test.ts && tsx test/viewmodel.ts && tsx test/hudCalm.ts && tsx test/combatFeedback.ts && tsx test/soulB2TwoRooms.ts && tsx test/recapShare.ts && tsx test/controller.ts && tsx test/enemyAudio.ts && tsx test/captions.ts",
+    "test": "tsx src/game/soul.test.ts && tsx src/game/journal.test.ts && tsx src/game/meta.test.ts && tsx src/engine/vmMath.test.ts && tsx src/world/monsterAnim.test.ts && tsx src/world/monsterModelPlan.test.ts && node ../scripts/check-monster-glbs.mjs && tsx src/audio/music.test.ts && tsx src/fx/lightTuning.test.ts && tsx test/viewmodel.ts && tsx test/hudCalm.ts && tsx test/combatFeedback.ts && tsx test/soulB2TwoRooms.ts && tsx test/recapShare.ts && tsx test/controller.ts && tsx test/enemyAudio.ts && tsx test/captions.ts",
     "prebuild": "node ../scripts/gen-changelog.mjs",
     "build": "tsc -p tsconfig.json && vite build"
   },
