@@ -114,7 +114,7 @@ const KEY = "stratum-zero/meta/v1";
 export const OUTFIT_SLOTS = 5;
 
 export { DEFAULT_CHARACTER };
-export const DEFAULT_SETTINGS: Settings = { sensitivity: 1, touchSensitivity: 1, volume: 0.8, musicVolume: 0.7, sfxVolume: 1, muted: false, jitter: true, resScale: 0.42, subtitles: true, showStats: false };
+export const DEFAULT_SETTINGS: Settings = { sensitivity: 1, touchSensitivity: 1, volume: 0.8, musicVolume: 0.7, sfxVolume: 1, muted: false, jitter: true, resScale: 0.6, subtitles: true, showStats: false };
 
 export { SKIN_TONES, COAT_COLORS, LAMP_TINTS, cosmeticLocked };
 
@@ -147,7 +147,7 @@ function load(): Meta {
     outfits: Array.from({ length: OUTFIT_SLOTS }, (_, i) => { const o = Array.isArray(raw.outfits) ? raw.outfits[i] : null; return o && typeof o === "object" ? sanitizeCharacterConfig(o, null) : null; }),
     settings: {
       sensitivity: num(s.sensitivity, 0.2, 3, 1), touchSensitivity: num(s.touchSensitivity, 0.3, 3, 1), volume: num(s.volume, 0, 1, 0.8), musicVolume: num(s.musicVolume, 0, 1, 0.7), sfxVolume: num(s.sfxVolume, 0, 1, 1), muted: s.muted === true,
-      jitter: s.jitter !== false, resScale: num(s.resScale, 0.25, 0.7, 0.42), subtitles: s.subtitles !== false, showStats: s.showStats === true,
+      jitter: s.jitter !== false, resScale: num(s.resScale, 0.25, 0.7, 0.6), subtitles: s.subtitles !== false, showStats: s.showStats === true,
     },
     stats: { runs: clampInt(st.runs, 0, 1e9, 0), extracts: clampInt(st.extracts, 0, 1e9, 0), deepest: clampInt(st.deepest, 0, 1e9, 0), totalEarned: clampInt(st.totalEarned, 0, 1e12, 0) },
   };
