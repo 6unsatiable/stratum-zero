@@ -1,0 +1,14 @@
+import { CollapseChase, LAMP_POPS, LAST_LAMP_MS } from "../systems/collapseChase.js";
+let bad = 0; const check = (c: boolean, m: string) => { console.log(`  ${c ? "ok" : "FAIL"}  ${m}`); if (!c) bad++; };
+const sq = [{ x: 10, z: 10 }, { x: 14, z: 10 }];
+const run = (floor: number) => { const c = new CollapseChase(); c.reset(424242, floor); const ev: any[] = []; for (let t = 0; t < 1000; t++) ev.push(...c.step(t, 50, floor, 0.1, sq)); return ev; };
+const e = run(5);
+check(e.filter((x) => x.kind === "lamp_pop").length === LAMP_POPS, "exactly 4 lamp pops");
+check(e.filter((x) => x.kind === "last_lamp" && x.phase === "start").length === 1 && e.some((x) => x.kind === "last_lamp" && x.phase === "end"), "last lamp starts once and ends");
+check(e.filter((x) => x.kind === "cave_arm").length === 1 && e.find((x) => x.kind === "cave_arm").ms >= 2000, "one cave_arm tell >= 2 s");
+check(JSON.stringify(e) === JSON.stringify(run(5)), "deterministic");
+check(!run(2).some((x) => x.kind === "last_lamp"), "no last lamp before floor 3");
+const c = new CollapseChase(); c.reset(1, 5);
+check(c.step(0, 50, 5, 0.5, sq).length === 0 && c.step(1, 50, 5, 0.1, []).length === 0, "silent above 20% or with no living squad");
+check(LAST_LAMP_MS === 25000, "constant");
+if (bad) { console.log("FAIL"); process.exit(1); } console.log("PASS (collapse chase)");

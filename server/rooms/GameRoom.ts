@@ -1,3 +1,4 @@
+import { CollapseChase } from "../systems/collapseChase.js";
 import { ChalkBoard } from "../systems/chalk.js";
 import { randomUUID } from "node:crypto";
 import type { WebSocket } from "ws";
@@ -146,6 +147,7 @@ export class GameRoom {
   /** Room-wide pause (systems/roomPause.ts): while on, loop() never calls step(), so the whole simulation is frozen. */
   readonly pause = new RoomPause(this);
   readonly chalk = new ChalkBoard();
+  readonly chase = new CollapseChase();
   private idCounter = 0;
   private timer: NodeJS.Timeout | null = null;
   private lastTime = Date.now();
@@ -425,6 +427,7 @@ export class GameRoom {
   private startFloor() {
     this.pause.onFloorStart();
     this.chalk.reset();
+    this.chase.reset(this.runSeed, this.floor);
     this.broadcast({ t: "chalk_state", marks: [] });
     this.activeFloorRule = pickFloorRule(this.runSeed, this.floor);
     const connectedCount = Math.max(1, [...this.players.values()].filter((q) => q.connected).length);
