@@ -7,6 +7,7 @@ import {
   type ClientMsg, type MutatorFlags, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunMode, type RunPhase, type ServerMsg, type Vec3,
   inSafeZone, midrunSafeCells, packHasLoot, type ItemView, type Room, TRUTH,
   buildRollCall, edgeStatusForLucidity,
+  mulberry32, pickEventRoomForFloor, resolveEventRoomChoice, type EventRoomDef,
   LAST_STAND_LAMP_CAP, LAST_STAND_LINE, LAST_STAND_MAX_SCARS, LAST_STAND_NOISE_RADIUS_M,
   SOLO_SECOND_WIND_HP_FRAC, SOLO_SECOND_WIND_INVULN_S, SOLO_SECOND_WIND_LUCIDITY_MIN,
   canTriggerSoloSecondWind, lastStandLabel, lastStandLootDropFrac, lastStandMaxHpMult,
@@ -109,6 +110,8 @@ export class GameRoom {
   private resumeCollapse: number | null = null;
   /** Epoch rules of the current floor (set per floor by startMutators; read by enemyAI / lucidity / mutatorRuntime). */
   epoch: EpochRules = epochRules(1);
+  /** F.1: Active deterministic Event Room for this floor (zero layout-hash change, once-per-room reward guard). */
+  activeEventRoom: { def: EventRoomDef; x: number; z: number; resolved: boolean } | null = null;
   private tuningMemo: { key: string; t: FloorTuning } | null = null;
   /** The floor's full tuning (table + cards + tier + mutators + beat + epoch mix/scaling). Memoised per (floor, cards, tier, mutators). */
   get tuning(): FloorTuning {
@@ -367,6 +370,7 @@ export class GameRoom {
     this.items.clear(); this.barricades.clear(); this.zones = []; this.noises = [];
     this.enemies.clear(); this.split.reset(); this.lucidity.reset();
     this.occupant.reset(); this.midrun.reset(); resetEvolution(this);
+    this.activeEventRoom = null;
     this.mutators = []; this.mutatorFlags = { ...DEFAULT_MUTATOR_FLAGS }; this.weekly = false;
     this.world.deploy = [];
     for (const q of [...this.players.values()]) {
@@ -441,7 +445,50 @@ export class GameRoom {
       this.sendFloorInit(p);
     }
     if (this.enemies.apex) this.broadcastNotice("Something enormous walks this floor. It is not hiding.");
+    this.placeEventRoom();
     checkpointAll(this);
+  }
+
+  /** F.1: Place at most one deterministic Event Room in an interior walkable room without changing levelGen hashes. */
+  private placeEventRoom() {
+    this.activeEventRoom = null;
+    const def = pickEventRoomForFloor(this.runSeed, this.floor);
+    if (!def || !this.level.rooms.length) return;
+    const [sx, , sz] = spawnWorldPos(this.level);
+    const candidates = this.level.rooms.filter((r) => {
+      const rx = (r.x + r.w * 0.5) * CELL_SIZE;
+      const rz = (r.y + r.h * 0.5) * CELL_SIZE;
+      return Math.hypot(rx - sx, rz - sz) > 6;
+    });
+    const pool = candidates.length ? candidates : this.level.rooms;
+    const rng = mulberry32((this.runSeed ^ Math.imul(this.floor, 0x9e3779b1)) >>> 0);
+    const pick = pool[Math.floor(rng() * pool.length)]!;
+    const cx = Math.floor(pick.x + pick.w * 0.5);
+    const cy = Math.floor(pick.y + pick.h * 0.5);
+    this.activeEventRoom = { def, x: (cx + 0.5) * CELL_SIZE, z: (cy + 0.5) * CELL_SIZE, resolved: false };
+    this.broadcastNotice(`Event room spotted: ${def.title}.`);
+  }
+
+  /** F.1: Server-authoritative once-per-room Event Room interaction (capped reward, noise, collapse, lucidity). */
+  resolveActiveEventRoom(p: Player, choiceIdx: 0 | 1 = 0): boolean {
+    const er = this.activeEventRoom;
+    if (!er || er.resolved || p.state !== "alive") return false;
+    const rawChoice = er.def.choices[choiceIdx];
+    const choice = resolveEventRoomChoice(er.def.kind, rawChoice.id);
+    if (!choice) return false;
+    er.resolved = true;
+    const cash = Math.min(120, Math.max(0, Math.round(choice.rewardCash)));
+    if (cash > 0) p.banked += cash;
+    if (choice.noiseM > 0) this.emitNoise(er.x, er.z, choice.noiseM, p.id, "event_room");
+    if (choice.collapseDeltaS !== 0) {
+      this.collapseMsLeft = Math.max(0, Math.min(this.collapseTotalMs, this.collapseMsLeft + choice.collapseDeltaS * 1000));
+    }
+    if (choice.lucidityDelta > 0) this.lucidity.restore(p, choice.lucidityDelta);
+    else if (choice.lucidityDelta < 0) this.lucidity.drain(p, -choice.lucidityDelta);
+    this.fxAll("flash", [er.x, 1.2, er.z], cash, er.def.kind);
+    this.broadcastNotice(`${er.def.title} — ${choice.line}${cash > 0 ? ` (+$${cash})` : ""}`);
+    checkpointAll(this);
+    return true;
   }
 
   private sendFloorInit(p: Player) {
@@ -745,6 +792,18 @@ export class GameRoom {
     }
     const feat = this.midrun.interactFor(p) ?? this.world.interactFor(p); // P17: trader / bench / altar prompts first
     if (feat) return { kind: "feature", feat };
+    if (this.activeEventRoom && !this.activeEventRoom.resolved && Math.hypot(p.x - this.activeEventRoom.x, p.z - this.activeEventRoom.z) <= 3.0) {
+      const er = this.activeEventRoom;
+      const c0 = er.def.choices[0], c1 = er.def.choices[1];
+      const useAlt = p.crouch;
+      return {
+        kind: "feature",
+        feat: {
+          prompt: `${er.def.title}: ${useAlt ? c1.label : c0.label} (crouch for "${c1.label}")`,
+          run: () => { this.resolveActiveEventRoom(p, useAlt ? 1 : 0); },
+        },
+      };
+    }
     // the exit/elevator panel outranks a handshake: a squad gathers in the exit room, and the descend key must not be eaten by "Clasp hands"
     if (this.inExit(p)) return { kind: "exit" };
     for (const o of this.players.values()) {
