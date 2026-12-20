@@ -11,20 +11,26 @@
 import assert from "node:assert/strict";
 import {
   DEFAULT_CHARACTER,
+  LAST_STAND_LAMP_CAP,
+  LAST_STAND_MAX_SCARS,
+  LAST_STAND_NOISE_RADIUS_M,
   LOOT_MULT_CAP,
   SOLO_SECOND_WIND_HP_FRAC,
   SOLO_SECOND_WIND_LUCIDITY_MIN,
   applyCards,
   canTriggerSoloSecondWind,
+  lastStandLootDropFrac,
+  lastStandMaxHpMult,
   tuningFor,
 } from "@stratum/shared";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AccountService } from "../accounts/service";
-import { AccountStore, sanitizeSecondWindFloor } from "../accounts/store";
-import { createPlayer, resetPlayerForRun } from "../rooms/state";
+import { AccountStore, sanitizeLastStandScars, sanitizeSecondWindFloor } from "../accounts/store";
+import { carriedValue, createPlayer, resetPlayerForRun } from "../rooms/state";
 import { GameRoom } from "../rooms/GameRoom";
+import { dropLootFracCrate } from "../systems/loot";
 
 function makeSoloHarness() {
   const p = createPlayer({ name: "Wren", character: DEFAULT_CHARACTER, token: "t1", ws: null as never, upgrades: {} });
@@ -41,6 +47,12 @@ function makeSoloHarness() {
     phase: "run",
     floor: 2,
     tick: 100,
+    pause: { on: false },
+    tuning: { playerHp: 0 },
+    items: new Map(),
+    noises: [],
+    nextId: (k: string) => `${k}_1`,
+    emitNoise: () => {},
     level: { w: 4, h: 4, cells: new Uint8Array(16) },
     players: new Map([[p.id, p]]),
     fx: (_pl: unknown, kind: string) => fxCalls.push(kind),
@@ -66,7 +78,7 @@ function makeSoloHarness() {
   assert.ok((p.invulnUntilTick ?? 0) > fake.tick);
   assert.equal(p.secondWindUsedFloor, 2);
   assert.ok(fxCalls.includes("revive"));
-  assert.ok(notices.length === 1);
+  assert.equal(notices.length, 2, "Expected Wren line + LAST STAND cost toast");
 
   // Invuln blocks immediate follow-up hit
   fake.damagePlayer(p, 999, 0, 0);
@@ -172,4 +184,70 @@ function makeSoloHarness() {
   }
 }
 
+// 6. Section J: Last Stand stakes (crate value conservation, Scar stacking/sanitise/resume, max 2, pause guard, noise & lamp)
+{
+  assert.equal(canTriggerSoloSecondWind({ isSolo: true, usedThisFloor: false, wasAlive: true, hpAfterHit: 0, paused: true }), false, "cannot trigger while paused");
+  assert.equal(canTriggerSoloSecondWind({ isSolo: true, usedThisFloor: false, wasAlive: true, hpAfterHit: 0, scars: LAST_STAND_MAX_SCARS }), false, "3rd stand impossible");
+  assert.equal(lastStandLootDropFrac(0), 0.5);
+  assert.equal(lastStandLootDropFrac(1), 0.75);
+  assert.equal(lastStandMaxHpMult(0), 1);
+  assert.equal(lastStandMaxHpMult(1), 0.85);
+  assert.ok(lastStandMaxHpMult(2) < 0.85 && lastStandMaxHpMult(2) >= 0.5);
+
+  assert.equal(sanitizeLastStandScars(undefined), 0);
+  assert.equal(sanitizeLastStandScars(null), 0);
+  assert.equal(sanitizeLastStandScars(-2), 0);
+  assert.equal(sanitizeLastStandScars(1.5), 0);
+  assert.equal(sanitizeLastStandScars("2"), 0);
+  assert.equal(sanitizeLastStandScars(NaN), 0);
+  assert.equal(sanitizeLastStandScars(99), 2);
+  assert.equal(sanitizeLastStandScars(1), 1);
+
+  // Real GameRoom Last Stand: loot crate conserves value, noise pulse alerts, lamp drops to 25%, Scar persists & reduces maxHp
+  const sent: string[] = [];
+  const ws = { readyState: 1, OPEN: 1, send: (raw: string) => { sent.push(raw); } };
+  const room = new GameRoom("LSTEST");
+  const solo = room.join(ws as never, { roomCode: "LSTEST", name: "Miner", character: DEFAULT_CHARACTER });
+  assert.ok(solo);
+  room.handleMessage(solo, { t: "start", mode: "normal" });
+  solo.pack = [{ itemId: "scrap_copper", count: 4, value: 100 }];
+  solo.lamp = 1;
+  solo.lucidity = 10;
+  const maxHpBefore = solo.maxHp;
+  const beforeVal = carriedValue(solo);
+  assert.equal(beforeVal, 100);
+
+  // 1st lethal hit -> Last Stand (Scar I)
+  room.damagePlayer(solo, solo.hp + 50, solo.x, solo.z);
+  assert.equal(solo.state, "alive");
+  assert.equal(solo.lastStandScars, 1);
+  assert.equal(solo.lamp, LAST_STAND_LAMP_CAP);
+  assert.ok(solo.maxHp < maxHpBefore, "Scar I must reduce maxHp");
+  assert.ok(solo.lucidity >= SOLO_SECOND_WIND_LUCIDITY_MIN);
+  const crates = [...room.items.values()].filter((it) => it.kind === "crate");
+  assert.equal(crates.length, 1, "Half loot crate must spawn");
+  assert.equal((crates[0]!.value ?? 0) + carriedValue(solo), beforeVal, "Crate + remaining loot must strictly conserve value");
+  assert.ok(room.noises.some((n) => n.kind === "last_stand" && n.radius === LAST_STAND_NOISE_RADIUS_M), "Loud Last Stand noise pulse must alert hostiles");
+  assert.ok(sent.some((raw) => raw.includes("LAST STAND:") && raw.includes("Scar I")), "HUD cost toast must explain stakes");
+
+  // Direct crate split helper sanity with odd/indivisible loot
+  const pSplit = createPlayer({ name: "S", character: DEFAULT_CHARACTER, token: "ts", ws: null as never, upgrades: {} });
+  pSplit.pack = [{ itemId: "scrap_copper", count: 1, value: 75 }];
+  const dv = dropLootFracCrate(room, pSplit, 0.5);
+  assert.equal(dv + carriedValue(pSplit), 75, "Single-slot split must conserve exact value");
+
+  // 2nd stand on next floor -> Scar II (75% drop), then 3rd stand on floor 3 MUST down
+  room.testJumpToFloor(2);
+  solo.invulnUntilTick = 0;
+  room.damagePlayer(solo, solo.hp + 50, solo.x, solo.z);
+  assert.equal(solo.state, "alive");
+  assert.equal(solo.lastStandScars, 2);
+
+  room.testJumpToFloor(3);
+  solo.invulnUntilTick = 0;
+  room.damagePlayer(solo, solo.hp + 50, solo.x, solo.z);
+  assert.equal(solo.state, "down", "3rd stand must be impossible at MAX_SCARS");
+}
+
 console.log("secondWindGameRoom tests ok");
+process.exit(0);

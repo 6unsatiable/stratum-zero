@@ -152,6 +152,8 @@ export interface Player {
   invulnUntilTick?: number;
   /** C1: floor number where Solo Second-Wind was already spent (survives resume, re-arms on floor+1). */
   secondWindUsedFloor?: number;
+  /** J: Last Stand Scars carried this run (0..2); cleared on new run/extract. */
+  lastStandScars?: number;
   /** per-message-type rate limits (tick of the next accepted message) */
   nextPrefsTick: number; nextTradeTick: number; nextLoadoutTick: number;
 }
@@ -230,7 +232,7 @@ export function resetPlayerForRun(p: Player): void {
   p.lampMs = 0; p.inGas = p.inFlood = p.inWard = p.inSmoke = false; p.status = []; p.gasAcc = 0;
   p.noiseNow = 0; p.verifiedUntil = 0; p.groundedUntilTick = 0; p.lamp = 1;
   p.seenArch = new Set(); p.killedArch = new Set(); p.achieved = new Set();
-  p.joltsSeen = 0; p.lastJoltTick = -1e9; p.style = emptyStyleAccum(); p.slowUntilTick = 0; p.slowK = 0; p.lastDamageTick = -1e9; p.invulnUntilTick = 0; p.secondWindUsedFloor = 0;
+  p.joltsSeen = 0; p.lastJoltTick = -1e9; p.style = emptyStyleAccum(); p.slowUntilTick = 0; p.slowK = 0; p.lastDamageTick = -1e9; p.invulnUntilTick = 0; p.secondWindUsedFloor = 0; p.lastStandScars = 0;
 }
 
 export function beginRunStats(p: Player, mode: RunMode, dailyId?: string): void {

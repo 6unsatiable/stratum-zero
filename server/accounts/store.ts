@@ -34,6 +34,8 @@ export interface RunSave {
   collapseLeft?: number;
   /** C1: floor number (1..999) on which Solo Second-Wind was spent; restored on resume so abandon->resume cannot re-arm it. */
   secondWindUsedFloor?: number;
+  /** J: Last Stand Scars carried this run (0..2); each stacks -15% max HP and escalates loot drop cost. */
+  lastStandScars?: number;
   savedAt: number;
 }
 
@@ -42,6 +44,13 @@ export function sanitizeSecondWindFloor(raw: unknown): number | undefined {
   if (typeof raw !== "number" || !Number.isFinite(raw) || !Number.isInteger(raw)) return undefined;
   if (raw < 1 || raw > 999) return undefined;
   return raw;
+}
+
+/** Sanitise persisted lastStandScars: finite integer 0..2, else 0. Never throws. */
+export function sanitizeLastStandScars(raw: unknown): number {
+  if (typeof raw !== "number" || !Number.isFinite(raw) || !Number.isInteger(raw)) return 0;
+  if (raw < 0) return 0;
+  return Math.min(2, raw);
 }
 
 export interface Account {

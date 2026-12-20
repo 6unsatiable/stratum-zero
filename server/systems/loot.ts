@@ -234,6 +234,59 @@ export function dropCrate(room: GameRoom, p: Player): void {
   room.items.set(crate.id, crate);
 }
 
+/**
+ * Last Stand cost (J): spill `frac` (0..1) of unbanked carried loot value into a recoverable crate at (p.x, p.z).
+ * Tools in pack stay with the player. Total value is strictly conserved (crateValue + remainingCarried === before).
+ */
+export function dropLootFracCrate(room: GameRoom, p: Player, frac: number): number {
+  const f = Math.max(0, Math.min(1, frac));
+  if (f <= 0 || p.pack.length === 0) return 0;
+  const totalBefore = carriedValue(p);
+  if (totalBefore <= 0) return 0;
+  const targetDrop = Math.round(totalBefore * f);
+  if (targetDrop <= 0) return 0;
+
+  const dropped: typeof p.pack = [];
+  const kept: typeof p.pack = [];
+  let droppedVal = 0;
+
+  for (const s of p.pack) {
+    const isLoot = !!(s.itemId && s.count > 0 && isLootId(s.itemId));
+    if (!isLoot || droppedVal >= targetDrop) {
+      kept.push(s);
+      continue;
+    }
+    const sv = slotValue(s);
+    const need = targetDrop - droppedVal;
+    if (sv <= need) {
+      dropped.push({ ...s });
+      droppedVal += sv;
+    } else if (s.count > 1) {
+      const unitVal = sv / s.count;
+      const takeCount = Math.max(1, Math.min(s.count - 1, Math.round(need / unitVal)));
+      const takeVal = Math.round(unitVal * takeCount);
+      dropped.push({ itemId: s.itemId, count: takeCount, value: takeVal });
+      kept.push({ itemId: s.itemId, count: s.count - takeCount, value: sv - takeVal });
+      droppedVal += takeVal;
+    } else {
+      // Single indivisible high-value slot: split its dollar value cleanly (no duplication)
+      const takeVal = Math.max(1, Math.min(sv - 1, need));
+      dropped.push({ itemId: s.itemId, count: 1, value: takeVal });
+      kept.push({ itemId: s.itemId, count: 1, value: sv - takeVal });
+      droppedVal += takeVal;
+    }
+  }
+
+  if (dropped.length === 0 || droppedVal <= 0) return 0;
+  p.pack = kept;
+  const crate: WorldItem = {
+    id: room.nextId("c"), itemId: "crate", kind: "crate", x: p.x, y: 0.3, z: p.z,
+    contents: dropped, value: droppedVal, ownerHint: p.name,
+  };
+  room.items.set(crate.id, crate);
+  return droppedVal;
+}
+
 /** Bank carried loot: returns value added to p.banked. */
 export function bankCarried(p: Player, multiplier: number): number {
   const v = Math.round(packBankLoot(p.pack) * multiplier); // loot only: tools stored in the pack stay with the player

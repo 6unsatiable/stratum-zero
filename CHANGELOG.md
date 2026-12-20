@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Changed
+- **Solo Second Wind redesigned as Last Stand with real stakes (Section J)** (`shared/floorQuota.ts`, `server/accounts/store.ts`, `server/accounts/service.ts`, `server/rooms/state.ts`, `server/systems/loot.ts`, `server/rooms/GameRoom.ts`, `client/src/ui/helpUi.ts`, `server/test/secondWindGameRoom.ts`): tunable constants in `shared/floorQuota.ts`; lethal solo hits now spill 50% of unbanked carried loot (75% on 2nd stand) into a recoverable crate with exact value conservation (`dropLootFracCrate`), emit a shared `25 m` noise pulse (`last_stand`) alerting hostiles, drop lamp battery to `25%`, apply a stacking run-long Scar (`-15%` max HP, persisted & sanitised across abandon→resume via `sanitizeLastStandScars`, max 2 Scars so a 3rd stand is impossible), guard against paused trigger, emit Wren line + cost toast, and explain Last Stand stakes in Help UI.
+
 ## [0.10.2] - 2026-12-20
 
 ### Added
