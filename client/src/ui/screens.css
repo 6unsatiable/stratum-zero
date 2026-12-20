@@ -281,7 +281,7 @@ body.mobile .sz-touch.lefty .sz-interact { right: auto; left: calc(var(--u) * 3 
 /* ───── touch targets: every tappable control is at least 44 px (WCAG 2.5.5 / Apple HIG) on touch devices ───── */
 body.mobile .btn, body.mobile .tab, body.mobile .toggle, body.mobile .cr-tab, body.mobile .cr-slot, body.mobile .tver, body.mobile .bcard,
 body.mobile .soc-pub, body.mobile .cbtn, body.mobile .logbtn, body.mobile .buy, body.mobile .cr-link, body.mobile .ebtn, body.mobile .chk, body.mobile .inp, body.mobile .kickb { min-height: 44px; }
-body.mobile .segbtn, body.mobile .btn.small, body.mobile .btn.ghost { min-height: 44px; }
+body.mobile .segbtn, body.mobile .btn.small, body.mobile .btn.ghost, body.mobile .tu-btns .btn, body.mobile .tbtn { min-height: 44px; }
 body.mobile .cr-sb, body.mobile .cr-tab { min-width: 44px; min-height: 44px; }
 body.mobile .swatch, body.mobile .cr-sw .swatch { min-width: 44px; min-height: 44px; }
 body.mobile .cr-link { min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
