@@ -11,6 +11,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - Server-side `settling` (broadcast shared floor groan, deterministic once per floor) and `near_miss` (private to owner, SHARED threats only, triggers `juice.nearMissSlow(0.25)`) soul events (`shared/protocol.ts`, `server/systems/soulHook.ts`, `server/systems/director.ts`, `client/src/game/game.ts`, `server/test/soulEventsEmit.ts`).
 - SOUL B1 Echoes of dead squads & Memorial Wall (`shared/echoes.ts`, `shared/echoVoice.ts`, `client/src/ui/memorialWall.ts`, `client/test/soulB1Echoes.ts`): 14-day expiry (`pruneEchoes`), Last Pack value cap (`ECHO_MAX_VALUE = 180`), brass-plate Memorial Wall UI component, and Tone Bible-compliant echo notes / chalk tags.
 - **SOUL B3 Roll Call / Extra Miner / False Exit** (`shared/rollCall.ts`, `client/src/ui/rollCall.ts`, `client/test/soulB3RollCall.ts`): deterministic 6 s pre-lift roll call pip state, phantom resolution, 10 m Extra Miner isolation safety helper, Tone Bible copy, and brass lift pip overlay.
+- **SOUL B4 Edge and roles** (`shared/edge.ts`, `shared/chatPresets.ts`, `client/src/ui/edgePanel.ts`, `client/test/soulB4Edge.ts`): `edgeStatusForLucidity`, `formatSayWhatYouSee` (capped at 3 sightings), append-only quick-chat presets (`"I see one"`, `"Are you seeing this?"`, `"I am steady, ask me"` at indices 11–13), and the `"You see: steady / edge"` status panel.
 
 ## [0.9.1] - 2026-12-20
 

@@ -11,6 +11,7 @@ Update in a small, immediately-pushed commit. Claude's claims live on the deploy
 - `gemini/soul-near-miss-settling` (server-side `settling` + private `near_miss` soul events wired to `game.ts` and `juice.nearMissSlow(0.25)`)
 - `gemini/soul-b1-echoes` (SOUL B1: `shared/echoes.ts`, `shared/echoVoice.ts`, `client/src/ui/memorialWall.ts`, `client/test/soulB1Echoes.ts`)
 - `gemini/soul-b3-roll-call` (SOUL B3: `shared/rollCall.ts`, `client/src/ui/rollCall.ts`, `client/test/soulB3RollCall.ts`)
+- `gemini/soul-b4-edge` (SOUL B4: `shared/edge.ts`, `shared/chatPresets.ts` append-only 11-13, `client/src/ui/edgePanel.ts`, `client/test/soulB4Edge.ts`)
 - `gemini/soul-a6-look` (SOUL A6: per-biome dither scale, warm-lamp/cool-world blit grade, extract bleed, `nearMissSlow` in `biomePalettes.ts`, `renderer.ts`, `juice.ts`)
 - `gemini/sound-depth` (All 28 items + 53 actions procedural SFX coverage, depth acoustics, lift descent, depth-graded `lightTuning.ts`, `FLOOR N · X m` readout in `hud.ts`, `sfxCoverage.ts`, `docs/AUDIO.md`)
 (none)
