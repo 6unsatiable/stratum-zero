@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.11.4",
+    "date": "2026-12-20",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "**Known issues triage** (docs/KNOWN_ISSUES.md): KI-001 cream-rectangle sprite marked fixed (shader fail-safe 3cfe23c); flake audit of test:leak and world.ts found no repro (7/7 pass)."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.11.3",
     "date": "2026-12-20",
     "sections": [
