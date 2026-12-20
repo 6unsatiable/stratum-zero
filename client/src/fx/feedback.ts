@@ -10,6 +10,9 @@ export { juice, noteHp, popup } from "./juice";
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const lastHit = { x: 0, z: 0, at: 0 };
 let lastTellAt = 0, lastVariant = 0;
+let lastStandScars = 0;
+export const getLastStandScars = (): number => lastStandScars;
+export const resetLastStandScars = (): void => { lastStandScars = 0; };
 
 /**
  * Workstream C feedback layer: registry handlers for the core fx kinds plus the Occupant / monster fx
@@ -94,6 +97,20 @@ export function installFeedback() {
   registerFx("down", ({ pos, d, env }) => { env.audio.playFx("down", pos); if (d < 1.5) { env.renderer.flashScreen(0.6, "#500808"); env.trauma(1); } });
   registerFx("revive", ({ m, pos, d, env }) => {
     env.audio.playFx("revive", pos);
+    if (m.text === "last_stand" && d < 2.0) {
+      lastStandScars = Math.min(2, lastStandScars + 1);
+      const reduced = prefs.data.reducedFlicker || prefs.data.scare === 2;
+      if (!reduced) {
+        env.renderer.flashScreen(0.45, "#701810");
+        env.trauma(0.85);
+        env.renderer.lamp.flicker(2.4);
+      }
+      env.hud.flash(reduced ? "#b87a52" : "#8a2018", 1200);
+      haptic("hurt");
+      const label = lastStandScars >= 2 ? "Scar II" : "Scar I";
+      env.hud.notice(`LAST STAND (${label})`, "warn");
+      return;
+    }
     if (d < 1.5) { env.hud.flash("#bfe8ff", 400); env.hud.notice(m.text === "healed" ? "Healed" : "Back on your feet", "good"); }
   });
   registerFx("flare_burst", ({ pos, d, env }) => {

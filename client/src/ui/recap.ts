@@ -1,4 +1,5 @@
 import { ITEMS, formatShareRecapCard, pickEpitaph, type RunStats, type RunRewards } from "@stratum/shared";
+import { getLastStandScars, resetLastStandScars } from "../fx/feedback";
 import type { PlayerStat, RunSummary } from "../game/runTracker";
 import { archetypeSketch } from "../world/entityVisuals";
 import { h, clear, money } from "./dom";
@@ -124,6 +125,8 @@ export class RecapPanel {
     const title = ok ? "EXTRACTED" : died ? "YOU DIED" : "SQUAD LOST";
     const sub = ok ? "The lift groans upward. Daylight, finally." : died ? "The squad is still down there. Watch over them." : "The mine keeps what you carried. Only banked loot comes home.";
     const epitaph = pickEpitaph(r.kind, r.floor * 31 + r.earned);
+    const scars = getLastStandScars();
+    resetLastStandScars();
     const shareText = formatShareRecapCard({
       kind: r.kind, floor: r.floor, earned: r.earned, banked: r.banked,
       kills: r.stats?.killsTotal, revives: r.stats?.revives, clasps: r.stats?.clasps,
@@ -156,7 +159,9 @@ export class RecapPanel {
       sm.players.length > 1 ? h("div", { class: "squadwrap" }, h("span", { class: "k" }, "SQUAD"), squadTable(sm.players),
         (r.stats?.clasps ?? 0) === 0 ? h("p", { class: "clasp-tip" }, "Tip: Stand beside a squadmate and press E to clasp hands and steady each other's nerve.") : null) : null);
     this.el.append(h("div", { class: `px runbox ${ok ? "good" : "bad"}${died ? " died" : ""}` },
-      h("div", { class: "rtitle" }, title), h("div", { class: "rsub" }, sub), h("div", { class: "recap-epitaph", style: { fontStyle: "italic", opacity: "0.82", marginBottom: "0.45em" } }, `"${epitaph}"`), cause,
+      h("div", { class: "rtitle" }, title), h("div", { class: "rsub" }, sub), h("div", { class: "recap-epitaph", style: { fontStyle: "italic", opacity: "0.82", marginBottom: "0.45em" } }, `"${epitaph}"`),
+      scars > 0 ? h("div", { class: "recap-scar", style: { color: "#ffb8a8", fontSize: "0.88em", marginBottom: "0.35em" } }, `Last Stand: ${scars >= 2 ? "Scar II (twice back up)" : "Scar I (once back up)"}`) : null,
+      cause,
       h("div", { class: "rgrid" },
         h("div", null, h("span", { class: "k" }, "FLOOR"), h("b", null, String(r.floor))),
         h("div", null, h("span", { class: "k" }, "BANKED"), h("b", { class: "banked" }, money(r.banked))),

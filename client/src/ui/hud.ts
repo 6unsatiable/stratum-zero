@@ -1,6 +1,7 @@
 import { prefs } from "../game/prefs";
 import { ITEMS, floorQuotaFor, stackMax, type InventorySlot } from "@stratum/shared";
 import { quotaChipElement } from "./quotaChip";
+import { getLastStandScars } from "../fx/feedback";
 import { h, money, clear } from "./dom";
 import { itemIcon } from "./icons";
 import { isMobileDevice } from "../engine/device";
@@ -466,11 +467,25 @@ export class Hud {
     }
     const q = floorQuotaFor(this.curFloor, this.curSquad);
     const totalVal = Math.round(carried);
-    const qKey = `${this.curFloor}:${this.curSquad}:${totalVal}`;
+    const scars = getLastStandScars();
+    const qKey = `${this.curFloor}:${this.curSquad}:${totalVal}:${scars}`;
     if (this.quotaHost && qKey !== this.lastQuotaKey) {
       this.lastQuotaKey = qKey;
       clear(this.quotaHost);
       this.quotaHost.append(quotaChipElement(totalVal, q));
+      if (scars > 0) {
+        const pct = scars >= 2 ? "-28%" : "-15%";
+        const scarEl = h("span", {
+          class: "scar-chip",
+          title: `Last Stand Scar: max HP ${pct} for the rest of this run.`,
+          style: {
+            marginLeft: "0.4em", padding: "0.1em 0.45em", borderRadius: "3px",
+            border: "1px solid #a84232", color: "#ffb8a8", background: "rgba(90,20,16,0.65)",
+            fontSize: "0.78em", letterSpacing: "0.04em",
+          },
+        }, scars >= 2 ? "SCAR II" : "SCAR I");
+        this.quotaHost.append(scarEl);
+      }
     }
     if (!this.cashInit) { this.cashInit = true; this.cashShown = { c: carried, b: banked }; this.cashTarget = { c: carried, b: banked }; }
     const t = this.cashTarget;

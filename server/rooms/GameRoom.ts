@@ -7,8 +7,9 @@ import {
   type ClientMsg, type MutatorFlags, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunMode, type RunPhase, type ServerMsg, type Vec3,
   inSafeZone, midrunSafeCells, packHasLoot, type ItemView, type Room, TRUTH,
   buildRollCall, edgeStatusForLucidity,
-  SOLO_SECOND_WIND_HP_FRAC, SOLO_SECOND_WIND_INVULN_S, SOLO_SECOND_WIND_LINE, SOLO_SECOND_WIND_LUCIDITY_MIN,
-  canTriggerSoloSecondWind,
+  LAST_STAND_LAMP_CAP, LAST_STAND_LINE, LAST_STAND_MAX_SCARS, LAST_STAND_NOISE_RADIUS_M,
+  SOLO_SECOND_WIND_HP_FRAC, SOLO_SECOND_WIND_INVULN_S, SOLO_SECOND_WIND_LUCIDITY_MIN,
+  canTriggerSoloSecondWind, lastStandLabel, lastStandLootDropFrac, lastStandMaxHpMult,
 } from "@stratum/shared";
 import {
   EMPTY_SLOT, carriedValue, createPlayer, packCapFor, pingRange, resetPlayerForRun, round2, sprintCostMult, staminaRegenMult,
@@ -19,7 +20,7 @@ import { allowedTier, beginRun, bindJoin, checkpointAll, checkpointOne, handlePr
 import { maxHpFor } from "./state";
 import { EnemyManager } from "../systems/enemyAI";
 import { handleInventoryMsg } from "../systems/inventory";
-import { bankCarried, dropCrate, dropItem, pickupLocked, extractPayout, populateFloor, promptForItem, tryPickup, PICKUP_RANGE } from "../systems/loot";
+import { bankCarried, dropCrate, dropItem, dropLootFracCrate, pickupLocked, extractPayout, populateFloor, promptForItem, tryPickup, PICKUP_RANGE } from "../systems/loot";
 import { cancelChannel, handleAction, startHandRevive, updateStatus } from "../systems/combat";
 import { LucidityManager } from "../systems/lucidity";
 import { SplitReality } from "../systems/splitReality";
@@ -433,7 +434,10 @@ export class GameRoom {
       p.stamina = 100; p.exhausted = false; p.channel = null;
       p.inputQueue = []; p.inElevator = false; p.moveBudget = 0.1;
       p.lampMs = 0; p.gasAcc = 0; p.lamp = 1;
-      const bonus = this.tuning.playerHp; p.maxHp = maxHpFor(p) + bonus; p.hp = Math.min(p.maxHp, p.hp + (p.hp >= maxHpFor(p) ? bonus : 0));
+      const bonus = this.tuning.playerHp;
+      const baseMax = maxHpFor(p) + bonus;
+      p.maxHp = Math.max(25, Math.round(baseMax * lastStandMaxHpMult(p.lastStandScars ?? 0)));
+      p.hp = Math.min(p.maxHp, p.hp + (p.hp >= baseMax ? bonus : 0));
       this.sendFloorInit(p);
     }
     if (this.enemies.apex) this.broadcastNotice("Something enormous walks this floor. It is not hiding.");
@@ -640,20 +644,34 @@ export class GameRoom {
   private downPlayer(p: Player) {
     // Solo rule: only connected, non-dead players count (a duo with one disconnected/dead is still deliberate).
     const activeCount = [...this.players.values()].filter((q) => q.connected && q.state !== "dead").length;
+    const scarsBefore = p.lastStandScars ?? 0;
     if (canTriggerSoloSecondWind({
       isSolo: activeCount === 1,
       usedThisFloor: p.secondWindUsedFloor === this.floor,
       wasAlive: p.state === "alive",
       hpAfterHit: p.hp,
+      scars: scarsBefore,
+      paused: this.pause.on,
     })) {
+      const dropFrac = lastStandLootDropFrac(scarsBefore);
+      const droppedVal = dropLootFracCrate(this, p, dropFrac);
+      const nextScars = Math.min(LAST_STAND_MAX_SCARS, scarsBefore + 1);
       p.secondWindUsedFloor = this.floor;
+      p.lastStandScars = nextScars;
+      p.maxHp = Math.max(25, Math.round((maxHpFor(p) + this.tuning.playerHp) * lastStandMaxHpMult(nextScars)));
       p.hp = Math.max(1, Math.round(p.maxHp * SOLO_SECOND_WIND_HP_FRAC));
       p.lucidity = Math.max(p.lucidity, SOLO_SECOND_WIND_LUCIDITY_MIN);
+      p.lamp = Math.min(p.lamp, LAST_STAND_LAMP_CAP);
       p.bleedDotMs = 0;
       p.status = [];
       p.invulnUntilTick = this.tick + Math.ceil((SOLO_SECOND_WIND_INVULN_S * 1000) / TICK_MS);
-      this.fx(p, "revive", [p.x, 1, p.z], p.hp);
-      this.notice(p, SOLO_SECOND_WIND_LINE);
+      this.emitNoise(p.x, p.z, LAST_STAND_NOISE_RADIUS_M, p.id, "last_stand");
+      this.fx(p, "revive", [p.x, 1, p.z], p.hp, "last_stand");
+      this.fxAll("heard", [p.x, 0.5, p.z], LAST_STAND_NOISE_RADIUS_M, "last_stand");
+      this.fx(p, "shock_tick", [p.x, 1, p.z], 1, "last_stand_lamp");
+      this.notice(p, LAST_STAND_LINE);
+      const lootCost = droppedVal > 0 ? `-$${droppedVal} dropped` : "loot spared";
+      this.notice(p, `LAST STAND: ${lootCost}, noise ${LAST_STAND_NOISE_RADIUS_M}m, lamp ${Math.round(LAST_STAND_LAMP_CAP * 100)}%, ${lastStandLabel(nextScars)}`);
       return;
     }
     p.hp = 0; p.state = "down"; p.bleedMs = BLEED_OUT_MS; p.channel = null; p.pillsMs = 0;

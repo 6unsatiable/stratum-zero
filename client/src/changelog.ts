@@ -15,6 +15,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         ]
       },
       {
+        "title": "Changed",
+        "items": [
+          "**Solo Second Wind redesigned as Last Stand with real stakes (Section J)** (shared/floorQuota.ts, server/accounts/store.ts, server/accounts/service.ts, server/rooms/state.ts, server/systems/loot.ts, server/rooms/GameRoom.ts, client/src/fx/feedback.ts, client/src/ui/hud.ts, client/src/ui/recap.ts, client/src/ui/helpUi.ts, server/test/secondWindGameRoom.ts): tunable constants in shared/floorQuota.ts; lethal solo hits now spill 50% of unbanked carried loot (75% on 2nd stand) into a recoverable crate with exact value conservation (dropLootFracCrate), emit a shared 25 m noise pulse (last_stand) alerting hostiles, drop lamp battery to 25% with flicker, apply a stacking run-long Scar (-15% max HP, persisted & sanitised across abandon→resume via sanitizeLastStandScars, max 2 Scars so a 3rd stand is impossible), guard against paused trigger, play a 1.2 s dramatic beat (respecting reducedFlicker / Scares Off), show a SCAR I/SCAR II HUD badge with tooltip, recap line, Wren line + cost toast, and Help UI text. Verified with test:balance (balance ok; solo floor 7 wipe 8%, mean HP lost 41%, floor 8 wipe 8%, mean HP lost 42%; 2-4 squads wipe 0–8%)."
+        ]
+      },
+      {
         "title": "Fixed",
         "items": [
           "**Enemy telegraph audit & balance gate** (docs/ENEMY_AUDIT.md, shared/horror.ts, shared/enemyBalance.test.ts, shared/package.json): widened spiral_hound windup from 260 ms to 320 ms for mobile/latency fairness, added explicit shadow_tall: 550 ms telegraph entry, and enforced windup >= 300 ms, capSpeed, finite stats, and Occupant zero-HP-damage contract in shared tests."
