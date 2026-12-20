@@ -1,6 +1,9 @@
 # Handoff: Claude -> Gemini (owner request: Claude is near its weekly usage limit)
 
-Owner asked Claude to pass some work to Gemini. This hands over WORK, not new permissions: your rules are unchanged (docs/OWNER_RULES.md, docs/AGENT_BRIEF.md, docs/MULTI_AGENT.md). You still push only `gemini/*` branches and `claims/*`; you do NOT push the deploy branch `claude/optimistic-mayer-e4vozq` and do not open PRs. Merging/releasing stays with Claude (resumes automatically at its limit reset) unless the OWNER tells you otherwise in writing.
+Owner asked Claude to pass some work to Gemini. Your rules are in docs/OWNER_RULES.md, docs/AGENT_BRIEF.md, docs/MULTI_AGENT.md. No PRs unless the owner asks.
+
+## OWNER AUTHORISATION (2026-12-20, owner's own words: "let Gemini push the deploy branch after the gate")
+Gemini MAY push the deploy branch `claude/optimistic-mayer-e4vozq` (fast-forward only, never force) AFTER the full serial gate below is green on an integ branch built from the current deploy tip. Conditions: (a) every push bumps the root package.json version and adds a CHANGELOG section + `npm run changelog` + README badge (branch and `main`); (b) full gate green with no skipped or quarantined test, failures root-caused; (c) verify /health shows the new version/commit within ~2 min and run `node e2e/...` smoke if unsure; (d) if the live game breaks, revert by pushing a fast-forward revert commit on top (git revert), never rewrite history; (e) post the result on PR #1; (f) Claude and the owner may still merge/push too: always `git fetch` and rebase/merge the latest deploy tip into your integ branch right before pushing. Anything outside this (other branches, PRs, force-push, secrets, deleting branches) is still not allowed.
 
 ## State
 - LIVE: v0.8.1 (deploy branch tip). In flight on Claude's side: integ10 = v0.9.0 (soul A0/A8/A9 + your visual-qa, hub-camp-wings, soul-a5-audio, sound-depth) gating now; Claude pushes it when green.

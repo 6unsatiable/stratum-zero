@@ -23,6 +23,9 @@ If you hit a usage/rate limit, do not stop for good: commit and push your work (
 - The protagonist is a paranoid schizophrenic miner. The split-reality mechanic (private hallucinations, unreliable perception, Reality Check, lucidity) IS the premise. Handle it with care: the horror comes from unreliable perception, isolation and doubt, and from not knowing what is real, NOT from the person being dangerous, "crazy" or the monster. The protagonist is sympathetic and competent; their perception is the game's central tension and also their strength (they notice what others cannot). No slurs, no "psycho" tropes, no mocking the condition, no violence-against-others-as-symptom; hallucinations never force harm on teammates. Keep the Scares setting (Full/Soft/Off) and the private-hallucination authority rules (never leak private entities to non-owners).
 - Co-op makes the premise richer: teammates see a different reality, trust and verification (Reality Check, clasp hands, pings) become gameplay.
 
+## Deploy-branch push rights (owner, 2026-12-20)
+Claude and Gemini may both push the deploy branch `claude/optimistic-mayer-e4vozq` (fast-forward only) after the full serial gate is green, version + changelog bumped, /health verified. Details and conditions: docs/CLAUDE_TO_GEMINI_HANDOFF.md 'OWNER AUTHORISATION'.
+
 ## Working style
 - Keep replies to the owner brief and concise.
 - Do not ask the owner for approval on routine decisions. Decide, do it, report.
