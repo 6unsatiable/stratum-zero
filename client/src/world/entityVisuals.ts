@@ -409,7 +409,15 @@ export class EntityRenderer {
   private boxGeo = new THREE.BoxGeometry(1, 1, 1);
   private mats: THREE.Material[] = [];
   private lights: Array<{ light: THREE.PointLight; k: number; src: number }> = [];
-  private lightSrc: Array<{ pos: THREE.Vector3; color: number; intensity: number; dist: number; id: string }> = [];
+  private lightPool: Array<{ pos: THREE.Vector3; color: number; intensity: number; dist: number; id: string }> = [];
+  private lightCount = 0;
+  private zeroCam = new THREE.Vector3();
+  private pushLight(x: number, y: number, z: number, color: number, intensity: number, dist: number, id: string) {
+    let s = this.lightPool[this.lightCount];
+    if (!s) { s = { pos: new THREE.Vector3(x, y, z), color, intensity, dist, id }; this.lightPool.push(s); }
+    else { s.pos.set(x, y, z); s.color = color; s.intensity = intensity; s.dist = dist; s.id = id; }
+    this.lightCount++;
+  }
   private particles: { pts: THREE.Points; geo: THREE.BufferGeometry; pos: Float32Array; col: Float32Array; vel: Float32Array; life: Float32Array; max: number; next: number };
   private markTex: THREE.CanvasTexture[] = [];
   private smearTex: THREE.CanvasTexture | null = null;
@@ -560,7 +568,7 @@ export class EntityRenderer {
     this.t += dt;
     const cam = this.camera?.position;
     const seen = new Set<string>();
-    this.lightSrc.length = 0;
+    this.lightCount = 0;
     this.shN = 0;
     const fwd = this.fwd;
     if (this.camera) this.camera.getWorldDirection(fwd);
@@ -808,7 +816,7 @@ export class EntityRenderer {
       v.ashAt = this.t; this.dissolve([e.pos[0], e.pos[1] - 0.2, e.pos[2]], "graphite", 1);
     }
     void dt;
-    if (e.archetype === "foreman") this.lightSrc.push({ pos: new THREE.Vector3(e.pos[0], 1.9, e.pos[2]), color: 0xffa030, intensity: 28, dist: 13, id: e.id });
+    if (e.archetype === "foreman") this.pushLight(e.pos[0], 1.9, e.pos[2], 0xffa030, 28, 13, e.id);
   }
 
   /** Slag ember seam (additive glow on the chest) and the elite / apex floor mark (a chalk / red underline). At most 2 extra draw calls per mutated monster. */
@@ -1060,7 +1068,7 @@ export class EntityRenderer {
         const f = 0.82 + 0.18 * Math.sin(t * 29) * Math.sin(t * 13.1) + (Math.random() - 0.5) * 0.08;
         v.flareGlow.scale.setScalar(1.2 * f);
         if (cam) v.flareGlow.rotation.y = Math.atan2(cam.x - v.base[0], cam.z - v.base[2]);
-        this.lightSrc.push({ pos: new THREE.Vector3(v.base[0], 0.6, v.base[2]), color: 0xff5a2a, intensity: 20 * f, dist: 10, id: iv.id });
+        this.pushLight(v.base[0], 0.6, v.base[2], 0xff5a2a, 20 * f, 10, iv.id);
         if (Math.random() < dt * 14) this.dissolve([v.base[0], v.base[1] - 0.2, v.base[2]], "spark", 1);
       }
       if (iv.kind === "crate" && !iv.fake) v.group.rotation.y = (v.seed % 6.28) * 0.1;
@@ -1075,13 +1083,22 @@ export class EntityRenderer {
 
   // ───── lights/particles ─────
   private updateLights(dt: number) {
-    const cam = this.camera?.position ?? new THREE.Vector3();
-    const srcs = this.lightSrc.map((s) => ({ s, d: s.pos.distanceToSquared(cam) })).sort((a, b) => a.d - b.d).slice(0, 2).map((c) => c.s);
-    this.lights.forEach((slot, i) => {
-      const s = srcs[i];
+    const cam = this.camera?.position ?? this.zeroCam;
+    let s0: { pos: THREE.Vector3; color: number; intensity: number; dist: number; id: string } | undefined;
+    let s1: { pos: THREE.Vector3; color: number; intensity: number; dist: number; id: string } | undefined;
+    let d0 = Infinity, d1 = Infinity;
+    for (let i = 0; i < this.lightCount; i++) {
+      const s = this.lightPool[i]!;
+      const d = s.pos.distanceToSquared(cam);
+      if (d < d0) { s1 = s0; d1 = d0; s0 = s; d0 = d; }
+      else if (d < d1) { s1 = s; d1 = d; }
+    }
+    for (let i = 0; i < this.lights.length; i++) {
+      const slot = this.lights[i]!;
+      const s = i === 0 ? s0 : i === 1 ? s1 : undefined;
       if (s) { slot.light.position.copy(s.pos); slot.light.color.setHex(s.color); slot.light.distance = s.dist; slot.k = Math.min(1, slot.k + dt * 4); slot.light.intensity = s.intensity * slot.k; }
       else { slot.k = Math.max(0, slot.k - dt * 4); slot.light.intensity *= slot.k > 0 ? 1 : 0; }
-    });
+    }
   }
   private updateParticles(dt: number) {
     const p = this.particles;
