@@ -52,6 +52,8 @@ export class Director {
   private restUntil = 0;
   private huntedFrac: number | null = null;
   private tremorAt = -1;
+  private settlingAt = -1;
+  private nearClose = new Set<string>();
   private bossSeen = false;
   private startPending = false;
   private floorStartTick = 0;
@@ -95,8 +97,29 @@ export class Director {
     this.blackoutAt = rng() < pBlack ? now + ticks(total * r(0.2, 0.65)) : -1;
     this.stormAt = rng() < pStorm ? now + ticks(total * r(0.3, 0.7)) : -1;
     this.tremorAt = rng() < this.beat.tremorP ? now + ticks(total * r(0.25, 0.6)) : -1;
+    this.settlingAt = now + ticks(r(35_000, 75_000));
+    this.nearClose.clear();
     if (this.blackoutAt > 0 && this.stormAt > 0 && Math.abs(this.blackoutAt - this.stormAt) < ticks(40_000)) this.stormAt = this.blackoutAt + ticks(45_000);
     if (this.tremorAt > 0 && this.blackoutAt > 0 && Math.abs(this.tremorAt - this.blackoutAt) < ticks(20_000)) this.tremorAt = this.blackoutAt + ticks(25_000);
+  }
+
+  /** S16: emit private near_miss when a SHARED hostile closes within 2.6 m and retreats past 3.0 m. Never reads private entities. */
+  private checkNearMiss(): void {
+    const room = this.room;
+    if (!room.soul) return;
+    for (const p of room.enemies.alive) {
+      let minD = Infinity;
+      for (const e of room.enemies.enemies) {
+        if (e.removed || e.hp <= 0 || e.scope !== "shared") continue;
+        const d = Math.hypot(e.x - p.x, e.z - p.z);
+        if (d < minD) minD = d;
+      }
+      if (minD < 2.6) this.nearClose.add(p.id);
+      else if (this.nearClose.has(p.id) && minD >= 3.0) {
+        this.nearClose.delete(p.id);
+        room.soul.nearMiss(p);
+      }
+    }
   }
 
   /** Director-spawned hunters are allowed (false during the floor-9 rest stop). */
@@ -157,7 +180,8 @@ export class Director {
     }
     if (this.ambush2At > 0 && tick >= this.ambush2At && this.ambush2Pos) this.secondAmbush();
     if (this.tremorAt > 0 && tick >= this.tremorAt && !this.blackoutLive) { this.tremorAt = -1; this.startTremor(); }
-    if (tick % 10 === 0) this.floorBeats();
+    if (this.settlingAt > 0 && tick >= this.settlingAt && !this.blackoutLive) { this.settlingAt = -1; room.soul?.settling(); }
+    if (tick % 10 === 0) { this.floorBeats(); this.checkNearMiss(); }
     if (this.blackoutAt > 0 && tick >= this.blackoutAt) { this.blackoutAt = -1; this.startBlackout(); }
     if (this.stormAt > 0 && tick >= this.stormAt) { this.stormAt = -1; this.startStorm(); }
 

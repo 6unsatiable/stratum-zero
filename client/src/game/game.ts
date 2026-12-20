@@ -974,6 +974,8 @@ export class Game {
     else if (m.kind === "radio" && isRadioId(m.text)) soul.emit({ k: "radio", id: m.text });
     else if (m.kind === "flash" && m.text === "clasp") soul.emit({ k: "clasp" });
     else if (m.kind === "grounded") soul.emit({ k: "grounded" });
+    else if (m.kind === "settling") soul.emit({ k: "settling" });
+    else if (m.kind === "near_miss") { soul.emit({ k: "near_miss" }); juice.nearMissSlow(0.25); }
     else if (m.kind === "verified" && pos) { // Truth Dividend: a confirmed real threat stays marked for the squad
       const ms = m.value ?? 8000; soul.emit({ k: "verified", ms });
       this.pings.push({ id: `vf${performance.now()}`, label: "verified", pos, until: performance.now() + ms, kind: "reality" }); this.audio.playFx("flash", pos);
