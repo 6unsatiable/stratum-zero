@@ -14,4 +14,8 @@ export const QUICK_CHAT: readonly string[] = [
   "Reality check please",
   "Thanks",
   "Nice one",
+  // SOUL B4 Edge / roles (append-only; wire indices 11-13)
+  "I see one",
+  "Are you seeing this?",
+  "I am steady, ask me",
 ];

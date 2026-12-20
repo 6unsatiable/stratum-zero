@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- **SOUL B4 Edge and roles** (`shared/edge.ts`, `shared/chatPresets.ts`, `client/src/ui/edgePanel.ts`, `client/test/soulB4Edge.ts`): `edgeStatusForLucidity`, `formatSayWhatYouSee` (capped at 3 sightings), append-only quick-chat presets (`"I see one"`, `"Are you seeing this?"`, `"I am steady, ask me"` at indices 11–13), and the `"You see: steady / edge"` status panel.
+
 ## [0.9.1] - 2026-12-20
 
 ### Added
