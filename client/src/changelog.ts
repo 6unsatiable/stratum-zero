@@ -3,6 +3,20 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.9.1",
+    "date": "2026-12-20",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**SOUL A1/A2/A3/A4/A7 & B7 content tables** (194 Tone Bible-compliant lines across shared/barks.ts, shared/memos.ts, shared/epitaphs.ts, shared/tips.ts, shared/microcopy.ts, shared/dispatchLines.ts, shared/banter.ts): 38 Wren lines, 21 second-person intrusive lines, 40 wall memos/posters/notes, 24 epitaphs, 35 tips, 12 microcopy strings, 11 Dispatch radio lines covering all RADIO_IDS, and 14 crew banter lines; passes SOUL_STRICT=1 npx tsx shared/soulCopy.test.ts.",
+          "**SOUL B6 landmarks/vignettes** (shared/vignettes.ts): 16 biome/theme vignette definitions with explicit solid, footprint, and audioBed metadata.",
+          "**SOUL A6 look and juice** (client/src/fx/biomePalettes.ts, client/src/engine/renderer.ts, client/src/fx/juice.ts): per-biome dither kernel/scale config (ditherConfigFor), warm-lamp / cool-world blit grading (uWarmCool, uDitherScale), extract daylight bleed (setExtractBleed), and nearMissSlow(0.25) (0.4x slow-mo, skipped under reducedShake)."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.0",
     "date": "2026-12-19",
     "sections": [

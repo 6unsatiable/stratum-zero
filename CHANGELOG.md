@@ -5,6 +5,13 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.9.1] - 2026-12-20
+
+### Added
+- **SOUL A1/A2/A3/A4/A7 & B7 content tables** (194 Tone Bible-compliant lines across `shared/barks.ts`, `shared/memos.ts`, `shared/epitaphs.ts`, `shared/tips.ts`, `shared/microcopy.ts`, `shared/dispatchLines.ts`, `shared/banter.ts`): 38 Wren lines, 21 second-person intrusive lines, 40 wall memos/posters/notes, 24 epitaphs, 35 tips, 12 microcopy strings, 11 Dispatch radio lines covering all `RADIO_IDS`, and 14 crew banter lines; passes `SOUL_STRICT=1 npx tsx shared/soulCopy.test.ts`.
+- **SOUL B6 landmarks/vignettes** (`shared/vignettes.ts`): 16 biome/theme vignette definitions with explicit `solid`, `footprint`, and `audioBed` metadata.
+- **SOUL A6 look and juice** (`client/src/fx/biomePalettes.ts`, `client/src/engine/renderer.ts`, `client/src/fx/juice.ts`): per-biome dither kernel/scale config (`ditherConfigFor`), warm-lamp / cool-world blit grading (`uWarmCool`, `uDitherScale`), extract daylight bleed (`setExtractBleed`), and `nearMissSlow(0.25)` (0.4x slow-mo, skipped under `reducedShake`).
+
 ## [0.9.0] - 2026-12-19
 
 ### Gameplay

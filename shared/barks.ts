@@ -1,10 +1,11 @@
 import type { BarkLine } from "./soulEvents";
 // Content table owned by Gemini (docs/SOUL_PLAN.md ownership map). Shape is the contract in shared/soulEvents.ts; docs/SOUL_HOOKS.md says how to add a line.
-// Tone bible: docs/SOUL_PLAN.md lines 19-65 (lint: shared/soulCopy.test.ts). Stub: three sample lines only, Gemini fills the rest.
+// Tone bible: docs/SOUL_PLAN.md lines 19-65 (lint: shared/soulCopy.test.ts).
 
 /** Wren's inner voice (S01). reg "wren" = first person, warm italic, bottom-left. reg "intrusive" = second person, cold, thin (dropped under Scares: Soft/Off). */
 // prettier-ignore
 export const BARKS: readonly BarkLine[] = [
+  // ── A0 seed lines (preserved verbatim) ──
   { id: "bark_floor_start_count", text: "Okay. Breathe. Count the exits.", reg: "wren", on: "floor_start" },
   { id: "bark_dissolved_lighter", text: "Nothing there. Good. One less thing to carry.", reg: "wren", on: "check_dissolved" },
   { id: "bark_lamp_low_facts", text: "Lamp is low. Small facts first: next light, then breathe.", reg: "wren", on: "lamp_low" },
@@ -14,4 +15,57 @@ export const BARKS: readonly BarkLine[] = [
   { id: "bark_breath_begin", text: "Quiet. Good. Breathe out and count the lamp ticks.", reg: "wren", on: "held_breath", when: { breath: "begin" }, soothing: true },
   { id: "bark_breath_tell", text: "Lamp ticked. Okay. Eyes up, hands ready.", reg: "wren", on: "held_breath", when: { breath: "tell" } },
   { id: "bark_blackout_behind", text: "Someone is standing behind you.", reg: "intrusive", on: "blackout", when: { band: ["fractured", "psychosis"] }, lie: true },
+
+  // ── Wren: clear / observant / grounding (>= 20 total wren lines) ──
+  { id: "bark_start_gear", text: "Lamp. Pick. Water. Exits. Squad. Good.", reg: "wren", on: "floor_start", soothing: true },
+  { id: "bark_start_bolts", text: "Three bolts in this prop. I will count them later.", reg: "wren", on: "floor_start" },
+  { id: "bark_start_quiet", text: "Quiet down here is not empty. Quiet is data.", reg: "wren", on: "floor_start" },
+  { id: "bark_start_air", text: "Air smells of iron and wet pine. Normal shaft.", reg: "wren", on: "floor_start" },
+  { id: "bark_pickup_heavy", text: "Heavier than it looks. Good.", reg: "wren", on: "pickup" },
+  { id: "bark_pickup_pack", text: "Into the pack. Straps still hold fine.", reg: "wren", on: "pickup" },
+  { id: "bark_pickup_rare", text: "Bright edge in the dust. Worth checking twice.", reg: "wren", on: "pickup", when: { rarity: ["rare"] } },
+  { id: "bark_kill_steady", text: "Down. Breathe once and check the corner.", reg: "wren", on: "kill" },
+  { id: "bark_kill_clear", text: "Still quiet after the swing. Good sign.", reg: "wren", on: "kill" },
+  { id: "bark_check_clear_ok", text: "Checked clean. Nothing hiding in that bend.", reg: "wren", on: "check_clear", soothing: true },
+  { id: "bark_check_clear_facts", text: "Empty air, solid wall. I am glad I checked.", reg: "wren", on: "check_clear", soothing: true },
+  { id: "bark_check_dissolved_allow", text: "Cleared. I am allowed to check.", reg: "wren", on: "check_dissolved", soothing: true },
+  { id: "bark_check_real_stays", text: "That one stays. Real is allowed to be scary.", reg: "wren", on: "check_real" },
+  { id: "bark_lift_open_count", text: "Count heads. Then count again.", reg: "wren", on: "lift_open", soothing: true },
+  { id: "bark_lift_close_ok", text: "Gate shut. Hands inside the rail.", reg: "wren", on: "lift_close" },
+  { id: "bark_clasp_anchor", text: "Warm hand. Real iron. Good shift.", reg: "wren", on: "clasp", soothing: true },
+  { id: "bark_collapse_half", text: "Halfway down the clock. Remember the way back.", reg: "wren", on: "collapse", when: { pctMax: 50 } },
+  { id: "bark_collapse_quarter", text: "Timber is singing. Pack up and move out.", reg: "wren", on: "collapse", when: { pctMax: 25 } },
+  { id: "bark_collapse_final", text: "Last bell soon. Lift first, ore second.", reg: "wren", on: "collapse", when: { pctMax: 10 } },
+  { id: "bark_lamp_low_breathe", text: "Dim cone. Walk slower, listen wider.", reg: "wren", on: "lamp_low", soothing: true },
+  { id: "bark_paused_self", text: "Stopped for a breath. I can take a minute.", reg: "wren", on: "paused", when: { self: true }, soothing: true },
+  { id: "bark_resumed_go", text: "Back on the line. Boots steady.", reg: "wren", on: "resumed", soothing: true },
+  { id: "bark_mate_down", text: "{name} is down. Eyes up, I am moving.", reg: "wren", on: "teammate_down" },
+  { id: "bark_extract_rain", text: "Daylight smells like rain. Good shift.", reg: "wren", on: "run_end", when: { cause: ["extract"] }, soothing: true },
+  { id: "bark_wipe_notes", text: "Logged what I saw. Next shift starts wiser.", reg: "wren", on: "run_end", when: { cause: ["wipe"] }, soothing: true },
+  { id: "bark_grounded_five", text: "Five things: lamp, pick, chalk, boots, rail.", reg: "wren", on: "grounded", soothing: true },
+  { id: "bark_grounded_iron", text: "Cold iron stays put. My hands still work.", reg: "wren", on: "grounded", soothing: true },
+  { id: "bark_nearmiss_count", text: "Still here. Still counting.", reg: "wren", on: "near_miss" },
+  { id: "bark_settling_seat", text: "Old timber finding its seat. Steady.", reg: "wren", on: "settling" },
+
+  // ── Intrusive noticing (second person, never commands harm, never mocks; >= 20 total) ──
+  { id: "bark_int_wall_listens", text: "The wall is listening. You noticed it first.", reg: "intrusive", on: "floor_start", when: { band: ["fractured", "psychosis"] } },
+  { id: "bark_int_more_now", text: "Count them again. You know there are more now.", reg: "intrusive", on: "lift_open", when: { band: ["fractured", "psychosis"] } },
+  { id: "bark_int_lamp_beat", text: "Your lamp skipped a beat. You heard it too.", reg: "intrusive", on: "lamp_low", when: { band: ["fractured", "psychosis"] } },
+  { id: "bark_int_echo_late", text: "Your own echo arrived a second late.", reg: "intrusive", on: "floor_start", when: { band: ["fractured", "psychosis"] } },
+  { id: "bark_int_door_drift", text: "That doorframe shifted while you looked away.", reg: "intrusive", on: "check_clear", when: { band: ["fractured", "psychosis"] }, lie: true },
+  { id: "bark_int_crate_closer", text: "That crate was farther away when you walked past.", reg: "intrusive", on: "pickup", when: { band: ["fractured", "psychosis"] }, lie: true },
+  { id: "bark_int_pipe_tap", text: "Somebody keeps tapping the pipe ahead of you.", reg: "intrusive", on: "held_breath", when: { band: ["fractured", "psychosis"], breath: "begin" } },
+  { id: "bark_int_pillar_mark", text: "Check the pillar mark. Did you draw that?", reg: "intrusive", on: "check_clear", when: { band: ["fractured", "psychosis"] } },
+  { id: "bark_int_extra_step", text: "You took four steps. You heard five.", reg: "intrusive", on: "floor_start", when: { band: ["fractured", "psychosis"] } },
+  { id: "bark_int_shadow_bend", text: "Something past the bend matches your posture.", reg: "intrusive", on: "lamp_low", when: { band: ["fractured", "psychosis"] }, lie: true },
+  { id: "bark_int_watch_wrong", text: "Your watch ticked backwards once. Did you blink?", reg: "intrusive", on: "collapse", when: { band: ["fractured", "psychosis"], pctMax: 50 }, lie: true },
+  { id: "bark_int_gate_wait", text: "The lift gate waited for someone behind you.", reg: "intrusive", on: "lift_close", when: { band: ["fractured", "psychosis"] }, lie: true },
+  { id: "bark_int_hum_pitch", text: "The hum changed key when you turned left.", reg: "intrusive", on: "floor_start", when: { band: ["fractured", "psychosis"] } },
+  { id: "bark_int_air_warm", text: "The draft warmed up behind your shoulder.", reg: "intrusive", on: "blackout", when: { band: ["fractured", "psychosis"] } },
+  { id: "bark_int_name_low", text: "Something far down the drift knows your name.", reg: "intrusive", on: "collapse", when: { band: ["psychosis"], pctMax: 25 }, lie: true },
+  { id: "bark_int_ore_whisper", text: "The seam is quieter when you pocket it.", reg: "intrusive", on: "pickup", when: { band: ["fractured", "psychosis"], rarity: ["uncommon", "rare"] } },
+  { id: "bark_int_rope_sway", text: "Nothing touched the cable. Yet you hear it swing.", reg: "intrusive", on: "lift_open", when: { band: ["fractured", "psychosis"] } },
+  { id: "bark_int_chalk_copy", text: "That chalk looks just like your handwriting.", reg: "intrusive", on: "check_dissolved", when: { band: ["fractured", "psychosis"] } },
+  { id: "bark_int_cold_neck", text: "You left the fan off. Still, air moves past you.", reg: "intrusive", on: "held_breath", when: { band: ["fractured", "psychosis"], breath: "tell" } },
+  { id: "bark_int_kill_echo", text: "It stopped moving before you struck it.", reg: "intrusive", on: "kill", when: { band: ["psychosis"] }, lie: true },
 ];
