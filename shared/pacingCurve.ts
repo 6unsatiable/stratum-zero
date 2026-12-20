@@ -3,7 +3,7 @@
  * The director (P6) consumes this; nothing here touches runtime state. `epochFor` lives in constants.ts (re-exported for convenience).
  * Stacking rules (DEPTH_REPLAYABILITY director note 6): Foreman start thresholds combine EARLIEST-wins, never additive.
  */
-import { CAMPAIGN_FLOORS, epochFor, type FloorTuning } from "./constants";
+import { CAMPAIGN_FLOORS, LOOT_MULT_CAP, epochFor, type FloorTuning } from "./constants";
 import { mutatorExtras } from "./mutators";
 
 
@@ -64,7 +64,7 @@ export function beatData(floor: number): BeatDef {
 export function applyBeatTuning(t: FloorTuning, floor: number): FloorTuning {
   const b = BEAT_BY_FLOOR.get(Math.floor(floor));
   if (!b?.lootMult) return t;
-  return { ...t, lootMult: t.lootMult * b.lootMult };
+  return { ...t, lootMult: Math.min(LOOT_MULT_CAP, t.lootMult * b.lootMult) };
 }
 
 /**
