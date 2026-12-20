@@ -239,10 +239,7 @@ export class GameRoom {
   removePlayer(p: Player) {
     this.pause.onGone(p);
     checkpointOne(this, p);
-    if (this.phase === "run" && p.state !== "dead") {
-      p.state = "dead";
-      dropCrate(this, p);
-    }
+    if (this.phase === "run" && p.state !== "dead") this.killPlayer(p, "the dark"); // records the memorial echo + drops the crate
     this.players.delete(p.id);
     releaseSeat(p);
     if (this.hostId === p.id) this.reassignHost();
