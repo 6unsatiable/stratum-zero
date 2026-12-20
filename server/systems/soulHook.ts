@@ -10,16 +10,37 @@ import type { Player } from "../rooms/state";
  *   only(players)  room.fx to the listed players only: anything the owner alone may perceive or be told (Grounded, handprints).
  * Never pass a private entity id or position to squad() / radio(). Private hallucination data keeps using `split.audio` / `split.entitiesFor`.
  */
-export type SoulFxKind = Extract<FxKind, "radio" | "grounded" | "verified">;
+export type SoulFxKind = Extract<FxKind, "radio" | "grounded" | "verified" | "settling" | "near_miss">;
 
 export class SoulHook {
   /** game tick each radio id last went out (re-armed every floor) */
   private lastAt = new Map<string, number>();
+  private nearMissAt = new Map<string, number>();
 
   constructor(private readonly room: GameRoom) {}
 
-  /** New floor: radio one-shots re-arm. */
-  reset(): void { this.lastAt.clear(); }
+  /** New floor: radio one-shots and per-player near_miss cooldowns re-arm. */
+  reset(): void { this.lastAt.clear(); this.nearMissAt.clear(); }
+
+  /** S12: broadcast a shared floor Settling groan (at most once per `onceMs`, default once per floor). */
+  settling(onceMs = Infinity): boolean {
+    const now = this.room.tick;
+    const last = this.lastAt.get("__settling");
+    if (last !== undefined && (onceMs === Infinity || (now - last) * TICK_MS < onceMs)) return false;
+    this.lastAt.set("__settling", now);
+    this.room.fxAll("settling");
+    return true;
+  }
+
+  /** S16: private near_miss event to one player (never leaks to non-owners, 15 s cooldown per player). */
+  nearMiss(p: Player, cooldownMs = 15_000): boolean {
+    const now = this.room.tick;
+    const last = this.nearMissAt.get(p.id);
+    if (last !== undefined && (now - last) * TICK_MS < cooldownMs) return false;
+    this.nearMissAt.set(p.id, now);
+    this.room.fx(p, "near_miss");
+    return true;
+  }
 
   /** Honest radio line id to every player. `onceMs`: also refuse a repeat of the same id inside that many ms of game time (default: once per floor). */
   radio(id: RadioId, onceMs = Infinity): boolean {

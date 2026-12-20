@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- Server-side `settling` (broadcast shared floor groan, deterministic once per floor) and `near_miss` (private to owner, SHARED threats only, triggers `juice.nearMissSlow(0.25)`) soul events (`shared/protocol.ts`, `server/systems/soulHook.ts`, `server/systems/director.ts`, `client/src/game/game.ts`, `server/test/soulEventsEmit.ts`).
+
 ## [0.9.1] - 2026-12-20
 
 ### Added

@@ -19,7 +19,9 @@ export type FxKind =
   // soul hook (docs/SOUL_HOOKS.md). radio: BROADCAST, text = RadioId (shared/soulEvents.ts), an honest fact every player could verify, no pos.
   | "radio"
   // grounded (A8): to the players in a Reality Check that dissolved a fake only; verified (A8): broadcast, pos = a REAL shared threat, value = ms it stays marked. No entity ids.
-  | "grounded" | "verified";
+  | "grounded" | "verified"
+  // settling (S12): broadcast shared floor groan, no pos. near_miss (S16): private to the player who dodged a close shared threat, no pos/id.
+  | "settling" | "near_miss";
 
 /** Per-viewer scare setting: 0 full, 1 soft, 2 off. Server clamps; "off" means the Occupant never arms near that player. */
 export type ScarePref = 0 | 1 | 2;
