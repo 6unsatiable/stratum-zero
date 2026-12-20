@@ -15,6 +15,21 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
   - Checks: `client/src/world/monsterModelPlan.test.ts` (selection, gating, clip mapping for every anim against each file's real clip list) and `npm run check:monsters` (GLB structure: header, one material, no extensions or textures, clip names, tell lengths vs the live `WINDUP_MS`, bones, triangles), both in the client test chain. Khronos glTF-Validator: 0 errors and 0 warnings on all 11 files (run in the pack build).
   - Deviations reviewed and accepted: sizes 12-22 % off the padded sprite boxes (gameplay rules win: hound stays under 1 m), Shadow 752 triangles, Eye Cluster origin at its wall plane (placed with the server's wall-facing yaw), Whisperer marks one at a time, Occupant held end poses, folded Occupant 1.4 m. Not made: LOD1 meshes, Whisperer wisp, Foreman beam quad (all optional in the brief).
 - `nginx.conf` gzips `.glb` (`model/gltf-binary`).
+## [0.11.5] - 2026-12-20
+
+### Fixed
+- A miner whose reconnect grace expires mid-run now goes through `killPlayer`, so the memorial echo is recorded (account players) and the death counts.
+
+## [0.11.4] - 2026-12-20
+
+### Fixed
+- **Known issues triage** (`docs/KNOWN_ISSUES.md`): KI-001 cream-rectangle sprite marked fixed (shader fail-safe `3cfe23c`); flake audit of `test:leak` and `world.ts` found no repro (7/7 pass).
+
+## [0.11.3] - 2026-12-20
+
+### Fixed
+- **Locked loot rooms no longer get a row of stacked doors** (`shared/features.ts`): only 1-2 cell room entrances are sealed with locked doors; wide openings pick another room.
+
 ## [0.11.2] - 2026-12-20
 
 ### Added

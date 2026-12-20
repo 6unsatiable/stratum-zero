@@ -16,6 +16,42 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.11.5",
+    "date": "2026-12-20",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "A miner whose reconnect grace expires mid-run now goes through killPlayer, so the memorial echo is recorded (account players) and the death counts."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.11.4",
+    "date": "2026-12-20",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "**Known issues triage** (docs/KNOWN_ISSUES.md): KI-001 cream-rectangle sprite marked fixed (shader fail-safe 3cfe23c); flake audit of test:leak and world.ts found no repro (7/7 pass)."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.11.3",
+    "date": "2026-12-20",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "**Locked loot rooms no longer get a row of stacked doors** (shared/features.ts): only 1-2 cell room entrances are sealed with locked doors; wide openings pick another room."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.11.2",
     "date": "2026-12-20",
     "sections": [
