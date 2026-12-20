@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- **Opening Beat (first 3 minutes)** (`shared/openingBeat.ts`, `shared/index.ts`, `client/src/ui/openingBeat.ts`, `client/test/openingBeat.ts`): 5 concise, Tone Bible-compliant premise beats triggered by player progress (lamp, first haul, sound, Reality Check, lift).
+
 ## [0.10.2] - 2026-12-20
 
 ### Added
@@ -15,7 +20,6 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
 ### Changed (render scale)
 - Default render scale is now 60% (was 42%) for sharper visuals out of the box. Players who already saved a Render scale keep their setting; the adaptive frame-time governor still lowers resolution on slow devices.
-
 
 ## [0.10.1] - 2026-12-20
 
