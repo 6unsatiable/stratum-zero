@@ -55,5 +55,5 @@ assert.equal(room.mutatorFlags.lucidityDrainMult, flagsOnce.lucidityDrainMult, "
 room.testJumpToFloor(40);
 assert.ok(room.tuning.lootMult <= LOOT_MULT_CAP, `Endless floor 40 lootMult must stay <= ${LOOT_MULT_CAP}`);
 
+room.dispose();
 console.log("wireFloorRules tests ok");
-process.exit(0);

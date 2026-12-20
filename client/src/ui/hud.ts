@@ -453,6 +453,8 @@ export class Hud {
   // cash count-up tween, +$ popups and the BANKED card
   private curFloor = 1;
   private curSquad = 1;
+  private fixedQuotaTarget = 0;
+  setQuotaTarget(target: number) { this.fixedQuotaTarget = target > 0 ? Math.round(target) : 0; this.lastQuotaKey = ""; }
   private quotaHost: HTMLElement | null = null;
   private lastQuotaKey = "";
   private cashEls: { c: HTMLElement; b: HTMLElement } | null = null;
@@ -465,10 +467,11 @@ export class Hud {
       this.cashRow.append(h("div", null, h("span", { class: "k" }, "CARRIED"), c), h("div", null, h("span", { class: "k" }, "BANKED"), b), this.quotaHost);
       this.cashEls = { c, b }; this.el.append(this.bankCard);
     }
-    const q = floorQuotaFor(this.curFloor, this.curSquad);
+    const baseQ = floorQuotaFor(this.curFloor, this.curSquad);
+    const q = this.fixedQuotaTarget > 0 ? { ...baseQ, target: this.fixedQuotaTarget } : baseQ;
     const totalVal = Math.round(carried);
     const scars = getLastStandScars();
-    const qKey = `${this.curFloor}:${this.curSquad}:${totalVal}:${scars}`;
+    const qKey = `${this.curFloor}:${this.curSquad}:${q.target}:${totalVal}:${scars}`;
     if (this.quotaHost && qKey !== this.lastQuotaKey) {
       this.lastQuotaKey = qKey;
       clear(this.quotaHost);

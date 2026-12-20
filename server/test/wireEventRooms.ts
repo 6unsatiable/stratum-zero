@@ -56,5 +56,5 @@ if (expected.choices[0].noiseM > 0) {
 room.testJumpToFloor(foundFloor);
 assert.equal(room.activeEventRoom?.resolved, false);
 
+room.dispose();
 console.log("wireEventRooms tests ok");
-process.exit(0);

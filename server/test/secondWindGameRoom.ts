@@ -248,7 +248,7 @@ function makeSoloHarness() {
   solo.invulnUntilTick = 0;
   room.damagePlayer(solo, solo.hp + 50, solo.x, solo.z);
   assert.equal(solo.state, "down", "3rd stand must be impossible at MAX_SCARS");
+  room.dispose();
 }
 
 console.log("secondWindGameRoom tests ok");
-process.exit(0);

@@ -128,7 +128,8 @@ export type ServerMsg =
   | { t: "floor_init"; floor: number; seed: number /* runSeed: client calls generateLevel(seed, floor) */; biome: string; gridW: number; gridH: number; spawn: Vec3; collapseTotalMs: number; hasElevator: boolean; mode: RunMode; dailyId?: string; /** deepest campaign floor: elevator only extracts */ final: boolean; breaker: boolean; miniBoss?: EnemyId; theme?: string; title?: string; contracts?: ContractView[]; cards?: string[] /* active card ids */; tier?: number;
       /** evolution flavour only (tier + squad career rank); carries no spawn info */ evo?: { tier: EvoTier; rank: number };
       /** endless epoch 1..n (floors 13+), 0/absent = campaign */ epoch?: number;
-      /** active run mutator ids */ mutators?: string[] }
+      /** active run mutator ids */ mutators?: string[];
+      /** floor-start-fixed salvage quota target (so mid-floor disconnects cannot lower the target) */ quotaTarget?: number }
   | {
       t: "snapshot";
       tick: number;

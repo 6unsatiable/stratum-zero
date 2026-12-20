@@ -91,7 +91,7 @@ for (const seed of SEEDS) {
       ["spiral_hound", SpiralHound],
       ["grinning_man", GrinningMan],
     ] as const) {
-      const e = new EnemyCls(`sw_${label}_${seed}_${floor}`, "shared", "") as any;
+      const e = new (EnemyCls as any)(`sw_${label}_${seed}_${floor}`, "shared", "") as any;
       e.x = sx;
       e.z = sz;
       const startDist = Math.hypot(gx - e.x, gz - e.z);
