@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.10.2] - 2026-12-20
+
+### Added
+- **Per-floor salvage Quota & Solo Second-Wind (wired live)** (`server/rooms/state.ts`, `server/rooms/GameRoom.ts`, `client/src/ui/hud.ts`): live `QUOTA $X/$Y` / `QUOTA MET` chip in the HUD cash row, and solo-only once-per-floor Second-Wind stand-up (`35% HP`, `>= 35 lucidity`, `2.5 s` invuln grace, grounded Wren line).
+
 ## [0.10.1] - 2026-12-20
 
 ### Added

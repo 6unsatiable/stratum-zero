@@ -1,5 +1,6 @@
 import { prefs } from "../game/prefs";
-import { ITEMS, stackMax, type InventorySlot } from "@stratum/shared";
+import { ITEMS, floorQuotaFor, stackMax, type InventorySlot } from "@stratum/shared";
+import { quotaChipElement } from "./quotaChip";
 import { h, money, clear } from "./dom";
 import { itemIcon } from "./icons";
 import { isMobileDevice } from "../engine/device";
@@ -319,6 +320,8 @@ export class Hud {
     // top
     this.setStyle("fn", this.el, "--floor", `"${Math.max(0, Math.round(s.floor))}"`); // objective line's F<n> tag
     this.setText("floor", this.floorEl, `FLOOR ${s.floor} · ${Math.max(1, Math.round(s.floor)) * 60} m  ${s.biomeName}`);
+    this.curFloor = s.floor;
+    this.curSquad = Math.max(1, (s.roster?.length ?? 0) + 1);
     const cf = Math.max(0, Math.min(1, s.collapse));
     this.setStyle("cf", this.collapseFill, "width", `${cf * 100}%`);
     this.setClass("cf", this.collapseEl, "warn", cf < 0.25 && cf > 0);
@@ -447,14 +450,27 @@ export class Hud {
   }
 
   // cash count-up tween, +$ popups and the BANKED card
+  private curFloor = 1;
+  private curSquad = 1;
+  private quotaHost: HTMLElement | null = null;
+  private lastQuotaKey = "";
   private cashEls: { c: HTMLElement; b: HTMLElement } | null = null;
   private cashTarget = { c: 0, b: 0 }; private cashShown = { c: 0, b: 0 }; private cashInit = false;
   private bankCard = h("div", { class: "bankcard hidden" });
   private tweenCash(carried: number, banked: number) {
     if (!this.cashEls) {
       const c = h("b", { class: "carried" }, "$0"), b = h("b", { class: "banked" }, "$0");
-      this.cashRow.append(h("div", null, h("span", { class: "k" }, "CARRIED"), c), h("div", null, h("span", { class: "k" }, "BANKED"), b));
+      this.quotaHost = h("div", { class: "quota-host" });
+      this.cashRow.append(h("div", null, h("span", { class: "k" }, "CARRIED"), c), h("div", null, h("span", { class: "k" }, "BANKED"), b), this.quotaHost);
       this.cashEls = { c, b }; this.el.append(this.bankCard);
+    }
+    const q = floorQuotaFor(this.curFloor, this.curSquad);
+    const totalVal = Math.round(carried + banked);
+    const qKey = `${this.curFloor}:${this.curSquad}:${totalVal}`;
+    if (this.quotaHost && qKey !== this.lastQuotaKey) {
+      this.lastQuotaKey = qKey;
+      clear(this.quotaHost);
+      this.quotaHost.append(quotaChipElement(totalVal, q));
     }
     if (!this.cashInit) { this.cashInit = true; this.cashShown = { c: carried, b: banked }; this.cashTarget = { c: carried, b: banked }; }
     const t = this.cashTarget;
