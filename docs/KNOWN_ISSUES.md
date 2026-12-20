@@ -8,7 +8,7 @@ Burn down P1/P2 before release; root-cause flakes instead of retrying.
 | ID | Sev | Area | Repro / Detail | Status |
 |---|---|---|---|---|
 | KI-001 | P2 | `client` / sprites | Cream-rectangle sprite artifact noted in `WORK_CLAIMS.md` (`claude/sprite-rect` had no commits). Needs visual repro on current 60% render scale. | Open |
-| KI-002 | P2 | `e2e` / HUD | Verify `SCAR I` / `SCAR II` HUD badge + toast + `QUOTA` chip layout at `390x844` mobile portrait & landscape (no overlap with `PACK`/`BAG`). | Open (needs quiet-box Playwright) |
+| KI-002 | P2 | `e2e` / HUD | Verify `SCAR I` / `SCAR II` HUD badge + toast + `QUOTA` chip layout at `390x844` mobile portrait & landscape (`e2e/squad-a2.mjs` ready; fixed `.roster` vs `.packh` overlap in `screens.css`). | Open (needs quiet-box Playwright) |
 | KI-003 | P2 | `e2e` / controller | Stubbed-gamepad `e2e/controller.mjs` pending quiet-box Playwright run (`0.11.0` gate). | Open (needs quiet-box Playwright) |
 
 ## Fixed / Resolved

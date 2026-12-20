@@ -230,7 +230,7 @@ body.mobile #ui .hud .pack.open .packgrid { display: grid; grid-template-columns
 body.mobile #ui .hud .pc { width: 1.6em; height: 1.6em; } body.mobile #ui .hud .pc .ico { width: 1.3em; height: 1.3em; }
 body.mobile #ui .hud .toasts { left: calc(var(--u) * 2); transform: none; top: calc(var(--rowB) + 66px); align-items: flex-start; max-width: 66vw; font-size: .78em; gap: .2em; }
 body.mobile #ui .hud .toast { padding: .15em .55em; }
-body.mobile #ui .hud .roster { right: calc(var(--u) * 2); top: calc(var(--rowB) + 33px); font-size: .72em; }
+body.mobile #ui .hud .roster { right: calc(var(--u) * 2); top: calc(var(--rowB) + 52px); font-size: .72em; }
 body.mobile #ui .hud .subs { bottom: 28vmin; } body.mobile #ui .hud .prompt { top: 40%; } body.mobile #ui .hud .down { top: 15%; }
 body.mobile .hintbar { top: calc(var(--rowB) + 118px); font-size: .72em; max-width: min(78vw, 26em); }
 body.mobile .fl-strip { left: auto; right: calc(var(--u) * 2); transform: none; top: calc(var(--rowB) + 33px); max-width: 56vw; justify-content: flex-end; gap: 4px; flex-wrap: nowrap; overflow: hidden; font-size: 9px; }
@@ -242,7 +242,7 @@ body.mobile .netq { left: auto; right: calc(var(--u) * 2 + env(safe-area-inset-r
   body.mobile #ui .hud .collapse { left: 50%; right: auto; transform: translateX(-50%); width: min(52vw, 360px); }
   body.mobile #ui .hud .pack { top: calc(var(--u) * 2 + 50px); }
   body.mobile #ui .hud .toasts { left: 50%; transform: translateX(-50%); top: calc(var(--rowB) + 52px); align-items: center; }
-  body.mobile #ui .hud .roster { top: calc(var(--u) * 3 + 56px); }
+  body.mobile #ui .hud .roster { top: calc(var(--u) * 2 + 100px); }
   body.mobile .fl-strip { left: 50%; right: auto; transform: translateX(-50%); top: calc(var(--rowB) + 31px); justify-content: center; max-width: min(52vw, 360px); }
   body.mobile .hintbar { top: calc(var(--rowB) + 94px); }
   body.mobile .netq { left: auto; right: calc(var(--u) * 2 + var(--btn) * 4 + 28px + env(safe-area-inset-right, 0px)); top: calc(var(--u) * 2 + 6px + env(safe-area-inset-top, 0px)); }
