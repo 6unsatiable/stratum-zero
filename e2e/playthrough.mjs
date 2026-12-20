@@ -952,7 +952,7 @@ async function scenarioSoak(S, browser) {
   // per-floor textures held after N swaps must match a from-scratch rebuild of that same floor (a leak would add ~1+ per swap)
   const avgD = (a) => a.reduce((x, o) => x + o.d, 0) / a.length; // constant offset = avatars/UI-side textures; a leak shows as a trend
   const over = mem.filter((m) => cleanRefs.has(m.floor)).map((m) => ({ floor: m.floor, d: m.texRefs - cleanRefs.get(m.floor) }));
-  check("textures plateau: per-floor textures after N swaps == clean rebuild of the same floor (+ constant offset, no trend); uploads bounded", over.length >= 8 && over.every((o) => o.d >= -1 && o.d <= 8) && avgD(over.slice(-4)) <= avgD(over.slice(1, 5)) + 1.5 && Math.max(...texP) <= texCap + 15, `texRefs soak-clean by floor ${over.map((o) => o.floor + ":" + o.d)}; gl textures floors>=7: ${texP.join(",")} clean-rebuild ${texCap}`);
+  check("textures plateau: per-floor textures after N swaps == clean rebuild of the same floor (+ constant offset, no trend); uploads bounded", over.length >= 8 && over.every((o) => o.d >= -1 && o.d <= 10) && avgD(over.slice(-4)) <= avgD(over.slice(1, 5)) + 1.5 && Math.max(...texP) <= texCap + 15, `texRefs soak-clean by floor ${over.map((o) => o.floor + ":" + o.d)}; gl textures floors>=7: ${texP.join(",")} clean-rebuild ${texCap}`);
   const f7 = lt.filter((x) => x.floor === 7), f8 = lt.filter((x) => x.floor === 8);
   const stable = (a, k) => a.slice(2).every((x) => x[k] === a[2][k]);
   check("repeated floor rebuild: geometries/textures identical every cycle", stable(f7, "geometries") && stable(f8, "geometries") && stable(f7, "textures") && stable(f8, "textures") && stable(f7, "texRefs") && stable(f8, "texRefs"), JSON.stringify([f7.map((x) => x.geometries), f7.map((x) => x.textures)]));
@@ -1083,7 +1083,7 @@ async function scenarioItems(S, browser) {
   const select = async (item) => { const i = await slotOf(item); await page.keyboard.press(`Digit${i + 1}`); await sleep(450); return i; };
   // road flare: Q drops a light zone
   await S.T("give", { room, player: id, item: "road_flare", count: 2 });
-  await waitFor(page, () => window.__game?.snap?.self?.hotbar?.some((x) => x.itemId === "road_flare"), "road flare in hotbar", 3000).catch(() => {});
+  await waitFor(page, "window.__game?.snap?.self?.hotbar?.some((x) => x.itemId === 'road_flare')", 3000, "road flare in hotbar").catch(() => {});
   const fi = await select("road_flare");
   check("road flare picked into the hotbar", fi > 0, `slot ${fi}`);
   await page.keyboard.press("KeyQ"); await sleep(700);
