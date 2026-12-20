@@ -204,15 +204,17 @@ body.mobile #ui .hud .cbar { height: 3px; border-width: 0; box-shadow: none; } b
 body.mobile #ui .hud .collapse.warn .ctxt, body.mobile #ui .hud .collapse.dead .ctxt { display: block; }
 body.mobile #ui .hud .pack { right: auto; left: calc(var(--u) * 2); bottom: auto; top: calc(var(--rowB) + 33px); padding: 0; max-width: 15.5em; gap: 0; pointer-events: auto; cursor: pointer; background: rgba(12, 10, 8, .72); border-width: 1px; box-shadow: none; font-size: .8em; }
 @media (max-aspect-ratio: 1/1) {
-  /* B16 portrait HUD diet: fold pack chip inline onto the same top band as the objective line */
-  body.mobile #ui .hud .objective { right: calc(var(--u) * 2 + 12.2em + 26px); min-height: 28px; }
-  body.mobile #ui .hud .collapse { top: calc(var(--rowB) + 40px); } /* clear the 44px-tall pack/BAG chip (ends at --rowB + 36px) */
-  body.mobile #ui .hud .pack { left: auto; right: calc(var(--u) * 2 + 26px); top: calc(var(--rowB) - 8px); max-width: 12em; }
+  /* Portrait HUD: give .objective full width so .ob-t ("Find the breaker fuses") never clips at 360/390 px; stack collapse & pack below */
+  body.mobile #ui .hud .objective { right: calc(var(--u) * 2 + 26px); min-height: 28px; }
+  body.mobile #ui .hud .objective .ob-t { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.15; }
+  body.mobile #ui .hud .collapse { top: calc(var(--rowB) + 32px); }
+  body.mobile #ui .hud .pack { left: auto; right: calc(var(--u) * 2 + 26px); top: calc(var(--rowB) + 40px); max-width: 12em; }
+  body.mobile #ui .hud .roster { top: calc(var(--rowB) + 92px); }
   body.mobile #ui .hud .pack:not(.open) .pchipcash { display: none; } /* 0.8.0: the 44px BAG button lives INSIDE the chip now; cash moves to the open pack / elevator so "PACK n/n BAG" never spills over the net bars */
   body.mobile #ui .hud .pack.open { z-index: 32; max-width: 14em; }
   body.mobile .netq .nl { display: none; } /* portrait: only the 4 bars fit in the 26px gutter right of the pack chip; the POOR/ms label spilled over the chip's cash */
-  body.mobile #ui .hud .toasts { top: calc(var(--rowB) + 48px); }
-  body.mobile .hintbar { top: calc(var(--rowB) + 84px); }
+  body.mobile #ui .hud .toasts { top: calc(var(--rowB) + 92px); }
+  body.mobile .hintbar { top: calc(var(--rowB) + 128px); }
 }
 /* B06 scare-window: suppress tips and unlock cards during active encounters (toasts are gated in hud.ts; warn toasts stay) */
 body.scare-window .hintbar,
