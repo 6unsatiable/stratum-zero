@@ -352,7 +352,7 @@ export class Renderer {
   width = 1; height = 1;
   rtWidth = 1; rtHeight = 1;
   /** Internal render-target width as a fraction of the viewport (settings: low-res scale). */
-  resScale = 0.42;
+  resScale = 0.6;
   /** hub creator preview renders sharper (1 = normal) */
   detailBoost = 1;
   /** accessibility / settings hooks: Bayer strength 0..1 and a multiplier for full-screen flashes */
