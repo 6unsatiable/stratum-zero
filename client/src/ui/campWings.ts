@@ -1,4 +1,5 @@
 import { meta } from "../game/meta";
+import { journal } from "../game/journal";
 import { h } from "./dom";
 
 export type WingId = "depot" | "infirmary" | "radio";
@@ -37,7 +38,15 @@ const CAMP_CSS = `
 .camp-fac{font-size:.72em;font-weight:700;color:#e8dfc8}
 .camp-det{font-size:.65em;color:#b8b09c;line-height:1.25}
 .camp-next{font-size:.62em;color:#d89b32;opacity:.85;margin-top:auto}
-@media (max-width:520px){.camp-grid{grid-template-columns:1fr}}`;
+.hub-fixtures{margin-top:.45em;display:grid;grid-template-columns:repeat(3,1fr);gap:.35em}
+.hub-fix{min-height:44px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:.12em;padding:.35em .5em;background:#14110d;border:1px solid #353026;color:var(--bone);font:inherit;text-align:left;cursor:pointer;pointer-events:auto}
+.hub-fix:hover,.hub-fix:focus-visible{border-color:var(--amber);outline:2px solid var(--amber);outline-offset:1px}
+.hub-fix.found{border-color:rgba(124,214,138,.6);background:rgba(18,26,18,.82)}
+.hub-fix b{font-size:.7em;letter-spacing:.06em;color:var(--amber)}
+.hub-fix.found b{color:#7cd68a}
+.hub-fix span{font-size:.62em;color:#b8b09c;line-height:1.2}
+.hub-fix-log{margin-top:.32em;min-height:1.25em;font-size:.66em;color:#dfd4b6;font-style:italic;opacity:.9}
+@media (max-width:520px){.camp-grid,.hub-fixtures{grid-template-columns:1fr}}`;
 
 function ensureCss() {
   if (typeof document === "undefined" || document.getElementById(CSS_ID)) return;
@@ -126,19 +135,69 @@ function wingIcon(id: WingId, lv: 1 | 2 | 3): SVGSVGElement {
   return svg;
 }
 
-/** Surface Camp panel showing how Depot, Infirmary, and Radio grow with career progress. */
+const HUB_SECRETS = {
+  lamp: { ach: "c_hub_lamp", lines: [
+    "Brass tags: #04, #07, #11 hung neat on their pegs.",
+    "One warm peg at the end — someone just clocked off.",
+    "Behind #11, chalked inside the wood: 'Count twice before the bell.'",
+  ] },
+  radio: { ach: "c_hub_radio", lines: [
+    "142.0 kHz — dry shortwave hiss from the ridge.",
+    "145.6 kHz — weather beacon repeating the wind speed.",
+    "148.4 kHz — faint steady tap-tap-tap from below the collar. Logged.",
+  ] },
+  desk: { ach: "c_hub_desk", lines: [
+    "Shift ledger: lantern wicks trimmed, rope splice checked.",
+    "Pencil sketch of the timber frame with one extra beam circled.",
+    "Torn margin: 'If the shaft echoes your own step, stand still and breathe.'",
+  ] },
+} as const;
+type FixKey = keyof typeof HUB_SECRETS;
+const fixStep: Record<FixKey, number> = { lamp: 0, radio: 0, desk: 0 };
+const fixFound = new Set<FixKey>();
+
+/** Surface Camp panel showing how Depot, Infirmary, and Radio grow with career progress + S24 Living Hub fixtures. */
 export function campWingsPanel(): HTMLElement {
   ensureCss();
   const wings = computeCampWings(meta.runStats(), meta.progress.rank);
   const totalLv = wings.reduce((a, w) => a + w.level, 0);
+  const logEl = h("div", { class: "hub-fix-log", "aria-live": "polite" },
+    fixFound.size > 0 ? `Surface notes found: ${fixFound.size}/3.` : "Check the board, radio, or desk between shifts.");
+  const countEl = h("small", null, `Tier ${totalLv}/9 · Notes ${fixFound.size}/3`);
+
+  const mkFix = (key: FixKey, label: string, sub: string) => {
+    const btn = h("button", {
+      class: `hub-fix${fixFound.has(key) ? " found" : ""}`,
+      type: "button",
+    }, h("b", null, label), h("span", null, sub));
+    btn.addEventListener("click", () => {
+      const def = HUB_SECRETS[key];
+      const idx = Math.min(def.lines.length - 1, fixStep[key]);
+      fixStep[key] = (fixStep[key] + 1) % def.lines.length;
+      logEl.textContent = def.lines[idx]!;
+      if (idx === def.lines.length - 1 && !fixFound.has(key)) {
+        fixFound.add(key);
+        btn.classList.add("found");
+        countEl.textContent = `Tier ${totalLv}/9 · Notes ${fixFound.size}/3`;
+        journal.award(def.ach);
+      }
+    });
+    return btn;
+  };
+
   return h("div", { class: "camp-wings" },
     h("div", { class: "camp-wings-h" },
       h("span", { class: "k" }, "SURFACE CAMP"),
-      h("small", null, `Tier ${totalLv}/9`)),
+      countEl),
     h("div", { class: "camp-grid" }, ...wings.map((w) =>
       h("div", { class: `camp-card lv${w.level}` },
         h("div", { class: "camp-top" }, wingIcon(w.id, w.level), h("b", null, w.name), h("span", { class: "camp-lv" }, `LV ${w.level}/3`)),
         h("div", { class: "camp-fac" }, w.facility),
         h("div", { class: "camp-det" }, w.detail),
-        h("div", { class: "camp-next" }, w.nextHint)))));
+        h("div", { class: "camp-next" }, w.nextHint)))),
+    h("div", { class: "hub-fixtures" },
+      mkFix("lamp", "LAMP BOARD", "Shift brass tags"),
+      mkFix("radio", "LOG RADIO", "Tune shortwave"),
+      mkFix("desk", "NOTEBOOK DESK", "Read field notes")),
+    logEl);
 }
