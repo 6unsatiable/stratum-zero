@@ -514,7 +514,9 @@ export class FeatureVisuals {
       }
       v.update?.(this.t, dt, cam);
     }
-    for (const id of [...this.items.keys()]) if (!seen.has(id)) this.remove(id);
+    this.deadIds.length = 0;
+    for (const id of this.items.keys()) if (!seen.has(id)) this.deadIds.push(id);
+    for (let i = 0; i < this.deadIds.length; i++) this.remove(this.deadIds[i]!);
     for (const a of this.anim) a(this.t, dt, cam);
     void scanLevel;
   }
@@ -525,6 +527,7 @@ export class FeatureVisuals {
     v.group.removeFromParent();
     this.items.delete(id);
   }
+  private deadIds: string[] = [];
 
   /** Brief dust/impact burst helper for the layer (positions in world space). */
   get counts() { return { items: this.items.size }; }

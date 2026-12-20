@@ -823,6 +823,8 @@ export class MirrorRig {
   readonly root = new THREE.Group();
   private planes: MirrorPlane[] = [];
   private tracked = new Map<THREE.Object3D, { proxies: Proxy[]; hideSource: boolean; ver: number }>();
+  private wp = new THREE.Vector3();
+  private stale: THREE.Object3D[] = [];
   constructor(scene: THREE.Scene) { this.root.name = "mirrorRig"; scene.add(this.root); }
   setPlanes(planes: MirrorPlane[]) {
     this.clearProxies(); this.planes = planes;
@@ -831,11 +833,12 @@ export class MirrorRig {
   untrack(src: THREE.Object3D) { const t = this.tracked.get(src); if (!t) return; t.proxies.forEach((p) => p.root.removeFromParent()); this.tracked.delete(src); }
   private clearProxies() { for (const t of this.tracked.values()) { t.proxies.forEach((p) => p.root.removeFromParent()); t.proxies = []; t.ver = -1; } }
   update() {
-    const wp = new THREE.Vector3();
-    for (const [src, t] of [...this.tracked]) {
-      if (!src.parent) { this.untrack(src); continue; } // disposed avatars drop out automatically
+    this.stale.length = 0;
+    for (const [src, t] of this.tracked) {
+      if (!src.parent) { this.stale.push(src); continue; } // disposed avatars drop out automatically
       src.updateWorldMatrix(true, false);
-      wp.setFromMatrixPosition(src.matrixWorld);
+      this.wp.setFromMatrixPosition(src.matrixWorld);
+      const wp = this.wp;
       const ver = (src.userData.mirrorVer as number | undefined) ?? 0;
       if (t.proxies.length !== this.planes.length || t.ver !== ver) {
         t.proxies.forEach((p) => p.root.removeFromParent()); t.proxies = [];
@@ -860,6 +863,10 @@ export class MirrorRig {
         px.root.matrix.copy(reflection(pl.point, pl.normal)).multiply(src.matrixWorld);
         px.root.matrixWorldNeedsUpdate = true;
       }
+    }
+    if (this.stale.length) {
+      for (let i = 0; i < this.stale.length; i++) this.untrack(this.stale[i]!);
+      this.stale.length = 0;
     }
   }
   dispose() { this.clearProxies(); this.tracked.clear(); this.root.removeFromParent(); }

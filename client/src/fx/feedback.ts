@@ -71,7 +71,7 @@ export function installFeedback() {
       env.audio.playFx("static_shriek", pos); if (d < 24) { env.renderer.lamp.flicker(0.5); env.trauma(0.12); }
       return;
     }
-    env.audio.playFx("static_shriek", pos); env.hud.flash("#e8f0ff", 380); env.renderer.flashScreen(0.9, "#ffffff"); env.renderer.lamp.flicker(1.2); env.trauma(0.7);
+    env.audio.playFx("static_shriek", pos); env.hud.flash("#dce8ff", 360); env.renderer.flashScreen(0.55, "#dce8ff"); env.renderer.lamp.flicker(1.2); env.trauma(0.65);
   });
   registerFx("flash", ({ m, pos, env }) => {
     if (m.text?.startsWith("ping:") && pos) env.addPing(m.text.slice(5), pos);
