@@ -354,6 +354,7 @@ export class GameRoom {
     for (const q of this.players.values()) { q.stats.tier = this.tier; /* beginRun stamped the PREVIOUS run's tier: Dread achievements and the maxTier unlock gate read this */ q.stats.mutators = [...this.mutators]; q.stats.squadSize = this.players.size; q.stats.weekly = this.weekly || undefined; }
     resetEvolution(this);
     this.phase = "run";
+    this.split.resetRun();
     try { this.startFloor(); }
     catch (err) { this.phase = "hub"; this.items.clear(); this.enemies.clear(); this.broadcastLobby(); throw err; } // a failed floor build leaves the lobby usable (the ws handler tells the host), not a half-started run that fails every tick
     this.broadcastLobby();
@@ -364,7 +365,7 @@ export class GameRoom {
     if (this.phase !== "ended") return;
     this.phase = "hub";
     this.items.clear(); this.barricades.clear(); this.zones = []; this.noises = [];
-    this.enemies.clear(); this.split.reset(); this.lucidity.reset();
+    this.enemies.clear(); this.split.resetRun(); this.lucidity.reset();
     this.occupant.reset(); this.midrun.reset(); resetEvolution(this);
     this.mutators = []; this.mutatorFlags = { ...DEFAULT_MUTATOR_FLAGS }; this.weekly = false;
     this.world.deploy = [];
@@ -488,6 +489,7 @@ export class GameRoom {
       this.fx(q, "flash", [q.x, 1.5, q.z], 0, "clasp");
     }
     this.meta.note("clasp", `${a.name} and ${b.name} clasped hands.`, 5, a.id);
+    this.split.resolveTwoRoomsClasp(a, b);
   }
 
   /** Odd-floor exit and elevator push both end up here: Dread Card draft first, then the next floor. */

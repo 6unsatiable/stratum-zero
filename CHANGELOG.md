@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- **Two Rooms & Voices that lie wired live (F.2)** (`server/systems/splitReality.ts`, `server/rooms/GameRoom.ts`, `server/test/wireVoicesTwoRooms.ts`, `server/package.json`): periodic pause-safe `gameNowMs()` triggers in `SplitReality.update()` for Two Rooms (floor >= 4, once per run, skips `scarePref === 2`, respects blocked windows) and private voices (40–70 lucidity band, owner-only `room.notice`, never broadcast); Reality Check resolves active lies/facades and Clasp permanently resolves Two Rooms for both paired players.
+
 ## [0.10.2] - 2026-12-20
 
 ### Added
