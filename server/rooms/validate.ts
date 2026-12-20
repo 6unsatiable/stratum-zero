@@ -1,4 +1,4 @@
-import { HOTBAR_SLOTS, MAX_MUTATORS, sanitizeCharacterConfig, RUN_MODES, sanitizeJournal, type CharacterConfig, type ClientMsg, type ActionKind, type InvPos, type RunMode, type ScarePref } from "@stratum/shared";
+import { CHALK_KINDS, HOTBAR_SLOTS, MAX_MUTATORS, sanitizeCharacterConfig, RUN_MODES, sanitizeJournal, type CharacterConfig, type ClientMsg, type ActionKind, type InvPos, type RunMode, type ScarePref } from "@stratum/shared";
 
 const isObj = (o: unknown): o is Record<string, unknown> => typeof o === "object" && o !== null && !Array.isArray(o);
 const num = (v: unknown, d = 0): number => (typeof v === "number" && Number.isFinite(v) ? v : d);
@@ -146,6 +146,12 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
       return c === "bank" || c === "push" || c === "extract" ? { t: "elevator", choice: c } : null;
     }
     case "card_vote": return typeof o.id === "string" && /^[a-z0-9_]{1,24}$/.test(o.id) ? { t: "card_vote", id: o.id } : null;
+    case "chalk_mark": {
+      const kind = CHALK_KINDS.find((k) => k === o.kind);
+      const face = typeof o.face === "number" && Number.isInteger(o.face) && o.face >= 0 && o.face <= 3 ? o.face : -1;
+      if (!kind || face < 0 || typeof o.x !== "number" || typeof o.z !== "number" || !Number.isFinite(o.x) || !Number.isFinite(o.z)) return null;
+      return { t: "chalk_mark", kind, x: o.x, z: o.z, face };
+    }
     case "pause": return typeof o.on === "boolean" ? { t: "pause", on: o.on } : null;
     case "ping_keepalive": return { t: "ping_keepalive", ts: num(o.ts) };
     default: return null;

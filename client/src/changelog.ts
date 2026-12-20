@@ -15,6 +15,18 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.12.0",
+    "date": "2026-12-20",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**S21 chalk social: protocol + server board** (shared/protocol.ts, server/rooms/validate.ts, server/rooms/GameRoom.ts, server/systems/chalk.ts, server/test/chalk.ts): new chalk_mark client message (reach 4.5 m, 1.5 s cooldown per player, FIFO cap 24 per floor), per-floor reset, full-list chalk_state server message, and FX kinds chalk_mark, chalk_dissolve, lamp_pop, last_lamp, cave_arm (collapse chase server logic follows)."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.11.4",
     "date": "2026-12-20",
     "sections": [
