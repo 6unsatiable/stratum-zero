@@ -9,7 +9,15 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Added",
         "items": [
-          "**Full Controller Support** (client/src/game/padProfile.ts, client/src/game/gamepad.ts, client/src/game/prefs.ts, client/src/ui/menuNav.ts, client/src/ui/settingsUi.ts, client/test/controller.ts, e2e/controller.mjs):"
+          "**Full Controller Support** (client/src/game/padProfile.ts, client/src/game/gamepad.ts, client/src/game/prefs.ts, client/src/ui/menuNav.ts, client/src/ui/settingsUi.ts, client/test/controller.ts, e2e/controller.mjs):",
+          "**Opening Beat (first 3 minutes, wired live)** (shared/openingBeat.ts, shared/index.ts, client/src/ui/openingBeat.ts, client/src/game/game.ts, client/test/openingBeat.ts): 5 concise, Tone Bible-compliant premise beats triggered live by player progress (lamp, first haul, sound, Reality Check, lift), auto-hidden during pause/inventory/scare windows.",
+          "**Floor Rule Cards (helpers only; not yet wired into live floors)** (shared/floorRules.ts, shared/floorRules.test.ts, shared/index.ts): 7 bounded, deterministic mulberry32-seeded floor modifiers (Steady Lamps, Echoing Shaft, Rich Seam, Damp Quiet, Heavy Air, Calm Drift, Cold Brass); Floor 1 stays baseline for onboarding."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "**Enemy telegraph audit & balance gate** (docs/ENEMY_AUDIT.md, shared/horror.ts, shared/enemyBalance.test.ts, shared/package.json): widened spiral_hound windup from 260 ms to 320 ms for mobile/latency fairness, added explicit shadow_tall: 550 ms telegraph entry, and enforced windup >= 300 ms, capSpeed, finite stats, and Occupant zero-HP-damage contract in shared tests."
         ]
       }
     ]

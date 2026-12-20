@@ -1,8 +1,8 @@
 import { PointerLock } from "../engine/pointerLock";
 import * as THREE from "three";
 import {
-  ACHIEVEMENTS as SERVER_ACHS, CELL_SIZE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, stackMax, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, pushMultiplier, themeFor, worldToCell,
-  type RunRewards, type ScarePref,
+  ACHIEVEMENTS as SERVER_ACHS, CELL_SIZE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, stackMax, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, nextOpeningBeat, pushMultiplier, themeFor, worldToCell,
+  type OpeningBeatId, type RunRewards, type ScarePref,
   type Biome, type CharacterConfig, type ClientMsg, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunPhase,
   type ServerMsg, type Vec3,
 } from "@stratum/shared";
@@ -18,6 +18,7 @@ import { buildFloorMesh, type FloorMesh } from "../world/meshBuilder";
 import { Avatar, MirrorRig, ViewModel } from "../world/characterMesh";
 import { GuideCrumbs } from "../world/guideCrumbs";
 import { EntityRenderer, type EntityView } from "../world/entityVisuals";
+import { openingBeatElement } from "../ui/openingBeat";
 import { WsClient, clearSession, loadSession, type NetStatus } from "../net/wsClient";
 import { Hud, biomeName, subtitleFor, type RosterEntry, type HudState, type MarkerView, type TagView, type TargetView } from "../ui/hud";
 import { Lobby, type RoomView } from "../ui/lobby";
@@ -1556,7 +1557,43 @@ export class Game {
     };
     this.hud.setScareWindow(this.shell.scareActive);
     this.hud.update(dt, hs);
+    this.tickOpeningBeat(self, snap);
     if (this.input.isMobile) this.input.setInteractPrompt(state === "dead" ? "Next" : /^(Applying|Stabilising)|: (Break \(pickaxe\)|needs a pickaxe)$/.test(hs.prompt) ? null : shortPrompt(hs.prompt));
+  }
+
+  private obSeen = new Set<OpeningBeatId>();
+  private obEl: HTMLElement | null = null;
+  private obHideAt = 0;
+  private obElapsedS = 0;
+  private obLastFloor = 0;
+
+  private tickOpeningBeat(self: NonNullable<typeof this.snap>["self"], snap: NonNullable<typeof this.snap>) {
+    if (this.floor === 1 && this.obLastFloor !== 1) {
+      this.obSeen.clear();
+      this.obElapsedS = 0;
+    }
+    this.obLastFloor = this.floor;
+    const now = performance.now();
+    if (this.obEl && (now >= this.obHideAt || !!this.roomPause || this.inv.isOpen || this.shell.scareActive)) {
+      this.obEl.remove();
+      this.obEl = null;
+    }
+    if (this.roomPause || this.inv.isOpen || this.shell.scareActive || this.obEl) return;
+    this.obElapsedS = Math.min(200, this.obElapsedS + 1 / 60);
+    const beat = nextOpeningBeat({
+      elapsedS: this.obElapsedS,
+      hasLoot: self.carried > 0 || self.banked > 0,
+      heardThreat: snap.entities.length > 0,
+      lucidityDipped: self.lucidity < 85,
+      nearLift: this.elevatorOpen,
+      seen: this.obSeen,
+    });
+    if (!beat) return;
+    this.obSeen.add(beat.id);
+    const el = openingBeatElement(beat);
+    this.root.appendChild(el);
+    this.obEl = el;
+    this.obHideAt = now + 4200;
   }
 
   private updateElevatorPanel() {

@@ -14,7 +14,8 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
   - Multi-pad last-active selection, `document.hidden` visibility guard, hot-plug connect/disconnect handling, and automatic last-used device tracking (`keyboard` / `mouse` / `touch` / `gamepad`).
   - Full menu navigation with visible amber focus ring (`sz-pad-focus-css`), LB/RB tab switching, LT/RT scroll, and `.invpanel` / `.elev` layer support.
   - Unit tests (`client/test/controller.ts`, wired into `client` test script) and stubbed-gamepad Playwright e2e (`e2e/controller.mjs`).
-- **Floor Rule Cards** (`shared/floorRules.ts`, `shared/floorRules.test.ts`, `shared/index.ts`): 7 bounded, deterministic `mulberry32`-seeded floor modifiers (`Steady Lamps`, `Echoing Shaft`, `Rich Seam`, `Damp Quiet`, `Heavy Air`, `Calm Drift`, `Cold Brass`); Floor 1 stays baseline for onboarding.
+- **Opening Beat (first 3 minutes, wired live)** (`shared/openingBeat.ts`, `shared/index.ts`, `client/src/ui/openingBeat.ts`, `client/src/game/game.ts`, `client/test/openingBeat.ts`): 5 concise, Tone Bible-compliant premise beats triggered live by player progress (lamp, first haul, sound, Reality Check, lift), auto-hidden during pause/inventory/scare windows.
+- **Floor Rule Cards (helpers only; not yet wired into live floors)** (`shared/floorRules.ts`, `shared/floorRules.test.ts`, `shared/index.ts`): 7 bounded, deterministic `mulberry32`-seeded floor modifiers (`Steady Lamps`, `Echoing Shaft`, `Rich Seam`, `Damp Quiet`, `Heavy Air`, `Calm Drift`, `Cold Brass`); Floor 1 stays baseline for onboarding.
 
 ### Fixed
 - **Enemy telegraph audit & balance gate** (`docs/ENEMY_AUDIT.md`, `shared/horror.ts`, `shared/enemyBalance.test.ts`, `shared/package.json`): widened `spiral_hound` windup from `260 ms` to `320 ms` for mobile/latency fairness, added explicit `shadow_tall: 550 ms` telegraph entry, and enforced windup `>= 300 ms`, `capSpeed`, finite stats, and Occupant zero-HP-damage contract in `shared` tests.
