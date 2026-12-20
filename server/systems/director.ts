@@ -149,6 +149,7 @@ export class Director {
     const room = this.room, tick = room.tick;
     if (this.startPending && tick >= this.floorStartTick + 2) { // after floor_init reached the clients
       this.startPending = false;
+      room.soul?.radio("floor_open"); // soul hook: honest, public (see systems/soulHook.ts)
       if (this.beat.restStopMs > 0) {
         this.pacing.relax(this.beat.restStopMs);
         room.broadcastNotice("A rest stop. The mine is quiet. Use the time.");
@@ -202,6 +203,10 @@ export class Director {
   /** Foreman threshold (earliest of beat / hunted / epoch) and the mini-boss breather. Every 0.5 s. */
   private floorBeats(): void {
     const room = this.room;
+    if (room.collapseTotalMs > 0) { // soul hook: honest collapse call-outs, once each per floor (the radio has no private data)
+      const frac = room.collapseMsLeft / room.collapseTotalMs;
+      if (frac <= 0.1) room.soul?.radio("collapse_final"); else if (frac <= 0.25) room.soul?.radio("collapse_quarter"); else if (frac <= 0.5) room.soul?.radio("collapse_half");
+    }
     if (!room.enemies.hasForeman && this.spawnsAllowed && room.enemies.alive.length > 0
         && foremanDue(room.collapseTotalMs, room.collapseMsLeft, this.beat, this.huntedFrac)) {
       room.enemies.spawnForeman(room);
@@ -225,6 +230,7 @@ export class Director {
     this.blackoutUntil = this.room.tick + ticks(ms);
     this.blackoutLive = true;
     this.room.broadcast({ t: "event", kind: "blackout", ms, text: "The lights die. Stay close. Do not wander." });
+    this.room.soul?.radio("blackout");
   }
 
   startStorm(): void {

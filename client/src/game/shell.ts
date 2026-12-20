@@ -10,6 +10,7 @@ import { meta } from "./meta";
 import type { RunTracker } from "./runTracker";
 import { isMobileDevice } from "../engine/device";
 import { Captions, relativeAngle } from "../ui/captions";
+import { InnerVoice } from "../ui/innerVoice";
 import { ChatFeed, ChatWheel } from "../ui/chatWheel";
 import { achievementsPanel, bestiaryPanel, logsPanel } from "../ui/journalUi";
 import { helpPanel } from "../ui/helpUi";
@@ -61,6 +62,7 @@ export class Shell {
   readonly wheel = new ChatWheel();
   readonly feed = new ChatFeed();
   readonly captions = new Captions();
+  readonly voice = new InnerVoice();
   readonly recap = new RecapPanel();
   readonly scoreboard = new Scoreboard();
   readonly reconnect = new ReconnectScreen();
@@ -112,7 +114,7 @@ export class Shell {
 
   /** DOM nodes the game must mount under #ui, in z-order. */
   get elements(): HTMLElement[] {
-    return [this.title.el, this.recap.el, this.scoreboard.el, this.wheel.el, this.feed.el, this.captions.el, this.tutorial.el, this.hints.el, this.spect, this.chatBtn, this.sbBtn, this.netq.el,
+    return [this.title.el, this.recap.el, this.scoreboard.el, this.wheel.el, this.feed.el, this.captions.el, this.voice.el, this.tutorial.el, this.hints.el, this.spect, this.chatBtn, this.sbBtn, this.netq.el,
       this.reconnect.el, this.endScreen.el, this.confirm.el, this.toasts.el, this.screens.el, this.warn.el];
   }
 
@@ -259,7 +261,7 @@ export class Shell {
   hintElevator() { this.hints.trigger("elevator", isMobileDevice ? "Freight Elevator: Bank saves your loot, Push goes deeper for a bigger multiplier, Extract ends the run with your haul. Unbanked loot dies with you." : "Freight Elevator: B banks your loot, N pushes deeper, X extracts. Unbanked loot dies with you."); this.tutorial.noteElevator(); }
   hintFakeCrate() { this.hints.trigger("fake_crate", "That crate was a hallucination. A Pocket Watch makes fake loot jitter before you open it."); }
   spectBarHide() { this.spect.classList.add("hidden"); }
-  resetRun() { this.seenTeammateDown.clear(); this.darkFor = 0; this.scareUntil = 0; document.body.classList.remove("scare-window"); journal.beginRun(); this.watchingWhileDown = false; this.sbToggle = false; this.feed.clear(); this.captions.clear(); this.wheel.close(); this.hints.clear(); }
+  resetRun() { this.seenTeammateDown.clear(); this.darkFor = 0; this.scareUntil = 0; document.body.classList.remove("scare-window"); journal.beginRun(); this.watchingWhileDown = false; this.sbToggle = false; this.feed.clear(); this.captions.clear(); this.voice.clear(); this.wheel.close(); this.hints.clear(); }
 
   // ───────── captions ─────────
   private captionMode() { return meta.data.settings.subtitles ? prefs.data.captions : "off"; }

@@ -18,6 +18,8 @@ export interface RunStats {
   /** cash earned by this player this run (banked + extracted payout) */
   lootValue: number;
   hallucinationsDissolved: number;
+  /** Truth Dividend: fakes shown to this player (private entities + fake crates), fakes this player helped dissolve, and dissolves they verified for a teammate */
+  fakesTotal?: number; fakesSpotted?: number; anchored?: number;
   deaths: number;
   downs: number;
   revives: number;
@@ -80,7 +82,7 @@ export interface RunStats {
 }
 
 export const emptyRunStats = (mode: RunMode = "normal", dailyId?: string): RunStats => ({
-  mode, dailyId, kills: {}, killsTotal: 0, bossesKilled: 0, floorReached: 1, extracted: false, lootValue: 0, hallucinationsDissolved: 0,
+  mode, dailyId, kills: {}, killsTotal: 0, bossesKilled: 0, floorReached: 1, extracted: false, lootValue: 0, hallucinationsDissolved: 0, fakesTotal: 0, fakesSpotted: 0, anchored: 0,
   deaths: 0, downs: 0, revives: 0, oreMined: 0, secretsFound: 0, doorsUnlocked: 0, fusesInserted: 0, hazardHits: 0, gasMaskSeconds: 0,
   eventsSurvived: 0, damageTaken: 0, timeMs: 0, seen: [],
   cards: [], contractsDone: 0, clasps: 0, tier: 0,

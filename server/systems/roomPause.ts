@@ -45,11 +45,13 @@ export class RoomPause {
   gameNow(): number { return this.now() - this.totalMs - (this.on ? this.now() - this.startedAt : 0); }
 
   get resuming(): boolean { return this.on && this.cdUntil > 0; }
+  /** Soul hook: who stopped the room (null while running). Rides on every `paused` broadcast. */
+  get pausedBy(): { id: string; name: string } | null { return this.on ? { id: this.byId, name: this.byName } : null; }
 
   private msg(): ServerMsg {
     const t = this.now();
     return {
-      t: "paused", on: this.on, by: this.byName, byId: this.byId,
+      t: "paused", on: this.on, by: this.byName, byId: this.byId, ...(this.on ? { pausedBy: { id: this.byId, name: this.byName } } : {}),
       until: this.on && this.autoAt ? Math.max(0, this.autoAt - t) : 0,
       left: Math.max(0, PAUSE_PER_FLOOR - (this.uses.get(this.byId) ?? 0)),
       cd: this.on && this.cdUntil ? Math.max(0, this.cdUntil - t) : undefined,

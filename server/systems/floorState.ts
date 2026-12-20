@@ -6,6 +6,7 @@ import {
 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { round2, scannerRange, type Player, type WorldItem } from "../rooms/state";
+import { findPath, floodFrom } from "./pathing";
 
 /**
  * Runtime state for everything FloorFeatures describes: ore veins, locked doors + keys, breaker fuses/panel, cracked walls,
@@ -79,6 +80,36 @@ export class FloorState {
     this.powerReadyTick = 0;
     this.dirty = true;
     this.populate(floorSeed(runSeed, floor), floor);
+  }
+
+  /**
+   * Held Breath (A9): a small cache a few cells ahead of the squad on the way to the exit (the "something to do" in the calm). `pieces` small
+   * loot items, value scaled by the floor's loot tuning. Shared and real: everybody sees it. Returns false when no spot exists.
+   */
+  placeHeldCache(from: Player[], pieces = 2): boolean {
+    const room = this.room, lvl = this.level;
+    if (!from.length || !lvl?.exit) return false;
+    let mx = 0, mz = 0;
+    for (const p of from) { mx += p.x; mz += p.z; }
+    const [sx, sy] = worldToCell(mx / from.length, mz / from.length);
+    const path = findPath(lvl, sx, sy, lvl.exit.x, lvl.exit.y, room.blockFn);
+    let cell: [number, number] | undefined;
+    if (path.length >= 5) cell = path[Math.min(path.length - 2, 3 + Math.floor(Math.random() * 4))]; // 3-6 cells ahead (12-24 m), never the exit itself
+    if (!cell) {
+      const f = floodFrom(lvl, sx, sy, room.blockFn), c: number[] = [];
+      for (let i = 0; i < f.dist.length; i++) { const d = f.dist[i]!; if (d >= 3 && d <= 6) c.push(i); }
+      if (!c.length) return false;
+      const i = c[Math.floor(Math.random() * c.length)]!;
+      cell = [i % lvl.w, (i / lvl.w) | 0];
+    }
+    const t = room.tuning;
+    const ids = ["scrap_copper", "scrap_copper", "quartz_cluster"] as const;
+    for (let k = 0; k < pieces; k++) {
+      const id = ids[Math.floor(Math.random() * ids.length)]!, a = Math.random() * Math.PI * 2, [cx, cz] = cellWorld(cell[0], cell[1]);
+      this.spawnItem({ itemId: id, kind: "loot", value: Math.round((ITEMS[id]!.value ?? 0) * t.lootMult), x: cx + Math.cos(a) * 0.7, y: 0.35, z: cz + Math.sin(a) * 0.7 });
+    }
+    this.dirty = true;
+    return true;
   }
 
   private spawnItem(it: Omit<WorldItem, "id">): void {

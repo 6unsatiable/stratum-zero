@@ -131,6 +131,8 @@ export interface Player {
   noiseNow: number;
   /** epoch ms until which this player is a clasp-verified mate (mimics can't imitate them) */
   verifiedUntil: number;
+  /** Truth Dividend: tick until which this player is Grounded (stamina regen boosted, lamp holds charge) */
+  groundedUntilTick: number;
   /** headlamp battery 0..1 */
   lamp: number;
   /** client hint from the join message: first run */
@@ -222,7 +224,7 @@ export function resetPlayerForRun(p: Player): void {
   p.inputQueue = []; p.moveBudget = 0.1;
   p.inElevator = false; p.prompt = "";
   p.lampMs = 0; p.inGas = p.inFlood = p.inWard = p.inSmoke = false; p.status = []; p.gasAcc = 0;
-  p.noiseNow = 0; p.verifiedUntil = 0; p.lamp = 1;
+  p.noiseNow = 0; p.verifiedUntil = 0; p.groundedUntilTick = 0; p.lamp = 1;
   p.seenArch = new Set(); p.killedArch = new Set(); p.achieved = new Set();
   p.joltsSeen = 0; p.lastJoltTick = -1e9; p.style = emptyStyleAccum(); p.slowUntilTick = 0; p.slowK = 0; p.lastDamageTick = -1e9;
 }
@@ -251,7 +253,7 @@ export function createPlayer(init: {
     stepNoiseMs: 0, inElevator: false, prompt: "", lastMsgAt: Date.now(),
     itemEnc: new ItemDeltaEncoder(), stats: emptyRunStats(), achieved: new Set(), seenArch: new Set(), killedArch: new Set(),
     lampMs: 0, inGas: false, inFlood: false, inWard: false, inSmoke: false, status: [], gasAcc: 0,
-    noiseNow: 0, verifiedUntil: 0, lamp: 1, newbie: false,
+    noiseNow: 0, verifiedUntil: 0, groundedUntilTick: 0, lamp: 1, newbie: false,
     scarePref: 0, joltsSeen: 0, lastJoltTick: -1e9, style: emptyStyleAccum(), slowUntilTick: 0, slowK: 0, lastDamageTick: -1e9,
     nextPrefsTick: 0, nextTradeTick: 0, nextLoadoutTick: 0,
   };

@@ -106,7 +106,7 @@ Global rules for every package: grep before read; fast loop `npm run test:quick`
 | **Gemini** | `shared/{barks,memos,notes,epitaphs,tips,microcopy,dispatchLines,vignettes,banter,echoes}.ts` and their `*.test.ts`, `client/src/audio/**`, `client/src/engine/audio.ts`, `client/src/fx/**`, `client/src/world/**`, `client/src/ui/**`, `client/src/game/{innerVoice,journal,hubScene,hints,chat,lore}.ts` |
 | **Contract** | Claude defines types in `shared/soulEvents.ts` first (A0). Gemini consumes them. If Gemini needs a new event or field it appends a request line to `docs/COMMS.md`; it never edits Claude files. If Claude needs a UI element it asks the same way. |
 
-### A0 (Claude, first, about 1 hour): the soul hook
+### A0 (Claude, first, about 1 hour): the soul hook [DONE 0.9.0]
 Create `shared/soulEvents.ts`: `type SoulEvent` union and `SoulCtx` (lucidity 0-100, band, scare level, quiet boolean, floor, theme, soloOrParty, nearbyTeammates). Events: `floor_start`, `pickup{rarity}`, `kill`, `near_miss`, `check_clear`, `check_real`, `check_dissolved`, `clasp`, `lift_open`, `lift_close`, `lamp_low`, `collapse{pct}`, `foreman_roar`, `blackout`, `settling`, `paused{by}`, `resumed`, `run_end{cause}`, `teammate_down`, `radio{id}`. In `client/src/game/game.ts` add one `soul.emit(ev)` call at each existing site (no new behaviour) and a pure `quiet(ctx)` that implements the ENEMIES.md "never while" gates from local snapshot state. Server: `director.ts` emits a broadcast `radio` fx with a line id (honest events only); `roomPause.ts` includes `pausedBy` in the pause broadcast.
 Acceptance: typecheck passes; a unit test for `quiet()` covers each gate; `test:leak` unchanged and green; no new network traffic except `radio` and `pausedBy`; protocol change mirrored in `client/src/net/wsClient.ts`.
 Also (Gemini, same hour, own file): `shared/soulCopy.test.ts` lint, runs in `npm run test -w shared`. Checks over every exported copy table: unique ids; word count <= 12 for barks/radio, <= 30 for notes/memos; banned-word regex from the tone bible (case-insensitive, word boundary); each Wren register has >= 20 lines; every intrusive line is tagged `reg:"intrusive"` and second person; no line contains "you are (crazy|mad|sick)".
@@ -138,7 +138,7 @@ Also (Gemini, same hour, own file): `shared/soulCopy.test.ts` lint, runs in `npm
 - **Sample copy:** "Go down" / "Go back up" / "Connection lost. They are still down there. Retry?" / "The mine waits. You do not have to." / "Someone stopped for you." / tips: "Put your back to a wall to hear more of the room." / "Your lamp is a decision." / "Two lamps beat a Grinner." / "Asking for a Reality Check costs nothing." / "Count heads when the lift opens, and again when it closes." / "Your friend sees what you cannot. Believe them first, argue second."
 - **Acceptance:** lint green; `npm run test:e2e:pause` green with two clients; every changed string visible in a screenshot at both phone orientations without truncation.
 
-### A5 Audio identity, Tell, organism (Gemini)
+### A5 Audio identity, Tell, organism (Gemini) [DONE 0.9.0: motif, fingerprint, fork, groan, gear tick wired]
 - Edit only `client/src/audio/*`, `client/src/engine/audio.ts`, `client/src/world/entityVisuals.ts`.
 - **S18:** hummed 4-note motif generator (breathy sine + noise) played in menu, hub, lift, extraction; detune by lucidity band; breath loop tied to stamina; per-biome gear tick at low volume. **S07:** `playHallucination` adds the fingerprint (dry, 40 ms pre-echo, pan locked within a few degrees) and entity visuals omit lamp shadow for private entities; Reality Check plays a tuning-fork tone (owner local). **S12:** seeded shared world events and the Settling (6 s groan, lamps sag via atmosphere light scale).
 - **Acceptance:** `npm run test:audio` and `music.test.ts` green; fingerprint documented in `docs/AUDIO.md` (two lines); no new audio file assets (procedural only); hallucination audio still never sent over the wire (`test:leak`); a party-seed test shows both clients schedule the identical organism event times; reducedFlicker/reducedShake respected.
@@ -152,11 +152,11 @@ Also (Gemini, same hour, own file): `shared/soulCopy.test.ts` lint, runs in `npm
 - **Sample copy:** hub "Dispatch to crew. Lamp oil is a privilege. Return with it." / floor_start "Floor 4. Seepage active. Try not to be seepage." / collapse_50 "Structural advisory: the mine is, ah, reconsidering." / foreman_roar "Garrick has left the building. Please do not follow." / extract "Lift four, loaded. Count them." Deep floors reserved for B5.
 - **Acceptance:** lint green; every `ev` id in the data has a server or client emit site (a test greps the ids against `soulEvents.ts`); never plays in the ENEMIES.md blocked windows.
 
-### A8 Truth Dividend (Claude)
+### A8 Truth Dividend (Claude) [DONE 0.9.0]
 - `server/systems/splitReality.ts` realityCheck outcomes: `dissolved` grants Grounded (+regen 2 s) fx `grounded`; `real` marks the threat 8 s for the squad fx `verified`; clasp pip handprint flag in snapshot; 40 s pair cooldown unchanged; `server/systems/runMeta.ts` adds superlative "The Anchor" and counters `fakesSpotted/fakesTotal`, exposed to `runTracker`.
 - **Acceptance:** new server tests for each outcome, cooldown, and that `grounded`/`verified` fx never mention private entity ids to non-owners; `test:leak` green; `test:balance` shows no meaningful lucidity or time-to-extract shift (> 5%) from baseline; wsClient updated.
 
-### A9 Held Breath (Claude)
+### A9 Held Breath (Claude) [DONE 0.9.0]
 - `server/systems/pacing.ts` + `director.ts`: after a peak, force a 20-30 s lull (`lull` event exists), place a small loot cache on the path, emit `held_breath` soul event so audio and Wren react, block new swells until the visible tell (lamp tick, draught). Co-op: one squad-wide lull timer; solo identical.
 - **Acceptance:** pacing unit test asserts max 90 s without a decision and 120 s without a cue over 20 seeded 10-minute sims; Occupant/ambush gates unchanged; `test:balance` unaffected; bot test green.
 

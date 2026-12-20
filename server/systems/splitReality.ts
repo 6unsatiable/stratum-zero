@@ -1,5 +1,5 @@
 import {
-  CELL_SIZE, ITEMS, isWalkable, LOOT_IDS, REALITY_CHECK_RANGE, REALITY_VERIFY_LUCIDITY, REALITY_VERIFY_WINDOW_MS, TICK_MS, worldToCell,
+  CELL_SIZE, ITEMS, isWalkable, LOOT_IDS, REALITY_CHECK_RANGE, REALITY_VERIFY_LUCIDITY, REALITY_VERIFY_WINDOW_MS, TICK_MS, TRUTH, worldToCell,
   type ItemView, type Vec3,
 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
@@ -105,6 +105,7 @@ export class SplitReality {
     for (let k = 0, n = 1 + Math.floor(Math.random() * 3); k < n; k++) value += ITEMS[LOOT_IDS[Math.floor(Math.random() * 3)]!]!.value ?? 0;
     const crate: FakeCrate = { id: room.nextId("c"), ownerId: owner.id, x, z, value, ownerHint: hint, expireTick: room.tick + Math.round(45_000 / TICK_MS) };
     this.fakes.set(crate.id, crate);
+    room.meta.noteFake(owner);
     return crate;
   }
 
@@ -137,6 +138,7 @@ export class SplitReality {
       e = this.build(arch, id, owner.id, spot.x, spot.z, spot.yaw);
     }
     room.enemies.add(e);
+    room.meta.noteFake(owner);
     return e;
   }
 
@@ -221,7 +223,11 @@ export class SplitReality {
     if (!hit) return result(p, rayEnd, "real");
     const [hx, hz] = hit.markPos();
     const hitPos: Vec3 = [round2(hx), 1, round2(hz)];
-    if (hit.scope === "shared") return result(p, hitPos, "real"); // physically there (even a mimic in costume)
+    if (hit.scope === "shared") {
+      // physically there (even a mimic in costume): the check pays. The whole squad sees it marked (a shared fact: the thing is real and in everyone's snapshot).
+      room.soul.squad("verified", hitPos, TRUTH.verifiedMs);
+      return result(p, hitPos, "real");
+    }
 
     // Private target. Whoever checked first leaves a mark; a different player checking within 4s resolves it.
     const now = room.tick;
@@ -246,9 +252,14 @@ export class SplitReality {
     if (verifier.lucidity >= REALITY_VERIFY_LUCIDITY) {
       hit.removed = true;
       room.meta.onDissolved(p, verifier, owner);
+      if (verifier !== owner) room.meta.noteAnchor(verifier);
       const who = new Set<Player>([p, verifier]);
       if (owner) who.add(owner);
       if (other) who.add(other);
+      // Truth Dividend: everyone who took part is Grounded (private fx to exactly those players; carries no entity id or position)
+      const grounded = [...who].filter((q) => q.state === "alive");
+      for (const q of grounded) q.groundedUntilTick = room.tick + Math.ceil(TRUTH.groundedMs / TICK_MS);
+      room.soul.only(grounded, "grounded", undefined, TRUTH.groundedMs);
       for (const q of who) {
         result(q, hitPos, "dissolved");
         room.fx(q, "dust_pop", hitPos, 0, "dissolve");

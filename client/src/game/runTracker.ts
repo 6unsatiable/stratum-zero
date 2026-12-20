@@ -11,6 +11,8 @@ export interface RunSummary {
   durationMs: number; floorsReached: number; lootCount: number; lootValue: number; lostItems: InventorySlot[];
   killedBy: Cause | null; lucidityLoss: Array<{ cause: string; amount: number }>; lowestLucidity: number; players: PlayerStat[];
   downs: number; collapsed: boolean; foremanSeen: boolean;
+  /** Truth Dividend (server RunStats, known at run end): fakes shown to me / fakes I helped dissolve / dissolved for teammates */
+  fakesTotal?: number; fakesSpotted?: number; anchored?: number;
 }
 
 const LUC_LABEL: Record<string, string> = {
@@ -69,6 +71,10 @@ export class RunTracker {
     } else if (m.kind === "revive" && m.pos && selfPos && Math.hypot(m.pos[0] - selfPos[0], m.pos[2] - selfPos[1]) < 1.5 && m.text !== "healed") journal.award("c_revived");
     else if (m.kind === "dust_pop" || m.kind === "shatter") { if (m.text === "spread") journal.award("c_contagion"); }
   }
+
+  private serverStats: { fakesTotal?: number; fakesSpotted?: number; anchored?: number } = {};
+  /** run_end carries my RunStats: keep the Truth Dividend counters for the recap. */
+  noteRunStats(s?: { fakesTotal?: number; fakesSpotted?: number; anchored?: number }) { if (s) this.serverStats = { fakesTotal: s.fakesTotal, fakesSpotted: s.fakesSpotted, anchored: s.anchored }; }
 
   onReality(outcome: "real" | "dissolved" | "spread") {
     if (outcome === "dissolved") journal.award("c_shatter");
@@ -158,6 +164,7 @@ export class RunTracker {
       durationMs: this.elapsed, floorsReached: this.maxFloor, lootCount: this.lootCount, lootValue: this.lootValue,
       lostItems: this.lastPack, killedBy: this.killedBy, lucidityLoss, lowestLucidity: Math.round(this.lowest), players,
       downs: this.selfDowns, collapsed: this.collapsed, foremanSeen: this.foreman,
+      fakesTotal: this.serverStats.fakesTotal, fakesSpotted: this.serverStats.fakesSpotted, anchored: this.serverStats.anchored,
     };
   }
   /** milliseconds since we last heard a snapshot (connection quality input) */

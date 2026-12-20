@@ -35,8 +35,9 @@ import { selectedMode, selectedMutators, selectedTier } from "../ui/modeSelect";
 import { rankToast, rankUpToast, clearRankToasts } from "../ui/rankToast";
 import { revealUnlocks } from "../ui/unlockReveal";
 import { quality } from "../fx/quality";
-import { isBlockerKind, type ItemView } from "@stratum/shared";
+import { isBlockerKind, isRadioId, type ItemView } from "@stratum/shared";
 import { Shell } from "./shell";
+import { soul, type SoulBase, type SoulQuietBase } from "./soul";
 import { RunTracker } from "./runTracker";
 import { journal } from "./journal";
 import { account, type Profile } from "../net/account";
@@ -231,6 +232,10 @@ export class Game {
 
   constructor(canvas: HTMLCanvasElement, root: HTMLElement) {
     this.canvas = canvas; this.root = root;
+    soul.configure(() => this.soulBase(), () => this.soulQuiet());
+    soul.setSink((x) => this.shell.voice.show(x, prefs.data.scare));
+    this.audio.occluder = (x, z) => this.wallsTo(x, z);
+    soul.on((ev, ctx) => this.soulAudio(ev, ctx.lucidity));
     document.body.classList.toggle("mobile", isMobileDevice);
     this.renderer = new Renderer(canvas);
     this.camera = this.renderer.createCamera();
@@ -540,7 +545,7 @@ export class Game {
     const sc = this.hubScene.scene;
     sc.add(this.camera); sc.add(this.renderer.ambient);
     this.renderer.applyBiome(sc, "timber_shafts");
-    this.audio.setBiome("timber_shafts");
+    this.audio.setBiome("timber_shafts"); this.audio.setDepth(0); this.audio.setRoomSpace("room");
     this.audio.resetMusicArea(); this.audio.setMusicState({ biome: "hub", floor: 1, lucidity: 100, collapse: 0, threat: 0, inElevator: false, down: false, chase: false }); this.enemyAudio.reset();
     this.camera.fov = 36; this.camera.updateProjectionMatrix();
     this.view3d.group.visible = false;
@@ -575,7 +580,7 @@ export class Game {
   }
 
   private clearRun() {
-    document.body.classList.remove("panel-open");
+    document.body.classList.remove("panel-open"); soul.reset();
     this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null;
     this.entities.sync([], [], 0); this.entities.resetFloor(); this.feat.clear(); setDenList([]);
     juice.reset(); this.hud.setTarget(null); this.tradeOpen = false; this.trade.hide(); this.themeId = "";
@@ -620,7 +625,8 @@ export class Game {
       case "hallucination_audio": this.onHallu(m); break;
       case "reality_result": this.onReality(m); break;
       case "elevator_state":
-        if (m.open && !this.elevData?.open) this.shell.hintElevator();
+        if (m.open && !this.elevData?.open) { this.shell.hintElevator(); soul.emit({ k: "lift_open" }); }
+        else if (!m.open && this.elevData?.open) soul.emit({ k: "lift_close" });
         this.elevData = { open: m.open, floor: m.floor, banked: m.banked, carried: m.carried, multiplier: m.multiplier, final: this.floorFinal }; this.elevAt = performance.now();
         break;
       case "leave_pending": this.leaveWarn.set(m.ms > 0 ? { kind: m.kind, by: m.by, byId: m.byId, away: m.away, until: performance.now() + m.ms } : null, this.selfId); break;
@@ -632,7 +638,9 @@ export class Game {
         if (this.mode === "run" || this.mode === "ended") this.hud.notice(m.text, /down|died|dead|collapse|bleed|empty|spent|snaps|locked|gas|flood/i.test(m.text) ? "warn" : "info");
         else { this.lobby.setError(m.text); if (this.shell.screens.isActive && !this.autoStart) void this.shell.screens.reveal(300); }
         break;
-      case "event": if (m.kind === "lull" || m.kind === "swell") dispatchFx({ t: "fx", kind: m.kind as never, value: m.ms, text: m.text }, this.fxEnv(), 99); this.feat.onMsg(m); break;
+      case "event":
+        if (m.kind === "blackout" && m.ms > 0) soul.emit({ k: "blackout" }); else if (m.kind === "ambush") soul.emit({ k: "ambush" }); else if (m.kind === "held_breath") { if (m.ms <= 0) this.renderer.lamp.flicker(0.35); /* the tell: the lamp ticks, the swell follows in ~3 s */ soul.emit({ k: "held_breath", ms: m.ms }); }
+        if (m.kind === "lull" || m.kind === "swell") dispatchFx({ t: "fx", kind: m.kind as never, value: m.ms, text: m.text }, this.fxEnv(), 99); this.feat.onMsg(m); break;
       case "floor_state": case "achievement": this.feat.onMsg(m); break;
       case "bestiary": this.feat.onMsg(m); break; // journal.onServerMsg already ran via shell.onServerMsg above (seen/killed + mutation idx)
       case "trade_state":
@@ -659,7 +667,7 @@ export class Game {
     if (this.mode !== "run") return;
     if (!m.on) { this.endRoomPause(); return; }
     const now = performance.now();
-    if (!this.roomPause) this.pausedSince = now;
+    if (!this.roomPause) { this.pausedSince = now; soul.emit({ k: "paused", by: m.pausedBy?.name ?? m.by, self: m.byId === this.selfId }); }
     this.roomPause = { by: m.by, byMe: m.byId === this.selfId, left: m.left, autoAt: m.until > 0 ? now + m.until : 0, countdownAt: m.cd ? now + m.cd : 0 };
     this.pause.setRoom(this.roomPause);
     if (!this.pause.visible) { this.closeInventory(false); this.pause.show(true); this.input.exitPointerLock(); }
@@ -672,6 +680,7 @@ export class Game {
     this.pausedClock += d; this.pausedSince = 0;
     this.leaveWarn.shift(d); this.cardDraft.shift(d); this.elevAt += d; this.cooldownUntil += d; for (const p of this.pings) p.until += d;
     this.roomPause = null; this.pause.setRoom(null); this.pause.show(false); this.updateBlocking();
+    soul.emit({ k: "resumed" });
   }
   private dropRoomPause() { this.roomPause = null; this.pausedSince = 0; this.pauseReq = false; this.pause.setRoom(null); }
 
@@ -706,7 +715,7 @@ export class Game {
     this.endRoomPause();
     this.cardDraft.hide(); this.leaveWarn.set(null, "");
     this.shell.toasts.holdFor(5000); // the floor card owns the centre of the screen for ~4.6 s; mark/journal toasts wait their turn
-    const first = this.mode !== "run";
+    const first = this.mode !== "run"; const prevFloor = this.floor;
     if (first) {
       this.cashApplied = false;
       this.enterRunView();
@@ -751,6 +760,10 @@ export class Game {
     this.hud.floorCard(m.floor, biome, (m.mode === "daily" ? `DAILY ${m.dailyId} - ` : m.mode === "endless" ? "ENDLESS - " : m.final ? "THE BOTTOM - " : "") + (m.breaker ? (m.hasElevator ? "Restore the elevator breaker" : "Restore the breaker to unlock the lift") : m.hasElevator ? "Find the Freight Elevator" : "Find the Descent Lift"));
     if (!first) this.hud.notice(`Floor ${m.floor}`, "info");
     this.hud.evolution(m.evo?.tier ?? m.tier ?? 0); // one-line flavour per tier change (carries no spawn info)
+    this.soulCollapse = 1; this.soulLamp = true; this.soulMates.clear(); if (first) soul.reset();
+    this.audio.setDepth(m.floor); this.spaceCell = -1; this.occCache.clear(); // Sound+Depth: low-end pressure bed deepens with the floor; re-derive the room space
+    if (!first && m.floor > prevFloor) this.audio.playLiftDescent(m.floor);
+    soul.emit({ k: "floor_start" });
     if (!isMobileDevice) { try { this.plock.acquire(); } catch { /* needs a gesture */ } }
     this.updateBlocking();
     if (first) this.finishLoading(m.floor);
@@ -812,7 +825,79 @@ export class Game {
     if (prev && s.self.hp < prev.hp - 0.5 && prev.state === "alive") { /* hurt handled by fx; this covers silent bleed */ }
     if (performance.now() > this.selUntil || s.self.sel === this.selLocal) { this.selLocal = s.self.sel; }
     this.fakeAmmo = s.hudOverride?.fakeAmmo;
+    this.soulOnSnapshot(s);
     if (s.self.maxHp > 0 && s.self.state === "alive") noteHp(this.fxEnv(), s.self.hp / s.self.maxHp);
+  }
+
+  // ───────────────────────── Sound+Depth: room space + wall occlusion (cheap, cached per cell) ─────────────────────────
+  private spaceCell = -1; private readonly occCache = new Map<number, number>();
+  /** Update the reverb room-size class only when the listener changes cell: open cells in the 7x7 around it (tunnel <= 18, room <= 34, else cavern). */
+  private audioSpace(px: number, pz: number) {
+    const lv = this.level; if (!lv || this.mode !== "run") return;
+    const [cx, cy] = worldToCell(px, pz), key = cy * lv.w + cx;
+    if (key === this.spaceCell) return;
+    this.spaceCell = key; this.occCache.clear();
+    let open = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (isWalkable(lv, cx + dx, cy + dy)) open++;
+    this.audio.setRoomSpace(open <= 18 ? "tunnel" : open <= 34 ? "room" : "cavern");
+  }
+  /** Rock walls (runs of solid cells) between the listener and a world point: 0 open, 1, 2+. Grid line walk, cached per source cell until the listener moves a cell. */
+  private wallsTo(x: number, z: number): number {
+    const lv = this.level; if (!lv || this.mode !== "run") return 0;
+    const [tx, ty] = worldToCell(x, z), tk = ty * lv.w + tx, hit = this.occCache.get(tk); if (hit !== undefined) return hit;
+    const [lx, ly] = worldToCell(this.camera.position.x, this.camera.position.z);
+    const n = Math.max(Math.abs(tx - lx), Math.abs(ty - ly)); let walls = 0, inWall = false;
+    if (n > 0 && n <= 48) for (let i = 1; i < n; i++) {
+      const wall = !isWalkable(lv, Math.round(lx + ((tx - lx) * i) / n), Math.round(ly + ((ty - ly) * i) / n));
+      if (wall && !inWall) walls++; inWall = wall;
+    }
+    if (this.occCache.size > 256) this.occCache.clear();
+    this.occCache.set(tk, walls); return walls;
+  }
+  /** Soul -> audio: Reality Check tuning fork, the squad's Settling groan, Wren's hummed motif at the lift and run end, a faint gear tick as the lift shuts. Quiet/Scares gating does not apply (audio only; jolts already honour Scares). */
+  private soulAudio(ev: { k: string; cause?: string }, lucidity: number) {
+    if (this.roomPause) return;
+    if (ev.k === "check_clear" || ev.k === "check_real" || ev.k === "check_dissolved") this.audio.tuningFork();
+    else if (ev.k === "settling" && prefs.data.scare !== 2) this.audio.settlingGroan();
+    else if (ev.k === "lift_open" || (ev.k === "run_end" && ev.cause === "extract")) this.audio.humMotif(lucidity);
+    else if (ev.k === "lift_close") this.audio.gearTick(biomeForFloor(this.floor));
+  }
+
+  // ───────────────────────── soul hook (docs/SOUL_HOOKS.md): local-state providers + edge detectors ─────────────────────────
+  private soulCollapse = 1; private soulLamp = true; private readonly soulMates = new Map<string, string>();
+  /** Local, snapshot-derived context for SoulCtx. Null outside a run. */
+  private soulBase(): SoulBase | null {
+    if (this.mode !== "run") return null;
+    const s = this.snap, me = this.pred; let near = 0;
+    if (s && me) for (const p of s.players) if (p.state === "alive" && Math.hypot(p.pos[0] - me.x, p.pos[2] - me.z) <= 12) near++;
+    return { lucidity: s?.self.lucidity ?? this.lastSelf?.lucidity ?? 100, scare: prefs.data.scare, floor: this.floor, theme: this.themeId, soloOrParty: this.lobbyPlayers.length > 1 ? "party" : "solo", nearbyTeammates: near };
+  }
+  /** Inputs for quiet() (the ENEMIES.md "never while" gates) from the local snapshot. Shared enemies only: private entities are my own hallucinations. */
+  private soulQuiet(): SoulQuietBase | null {
+    if (this.mode !== "run") return null;
+    const s = this.snap, me = this.pred;
+    let foreman = false, hunt = Infinity;
+    if (s) for (const e of s.entities) {
+      if (e.archetype === "foreman") foreman = true;
+      else if (e.scope === "shared" && (e.alert ?? 0) >= 0.5 && me) hunt = Math.min(hunt, Math.hypot(e.pos[0] - me.x, e.pos[2] - me.z));
+    }
+    return { hp: s?.self.hp ?? 100, maxHp: s?.self.maxHp ?? 100, down: s?.self.state === "down", lucidity: s?.self.lucidity ?? 100, foremanActive: foreman, collapseFrac: s?.collapse ?? 1, huntingEnemyM: hunt };
+  }
+  /** A real (shared) entity within 3 m of a Reality Check result: the check found something there. */
+  private sharedThingAt(pos: Vec3): boolean {
+    return !!this.snap?.entities.some((e) => e.scope === "shared" && Math.hypot(e.pos[0] - pos[0], e.pos[2] - pos[2]) < 3);
+  }
+  /** Edge-triggered soul events from each snapshot: lamp running low, collapse thresholds, a teammate going down. */
+  private soulOnSnapshot(s: Snap) {
+    const lamp = s.self.lamp;
+    if (lamp !== undefined) { if (this.soulLamp && lamp < 0.2 && s.self.state === "alive") { this.soulLamp = false; soul.emit({ k: "lamp_low" }); } else if (lamp > 0.35) this.soulLamp = true; }
+    const c = s.collapse;
+    for (const step of [0.5, 0.25, 0.1]) if (this.soulCollapse > step && c <= step && c > 0) soul.emit({ k: "collapse", pct: Math.round(step * 100) });
+    this.soulCollapse = c;
+    for (const p of s.players) {
+      const was = this.soulMates.get(p.id);
+      if (was === "alive" && p.state === "down") soul.emit({ k: "teammate_down", name: this.lobbyPlayers.find((q) => q.id === p.id)?.name ?? "Someone" });
+      this.soulMates.set(p.id, p.state);
+    }
   }
 
   private onHallu(m: Extract<ServerMsg, { t: "hallucination_audio" }>) {
@@ -822,6 +907,8 @@ export class Game {
 
   private onReality(m: Extract<ServerMsg, { t: "reality_result" }>) {
     this.hud.realityResult(m.outcome); this.tracker.onReality(m.outcome);
+    if (m.outcome === "dissolved") soul.emit({ k: "check_dissolved" });
+    else if (m.outcome === "real") soul.emit({ k: this.sharedThingAt(m.targetPos) ? "check_real" : "check_clear" });
     this.pings.push({ id: `rc${performance.now()}`, label: m.outcome === "real" ? "real" : m.outcome === "dissolved" ? "nothing" : "spreading", pos: m.targetPos, until: performance.now() + 1500, kind: "reality" });
     if (m.outcome === "dissolved") {
       if (performance.now() - this.lastDissolveFx > 400) { this.entities.dissolveNear(m.targetPos, 3); this.audio.playFx("dust_pop", m.targetPos); }
@@ -880,7 +967,17 @@ export class Game {
     this.tracker.onFx(m, this.pred ? [this.pred.x, this.pred.z] : null);
     this.shell.captionFx(m, this.pred ? [this.pred.x, this.pred.z] : null);
     if (m.kind === "static_shriek") this.shell.hintFakeCrate();
-    if (m.kind === "pickup" && d < 3) { this.shell.tutorial.noteLoot(); this.shell.hintFirstPickup(); }
+    if (m.kind === "pickup" && d < 3) { this.shell.tutorial.noteLoot(); this.shell.hintFirstPickup(); const v = m.value ?? 0; soul.emit({ k: "pickup", rarity: v >= 250 ? "rare" : v >= 100 ? "uncommon" : "common" }); }
+    if (m.kind === "hurt") soul.noteDamage();
+    else if (m.kind === "foreman_roar") soul.emit({ k: "foreman_roar" });
+    else if (m.kind === "mon_death") soul.emit({ k: "kill" });
+    else if (m.kind === "radio" && isRadioId(m.text)) soul.emit({ k: "radio", id: m.text });
+    else if (m.kind === "flash" && m.text === "clasp") soul.emit({ k: "clasp" });
+    else if (m.kind === "grounded") soul.emit({ k: "grounded" });
+    else if (m.kind === "verified" && pos) { // Truth Dividend: a confirmed real threat stays marked for the squad
+      const ms = m.value ?? 8000; soul.emit({ k: "verified", ms });
+      this.pings.push({ id: `vf${performance.now()}`, label: "verified", pos, until: performance.now() + ms, kind: "reality" }); this.audio.playFx("flash", pos);
+    }
     if (m.kind === "hurt" && m.text !== "bleed") this.shell.pad.rumble(clamp((m.value ?? 10) / 40, 0.25, 1), 180);
     if (m.kind === "den_tell" && pos && (m.value ?? 0) > 0) this.audio.joltTell(pos, clamp(1 - (m.value ?? 0) / 6000, 0, 1)); // den scratching + held breath (silent under Scares: Off)
     dispatchFx(m, this.fxEnv(), d);
@@ -888,6 +985,7 @@ export class Game {
 
   private onRunEnd(m: Extract<ServerMsg, { t: "run_end" }>) {
     if (this.mode === "ended") return;
+    soul.emit({ k: "run_end", cause: m.reason }); this.tracker.noteRunStats(m.stats);
     this.mode = "ended";
     const extracted = m.reason === "extract";
     if (!this.cashApplied) { this.cashApplied = true; if (!account.loggedIn) meta.recordRun({ extracted, floor: m.floor, earned: m.earned }); } // accounts: the server folds the run into the persisted career
@@ -1136,7 +1234,7 @@ export class Game {
     this.renderer.setLucidity(luc); this.audio.setLucidity(luc);
     this.renderer.setBreathing(snap?.hudOverride?.breathingWallIntensity ?? 0);
     const blurring = (self?.blurMs ?? 0) > 0;
-    this.renderer.setBlur(blurring ? 1 : 0); this.audio.setMuffle(blurring || this.roomPause ? 1 : 0); // a paused room low-passes the music and ambience
+    this.renderer.setBlur(blurring ? 1 : 0); document.body.classList.toggle("room-paused", !!this.roomPause); this.audio.setMuffle(blurring || this.roomPause ? 1 : 0); // a paused room low-passes the music and ambience
     this.renderer.lamp.setOn(s.headlamp && state !== "dead");
     this.renderer.lamp.setCold(luc < 25 ? (25 - luc) / 25 * 0.8 : 0);
     this.flickerT -= dt;
@@ -1194,7 +1292,7 @@ export class Game {
 
     // ── audio ──
     const quiet = (this.myCfg.trait === "quiet_step" ? 0.65 : 1) * (s.sprint ? 1 - 0.18 * (meta.data.upgrades.boots ?? 0) : 1);
-    this.audio.setListener(this.camera.position, this.camera.rotation.y); this.audio.update(dt);
+    this.audio.setListener(this.camera.position, this.camera.rotation.y); this.audio.update(dt); this.audioSpace(this.camera.position.x, this.camera.position.z);
     if (alive && allow) this.audio.moveUpdate(dt, this.speed, crouch, s.sprint && this.speed > 1, quiet);
 
     this.renderer.setDetailBoost(1);

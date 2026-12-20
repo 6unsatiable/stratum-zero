@@ -50,6 +50,7 @@ export function superlatives(ps: readonly SuperInput[]): Superlative[] {
   best("punching_bag", "Punching Bag", (s) => s.damageTaken, (n) => `${Math.round(n)} damage taken`);
   best("digger", "Digger", (s) => s.oreMined, (n) => `${n} veins mined`);
   best("skeptic", "Hardest to Fool", (s) => s.hallucinationsDissolved, (n) => `${n} lies dissolved`);
+  best("anchor", "The Anchor", (s) => s.anchored ?? 0, (n) => `${n} lie${n > 1 ? "s" : ""} dissolved for the squad`);
   best("hand", "Hand to Hold", (s) => s.clasps ?? 0, (n) => `${n} clasp${n > 1 ? "s" : ""}`);
   return out;
 }

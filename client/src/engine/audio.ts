@@ -43,7 +43,8 @@ export class AudioEngine {
   private threat = 0; private threatS = 0; private foreDist = Infinity; private hush = 0; private hushS = 0; private tinn = 0; private fracPan = 0;
   private thr: { sub: GainNode; subLfo: OscillatorNode; dis: GainNode; amb: BiquadFilterNode } | null = null;
   /** Hookup: (x,z) -> true when a wall blocks the line to the listener (shared hasLineOfSight). Positional sfx get lowpassed. */
-  occluder: ((x: number, z: number) => boolean) | null = null;
+  /** Walls between the listener and (x,z); 0 = open air. Set by game.ts (cached grid raycast). */
+  occluder: ((x: number, z: number) => number) | null = null;
   private muffleAmt = 0;
   private volume = 0.8; private musicVol = 0.7; private sfxVol = 1; private muted = false; private forceReady = false;
   /** adaptive score (created on unlock). */
@@ -139,7 +140,8 @@ export class AudioEngine {
     if (opts.pos) {
       const pp = xyz(opts.pos);
       const p = this.makePanner(pp);
-      if (this.occluder && this.occluder(pp[0], pp[2])) { const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 650; lp.Q.value = 0.5; g.gain.value *= 0.7; g.connect(lp); lp.connect(p); }
+      const walls = this.occluder ? this.occluder(pp[0], pp[2]) : 0;
+      if (walls > 0) { const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = sfx.wallOcclusionCutoff(walls); lp.Q.value = 0.5; g.gain.value *= walls >= 2 ? 0.6 : 0.8; g.connect(lp); lp.connect(p); }
       else g.connect(p);
       tail = p;
     }
@@ -237,6 +239,42 @@ export class AudioEngine {
   musicSting(kind: "wipe" | "extract") { this.music?.sting(kind); }
   ui(kind: "click" | "hover" | "back" | "error" = "click") { sfx.ui(this, kind); }
   breath(intensity = 0.5) { if (this.ready()) sfx.breath(this, intensity); }
+  /** S18: hummed 4-note Wren motif detuned by lucidity band. */
+  humMotif(lucidity = 100, gain = 0.08) { if (this.ready()) sfx.humMotif(this, lucidity, gain); }
+  /** S07: Reality Check tuning-fork tone (owner local). */
+  tuningFork() { if (this.ready()) sfx.tuningFork(this); }
+  /** S12: 6 s shared floor Settling groan. */
+  settlingGroan() { if (this.ready()) sfx.settlingGroan(this); }
+  /** S18: subtle per-biome gear tick. */
+  gearTick(biome: string) { if (this.ready()) sfx.gearTick(this, biome); }
+  /** Sound+Depth: play a named action SFX (lamp, door, bench, trader, inventory, elevator, UI). */
+  playAction(action: sfx.ActionSfxId, pos?: XYZ) { if (this.ready()) sfx.playActionSfx(this, action, pos); }
+  /** Sound+Depth: material-classed pickup clink/rustle. */
+  playPickup(itemId: string, pos?: XYZ) { if (this.ready()) sfx.pickupByClass(this, itemId, pos); }
+  /** Sound+Depth: material-classed drop sound. */
+  playDrop(itemId: string, pos?: XYZ) { if (this.ready()) sfx.dropByMaterial(this, itemId, pos); }
+  /** Sound+Depth: lift/elevator descent design (cables, rumble, ear pop, biome chime). */
+  playLiftDescent(floor = 1) { if (this.ready()) sfx.liftDescent(this, floor); }
+  /** Sound+Depth: far reverberant mine sound. */
+  playDistantMine(kind: sfx.DistantMineKind, pos?: XYZ) { if (this.ready()) sfx.distantMineSound(this, kind, pos); }
+  /** Sound+Depth: scale reverb send by room size (tunnel tight, room medium, cavern long). */
+  setRoomSpace(kind: sfx.RoomSpaceKind) {
+    if (!this.ready()) return;
+    const p = sfx.roomReverbProfile(kind);
+    this.reverbGain.gain.setTargetAtTime(p.send, this.ctx!.currentTime, 0.35);
+  }
+  /** Sound+Depth: low-pass muffle when sounds pass through walls of rock. */
+  setWallOcclusion(walls: number) {
+    if (!this.ready()) return;
+    this.muffle.frequency.setTargetAtTime(sfx.wallOcclusionCutoff(walls), this.ctx!.currentTime, 0.08);
+  }
+  /** Sound+Depth: adjust subtle low-end pressure bed with floor depth. */
+  setDepth(floor: number) {
+    if (!this.ready()) return;
+    const g = sfx.depthPressureGain(floor);
+    const t = this.ctx!.currentTime;
+    this.ambG.gain.setTargetAtTime(Math.min(1, this.sfxVol * (0.9 + g * 1.5)), t, 0.8);
+  }
   /** Per-archetype positional vocalisation (HRTF). */
   enemy(archetype: string, kind: sfx.EnemyVoiceKind, pos?: XYZ) { sfx.enemyVoice(this, archetype, kind, pos); }
   /** 0..100 */
@@ -518,7 +556,7 @@ export class AudioEngine {
    */
   playHallucination(soundId: string, offset: XYZ, pitch = 1, durationMs = 1500) {
     if (!this.ready()) return;
-    const c = this.ctx!, t = c.currentTime, dur = Math.max(0.2, durationMs / 1000);
+    const c = this.ctx!, t0 = c.currentTime, t = t0 + 0.04, dur = Math.max(0.2, durationMs / 1000);
     const off = xyz(offset);
     const start: Vec3 = [this.lpos[0] + off[0], this.lpos[1] + off[1], this.lpos[2] + off[2]];
     const kinds = ["whisper", "footsteps", "breath", "scratch", "reverse_voice", "knock", "chain", "static"];
@@ -529,12 +567,9 @@ export class AudioEngine {
     }
     const g = c.createGain(); g.gain.value = 1;
     const p = this.makePanner(start); g.connect(p); p.connect(this.bus);
-    const send = c.createGain(); send.gain.value = 0.7; g.connect(send); send.connect(this.reverbIn);
-    // drift the source slowly so it feels alive
-    if (p.positionX && id !== "footsteps") {
-      const end: Vec3 = [start[0] + rr(-1.5, 1.5), start[1], start[2] + rr(-1.5, 1.5)];
-      p.positionX.linearRampToValueAtTime(end[0], t + dur); p.positionZ.linearRampToValueAtTime(end[2], t + dur);
-    }
+    // S07 fingerprint: dry (low reverb send), 40 ms pre-echo breath/tick, pan locked at source angle (no spatial drift).
+    const send = c.createGain(); send.gain.value = 0.08; g.connect(send); send.connect(this.reverbIn);
+    this.burst(t0, 0.03, g, { type: "bandpass", f0: 1900 * pitch, q: 2.5, gain: 0.11, attack: 0.008 });
     switch (id) {
       case "whisper": {
         const syl = Math.max(3, Math.floor(dur * 5));

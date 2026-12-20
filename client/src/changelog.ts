@@ -3,6 +3,51 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.9.0",
+    "date": "2026-12-19",
+    "sections": [
+      {
+        "title": "Gameplay",
+        "items": [
+          "Truth Dividend: a Reality Check that dissolves a hallucination now pays. Everyone who took part is Grounded for 2 s (stamina recovers at once, three times faster, and the lamp holds its charge), with a private grounded cue to exactly those players. A check that confirms a real threat marks it for the whole squad for 8 s (verified; it is a shared fact, no private entity or id is ever on the wire). A lone check on a private hallucination still proves nothing and pays nothing. The 40 s clasp pair cooldown is unchanged, and clasped teammates now carry a per-pair handprint flag (hand) in the snapshot for the pip glow.",
+          "New superlative \"The Anchor\" (most lies dissolved for teammates) and run counters fakesTotal / fakesSpotted / anchored, delivered with the run summary stats.",
+          "Held Breath: when a peak ends naturally the squad gets a guaranteed 20-30 s calm (one squad-wide timer, same for solo and co-op): a held_breath event and a Dispatch radio line, a small supply cache a few cells ahead on the way to the exit, and no false-alarm payoff inside it. The next swell is announced by a visible tell (the lamp ticks) and starts at least 3 s later; it never applies during the Foreman chase or the last quarter of the collapse. A numbness guard keeps any stretch under 90 s without a decision (a cache to take, loot, a swell) and 120 s without a cue (a distant clank). Occupant and ambush gates are unchanged; nothing in this system targets a single player or sends private data, and the Scares setting only filters the Wren lines it triggers.",
+          "The soul line is now live: Wren, Dispatch and crew lines appear bottom-left (one line, 12 words or fewer, about 2.5 s, in Wren's warm italic, a cold thin type for intrusive thoughts, monospace for radio). They are hidden during scares, panels, the inventory and a room pause; the Scares setting still drops intrusive and lying lines on Soft/Off."
+        ]
+      },
+      {
+        "title": "UI",
+        "items": [
+          "Surface Camp wings panel in the Hub (Depot, Infirmary, Radio) that upgrades visually from Lv 1 to Lv 3 as career runs, extracts, deepest floor, and rank grow (client/src/ui/campWings.ts, lobby.ts).",
+          "Visual QA by Gemini: unlock toasts, tip bars, floor cards and HUD toasts now stay behind the open Inventory screen; portrait collapse bar and phone pack chip fixes (see docs/VISUAL_QA_REPORT.md).",
+          "Depth readout FLOOR N - X m in the HUD (Gemini, Sound+Depth)."
+        ]
+      },
+      {
+        "title": "Audio",
+        "items": [
+          "SOUL A5 audio identity (client/src/audio/sfx.ts, client/src/engine/audio.ts, docs/AUDIO.md): Wren's hummed 4-note motif detuned by lucidity band (humMotif), metallic Reality Check tuning-fork tone (tuningFork), 6 s Settling groan (settlingGroan), per-biome gear tick (gearTick), deterministic party-seeded organismSchedule, and S07 hallucination audio fingerprint (dry 0.08 reverb send, 40 ms pre-echo, locked pan).",
+          "Tool/item sound coverage and depth feeling (client/src/audio/sfxCoverage.ts, sfx.ts, engine/audio.ts, lightTuning.ts, hud.ts, docs/AUDIO.md): all 28 items have unique 3-layer/3-variant procedural sounds (+/-8% pitch); 53 actions covered; room-size reverb, wall-occlusion low-pass, floor pressure bed, lift descent sequence, deterministic distant mine schedule, depth-graded lamp tuning, and FLOOR N · X m readout.",
+          "Wired in the client: per-floor depth pressure bed (setDepth), reverb size from the room around you (setRoomSpace, tunnel / room / cavern, updated only when you change cell), per-sound wall occlusion by a cached grid walk (1 wall dulls, 2+ muffles), lift descent sound when the elevator takes you down, Reality Check tuning fork, Wren's hummed motif at the lift and on extract, the lift gear tick. Audio events pause with a room pause.",
+          "Credit: audio identity (A5) and Sound+Depth by Gemini."
+        ]
+      },
+      {
+        "title": "Art",
+        "items": [
+          "Surface Camp wings grow visually from Lv 1 to Lv 3 (Gemini, campWings.ts); QA sweep art fixes (Gemini)."
+        ]
+      },
+      {
+        "title": "Fixes",
+        "items": [
+          "Visual QA fixes (docs/VISUAL_QA_REPORT.md): hid MARK EARNED unlock toasts, tip bars, floor cards, and HUD toasts behind the open Inventory screen (z-index: 55 + body.inv-open); fixed portrait collapse bar overlapping the pack/BAG chips; moved desktop MARK EARNED toasts out of the headlamp cone (top: 5.2em); gave #pause-close (×) breathing room next to \"PAUSED by you\"; centered the portrait creator pose bar onto one row and wrapped multi-word creator thumbnail labels on landscape phones; bumped tiny <10 px labels to >= 10 px across Creator, Inventory, and Objective UI.",
+          "Soul hook foundations (A0): typed soul events, quiet() gates, Scares filter, honest public Dispatch radio fx and pausedBy on the pause broadcast, plus a copy lint that bans tone-bible words. near_miss and settling events are defined but not emitted by the server yet."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.8.1",
     "date": "2026-12-19",
     "sections": [
