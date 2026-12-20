@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.11.3",
+    "date": "2026-12-20",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "**Locked loot rooms no longer get a row of stacked doors** (shared/features.ts): only 1-2 cell room entrances are sealed with locked doors; wide openings pick another room."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.11.2",
     "date": "2026-12-20",
     "sections": [

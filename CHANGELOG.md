@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.11.3] - 2026-12-20
+
+### Fixed
+- **Locked loot rooms no longer get a row of stacked doors** (`shared/features.ts`): only 1-2 cell room entrances are sealed with locked doors; wide openings pick another room.
+
 ## [0.11.2] - 2026-12-20
 
 ### Added
