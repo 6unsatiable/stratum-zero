@@ -21,8 +21,17 @@ export class Modal {
   close() { if (!this.isOpen) return; this.el.classList.add("hidden"); this.onClose?.(); }
 }
 
+import { formatRollCallCount } from "@stratum/shared";
+
 /** What a squad-dragging descent is waiting on (server `leave_pending`). */
-export interface LeavePending { kind: "push" | "extract" | "descend"; by: string; byId: string; away: string[]; until: number }
+export interface LeavePending {
+  kind: "push" | "extract" | "descend";
+  by: string;
+  byId: string;
+  away: string[];
+  until: number;
+  rollCall?: { expected: number; counted: number; hasPhantom: boolean };
+}
 const LEAVE_VERB = { push: "PUSH DEEPER", extract: "EXTRACT", descend: "DESCEND" } as const;
 
 /** Warning shown to the whole squad while one miner has armed PUSH / EXTRACT / the lift: who, what, who is left behind, how to confirm. */
@@ -36,7 +45,12 @@ export class LeaveWarn {
     const away = p.away.length ? `Not aboard: ${p.away.join(", ")}. They are dragged along.` : "Everyone is aboard.";
     const how = mine ? `Press ${p.kind === "descend" ? "USE" : p.kind === "push" ? "PUSH" : "EXTRACT"} again to confirm.` : "Another press from the lift confirms it.";
     clear(this.el);
-    this.el.append(h("b", null, mine ? `${verb}? THIS TAKES THE WHOLE SQUAD` : `${p.by} WANTS TO ${verb}`), h("span", null, away), h("span", { class: "lw-how" }, how), h("i", { class: "lw-bar" }));
+    const kids: HTMLElement[] = [h("b", null, mine ? `${verb}? THIS TAKES THE WHOLE SQUAD` : `${p.by} WANTS TO ${verb}`)];
+    if (p.rollCall) {
+      kids.push(h("span", { class: p.rollCall.hasPhantom ? "lw-rollcall lw-rc-mismatch" : "lw-rollcall" }, formatRollCallCount(p.rollCall.expected, p.rollCall.counted)));
+    }
+    kids.push(h("span", null, away), h("span", { class: "lw-how" }, how), h("i", { class: "lw-bar" }));
+    this.el.append(...kids);
     this.el.classList.remove("hidden");
     this.tick();
   }

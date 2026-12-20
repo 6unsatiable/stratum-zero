@@ -6,6 +6,7 @@ import {
   DEFAULT_MUTATOR_FLAGS, epochFor, epochRules, mutatorFlagsFor, type EpochRules, type FloorTuning, mutatorScoreMult, profileRank,
   type ClientMsg, type MutatorFlags, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunMode, type RunPhase, type ServerMsg, type Vec3,
   inSafeZone, midrunSafeCells, packHasLoot, type ItemView, type Room, TRUTH,
+  buildRollCall, edgeStatusForLucidity,
 } from "@stratum/shared";
 import {
   EMPTY_SLOT, carriedValue, createPlayer, packCapFor, pingRange, resetPlayerForRun, round2, sprintCostMult, staminaRegenMult,
@@ -788,7 +789,13 @@ export class GameRoom {
     }
     this.leaveReq = { kind, byId: p.id, armedTick: this.tick, untilTick: this.tick + Math.ceil(LEAVE_CONFIRM_MS / TICK_MS) };
     const away = others.filter((q) => !this.inExit(q) || q.state !== "alive").map((q) => q.name);
-    this.broadcast({ t: "leave_pending", kind, by: p.name, byId: p.id, ms: LEAVE_CONFIRM_MS, away });
+    const hasPhantom = this.enemies.enemies.some((e) => e.archetype === "mimic" && e.scope === "shared" && !e.removed && e.hp > 0);
+    const rcPlayers = [...this.players.values()].map((q) => ({ id: q.id, name: q.name, alive: q.state !== "dead" }));
+    const rc = buildRollCall(rcPlayers, hasPhantom, (this.floor * 7919) ^ this.tick);
+    this.broadcast({
+      t: "leave_pending", kind, by: p.name, byId: p.id, ms: LEAVE_CONFIRM_MS, away,
+      rollCall: { expected: rc.expectedCount, counted: rc.countedCount, hasPhantom },
+    });
   }
 
   private clearLeaveReq() {
@@ -1010,6 +1017,7 @@ export class GameRoom {
     if (p.blurMs > 0) self.blurMs = Math.round(p.blurMs);
     if (p.status.length) self.status = p.status;
     self.noise = round2(Math.min(1, p.noiseNow / 14)); self.lamp = round2(p.lamp);
+    if (edgeStatusForLucidity(p.lucidity) === "edge") self.edge = "edge";
     const others: SnapshotMsg["players"] = [];
     for (const o of this.players.values()) {
       if (o === p) continue;

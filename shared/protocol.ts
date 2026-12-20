@@ -144,6 +144,8 @@ export type ServerMsg =
         blurMs?: number; // rx_pills blur
         noise?: number; // 0..1 how loud you currently are (HUD ear meter)
         lamp?: number; // 0..1 headlamp battery
+        /** SOUL B4: owner-only edge indicator (omitted when steady; never sent in players[]). */
+        edge?: "steady" | "edge";
       };
       hudOverride?: { fakeAmmo?: number; fakeTeammateHp?: Record<string, number>; breathingWallIntensity?: number; fakeTeammateState?: Record<string, "down"> };
       players: Array<{ id: string; pos: Vec3; yaw: number; pitch: number; headlamp: boolean; crouch: boolean; state: "alive" | "down" | "dead"; distortion?: number; /** 1 = you clasped hands with this player in the last 60 s (handprint on their pip; pair-specific) */ hand?: 1; /** currently selected hotbar itemId (real shared inventory only; omitted when empty) */ held?: string }>;
@@ -163,7 +165,9 @@ export type ServerMsg =
   | { t: "reality_result"; targetPos: Vec3; outcome: "real" | "dissolved" | "spread" }
   | { t: "elevator_state"; open: boolean; floor: number; banked: number; carried: number; multiplier: number; countdownMs?: number; kind?: "hoist" | "last_call"; recallCost?: number; recallable?: boolean }
   /** A squad member pressed PUSH / EXTRACT / the lift with teammates alive: everyone is warned, a second press within `ms` confirms. ms 0 = cleared. `away` = names not in the exit room. */
-  | { t: "leave_pending"; kind: "push" | "extract" | "descend"; by: string; byId: string; ms: number; away: string[] }
+  | { t: "leave_pending"; kind: "push" | "extract" | "descend"; by: string; byId: string; ms: number; away: string[];
+      /** SOUL B3: shared pre-lift roll call count (omitted when cleared). */
+      rollCall?: { expected: number; counted: number; hasPhantom: boolean } }
   | { t: "cards_offer"; floor: number; offers: CardView[]; deadlineMs: number; votes?: Record<string, string>; picked?: string }
   | { t: "contract_progress"; id: string; progress: number; target: number }
   | { t: "contract_done"; id: string; name: string; reward: number }
