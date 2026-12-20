@@ -15,6 +15,9 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
   - Full menu navigation with visible amber focus ring (`sz-pad-focus-css`), LB/RB tab switching, LT/RT scroll, and `.invpanel` / `.elev` layer support.
   - Unit tests (`client/test/controller.ts`, wired into `client` test script) and stubbed-gamepad Playwright e2e (`e2e/controller.mjs`).
 
+### Fixed
+- **Enemy telegraph audit & balance gate** (`docs/ENEMY_AUDIT.md`, `shared/horror.ts`, `shared/enemyBalance.test.ts`, `shared/package.json`): widened `spiral_hound` windup from `260 ms` to `320 ms` for mobile/latency fairness, added explicit `shadow_tall: 550 ms` telegraph entry, and enforced windup `>= 300 ms`, `capSpeed`, finite stats, and Occupant zero-HP-damage contract in `shared` tests.
+
 ## [0.10.2] - 2026-12-20
 
 ### Added
