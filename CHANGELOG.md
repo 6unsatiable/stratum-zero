@@ -8,6 +8,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ## Unreleased
 
 ### Added
+<<<<<<< HEAD
 - **Per-floor salvage Quota & Solo Second-Wind** (`shared/floorQuota.ts`, `shared/index.ts`, `client/src/ui/quotaChip.ts`, `server/test/quotaSecondWind.ts`): deterministic floor/party quota scaling with bonus cap, compact `QUOTA $X/$Y` / `QUOTA MET` HUD chip, and solo-only once-per-floor Second-Wind eligibility helper.
 
 ## [0.10.0] - 2026-12-20
@@ -16,6 +17,9 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - **SOUL B1 Echoes persistence & Hub Memorial Wall** (`shared/protocol.ts`, `server/accounts/store.ts`, `server/accounts/service.ts`, `server/rooms/GameRoom.ts`, `client/src/game/meta.ts`, `client/src/ui/lobby.ts`, `server/test/echoPersistence.ts`): persisted `meta.echoes` with strict `sanitizeEchoes` corruption repair, 14-day TTL expiry, `ECHO_MAX_VALUE = 180` cap, guest isolation, death recording on `killPlayer`, and live brass-plate `memorialWallPanel` in the Surface Hub for signed-in accounts.
 - **SOUL B2 Two Rooms reality-split (plumbing only: the set piece does not fire yet)** (`shared/twoRooms.ts`, `shared/protocol.ts`, `server/systems/splitReality.ts`, `server/rooms/GameRoom.ts`, `client/src/ui/twoRoomsNote.ts`, `client/test/soulB2TwoRooms.ts`, `server/test/twoRoomsLeak.ts`): floor 4+ eligibility gates (once/run, lucidity >= 30, 20 s blocked cooldown, Scares Off excluded), strictly per-viewer private `ghostFeatures` facades (`collapsed_tunnel` vs `open_hall`), Reality Check ~3 s reveal, Clasp dual resolve, solo fallback copy, and dedicated leak test.
 - **SOUL B5 Voices that lie (plumbing only: not triggered in game yet)** (`shared/privateVoice.ts`, `shared/index.ts`, `server/systems/splitReality.ts`, `server/test/privateVoiceLeak.ts`): owner-only `tryEmitPrivateVoice` / `resolvePrivateVoice` gated by lucidity `40..70`, Scares Full/Soft/Off, 150 s per-player cooldown, blocked windows, `+6` lucidity `"Caught it"` resolution, deep-floor (9+) Dispatch miscount helper, and dedicated leak test.
+=======
+- **Dread Cards x30** (`shared/constants.ts`, `shared/cards30.test.ts`): expanded `CARDS` from 9 to 30 balanced boon/price cards covering hazard shaping (`iron_lungs`, `dead_pump`, `dry_sump`, `second_bracing`), enemy mix (`pack_trail`, `grinning_ledger`, `silent_vein`), combat (`brittle_rock`, `soft_blows`, `glass_teeth`), and high-stakes greed (`gilded_dark`, `red_tally`, `rich_seam`). Verified across floors 1–12 with Tone Bible checks.
+>>>>>>> origin/gemini/dread-cards-30
 
 ## [0.9.2] - 2026-12-20
 
