@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.11.6",
+    "date": "2026-12-20",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Balance (per docs/BALANCE_REPORT.md sim): floor 7 blackout chance 0.70 -> 0.62 (duo wipe 17% -> 8%); floor 8 collapse timer 7.50 -> 8.25 min so 3-4 player squads can finish before the Foreman closes (4p reached 0% -> 25%)."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.11.5",
     "date": "2026-12-20",
     "sections": [

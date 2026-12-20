@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.11.6] - 2026-12-20
+
+### Changed
+- Balance (per docs/BALANCE_REPORT.md sim): floor 7 blackout chance 0.70 -> 0.62 (duo wipe 17% -> 8%); floor 8 collapse timer 7.50 -> 8.25 min so 3-4 player squads can finish before the Foreman closes (4p reached 0% -> 25%).
+
 ## [0.11.5] - 2026-12-20
 
 ### Fixed
