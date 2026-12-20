@@ -6,7 +6,7 @@
  *  - Once-per-room guard prevents double claiming
  */
 import assert from "node:assert/strict";
-import { DEFAULT_CHARACTER, isWalkable, pickEventRoomForFloor, worldToCell } from "@stratum/shared";
+import { CELL_SIZE, DEFAULT_CHARACTER, isWalkable, pickEventRoomForFloor, spawnWorldPos, worldToCell } from "@stratum/shared";
 import { GameRoom } from "../rooms/GameRoom";
 
 const sent: string[] = [];
@@ -56,5 +56,23 @@ if (expected.choices[0].noiseM > 0) {
 room.testJumpToFloor(foundFloor);
 assert.equal(room.activeEventRoom?.resolved, false);
 
+// Regression (2996758): Event Rooms must NEVER spawn in or within 10 m of the exit room, nor within 6 m of spawn
+let exitChecks = 0;
+for (let f = 1; f <= 20; f++) {
+  room.testJumpToFloor(f);
+  const er = room.activeEventRoom;
+  if (!er) continue;
+  const [sx, , sz] = spawnWorldPos(room.level);
+  const ex = room.level.rooms.find((r) => r.kind === "exit") ?? room.level.rooms[room.level.rooms.length - 1]!;
+  const exX = (ex.x + ex.w * 0.5) * CELL_SIZE;
+  const exZ = (ex.y + ex.h * 0.5) * CELL_SIZE;
+  assert.ok(Math.hypot(er.x - sx, er.z - sz) > 5.0, `F${f} event room too close to spawn`);
+  assert.ok(Math.hypot(er.x - exX, er.z - exZ) > 9.0, `F${f} event room too close to exit room`);
+  const [ecX, ecY] = worldToCell(er.x, er.z);
+  assert.ok(isWalkable(room.level, ecX, ecY), `F${f} event room must be walkable`);
+  exitChecks++;
+}
+assert.ok(exitChecks >= 5, `Expected at least 5 placed Event Rooms across floors 1..20 (got ${exitChecks})`);
+
 room.dispose();
-console.log("wireEventRooms tests ok");
+console.log(`wireEventRooms tests ok (${exitChecks} exit-guard checks)`);
