@@ -21,6 +21,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - **Known issues triage** (`docs/KNOWN_ISSUES.md`): KI-001 cream-rectangle sprite marked fixed (shader fail-safe `3cfe23c`); flake audit of `test:leak` and `world.ts` found no repro (7/7 pass).
 
+## Unreleased
+
+### Added
+- **S21 + S23 Chalk Social & Collapse Chase art/UI (`gemini/chalk-collapse-art`)** (`client/src/world/chalkVisuals.ts`, `client/src/game/lore.ts`, `client/src/ui/recap.ts`, `client/src/fx/atmosphere.ts`, `client/src/ui/chalkWheel.ts`): added `ChalkVisuals` wall decal renderer for `safe`/`danger`/`verified`/`question` with identical rendering for shared/private fake marks, `setLastLamp(on)` fog-free glow, reusable `deadIds` sweep and full `dispose()`; added 5 `SUBTITLE_FX` captions; added `chalkRecapCard` recap helper; registered `chalk_dissolve`, `lamp_pop`, `last_lamp` (gentler on Scares Soft, no intrusive audio on Off, `isLastLampActive()`), and `cave_arm` FX handlers; added `ChalkWheel` quick-select dialog (4 marks, `48 px` touch targets, `:focus-visible` amber rings). Ready to wire once `claude/chalk-collapse` lands protocol types.
+
 ## [0.11.3] - 2026-12-20
 
 ### Fixed

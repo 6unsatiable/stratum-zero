@@ -28,7 +28,7 @@ export function helpPanel(start?: Tab): HTMLElement {
   const desktop = () => h("div", null,
     table([
       ["Move", `${k(b.forward)} | ${k(b.left)} | ${k(b.back)} | ${k(b.right)}`], ["Look", "Mouse (click to capture)"], ["Sprint", k(b.sprint)], ["Crouch (stealth)", `${k(b.crouch)} | L-Ctrl`],
-      ["Headlamp", k(b.lamp)], ["Primary: swing or fire", "Left mouse"], ["Reality Check (hold)", "Right mouse"], ["Interact, loot, revive", k(b.interact)],
+      ["Headlamp", k(b.lamp)], ["Primary: swing or fire", "Left mouse"], ["Reality Check (hold)", "Right mouse"], ["Interact, loot, revive", k(b.interact)], ["Mark wall (chalk)", "K"],
       ["Use item (flare, pills, kit)", k(b.use)], [`Drop held item (${k("ShiftLeft")}+${k(b.drop)}: newest pack item)`, k(b.drop)], ["Hotbar", `${k(b.slot1)} | ${k(b.slot2)} | ${k(b.slot3)} | ${k(b.slot4)} | Scroll`],
       ["Ping a location", k(b.ping)], ["Quick-chat wheel (hold)", k(b.chat)], ["Squad scoreboard (hold)", k(b.scoreboard)],
       ["Inventory (pack screen; the game keeps running)", "I"], ["Inventory: drop selected (Shift = whole stack)", k(b.drop)], ["Guide arrow to the objective (hold)", "T"], ["Close any panel", "E | I | Esc | X"],
