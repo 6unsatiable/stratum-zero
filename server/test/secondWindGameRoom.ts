@@ -157,8 +157,8 @@ function makeSoloHarness() {
   assert.equal(sanitizeSecondWindFloor(4), 4);
 
   const dir = mkdtempSync(join(tmpdir(), "sz-sw-resume-"));
+  const store = new AccountStore(dir);
   try {
-    const store = new AccountStore(dir);
     const svc = new AccountService(store);
     const reg = await svc.register("WrenSW", "StratumPass123!");
     assert.equal(reg.ok, true);
@@ -180,6 +180,7 @@ function makeSoloHarness() {
     assert.equal(svc.restore(p, "run-sw-1"), true);
     assert.equal(p.secondWindUsedFloor, 0);
   } finally {
+    store.close();
     rmSync(dir, { recursive: true, force: true });
   }
 }

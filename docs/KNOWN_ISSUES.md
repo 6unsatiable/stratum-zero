@@ -1,0 +1,25 @@
+# Known Issues
+
+Running tracker fed by test runs, PR #1 reviews, and play sessions (NEXT_WORK H.5).
+Burn down P1/P2 before release; root-cause flakes instead of retrying.
+
+## Open
+
+| ID | Sev | Area | Repro / Detail | Status |
+|---|---|---|---|---|
+| KI-001 | P2 | `client` / sprites | Cream-rectangle sprite artifact noted in `WORK_CLAIMS.md` (`claude/sprite-rect` had no commits). Needs visual repro on current 60% render scale. | Open |
+| KI-002 | P2 | `e2e` / HUD | Verify `SCAR I` / `SCAR II` HUD badge + toast + `QUOTA` chip layout at `390x844` mobile portrait & landscape (no overlap with `PACK`/`BAG`). | Open (needs quiet-box Playwright) |
+| KI-003 | P2 | `e2e` / controller | Stubbed-gamepad `e2e/controller.mjs` pending quiet-box Playwright run (`0.11.0` gate). | Open (needs quiet-box Playwright) |
+| KI-004 | P3 | `server` / `client` | `floorQuota` target on HUD (`hud.ts`) still uses live squad size; consider fixing target in server state at floor start (`floor_init`) so mid-floor disconnects cannot lower the target. | Open |
+| KI-005 | P3 | `server` / tests | `wireEventRooms.ts`, `wireFloorRules.ts`, `secondWindGameRoom.ts` call `process.exit(0)` because `GameRoom` spawns an interval loop; add a `room.dispose()` helper for cleaner test teardown. | Open |
+
+## Fixed / Resolved
+
+| ID | Sev | Area | Fix | Version / Branch |
+|---|---|---|---|---|
+| KI-101 | P1 | `server` / Second Wind | `secondWindUsedFloor` was in-memory only and cleared on abandon→resume. Persisted in `RunSave` + `checkpoint`/`restore` with `sanitizeSecondWindFloor` (1..999 int). | `0.10.2` (`fb6a388`) |
+| KI-102 | P1 | `shared` / economy | `LOOT_MULT_CAP = 4.5` only applied inside `applyCards`, leaving endless base + mutators uncapped. Clamped at end of `tuningFor()`. | `0.10.2` (`fb6a388`) |
+| KI-103 | P2 | `shared` / enemies | `spiral_hound` windup `260 ms` was tight for mobile/latency; widened to `320 ms` and added explicit `shadow_tall: 550 ms` + `enemyBalance.test.ts`. | `gemini/enemy-audit` (`d0380d0`) |
+| KI-104 | P2 | `server` / Last Stand | Solo Second Wind felt like a freebie. Redesigned as **Last Stand** with 50%/75% crate spill (exact value conservation), `25 m` noise pulse, `25%` lamp cap + flicker, stacking Scar (`-15%` max HP, max 2), pause guard, 1.2 s beat, HUD badge, recap line, help text. | `gemini/last-stand` (`01eb0f7`) |
+| KI-105 | P2 | `server` / `splitReality` | Two Rooms & Voices that lie used `Date.now()` instead of pause-safe `gameNowMs()`. Fixed clock and wired periodic triggers live with leak/pause tests. | `0.10.1` + `gemini/wire-voices-tworooms` (`fcec6e7`) |
+| KI-106 | P3 | `server` / tests | `secondWindGameRoom.ts` emitted benign `ENOENT` from `AccountStore.flushSync` on process exit after deleting temp dir. Fixed by calling `store.close()` before `rmSync()`. | `gemini/polish-h1-known-issues` |
