@@ -8,7 +8,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ## Unreleased
 
 ### Added
-- **SOUL B2 Two Rooms reality-split** (`shared/twoRooms.ts`, `client/src/ui/twoRoomsNote.ts`, `client/test/soulB2TwoRooms.ts`): floor 4+ eligibility gates (once/run, lucidity >= 30, 20 s blocked cooldown, Scares Off excluded), per-viewer private facades (`collapsed_tunnel` vs `open_hall`), Reality Check ~3 s reveal, Clasp dual resolve, solo fallback copy, and Tone Bible-compliant lines.
+- **SOUL B2 Two Rooms reality-split** (`shared/twoRooms.ts`, `shared/protocol.ts`, `server/systems/splitReality.ts`, `server/rooms/GameRoom.ts`, `client/src/ui/twoRoomsNote.ts`, `client/test/soulB2TwoRooms.ts`, `server/test/twoRoomsLeak.ts`): floor 4+ eligibility gates (once/run, lucidity >= 30, 20 s blocked cooldown, Scares Off excluded), strictly per-viewer private `ghostFeatures` facades (`collapsed_tunnel` vs `open_hall`), Reality Check ~3 s reveal, Clasp dual resolve, solo fallback copy, and dedicated leak test.
 
 ## [0.9.2] - 2026-12-20
 
