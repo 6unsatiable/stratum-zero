@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.4] - 2026-12-21
+
+### Added
+- **Umami analytics + GlitchTip bug tracking** (`client/src/ops/telemetry.ts`, `server/ops/errorReport.ts`, `server/ops/http.ts`, `server/ops/log.ts`, `server/test/errorReport.ts`, `docs/TELEMETRY.md`): env-configured self-hosted Umami (`UMAMI_HOST`, `UMAMI_WEBSITE_ID`, served at runtime via `/api/telemetry`) with events `run_start`, `floor_reached`, `run_extract`/`run_wipe`, `player_death` (coarse cause, never private hallucination data) and party size; client errors (`onerror`, `unhandledrejection`, WebGL context loss) and every server `level=error` log line are deduped, scrubbed, rate-limited and forwarded to GlitchTip (`GLITCHTIP_DSN_SERVER` / `GLITCHTIP_DSN_CLIENT`). Off when unset.
+
 ## [0.12.3] - 2026-12-20
 
 ### Added

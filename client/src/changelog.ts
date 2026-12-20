@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.4",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Umami analytics + GlitchTip bug tracking** (client/src/ops/telemetry.ts, server/ops/errorReport.ts, server/ops/http.ts, server/ops/log.ts, server/test/errorReport.ts, docs/TELEMETRY.md): env-configured self-hosted Umami (UMAMI_HOST, UMAMI_WEBSITE_ID, served at runtime via /api/telemetry) with events run_start, floor_reached, run_extract/run_wipe, player_death (coarse cause, never private hallucination data) and party size; client errors (onerror, unhandledrejection, WebGL context loss) and every server level=error log line are deduped, scrubbed, rate-limited and forwarded to GlitchTip (GLITCHTIP_DSN_SERVER / GLITCHTIP_DSN_CLIENT). Off when unset."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.3",
     "date": "2026-12-20",
     "sections": [
