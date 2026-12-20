@@ -4,7 +4,7 @@ import { isMobileDevice } from "./device";
 import { quality, AdaptiveScale } from "../fx/quality";
 import { beamState } from "../fx/beamDust";
 import { getLightTuning, effectiveRange } from "../fx/lightTuning";
-import { rampFor, PALETTE_MIX } from "../fx/biomePalettes";
+import { rampFor, ditherConfigFor, PALETTE_MIX } from "../fx/biomePalettes";
 import { VM_NEAR, VM_FAR, vmFovFor, fovKickAmount, VM_FOV } from "./vmMath";
 
 /**
@@ -220,6 +220,9 @@ uniform float uBlur;    // 0..1
 uniform float uBreath;
 uniform float uLevels;
 uniform float uDither;  // 0 = flat posterise, 1 = full Bayer
+uniform float uDitherScale; // per-biome dither pixel scale
+uniform float uWarmCool;    // warm-lamp / cool-world grade (Tone Bible #14)
+uniform float uExtractBleed; // 0..1 gentle warm sunrise bleed on extraction
 uniform float uFlash;   // 0..1 white/hurt flash
 uniform vec3 uFlashColor;
 uniform vec3 uRamp[5]; // biome colour ramp (dark->light)
@@ -296,8 +299,15 @@ void main(){
     vec3 pc = mix(pa, pb, pl - float(pi));
     col = mix(col, pc / max(dot(pc, vec3(0.333)), 0.02) * dot(col, vec3(0.333)), uPalMix);
   }
+  // SOUL A6: warm-lamp / cool-world grade (lamp stays warm amber, dark shadow cools teal-violet)
+  float lumWC = dot(col, vec3(0.299, 0.587, 0.114));
+  vec3 coolTint = vec3(0.84, 0.96, 1.12);
+  vec3 warmTint = vec3(1.08, 1.01, 0.90);
+  col *= mix(vec3(1.0), mix(coolTint, warmTint, smoothstep(0.12, 0.52, lumWC)), uWarmCool);
+  // Extract daylight bleed (soft warm wash, no flash)
+  if (uExtractBleed > 0.001) col = mix(col, vec3(0.95, 0.88, 0.68), clamp(uExtractBleed, 0.0, 0.45));
   // 4x4 Bayer ordered dither, quantised to a gritty palette
-  float b = bayer4(floor(uv * uRes));
+  float b = bayer4(floor(uv * uRes / max(uDitherScale, 0.5)));
   col = floor(col * uLevels + mix(0.5, b, uDither)) / uLevels;
   gl_FragColor = vec4(col, 1.0);
 }
@@ -385,7 +395,7 @@ export class Renderer {
         tDiffuse: { value: this.rt.texture },
         uRes: { value: new THREE.Vector2(2, 2) },
         uTime: { value: 0 }, uIns: { value: 0 }, uBlur: { value: 0 }, uBreath: { value: 0 },
-        uLevels: { value: this.gradeLevels }, uDither: { value: 1 }, uFlash: { value: 0 }, uInk: { value: 0 }, uFlashColor: { value: this.flashColor },
+        uLevels: { value: this.gradeLevels }, uDither: { value: 1 }, uDitherScale: { value: 1 }, uWarmCool: { value: 0.18 }, uExtractBleed: { value: 0 }, uFlash: { value: 0 }, uInk: { value: 0 }, uFlashColor: { value: this.flashColor },
         uRamp: { value: rampFor(undefined).map((h) => new THREE.Color(h)) }, uPalMix: { value: PALETTE_MIX },
       },
     });
@@ -483,8 +493,14 @@ export class Renderer {
   /** Debug: compare biome palettes. `globalThis.__stratumPalette(false)` in the console turns the ramp off. */
   paletteOn = true;
   setPalette(on: boolean) { this.paletteOn = on; this.syncPalette(); }
+  setExtractBleed(amount: number) { this.blitMat.uniforms.uExtractBleed!.value = THREE.MathUtils.clamp(amount, 0, 0.45); }
   private syncPalette() {
-    const u = this.blitMat.uniforms; (u.uRamp!.value as THREE.Color[]).forEach((c, i) => c.set(this.palette[i]!)); u.uPalMix!.value = this.paletteOn ? PALETTE_MIX : 0;
+    const u = this.blitMat.uniforms;
+    const dc = ditherConfigFor(this.lamp.biome);
+    (u.uRamp!.value as THREE.Color[]).forEach((c, i) => c.set(this.palette[i]!));
+    u.uPalMix!.value = this.paletteOn ? PALETTE_MIX : 0;
+    u.uDitherScale!.value = dc.scale;
+    u.uWarmCool!.value = this.paletteOn ? dc.warmCool : 0;
   }
   private applyAmbient() {
     // Cozy: untouched. Standard: -38% from floor 3. Grim: -45% from floor 3 and -60% by floor 5. Readability floor 0.4.

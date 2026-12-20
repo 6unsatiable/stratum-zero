@@ -14,10 +14,11 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
  */
 export const juice = {
   hitstopT: 0,
+  nearMissT: 0,
   /** @deprecated punch is applied by Renderer.fovKick now; kept so game.ts compiles unchanged. */
   fovKick: 0,
-  /** multiplier for visual/animation dt (hitstop). Never apply to the network accumulator. */
-  timeScale(): number { return this.hitstopT > 0 ? 0.04 : 1; },
+  /** multiplier for visual/animation dt (hitstop / near-miss slow). Never apply to the network accumulator. */
+  timeScale(): number { return this.hitstopT > 0 ? 0.04 : this.nearMissT > 0 ? 0.4 : 1; },
   fov(): number { return 0; },
   /** user effects-intensity scale; motion effects are further collapsed by reducedShake */
   intensity(motion = true): number { return prefs.data.fxIntensity * (motion && prefs.data.reducedShake ? 0.15 : 1); },
@@ -31,13 +32,18 @@ export const juice = {
     if (prefs.data.reducedShake) return;
     this.hitstopT = Math.max(this.hitstopT, sec * Math.min(1, prefs.data.fxIntensity));
   },
+  /** SOUL A6: brief near-miss slow (250 ms to 0.4). Skipped entirely under reducedShake/motion. */
+  nearMissSlow(sec = 0.25): void {
+    if (prefs.data.reducedShake) return;
+    this.nearMissT = Math.max(this.nearMissT, sec * Math.min(1, prefs.data.fxIntensity));
+  },
   /** Short screen flash; skipped entirely under reducedFlicker. */
   flash(env: FxEnv, strength: number, color: string): void {
     if (prefs.data.reducedFlicker) return;
     env.renderer.flashScreen(strength, color);
   },
   reset(): void {
-    this.hitstopT = 0; this.fovKick = 0;
+    this.hitstopT = 0; this.nearMissT = 0; this.fovKick = 0;
     for (const n of live) n.el.style.display = "none";
     live.length = 0; comboN = 0; comboAt = 0; lowHp = false;
     arcLayer?.clear(); resetHaptics();
@@ -86,6 +92,7 @@ const tmp: Vec3 = [0, 0, 0];
 export function installJuiceFrame(): void {
   registerFrame((env, dt) => {
     juice.hitstopT = Math.max(0, juice.hitstopT - dt); // frame hooks get the real dt
+    juice.nearMissT = Math.max(0, juice.nearMissT - dt);
     arcLayer?.tick(dt);
     for (let i = live.length - 1; i >= 0; i--) {
       const n = live[i]!; n.age += dt;
