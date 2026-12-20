@@ -5,7 +5,7 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## Unreleased
+## [0.11.1] - 2026-12-20
 
 ### Added
 - **Event Rooms wired live (F.1)** (`server/rooms/GameRoom.ts`, `server/test/wireEventRooms.ts`, `server/package.json`): deterministic placement of Sealed Vault, Collapsed Cart, and Radio Room inside walkable rooms after `generateLevel`/`populateFloor` (zero layout-hash change), interactable via `E` (crouch+`E` for alternate choice), server-authoritative once-per-room guard, reward cap (`<= $120` banked), noise/collapse/lucidity effects, and entry/resolution notices.

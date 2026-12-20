@@ -3,6 +3,25 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.11.1",
+    "date": "2026-12-20",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Event Rooms wired live (F.1)** (server/rooms/GameRoom.ts, server/test/wireEventRooms.ts, server/package.json): deterministic placement of Sealed Vault, Collapsed Cart, and Radio Room inside walkable rooms after generateLevel/populateFloor (zero layout-hash change), interactable via E (crouch+E for alternate choice), server-authoritative once-per-room guard, reward cap (<= $120 banked), noise/collapse/lucidity effects, and entry/resolution notices.",
+          "**Two Rooms & Voices that lie wired live (F.2)** (server/systems/splitReality.ts, server/rooms/GameRoom.ts, server/test/wireVoicesTwoRooms.ts, server/package.json): periodic pause-safe gameNowMs() triggers in SplitReality.update() for Two Rooms (floor >= 4, once per run, skips scarePref === 2, respects blocked windows) and private voices (40–70 lucidity band, owner-only room.notice, never broadcast); Reality Check resolves active lies/facades and Clasp permanently resolves Two Rooms for both paired players.",
+          "**Floor Rule Cards wired live (F.3)** (server/rooms/GameRoom.ts, server/test/wireFloorRules.ts, server/package.json, shared/package.json): startFloor() deterministically activates pickFloorRule(runSeed, floor) on floors >= 2 (floor 1 stays baseline), folds noiseMult/lampDrainMult/lucidityDrainMult cleanly into mutatorFlags after startMutators (never compounding), applies lootMult inside room.tuning clamped to LOOT_MULT_CAP = 4.5, and broadcasts the rule notice on entry.",
+          "**Enemy pathing, stuck-detection, telegraph & TTK sweep (Section I)** (server/test/enemyPathSweep.ts, server/package.json): 90-case deterministic sweep across 6 seeds × floors 1/3/6/9/12 × StaticHusk/SpiralHound/GrinningMan confirming zero wall-clips, zero stalls (avg progress 29.47 m in 160 ticks), windups >= 300 ms, base speed bounds, and fair TTK/DPS budgets (no one-shots on floors 1–12).",
+          "**Known Issues tracker & clean test teardown (Section H.5)** (docs/KNOWN_ISSUES.md, server/test/secondWindGameRoom.ts): added living KNOWN_ISSUES.md tracker (open P2/P3 + resolved KI-101..106) and called store.close() before rmSync() to eliminate the exit AccountStore.flushSync ENOENT stderr noise.",
+          "**Floor-start-fixed quota target & clean room.dispose() teardown (KI-004, KI-005)** (shared/protocol.ts, server/rooms/GameRoom.ts, client/src/ui/hud.ts, client/src/game/game.ts, server/test/wireEventRooms.ts, server/test/wireFloorRules.ts, server/test/secondWindGameRoom.ts): fixed quotaTarget at floor start and sent via floor_init.quotaTarget so mid-floor disconnects cannot lower the target; replaced process.exit(0) with room.dispose() across wiring tests.",
+          "**EnemyAudio pass (Section I.3)** (client/src/audio/enemies.ts, client/test/enemyAudio.ts, client/package.json): removed per-burst [x, y, z] array allocations in Foreman chain & Mimic voice cues (reused rel), added occupant idle interval, added distinct windup/tell alert cue with no-spam guard, and wired enemyAudio.ts unit tests covering private-entity leak isolation, boss phase 2, and Foreman silence hysteresis.",
+          "**Sound captions & subtitle coverage (Section G accessibility)** (client/src/ui/captions.ts, client/src/game/lore.ts, client/test/captions.ts, client/package.json): tracked and cleared setTimeout handles on caption eviction/clear(), ignored blank captions, added 8 missing SUBTITLE_FX entries (heard, blackout, chalk_note, shock_tick, den_tell, den_open, drop, radio), and wired captions.ts unit tests."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.11.0",
     "date": "2026-12-20",
     "sections": [
