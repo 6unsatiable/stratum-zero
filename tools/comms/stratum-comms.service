@@ -1,0 +1,13 @@
+# systemd user unit so the watcher survives reboots/tmux loss:
+#   cp tools/comms/stratum-comms.service ~/.config/systemd/user/ && systemctl --user enable --now stratum-comms
+#   loginctl enable-linger $USER      (keeps it running when logged out)
+[Unit]
+Description=Stratum agent comms watcher (no model usage)
+[Service]
+WorkingDirectory=%h/stratum-zero
+Environment=AGENT=gemini
+Restart=always
+RestartSec=10
+ExecStart=%h/stratum-zero/tools/comms/watch.sh
+[Install]
+WantedBy=default.target

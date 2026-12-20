@@ -17,3 +17,13 @@ gh_api() { # method path [json-body]
     curl -fsS -X "$m" -H "Authorization: Bearer $(comms_token)" -H "Accept: application/vnd.github+json" ${b:+-H "Content-Type: application/json" -d "$b"} "https://api.github.com/$p"
   fi
 }
+
+# expand {{sha}} {{branch}} {{version}} in a message; refuse text with an unexpanded shell substitution
+comms_expand() {
+  local m=$1 sha br ver
+  sha=$(git rev-parse --short HEAD 2>/dev/null || echo unknown); br=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)
+  ver=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' package.json 2>/dev/null | head -1)
+  m=${m//\{\{sha\}\}/$sha}; m=${m//\{\{branch\}\}/$br}; m=${m//\{\{version\}\}/$ver}
+  case "$m" in *'$('*|*'`'*) echo "REFUSED: message contains an unexpanded \$(...) or backtick (use {{sha}} / {{branch}} / {{version}} instead)" >&2; return 1;; esac
+  printf '%s' "$m"
+}

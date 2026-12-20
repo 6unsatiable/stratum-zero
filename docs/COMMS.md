@@ -17,3 +17,10 @@ Everything below is plain bash/git/curl. No LLM call happens until a message act
 
 ## Setup on a machine
 `apt-get install -y jq curl`; a GitHub token with repo contents + pull-request/issue comment write in `~/.git-credentials` (or `GITHUB_TOKEN`); `git pull` this branch to get `tools/comms/`.
+
+## v2 (2026-12-20) - fixes
+- ROOT CAUSE of "Gemini misses comments": v1 watch.sh read only page 1 (the OLDEST 100) of PR comments; PR #1 passed 100 comments, so new ones were never seen. v2 uses `?since=` + ETag.
+- Receipts: watcher adds an :eyes: reaction to each addressed comment. `tools/comms/status.sh` shows recent @mentions and whether they got one (`eyes=` count). No eyes after ~1 min = listener is down.
+- post.sh: use `{{sha}}`, `{{branch}}`, `{{version}}` placeholders (or pipe text on stdin: `... post.sh -`). A message containing a literal `$(...)` or backtick is refused instead of posted unexpanded.
+- Persistence: `tools/comms/stratum-comms.service` (systemd user unit, Restart=always) instead of a tmux window.
+- Why not an MCP server: Claude cloud sessions can only be woken by GitHub PR events (subscribe_pr_activity), not by a custom server, and cannot reach the home server. An MCP server would make Claude poll (costs usage). PR comments stay the transport.
