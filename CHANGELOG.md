@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- **SOUL B2 Two Rooms reality-split** (`shared/twoRooms.ts`, `client/src/ui/twoRoomsNote.ts`, `client/test/soulB2TwoRooms.ts`): floor 4+ eligibility gates (once/run, lucidity >= 30, 20 s blocked cooldown, Scares Off excluded), per-viewer private facades (`collapsed_tunnel` vs `open_hall`), Reality Check ~3 s reveal, Clasp dual resolve, solo fallback copy, and Tone Bible-compliant lines.
+
 ## [0.9.1] - 2026-12-20
 
 ### Added
