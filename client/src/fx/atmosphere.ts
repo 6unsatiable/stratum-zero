@@ -47,6 +47,11 @@ export function installAtmosphere() {
   registerFx("chalk_note", ({ m, pos, env }) => { if (pos) env.entities.chalkNote(pos, m.value ?? 1); });
 
   // S21 + S23: Chalk social & Collapse chase FX (respect Scares Soft/Off, reducedFlicker, reducedShake)
+  registerFx("chalk_mark", ({ pos, env }) => {
+    if (!pos) return;
+    env.entities.dissolve(pos, "chalk", 6);
+    env.audio.playAt(pos, "creak");
+  });
   registerFx("chalk_dissolve", ({ pos, env }) => {
     if (!pos) return;
     env.entities.dissolve(pos, "chalk", 18);

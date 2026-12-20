@@ -50,6 +50,7 @@ import { haptic } from "../fx/haptics";
 import { installAtmosphere, isLastLampActive, type AtmoFrame } from "../fx/atmosphere";
 import { ChalkVisuals } from "../world/chalkVisuals";
 import { ChalkWheel } from "../ui/chalkWheel";
+import { noteChalkPlaced, resetChalkCounts } from "../ui/recap";
 import { THEMES, type ChalkKind } from "@stratum/shared";
 import { Objective } from "../ui/objective";
 
@@ -590,7 +591,7 @@ export class Game {
   private clearRun() {
     document.body.classList.remove("panel-open"); soul.reset();
     this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null;
-    this.chalkVisuals?.dispose(); this.chalkVisuals = null; this.chalkWheel.close(); this.chalkCounts = {};
+    this.chalkVisuals?.dispose(); this.chalkVisuals = null; this.chalkWheel.close(); this.chalkCounts = {}; resetChalkCounts();
     this.entities.sync([], [], 0); this.entities.resetFloor(); this.feat.clear(); setDenList([]);
     juice.reset(); this.hud.setTarget(null); this.tradeOpen = false; this.trade.hide(); this.themeId = "";
     this.interpP.clear(); this.interpE.clear(); this.downSince.clear(); this.reviveSince = null;
@@ -1187,6 +1188,7 @@ export class Game {
     if (!found) { this.hud.notice("Aim closer to a wall to mark it", "info"); return; }
     this.net.send({ t: "chalk_mark", kind, x: hitX, z: hitZ, face });
     this.chalkCounts[kind] = (this.chalkCounts[kind] ?? 0) + 1;
+    noteChalkPlaced(kind);
   }
 
   private hubFrame(dt: number) {
