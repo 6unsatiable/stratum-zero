@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- SOUL A6 look and juice (`client/src/fx/biomePalettes.ts`, `client/src/engine/renderer.ts`, `client/src/fx/juice.ts`): per-biome dither kernel/scale config (`ditherConfigFor`), warm-lamp / cool-world blit grading (`uWarmCool`, `uDitherScale`), extract daylight bleed (`setExtractBleed`), and `nearMissSlow(0.25)` (0.4x slow-mo, skipped under `reducedShake`).
+
 ## [0.8.1] - 2026-12-19
 
 Gemini authored the squad-hud-clasp, deep-biomes, monster-reveal-silhouette and banking-ceremony work (branches merged, wired and reviewed by Claude).

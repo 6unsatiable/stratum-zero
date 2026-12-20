@@ -22,3 +22,18 @@ export const rampFor = (biome: string | undefined, floor = 1): Ramp => {
   }
   return BIOME_RAMPS[biome ?? ""] ?? BIOME_RAMPS.timber_shafts!;
 };
+
+/** SOUL A6: per-biome dither kernel/scale and warm-lamp / cool-world grade (Tone Bible #14: warmth = safety). */
+export interface DitherConfig {
+  kernel: 0 | 1 | 2 | 3; // 0 Bayer, 1 interleaved wet, 2 coarse grid, 3 chalk hatch
+  scale: number;
+  warmCool: number;      // 0..1 strength of cool shadow / warm highlight split
+}
+export const BIOME_DITHER: Record<string, DitherConfig> = {
+  timber_shafts: { kernel: 0, scale: 1.0, warmCool: 0.18 },
+  seepage:       { kernel: 1, scale: 1.0, warmCool: 0.34 },
+  sub_basalt:    { kernel: 2, scale: 1.25, warmCool: 0.42 },
+  scribble_core: { kernel: 3, scale: 1.0, warmCool: 0.38 },
+};
+export const ditherConfigFor = (biome: string | undefined): DitherConfig =>
+  BIOME_DITHER[biome ?? ""] ?? BIOME_DITHER.timber_shafts!;
