@@ -11,7 +11,7 @@ import {
   mulberry32, pickEventRoomForFloor, resolveEventRoomChoice, type EventRoomDef,
   LAST_STAND_LAMP_CAP, LAST_STAND_LINE, LAST_STAND_MAX_SCARS, LAST_STAND_NOISE_RADIUS_M,
   SOLO_SECOND_WIND_HP_FRAC, SOLO_SECOND_WIND_INVULN_S, SOLO_SECOND_WIND_LUCIDITY_MIN,
-  canTriggerSoloSecondWind, lastStandLabel, lastStandLootDropFrac, lastStandMaxHpMult,
+  canTriggerSoloSecondWind, floorQuotaFor, lastStandLabel, lastStandLootDropFrac, lastStandMaxHpMult,
 } from "@stratum/shared";
 import {
   EMPTY_SLOT, carriedValue, createPlayer, packCapFor, pingRange, resetPlayerForRun, round2, sprintCostMult, staminaRegenMult,
@@ -115,6 +115,8 @@ export class GameRoom {
   activeEventRoom: { def: EventRoomDef; x: number; z: number; resolved: boolean } | null = null;
   /** C6: Active deterministic Floor Rule Card for the current floor (null on floor 1 or baseline rolls). */
   activeFloorRule: FloorRuleCard | null = null;
+  /** KI-004: Salvage quota target fixed at floor start (connected roster count frozen until next floor). */
+  floorQuotaTarget = 0;
   private tuningMemo: { key: string; t: FloorTuning } | null = null;
   /** The floor's full tuning (table + cards + tier + mutators + beat + epoch mix/scaling + floor rule lootMult). */
   get tuning(): FloorTuning {
@@ -416,6 +418,8 @@ export class GameRoom {
   private startFloor() {
     this.pause.onFloorStart();
     this.activeFloorRule = pickFloorRule(this.runSeed, this.floor);
+    const connectedCount = Math.max(1, [...this.players.values()].filter((q) => q.connected).length);
+    this.floorQuotaTarget = floorQuotaFor(this.floor, connectedCount).target;
     this.level = generateLevel(this.runSeed, this.floor);
     this.items.clear(); this.barricades.clear();
     const content = populateFloor(this.level, this.runSeed, this.floor, this.tuning);
@@ -525,6 +529,7 @@ export class GameRoom {
       miniBoss: this.tuning.miniBoss ?? undefined,
       theme: theme.id, title: theme.title, contracts: this.meta.contractViews(), cards: [...this.cards], tier: this.tier || undefined,
       evo: evoInfoFor(this), epoch: epochFor(this.floor) || undefined, mutators: this.mutators.length ? [...this.mutators] : undefined,
+      quotaTarget: this.floorQuotaTarget || undefined,
     });
     p.itemEnc.invalidate();
     this.sendFloorState(p);

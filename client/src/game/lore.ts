@@ -201,4 +201,6 @@ export const SUBTITLE_FX: Record<string, string> = {
   gunshot: "gunshot", swing: "tool swing", hit: "impact", shatter: "glass of chalk shattering", dust_pop: "chalk dust bursting",
   static_shriek: "static shriek", down: "someone collapses", revive: "a gasp of breath", flare_burst: "flare igniting",
   break_barricade: "timber splintering", banked: "elevator bell", foreman_roar: "the Foreman roars", pickup: "item picked up", hurt: "pained grunt", flash: "sharp flash",
+  heard: "sharp knock in the shaft", blackout: "breaker clicks out", chalk_note: "chalk scraping", shock_tick: "lamp sputters",
+  den_tell: "scraping behind the frame", den_open: "a latch snaps open", drop: "gear hits stone", radio: "radio crackles",
 };
