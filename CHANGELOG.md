@@ -9,6 +9,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
 ### Added
 - **Event Rooms wired live (F.1)** (`server/rooms/GameRoom.ts`, `server/test/wireEventRooms.ts`, `server/package.json`): deterministic placement of Sealed Vault, Collapsed Cart, and Radio Room inside walkable rooms after `generateLevel`/`populateFloor` (zero layout-hash change), interactable via `E` (crouch+`E` for alternate choice), server-authoritative once-per-room guard, reward cap (`<= $120` banked), noise/collapse/lucidity effects, and entry/resolution notices.
+- **Two Rooms & Voices that lie wired live (F.2)** (`server/systems/splitReality.ts`, `server/rooms/GameRoom.ts`, `server/test/wireVoicesTwoRooms.ts`, `server/package.json`): periodic pause-safe `gameNowMs()` triggers in `SplitReality.update()` for Two Rooms (floor >= 4, once per run, skips `scarePref === 2`, respects blocked windows) and private voices (40–70 lucidity band, owner-only `room.notice`, never broadcast); Reality Check resolves active lies/facades and Clasp permanently resolves Two Rooms for both paired players.
 
 ## [0.11.0] - 2026-12-20
 

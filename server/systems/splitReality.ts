@@ -36,11 +36,31 @@ export class SplitReality {
   private twoRoomsTriggeredThisRun = false;
   private privateVoiceLastMs = new Map<string, number>();
   private activePrivateVoice = new Map<string, PrivateVoiceLine>();
+  private lastTwoRoomsAttemptTick = -1e9;
+  private lastVoiceAttemptTick = -1e9;
 
   constructor(private readonly room: GameRoom) {}
 
-  reset(): void { this.fakes.clear(); this.contagionTick = 0; this.twoRooms = null; this.privateVoiceLastMs.clear(); this.activePrivateVoice.clear(); }
+  reset(): void { this.fakes.clear(); this.contagionTick = 0; this.twoRooms = null; this.privateVoiceLastMs.clear(); this.activePrivateVoice.clear(); this.lastTwoRoomsAttemptTick = -1e9; this.lastVoiceAttemptTick = -1e9; }
   resetRun(): void { this.reset(); this.twoRoomsTriggeredThisRun = false; }
+
+  private scareModeOf(p: Player): PrivateVoiceScareMode {
+    return p.scarePref === 2 ? "off" : p.scarePref === 1 ? "soft" : "full";
+  }
+
+  private inBlockedWindow(p: Player): boolean {
+    const tick = this.room.tick;
+    return p.state !== "alive"
+      || (tick - p.lastJoltTick) < 120
+      || (tick - p.lastDamageTick) < 120
+      || p.groundedUntilTick > tick;
+  }
+
+  private voiceSeed(p: Player): number {
+    let h = (this.room.runSeed ^ Math.imul(this.room.floor, 2654435761) ^ Math.imul(this.room.tick, 2246822519)) >>> 0;
+    for (let i = 0; i < p.id.length; i++) h = Math.imul(h ^ p.id.charCodeAt(i), 16777619) >>> 0;
+    return h;
+  }
 
   // ───────────── SOUL B2: Two Rooms (strictly per-viewer visual facade) ─────────────
   /**
@@ -297,6 +317,8 @@ export class SplitReality {
     const room = this.room;
     if (room.tick < p.nextActionTick) return;
     p.nextActionTick = room.tick + 12;
+    this.resolveTwoRoomsCheck(p);
+    this.resolvePrivateVoice(p);
     let dx = dir[0], dz = dir[2];
     let l = Math.hypot(dx, dz);
     if (l < 0.05) { dx = -Math.sin(p.yaw); dz = -Math.cos(p.yaw); l = 1; }
@@ -399,6 +421,47 @@ export class SplitReality {
           if (this.privateCount(q) >= 4 || Math.random() > 0.12) continue;
           this.clonePrivate(e, q);
         }
+      }
+    }
+
+    if (room.phase !== "run") return;
+    const nowMs = this.gameNowMs();
+
+    // SOUL B2: Two Rooms trigger check (floor >= 4, once per run, pauses safely via gameNowMs/tick, skips scaresOff).
+    if (!this.twoRooms && !this.twoRoomsTriggeredThisRun && room.floor >= 4 && room.tick - this.lastTwoRoomsAttemptTick >= 200) {
+      this.lastTwoRoomsAttemptTick = room.tick;
+      const scaresOffIds = new Set<string>();
+      let minBlockedSec = Infinity;
+      const alive: Player[] = [];
+      for (const q of room.players.values()) {
+        if (q.scarePref === 2) scaresOffIds.add(q.id);
+        if (q.state === "alive") {
+          alive.push(q);
+          const sinceTick = Math.min(room.tick - q.lastJoltTick, room.tick - q.lastDamageTick);
+          const sinceSec = (sinceTick * TICK_MS) / 1000;
+          if (sinceSec < minBlockedSec) minBlockedSec = sinceSec;
+        }
+      }
+      if (alive.length > 0) {
+        const p0 = alive[0]!;
+        let [cx, cy] = worldToCell(p0.x, p0.z);
+        if (alive.length >= 2) {
+          const p1 = alive[1]!;
+          const [mx, my] = worldToCell((p0.x + p1.x) * 0.5, (p0.z + p1.z) * 0.5);
+          if (isWalkable(room.level, mx, my)) { cx = mx; cy = my; }
+        }
+        this.tryStartTwoRooms(cx, cy, minBlockedSec, scaresOffIds);
+      }
+    }
+
+    // SOUL B5: Voices that lie trigger check (owner-only delivery via room.notice, respects scarePref & blocked windows).
+    if (room.tick - this.lastVoiceAttemptTick >= 100) {
+      this.lastVoiceAttemptTick = room.tick;
+      const alive = [...room.players.values()].filter((q) => q.state === "alive");
+      for (const q of alive) {
+        if (q.scarePref === 2 || q.lucidity < 40 || q.lucidity > 70) continue;
+        const mate = alive.find((o) => o !== q);
+        this.tryEmitPrivateVoice(q, this.scareModeOf(q), nowMs, this.inBlockedWindow(q), this.voiceSeed(q), mate?.name);
       }
     }
   }
