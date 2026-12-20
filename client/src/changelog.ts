@@ -3,6 +3,24 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.1",
+    "date": "2026-12-20",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "**Player name is the signed-in username (no more \"Miner name\")** (client/src/ui/lobby.ts, client/src/ui/creator.ts, client/src/net/account.ts, server/accounts/roomHooks.ts): removed the editable Miner name inputs from the lobby and character creator. Signed-in players are always shown and joined as their account username (the server overrides the join name on account bind, so it cannot be spoofed); guests get a fixed random Guest NNNN name."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "**Flaky event-room exit-distance test** (server/rooms/GameRoom.ts): placeEventRoom measured the 10 m exit margin from the room's exact centre but placed the event on the snapped cell centre; the margin is now measured from the placement point."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.0",
     "date": "2026-12-20",
     "sections": [

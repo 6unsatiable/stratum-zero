@@ -5,6 +5,14 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.1] - 2026-12-20
+
+### Changed
+- **Player name is the signed-in username (no more "Miner name")** (`client/src/ui/lobby.ts`, `client/src/ui/creator.ts`, `client/src/net/account.ts`, `server/accounts/roomHooks.ts`): removed the editable Miner name inputs from the lobby and character creator. Signed-in players are always shown and joined as their account username (the server overrides the join name on account bind, so it cannot be spoofed); guests get a fixed random `Guest NNNN` name.
+
+### Fixed
+- **Flaky event-room exit-distance test** (`server/rooms/GameRoom.ts`): `placeEventRoom` measured the 10 m exit margin from the room's exact centre but placed the event on the snapped cell centre; the margin is now measured from the placement point.
+
 ## [0.12.0] - 2026-12-20
 
 ### Added

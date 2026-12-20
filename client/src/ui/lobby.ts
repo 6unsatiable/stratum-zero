@@ -9,7 +9,7 @@ import { itemIcon } from "./icons";
 import { isMobileDevice } from "../engine/device";
 import { Social } from "./social";
 
-import { account } from "../net/account";
+import { account, playerName } from "../net/account";
 import { rankChip, ordersPanel, mutatorChips } from "./hubPanels";
 import { campWingsPanel } from "./campWings";
 import { memorialWallPanel } from "./memorialWall";
@@ -34,7 +34,6 @@ const UPGRADE_FX: Record<string, string[]> = {
   cosmetics: ["Unlocks Cloth Cap, Gas-Mask Hood, Trench Coat, Canvas Vest, Brass Cross and Key"],
 };
 
-const SOLO_NAMES = ["Ash", "Pike", "Moss", "Flint", "Wren", "Cobb", "Rook", "Tarn", "Jory", "Vale"];
 
 /** Mini pixel portrait (avatar preview chip). */
 export function portrait(cfg: CharacterConfig, size = 48): HTMLCanvasElement {
@@ -90,19 +89,16 @@ export class Lobby {
   private tab: Tab = "play";
   private room: RoomView | null = null;
   private busy: string | null = null;
-  private nameIn!: HTMLInputElement;
   private codeIn!: HTMLInputElement;
   readonly creator: Creator;
   private ro: ResizeObserver;
   private plateEls = new Map<string, HTMLElement>();
 
   constructor(private hub: HubScene, private cb: LobbyCallbacks) {
-    if (!meta.data.name) meta.setName(`${SOLO_NAMES[Math.floor(Math.random() * SOLO_NAMES.length)]}${Math.floor(Math.random() * 90 + 10)}`);
-    this.creator = new Creator(meta.data.character, () => meta.data.upgrades, (c) => { meta.setCharacter(c); this.refreshStage(); this.renderStash(); }, () => this.setTab("shop"), (n) => { this.nameIn.value = n; });
+    if (!meta.data.name || !/^Guest \d+$/.test(meta.data.name)) meta.setName(`Guest ${Math.floor(Math.random() * 9000 + 1000)}`);
+    this.creator = new Creator(meta.data.character, () => meta.data.upgrades, (c) => { meta.setCharacter(c); this.refreshStage(); this.renderStash(); }, () => this.setTab("shop"));
     this.creator.attachHub(hub);
     const qroom = new URLSearchParams(location.search).get("room");
-    this.nameIn = h("input", { class: "inp", id: "name-in", type: "text", maxLength: 16, placeholder: "Miner name", value: meta.data.name, autocomplete: "off", spellcheck: false });
-    this.nameIn.addEventListener("input", () => meta.setName(this.nameIn.value.replace(/[^\p{L}\p{N} _.\-]/gu, "")));
     this.codeIn = h("input", { class: "inp code", id: "code-in", type: "text", maxLength: 8, placeholder: "CODE", autocomplete: "off", spellcheck: false, value: (qroom ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "") });
     this.codeIn.addEventListener("input", () => { this.codeIn.value = this.codeIn.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); });
     this.codeIn.addEventListener("keydown", (e) => { if (e.key === "Enter") this.doJoin(); });
@@ -152,7 +148,7 @@ export class Lobby {
   mount(parent: HTMLElement) { parent.append(this.el); requestAnimationFrame(() => this.syncRect()); }
   show() { this.el.classList.remove("hidden"); this.syncRect(); this.refreshStage(); this.syncCreatorStage(); }
   hide() { this.el.classList.add("hidden"); this.creator.setActive(false); this.stageEl.classList.remove("creating"); }
-  get name() { return (this.nameIn.value.trim() || meta.data.name || "Miner").slice(0, 16); }
+  get name() { return playerName(); }
   get roomView() { return this.room; }
 
   setRoom(r: RoomView | null) {
@@ -240,7 +236,6 @@ export class Lobby {
     const busy = this.busy;
     return h("div", { class: "play" },
       rankChip(account.loggedIn),
-      h("label", { class: "field" }, h("span", null, "Miner name"), this.nameIn),
       h("div", { class: "blurb" }, "Nine minutes of rock above your head. Something wrong in the dark beside you. Bank what you can carry and trust your squad - not your eyes."),
       // Solo starts honour the same run setup as a room host (mode, Dread tier, mutators); without this the solo button could only ever start a plain campaign
       h("details", { class: "runsetup", open: runSetupOpen, on: { toggle: (e: Event) => { runSetupOpen = (e.target as HTMLDetailsElement).open; } } },

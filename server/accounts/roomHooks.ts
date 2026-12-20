@@ -5,6 +5,7 @@ import { addToHotbar } from "../systems/loot";
 import { allowedTierFor, startItemFor } from "./progression";
 import type { GameRoom } from "../rooms/GameRoom";
 import { accounts } from "./service";
+import { sanitizeName } from "../rooms/validate";
 import type { AccountMeta } from "./store";
 
 /** Glue between GameRoom and the account service. Kept out of GameRoom.ts to keep merges small. */
@@ -30,6 +31,7 @@ export function bindJoin(room: GameRoom, p: Player, sessionToken: string | undef
     console.error("[accounts] bind failed at join:", (err as Error).message);
     return { ok: false, reason: "Your saved data could not be loaded. Sign out to play as a guest, or try again shortly." };
   }
+  if (a) p.name = sanitizeName(a.username); // signed-in accounts are always known by their username, whatever the client sent
   return { ok: true };
 }
 const seats = new Map<string, { room: GameRoom; player: Player }>();
