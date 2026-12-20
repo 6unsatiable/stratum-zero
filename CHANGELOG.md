@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- **SOUL_PLAN S13 landmarks & scene vignettes (`gemini/s13-vignettes`)** (`shared/vignettes.ts`, `shared/index.ts`, `client/src/world/vignetteVisuals.ts`): added 4 biome landmarks (`The Bell Frame`, `The Submerged Hoist`, `The Choir Pillar`, `The Chalk Sundial`) and 12 Tone Bible-safe scene vignettes (five bowls, Tuesday calendar, DO NOT OPEN locker, off-hook phone, three pairs of boots, lunch tin, backward watch, four lanterns, chalk tally, extra floor map, seventh-second bucket, muffled bell) with deterministic `mulberry32` selector `pickVignettesForFloor()` and non-solid, zero-extra-light `VignetteVisuals` renderer (full `dispose()`, Scares Soft/Off audio gating). Zero edits to `levelGen.ts` or `features.ts`.
+
 ## [0.12.0] - 2026-12-20
 
 ### Added

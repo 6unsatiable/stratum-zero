@@ -42,3 +42,4 @@ export * from "./recapCard";
 export * from "./midrunDepth";
 export * from "./floorRules";
 export * from "./openingBeat";
+export * from "./vignettes";
