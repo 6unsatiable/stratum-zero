@@ -3,6 +3,30 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.1",
+    "date": "2026-12-20",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Living hub fixtures & 3 secrets (SOUL_PLAN S24)** (client/src/ui/campWings.ts): added interactive **Lamp Board**, **Log Radio**, and **Notebook Desk** cards inside the Surface Camp panel with 44 px mobile tap targets, :focus-visible amber rings, Tone Bible-safe rotating notes, aria-live readout, and 3 discoverable secrets (c_hub_lamp, c_hub_radio, c_hub_desk) awarded via journal.award()."
+        ]
+      },
+      {
+        "title": "Changed",
+        "items": [
+          "**Per-verb feel pass (gemini/feel-pass)** (client/src/fx/feedback.ts, docs/KNOWN_ISSUES.md): audited all 13 verbs and added missing player-facing feedback — barricade strike haptic/trauma, gunshot spark puff + trauma + haptic, flare_burst trauma + haptic, pills \"Steadied\" notice + haptic, own drop haptic, standard revive haptic, dedicated clasp handler (warm #ffd98a flash, chime, haptic, \"Hands clasped — steady nerve\" notice), elevator_power notice + haptic, banked haptic, and softened mimic_unmask flash (#dce8ff). Logged one-line verdict per verb in docs/KNOWN_ISSUES.md."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "**Mobile .ob-t objective chip clipping & e2e/squad-a2.mjs rewrite (gemini/fix-squad-a2-obt)** (client/src/ui/screens.css, e2e/squad-a2.mjs): gave .objective full width on portrait phones (<= 1/1) and stacked .collapse / .pack / .roster cleanly below so \"Find the breaker fuses\" (.ob-t) never clips at 360/390 px; rewrote e2e/squad-a2.mjs on real e2e/lib.mjs helpers (startStack, newPage, openGame, skipTitle, waitFor, check, S.T) with 360/390/844 overlap & .ob-t clipping checks."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.0",
     "date": "2026-12-20",
     "sections": [

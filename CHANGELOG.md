@@ -5,6 +5,17 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.1] - 2026-12-20
+
+### Added
+- **Living hub fixtures & 3 secrets (SOUL_PLAN S24)** (`client/src/ui/campWings.ts`): added interactive **Lamp Board**, **Log Radio**, and **Notebook Desk** cards inside the Surface Camp panel with `44 px` mobile tap targets, `:focus-visible` amber rings, Tone Bible-safe rotating notes, `aria-live` readout, and 3 discoverable secrets (`c_hub_lamp`, `c_hub_radio`, `c_hub_desk`) awarded via `journal.award()`.
+
+### Changed
+- **Per-verb feel pass (`gemini/feel-pass`)** (`client/src/fx/feedback.ts`, `docs/KNOWN_ISSUES.md`): audited all 13 verbs and added missing player-facing feedback — barricade strike haptic/trauma, gunshot spark puff + trauma + haptic, `flare_burst` trauma + haptic, `pills` `"Steadied"` notice + haptic, own `drop` haptic, standard `revive` haptic, dedicated `clasp` handler (warm `#ffd98a` flash, chime, haptic, `"Hands clasped — steady nerve"` notice), `elevator_power` notice + haptic, `banked` haptic, and softened `mimic_unmask` flash (`#dce8ff`). Logged one-line verdict per verb in `docs/KNOWN_ISSUES.md`.
+
+### Fixed
+- **Mobile `.ob-t` objective chip clipping & `e2e/squad-a2.mjs` rewrite (`gemini/fix-squad-a2-obt`)** (`client/src/ui/screens.css`, `e2e/squad-a2.mjs`): gave `.objective` full width on portrait phones (`<= 1/1`) and stacked `.collapse` / `.pack` / `.roster` cleanly below so `"Find the breaker fuses"` (`.ob-t`) never clips at `360`/`390 px`; rewrote `e2e/squad-a2.mjs` on real `e2e/lib.mjs` helpers (`startStack`, `newPage`, `openGame`, `skipTitle`, `waitFor`, `check`, `S.T`) with `360`/`390`/`844` overlap & `.ob-t` clipping checks.
+
 ## [0.12.0] - 2026-12-20
 
 ### Added
@@ -15,6 +26,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
   - Checks: `client/src/world/monsterModelPlan.test.ts` (selection, gating, clip mapping for every anim against each file's real clip list) and `npm run check:monsters` (GLB structure: header, one material, no extensions or textures, clip names, tell lengths vs the live `WINDUP_MS`, bones, triangles), both in the client test chain. Khronos glTF-Validator: 0 errors and 0 warnings on all 11 files (run in the pack build).
   - Deviations reviewed and accepted: sizes 12-22 % off the padded sprite boxes (gameplay rules win: hound stays under 1 m), Shadow 752 triangles, Eye Cluster origin at its wall plane (placed with the server's wall-facing yaw), Whisperer marks one at a time, Occupant held end poses, folded Occupant 1.4 m. Not made: LOD1 meshes, Whisperer wisp, Foreman beam quad (all optional in the brief).
 - `nginx.conf` gzips `.glb` (`model/gltf-binary`).
+
 ## [0.11.5] - 2026-12-20
 
 ### Fixed
@@ -25,21 +37,10 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - **Known issues triage** (`docs/KNOWN_ISSUES.md`): KI-001 cream-rectangle sprite marked fixed (shader fail-safe `3cfe23c`); flake audit of `test:leak` and `world.ts` found no repro (7/7 pass).
 
-## Unreleased
-
-### Fixed
-- **Mobile `.ob-t` objective chip clipping & `e2e/squad-a2.mjs` rewrite (`gemini/fix-squad-a2-obt`)** (`client/src/ui/screens.css`, `e2e/squad-a2.mjs`): gave `.objective` full width on portrait phones (`<= 1/1`) and stacked `.collapse` / `.pack` / `.roster` cleanly below so `"Find the breaker fuses"` (`.ob-t`) never clips at `360`/`390 px`; rewrote `e2e/squad-a2.mjs` on real `e2e/lib.mjs` helpers (`startStack`, `newPage`, `openGame`, `skipTitle`, `waitFor`, `check`, `S.T`) with `360`/`390`/`844` overlap & `.ob-t` clipping checks.
-### Added
-- **Living hub fixtures & 3 secrets (SOUL_PLAN S24)** (`client/src/ui/campWings.ts`): added interactive **Lamp Board**, **Log Radio**, and **Notebook Desk** cards inside the Surface Camp panel with `44 px` mobile tap targets, `:focus-visible` amber rings, Tone Bible-safe rotating notes, `aria-live` readout, and 3 discoverable secrets (`c_hub_lamp`, `c_hub_radio`, `c_hub_desk`) awarded via `journal.award()`.
-
 ## [0.11.3] - 2026-12-20
 
 ### Fixed
 - **Locked loot rooms no longer get a row of stacked doors** (`shared/features.ts`): only 1-2 cell room entrances are sealed with locked doors; wide openings pick another room.
-## Unreleased
-
-### Changed
-- **Per-verb feel pass (`gemini/feel-pass`)** (`client/src/fx/feedback.ts`, `docs/KNOWN_ISSUES.md`): audited all 13 verbs and added missing player-facing feedback — barricade strike haptic/trauma, gunshot spark puff + trauma + haptic, `flare_burst` trauma + haptic, `pills` `"Steadied"` notice + haptic, own `drop` haptic, standard `revive` haptic, dedicated `clasp` handler (warm `#ffd98a` flash, chime, haptic, `"Hands clasped — steady nerve"` notice), `elevator_power` notice + haptic, `banked` haptic, and softened `mimic_unmask` flash (`#dce8ff`). Logged one-line verdict per verb in `docs/KNOWN_ISSUES.md`.
 
 ## [0.11.2] - 2026-12-20
 
@@ -159,7 +160,6 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed (sprites)
 - Monster sprites can no longer render as a solid cream rectangle: the sprite shader now discards explicitly on alpha < 0.3 and on a missing map instead of relying on the alphaTest define alone (worst case is an invisible sprite). New `node e2e/sprite-rect.mjs` check (sandbox, SwiftShader, every monster at 3/8/16 m, headlamp and palette on/off, hits, mutations, floor swaps, cold boots).
 - A stale "Floor N" toast no longer lingers under the new floor card after a quick floor jump.
-
 
 ## [0.8.1] - 2026-12-19
 

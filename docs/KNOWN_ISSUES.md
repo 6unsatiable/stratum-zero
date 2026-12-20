@@ -26,9 +26,8 @@ Burn down P1/P2 before release; root-cause flakes instead of retrying.
 | KI-107 | P3 | `server` / `client` | `floorQuota` target now fixed at floor start in `GameRoom.startFloor()` and sent via `floor_init.quotaTarget` so mid-floor disconnects cannot lower it. | `gemini/polish-h2-quota-dispose` |
 | KI-108 | P3 | `server` / tests | Replaced `process.exit(0)` with `room.dispose()` in `wireEventRooms.ts`, `wireFloorRules.ts`, and `secondWindGameRoom.ts`. | `gemini/polish-h2-quota-dispose` |
 
-<<<<<<< HEAD
 _Flake audit 2026-12-20: `test:leak` 3/3 and `server/test/world.ts` 4/4 passed back-to-back at seed 424242 on a quiet box; no flake reproduced._
-=======
+
 ## Per-Verb Feel Pass (`gemini/feel-pass`)
 
 | Verb | Verdict |
@@ -46,4 +45,3 @@ _Flake audit 2026-12-20: `test:leak` 3/3 and `server/test/world.ts` 4/4 passed b
 | clasp | Improved — added dedicated `clasp` fx handler (warm `#ffd98a` flash, chime, haptic, `"Hands clasped — steady nerve"` notice) instead of generic flash fallback. |
 | Reality Check | Good — ray audio, dissolved/spread/real feedback, Truth Dividend Grounded flash, and subtitle coverage present. |
 | elevator | Improved — added `"Elevator powered"` notice + haptic on `elevator_power` and `pickup` haptic on `banked`; softened `mimic_unmask` flash to `#dce8ff`. |
->>>>>>> origin/gemini/feel-pass
