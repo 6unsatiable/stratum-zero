@@ -96,7 +96,7 @@ check(foremanSpeed(0, 1, false) < foremanSpeed(0, 4, false), "squad scale");
 
 // ── telegraphs / fairness ──
 console.log("Telegraphs");
-check(WINDUP_MS.static_husk === 650 && WINDUP_MS.grinning_man === 750 && WINDUP_MS.mimic === 450 && WINDUP_MS.spiral_hound === 260, "windup table 650/750/450/260");
+check(WINDUP_MS.static_husk === 650 && WINDUP_MS.grinning_man === 750 && WINDUP_MS.mimic === 450 && WINDUP_MS.spiral_hound === 320 && WINDUP_MS.shadow_tall === 550, "windup table 650/750/450/320/550");
 {
   // husk: player steps out of reach during windup -> no damage
   const cells = walkCells();
