@@ -5,6 +5,14 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- **Recap & hub delight (SOUL_PLAN S10)** (`shared/epitaphs.ts`, `shared/recapCard.ts`, `client/src/ui/recap.ts`, `client/src/game/journal.ts`, `client/src/ui/journalUi.ts`):
+  - Expanded `EPITAPHS` to 59 Tone Bible-compliant lines keyed to specific death/extract causes (Foreman, Spiral Hound, Static Husk, Mimic, Grinning Man, phantom/lucidity, bleed-out, collapse, solo/squad/collapse extract) so repeated deaths never read the same.
+  - Added `formatWhatYouNoticed` and the recap's perception line (`#recap-noticed`) framing spotted fakes, anchored teammates, and secrets as a strength.
+  - Added Wren's **Ground Truth** notebook tab (`#tab-ground-truth`, `GROUND_TRUTH_ENTRIES`) inside Mine Logs, retroactively crediting notes written in the dark that turned out true (`"I wrote that the hum was wrong. It was."`, etc.).
+
 ## [0.12.0] - 2026-12-20
 
 ### Added

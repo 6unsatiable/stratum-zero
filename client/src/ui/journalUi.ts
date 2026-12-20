@@ -1,6 +1,6 @@
 import { ACHIEVEMENTS as SERVER_ACHIEVEMENTS, ENEMY_STATS, NOTES, type EnemyId } from "@stratum/shared";
 import { archetypeFrameCount, archetypeSketch } from "../world/entityVisuals";
-import { JOURNAL_BEASTS as BEASTS, journal, variantSummary } from "../game/journal";
+import { GROUND_TRUTH_ENTRIES, JOURNAL_BEASTS as BEASTS, journal, variantSummary } from "../game/journal";
 import { ACHIEVEMENTS, MINE_LOGS, statRows, type BeastEntry } from "../game/lore";
 import { h, clear } from "./dom";
 
@@ -109,28 +109,60 @@ export function bestiaryPanel(): HTMLElement {
   return root;
 }
 
+export function groundTruthPanel(): HTMLElement {
+  const unlocked = journal.groundTruthCount();
+  return h("div", { class: "gt-panel", id: "ground-truth-panel" },
+    h("div", { class: "bhead" }, `${unlocked}/${GROUND_TRUTH_ENTRIES.length} notes verified`),
+    h("p", { class: "dim", style: { marginBottom: "0.7em" } }, "Wren's notebook: things noticed in the dark that turned out true. Perception is an instrument."),
+    h("ul", { class: "notelist", id: "ground-truth-list" },
+      ...GROUND_TRUTH_ENTRIES.map((g) => {
+        const has = journal.hasGroundTruth(g.id);
+        return h("li", { class: `wnote${has ? " gt-got" : " gt-locked"}`, id: `gt-${g.id}`, style: has ? undefined : { opacity: "0.55" } },
+          h("b", null, has ? g.label : "Unverified margin note"),
+          h("span", { class: "k" }, has ? "VERIFIED" : "PENDING"),
+          h("p", { style: has ? { fontStyle: "italic" } : undefined }, has ? `"${g.note}"` : g.hint));
+      })));
+}
+
 export function logsPanel(): HTMLElement {
   const root = h("div", { class: "logs sx" });
-  const list = h("div", { class: "loglist" }), page = h("div", { class: "logpage" });
+  const body = h("div", { class: "logs-body" });
+  let tab: "logs" | "truth" = "logs";
   let sel = MINE_LOGS.find((l) => journal.hasLog(l.id))?.id ?? MINE_LOGS[0]!.id;
-  const show = () => {
-    clear(list); clear(page);
-    for (const l of MINE_LOGS) {
-      const has = journal.hasLog(l.id);
-      list.append(h("button", { class: `logbtn${l.id === sel ? " on" : ""}${has ? "" : " locked"}`, id: `log-${l.id}`, type: "button", on: { click: () => { sel = l.id; show(); } } },
-        h("span", { class: "k" }, l.day), h("b", null, has ? l.title : "Unrecovered page")));
+
+  const renderTab = () => {
+    clear(body);
+    tabLogs.classList.toggle("on", tab === "logs");
+    tabTruth.classList.toggle("on", tab === "truth");
+    if (tab === "truth") {
+      body.append(groundTruthPanel());
+      return;
     }
-    const l = MINE_LOGS.find((x) => x.id === sel)!;
-    if (journal.hasLog(l.id)) page.append(h("div", { class: "lp-t" }, l.title), h("div", { class: "lp-by" }, `${l.by} - ${l.day}`), ...l.lines.map((t) => h("p", null, t)));
-    else page.append(h("div", { class: "lp-t" }, "Unrecovered page"), h("p", { class: "dim" }, "Pick up a Redacted Mine Log in the mine to read this page. Each one you bring back opens the next."));
+    const list = h("div", { class: "loglist" }), page = h("div", { class: "logpage" });
+    const show = () => {
+      clear(list); clear(page);
+      for (const l of MINE_LOGS) {
+        const has = journal.hasLog(l.id);
+        list.append(h("button", { class: `logbtn${l.id === sel ? " on" : ""}${has ? "" : " locked"}`, id: `log-${l.id}`, type: "button", on: { click: () => { sel = l.id; show(); } } },
+          h("span", { class: "k" }, l.day), h("b", null, has ? l.title : "Unrecovered page")));
+      }
+      const l = MINE_LOGS.find((x) => x.id === sel)!;
+      if (journal.hasLog(l.id)) page.append(h("div", { class: "lp-t" }, l.title), h("div", { class: "lp-by" }, `${l.by} - ${l.day}`), ...l.lines.map((t) => h("p", null, t)));
+      else page.append(h("div", { class: "lp-t" }, "Unrecovered page"), h("p", { class: "dim" }, "Pick up a Redacted Mine Log in the mine to read this page. Each one you bring back opens the next."));
+    };
+    show();
+    body.append(h("div", { class: "bhead" }, `${journal.data.logs.length}/${MINE_LOGS.length} pages recovered`), h("div", { class: "logwrap" }, list, page));
+    // wall notes found in the mine (P17): scraps of the crew's last days, plus the warnings that teach
+    const found = NOTES.filter((n) => journal.hasNote(n.id));
+    body.append(h("div", { class: "shead", id: "notes-head" }, `Wall notes: ${found.length}/${NOTES.length} found`),
+      found.length ? h("ul", { class: "notelist", id: "notes-list" }, ...found.map((n) => h("li", { class: "wnote" }, h("b", null, n.title), h("span", { class: "k" }, n.by), h("p", null, n.text))))
+        : h("p", { class: "dim" }, "Scraps of paper and scratched chalk lie on the walls of the mine. Read one to keep it here."));
   };
-  show();
-  root.append(h("div", { class: "bhead" }, `${journal.data.logs.length}/${MINE_LOGS.length} pages recovered`), h("div", { class: "logwrap" }, list, page));
-  // wall notes found in the mine (P17): scraps of the crew's last days, plus the warnings that teach
-  const found = NOTES.filter((n) => journal.hasNote(n.id));
-  root.append(h("div", { class: "shead", id: "notes-head" }, `Wall notes: ${found.length}/${NOTES.length} found`),
-    found.length ? h("ul", { class: "notelist", id: "notes-list" }, ...found.map((n) => h("li", { class: "wnote" }, h("b", null, n.title), h("span", { class: "k" }, n.by), h("p", null, n.text))))
-      : h("p", { class: "dim" }, "Scraps of paper and scratched chalk lie on the walls of the mine. Read one to keep it here."));
+
+  const tabLogs = h("button", { class: "btn on", id: "tab-mine-logs", type: "button", on: { click: () => { tab = "logs"; renderTab(); } } }, `Mine Logs (${journal.data.logs.length}/${MINE_LOGS.length})`);
+  const tabTruth = h("button", { class: "btn", id: "tab-ground-truth", type: "button", on: { click: () => { tab = "truth"; renderTab(); } } }, `Ground Truth (${journal.groundTruthCount()}/${GROUND_TRUTH_ENTRIES.length})`);
+  root.append(h("div", { class: "log-tabs", style: { display: "flex", gap: "0.5em", marginBottom: "0.65em", flexWrap: "wrap" } }, tabLogs, tabTruth), body);
+  renderTab();
   return root;
 }
 
