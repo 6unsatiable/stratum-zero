@@ -18,7 +18,12 @@ import {
   canTriggerSoloSecondWind,
   tuningFor,
 } from "@stratum/shared";
-import { createPlayer } from "../rooms/state";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { AccountService } from "../accounts/service";
+import { AccountStore, sanitizeSecondWindFloor } from "../accounts/store";
+import { createPlayer, resetPlayerForRun } from "../rooms/state";
 import { GameRoom } from "../rooms/GameRoom";
 
 function makeSoloHarness() {
@@ -122,6 +127,49 @@ function makeSoloHarness() {
   ]);
   assert.ok(stacked.lootMult <= LOOT_MULT_CAP, `Expected lootMult <= ${LOOT_MULT_CAP}, got ${stacked.lootMult}`);
   assert.equal(LOOT_MULT_CAP, 4.5);
+
+  // Endless floor 40 base + cards + mutators MUST also be capped at LOOT_MULT_CAP
+  const endless = tuningFor(40, ["red_tally", "gilded_dark"], 3, ["pay_day", "no_second_chances"]);
+  assert.ok(endless.lootMult <= LOOT_MULT_CAP, `Expected endless lootMult <= ${LOOT_MULT_CAP}, got ${endless.lootMult}`);
+}
+
+// 5. Real abandon -> resume persistence + malformed save sanitisation
+{
+  assert.equal(sanitizeSecondWindFloor(undefined), undefined);
+  assert.equal(sanitizeSecondWindFloor(null), undefined);
+  assert.equal(sanitizeSecondWindFloor(-3), undefined);
+  assert.equal(sanitizeSecondWindFloor(0), undefined);
+  assert.equal(sanitizeSecondWindFloor(1000), undefined);
+  assert.equal(sanitizeSecondWindFloor(2.5), undefined);
+  assert.equal(sanitizeSecondWindFloor("3"), undefined);
+  assert.equal(sanitizeSecondWindFloor(4), 4);
+
+  const dir = mkdtempSync(join(tmpdir(), "sz-sw-resume-"));
+  try {
+    const store = new AccountStore(dir);
+    const svc = new AccountService(store);
+    const reg = await svc.register("WrenSW", "StratumPass123!");
+    assert.equal(reg.ok, true);
+    const acc = store.findByName("WrenSW")!;
+    const p = createPlayer({ name: "WrenSW", character: DEFAULT_CHARACTER, token: "tsw", ws: null as never, upgrades: {} });
+    p.accountId = acc.id;
+    p.meta = acc.meta;
+    p.secondWindUsedFloor = 3;
+    svc.checkpoint(p, "run-sw-1", 4242, 3, 50);
+
+    // Simulate abandon -> resume (resetPlayerForRun zeroes in-memory, restore brings it back)
+    resetPlayerForRun(p);
+    assert.equal(p.secondWindUsedFloor, 0);
+    assert.equal(svc.restore(p, "run-sw-1"), true);
+    assert.equal(p.secondWindUsedFloor, 3);
+
+    // Malformed persisted value must not throw and falls back to 0
+    acc.run!.secondWindUsedFloor = -99 as number;
+    assert.equal(svc.restore(p, "run-sw-1"), true);
+    assert.equal(p.secondWindUsedFloor, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 console.log("secondWindGameRoom tests ok");

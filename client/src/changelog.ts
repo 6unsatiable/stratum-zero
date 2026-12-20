@@ -16,7 +16,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Fixed",
         "items": [
-          "**0.10.2 gate fixes** (server/rooms/state.ts, server/rooms/GameRoom.ts, server/rooms/testHooks.ts, client/src/ui/quotaChip.ts, client/src/ui/hud.ts, shared/constants.ts, server/test/secondWindGameRoom.ts): persisted secondWindUsedFloor on Player (no re-arm on same-floor resume; auto re-arm on next floor), solo rule counts connected non-dead players, clears bleedDotMs/status and enforces min lucidity on trigger, test hook hp value=0 bypasses Second Wind so wipe tests stay deterministic, honest \"QUOTA MET\" chip label (no unpaid bonus) tracking current floor carried, LOOT_MULT_CAP = 4.5 on stacked Dread Cards, and wired midrunDepth.test.ts + recapShare.ts into package test scripts."
+          "**0.10.2 gate fixes** (server/rooms/state.ts, server/rooms/GameRoom.ts, server/rooms/testHooks.ts, server/accounts/store.ts, server/accounts/service.ts, client/src/ui/quotaChip.ts, client/src/ui/hud.ts, shared/constants.ts, server/package.json, server/test/secondWindGameRoom.ts): persisted secondWindUsedFloor in RunSave via checkpoint/restore with sanitizeSecondWindFloor (1..999 int, else unset; survives abandon→resume; auto re-arms on floor+1), solo rule counts connected non-dead players, clears bleedDotMs/status and enforces min lucidity on trigger, test hook hp value=0 bypasses Second Wind so wipe tests stay deterministic, honest \"QUOTA MET\" chip label tracking current floor carried, total LOOT_MULT_CAP = 4.5 clamped at the end of tuningFor() (covering endless base + Dread Cards + mutators), and wired secondWindGameRoom.ts, midrunDepth.test.ts, and recapShare.ts into package test scripts."
         ]
       }
     ]

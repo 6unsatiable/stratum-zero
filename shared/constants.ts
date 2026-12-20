@@ -120,7 +120,9 @@ export function tuningFor(floor: number, cards?: readonly string[], tier = 0, mu
   const base = baseTuning(floor);
   const t = tier > 0 ? applyTier(base, tier) : base;
   const c = cards && cards.length ? applyCards(t, cards) : t;
-  return mutators && mutators.length ? mutatorFold(c, mutators) : c;
+  const out = mutators && mutators.length ? mutatorFold(c, mutators) : c;
+  // Total loot multiplier (endless base + cards + mutators) is capped at LOOT_MULT_CAP (4.5x).
+  return out.lootMult > LOOT_MULT_CAP ? { ...out, lootMult: LOOT_MULT_CAP } : out;
 }
 
 /**
