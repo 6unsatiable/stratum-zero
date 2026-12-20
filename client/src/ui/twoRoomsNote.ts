@@ -28,3 +28,13 @@ export function twoRoomsCueElement(facade: RoomFacade): HTMLElement {
   el.textContent = cue.headline;
   return el;
 }
+
+import { PRIVATE_VOICE_LINES } from "../../../shared/privateVoice";
+
+/** True when an owner-only notice is one of the Voices-that-lie lines (names are templated, so match the fixed parts). */
+export function isPrivateVoiceText(text: string): boolean {
+  return PRIVATE_VOICE_LINES.some((l) => {
+    const parts = l.text.split("{name}");
+    return parts.length === 1 ? l.text === text : text.endsWith(parts[1]!) && parts[0] === "" && text.length > parts[1]!.length;
+  });
+}

@@ -1,7 +1,9 @@
+import { isPrivateVoiceText } from "../ui/twoRoomsNote";
+import { TwoRoomsVisual } from "../world/twoRoomsVisual";
 import { PointerLock } from "../engine/pointerLock";
 import * as THREE from "three";
 import {
-  ACHIEVEMENTS as SERVER_ACHS, CELL_SIZE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, stackMax, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, nextOpeningBeat, pushMultiplier, themeFor, worldToCell,
+  TWO_ROOMS_COPY, ACHIEVEMENTS as SERVER_ACHS, CELL_SIZE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, stackMax, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, nextOpeningBeat, pushMultiplier, themeFor, worldToCell,
   type OpeningBeatId, type RunRewards, type ScarePref,
   type Biome, type CharacterConfig, type ClientMsg, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunPhase,
   type ServerMsg, type Vec3,
@@ -155,6 +157,7 @@ export class Game {
   private view3d: ViewModel;
   private selfAvatar: Avatar | null = null;
   private fm: FloorMesh | null = null;
+  private twoRooms: TwoRoomsVisual | null = null;
   private level: Level | null = null;
   private pred: Prediction | null = null;
   private avatars = new Map<string, Avatar>();
@@ -582,7 +585,7 @@ export class Game {
 
   private clearRun() {
     document.body.classList.remove("panel-open"); soul.reset();
-    this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null;
+    this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null; this.twoRooms?.dispose(); this.twoRooms = null;
     this.entities.sync([], [], 0); this.entities.resetFloor(); this.feat.clear(); setDenList([]);
     juice.reset(); this.hud.setTarget(null); this.tradeOpen = false; this.trade.hide(); this.themeId = "";
     this.interpP.clear(); this.interpE.clear(); this.downSince.clear(); this.reviveSince = null;
@@ -636,6 +639,7 @@ export class Game {
       case "notice":
         if (this.pause.visible && /^(Pause limit|You can pause again|You can't pause)/.test(m.text)) this.pause.note(m.text); // the menu covers the HUD toasts
         if (this.inv.isOpen && /pack|toolbar|slot|stack|split|count|already|nothing|changed/i.test(m.text)) this.inv.setNote(m.text);
+        if (this.mode === "run" && isPrivateVoiceText(m.text)) this.audio.playHallucination("whisper", [-1.2, 0.4, -1.2], 0.9, 1400); // SOUL B5 tell: the voice has a fingerprint
         if (this.mode === "run" || this.mode === "ended") this.hud.notice(m.text, /down|died|dead|collapse|bleed|empty|spent|snaps|locked|gas|flood/i.test(m.text) ? "warn" : "info");
         else { this.lobby.setError(m.text); if (this.shell.screens.isActive && !this.autoStart) void this.shell.screens.reveal(300); }
         break;
@@ -750,6 +754,7 @@ export class Game {
     this.audio.setMusicState({ biome, theme: this.themeId as never, floor: m.floor, nextBiome: biomeForFloor(m.floor + 1), nextTheme: (m.final ? "" : themeFor(m.seed, m.floor + 1).id) as never });
     this.fm = buildFloorMesh(level, biome);
     this.scene.add(this.fm.group);
+    this.mountTwoRooms();
     this.feat.onFloor(level, biome, meta.data.upgrades.ore_scanner ?? 0);
     // Occupant dens: EVERY den is drawn as a decoy prop (armed or not), ids come from the same pure computeDens the server uses; midrun cells (trader / bench / altar) are excluded on both sides
     const dens = computeDens(level, midrunCells(level)); this.entities.buildDens(dens); setDenList(dens);
@@ -804,6 +809,18 @@ export class Game {
   debugPatch: ((s: Snap) => void) | null = null;
   injectMsg(m: ServerMsg) { this.onMsg(m); }
 
+  /** SOUL B2: (re)mount the per-viewer Two Rooms facade for this floor; the captions/tell are owner-only by construction. */
+  private mountTwoRooms() {
+    this.twoRooms?.dispose(); if (this.twoRooms) this.scene.remove(this.twoRooms.group);
+    this.twoRooms = new TwoRoomsVisual((e, facade) => {
+      if (e === "appear") {
+        this.hud.notice(facade === "collapsed_tunnel" ? TWO_ROOMS_COPY.banterB : TWO_ROOMS_COPY.banterA, "info");
+        if (facade === "collapsed_tunnel") this.audio.playAt([this.camera.position.x, 0, this.camera.position.z], "thud");
+      } else { this.hud.notice(TWO_ROOMS_COPY.checkResolved, "info"); this.audio.playAt([this.camera.position.x, 0, this.camera.position.z], "creak"); }
+    });
+    this.scene.add(this.twoRooms.group);
+  }
+
   private onSnapshot(s: Snap) {
     if (this.mode !== "run" || !this.pred) return;
     this.debugPatch?.(s);
@@ -823,6 +840,7 @@ export class Game {
     this.barricades.clear();
     for (const it of s.items) if (isBlockerKind(it.kind)) { const [cx, cy] = worldToCell(it.pos[0], it.pos[2]); this.barricades.add(cy * lw + cx); }
     this.noteFuses(s);
+    this.twoRooms?.sync(s.ghostFeatures);
     if (s.self.stamina <= 0) { if (!this.exhausted) this.audio.breath(0.8); this.exhausted = true; } else if (s.self.stamina >= 25) this.exhausted = false;
     if (prev && s.self.hp < prev.hp - 0.5 && prev.state === "alive") { /* hurt handled by fx; this covers silent bleed */ }
     if (performance.now() > this.selUntil || s.self.sel === this.selLocal) { this.selLocal = s.self.sel; }
@@ -1293,6 +1311,7 @@ export class Game {
     }
     this.mirrors.update();
     fm.update(dt, this.tAbs, this.camera.position);
+    this.twoRooms?.update(dt);
 
     // ── audio ──
     const quiet = (this.myCfg.trait === "quiet_step" ? 0.65 : 1) * (s.sprint ? 1 - 0.18 * (meta.data.upgrades.boots ?? 0) : 1);

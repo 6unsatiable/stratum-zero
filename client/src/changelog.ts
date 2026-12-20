@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.1",
+    "date": "2026-12-20",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Two Rooms and Voices that lie are now felt on the client (SOUL S03/S14)** (client/src/world/twoRoomsVisual.ts, client/src/ui/twoRoomsNote.ts, client/src/game/game.ts, client/test/twoRoomsVisual.ts): the viewer who gets a collapsed_tunnel facade sees a rubble choke fade into the cell (visual only; the real cell stays walkable) with a thud and the \"tunnel is caved in on mine\" line; a Reality Check or clasp fades it out with \"The dust settles\". Only the owner's snapshot ever carries the facade. Private voice lines now get a whisper tell sound. No protocol or server change."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.0",
     "date": "2026-12-20",
     "sections": [

@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.1] - 2026-12-20
+
+### Added
+- **Two Rooms and Voices that lie are now felt on the client (SOUL S03/S14)** (`client/src/world/twoRoomsVisual.ts`, `client/src/ui/twoRoomsNote.ts`, `client/src/game/game.ts`, `client/test/twoRoomsVisual.ts`): the viewer who gets a `collapsed_tunnel` facade sees a rubble choke fade into the cell (visual only; the real cell stays walkable) with a thud and the "tunnel is caved in on mine" line; a Reality Check or clasp fades it out with "The dust settles". Only the owner's snapshot ever carries the facade. Private voice lines now get a whisper tell sound. No protocol or server change.
+
 ## [0.12.0] - 2026-12-20
 
 ### Added
