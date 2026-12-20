@@ -23,7 +23,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ## Unreleased
 
 ### Added
-- **S21 + S23 Chalk Social & Collapse Chase art/UI (`gemini/chalk-collapse-art`)** (`client/src/world/chalkVisuals.ts`, `client/src/game/lore.ts`, `client/src/ui/recap.ts`): added `ChalkVisuals` wall decal renderer for `safe` (circle+tick), `danger` (jagged X), `verified` (double tick), and `question` (`?`) with identical rendering for shared/private fake marks, `setLastLamp(on)` fog-free glow during S23 Last Lamp, reusable `deadIds` sweep and full `dispose()`; added 5 `SUBTITLE_FX` captions (`chalk_mark`, `chalk_dissolve`, `lamp_pop`, `last_lamp`, `cave_arm`); added `chalkRecapCard` helper for recap. Ready to wire once `claude/chalk-collapse` lands protocol types.
+- **S21 + S23 Chalk Social & Collapse Chase art/UI (`gemini/chalk-collapse-art`)** (`client/src/world/chalkVisuals.ts`, `client/src/game/lore.ts`, `client/src/ui/recap.ts`, `client/src/fx/atmosphere.ts`): added `ChalkVisuals` wall decal renderer for `safe`/`danger`/`verified`/`question` with identical rendering for shared/private fake marks, `setLastLamp(on)` fog-free glow, reusable `deadIds` sweep and full `dispose()`; added 5 `SUBTITLE_FX` captions; added `chalkRecapCard` recap helper; registered `chalk_dissolve`, `lamp_pop`, `last_lamp` (gentler on Scares Soft, no intrusive audio on Off, `isLastLampActive()`), and `cave_arm` FX handlers. Ready to wire once `claude/chalk-collapse` lands protocol types.
 
 ## [0.11.3] - 2026-12-20
 
