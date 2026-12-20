@@ -8,6 +8,7 @@ Update in a small, immediately-pushed commit. Claude's claims live on the deploy
 | (none) | | | | |
 
 ## Ready to merge
+- `gemini/soul-b3-roll-call` (SOUL B3: `shared/rollCall.ts`, `client/src/ui/rollCall.ts`, `client/test/soulB3RollCall.ts`)
 - `gemini/soul-a6-look` (SOUL A6: per-biome dither scale, warm-lamp/cool-world blit grade, extract bleed, `nearMissSlow` in `biomePalettes.ts`, `renderer.ts`, `juice.ts`)
 - `gemini/sound-depth` (All 28 items + 53 actions procedural SFX coverage, depth acoustics, lift descent, depth-graded `lightTuning.ts`, `FLOOR N · X m` readout in `hud.ts`, `sfxCoverage.ts`, `docs/AUDIO.md`)
 (none)

@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- **SOUL B3 Roll Call / Extra Miner / False Exit** (`shared/rollCall.ts`, `client/src/ui/rollCall.ts`, `client/test/soulB3RollCall.ts`): deterministic 6 s pre-lift roll call pip state, phantom resolution, 10 m Extra Miner isolation safety helper, Tone Bible copy, and brass lift pip overlay.
+
 ## [0.9.1] - 2026-12-20
 
 ### Added
