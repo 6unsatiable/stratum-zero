@@ -17,6 +17,9 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - **EnemyAudio pass (Section I.3)** (`client/src/audio/enemies.ts`, `client/test/enemyAudio.ts`, `client/package.json`): removed per-burst `[x, y, z]` array allocations in Foreman chain & Mimic voice cues (reused `rel`), added `occupant` idle interval, added distinct `windup`/`tell` alert cue with no-spam guard, and wired `enemyAudio.ts` unit tests covering private-entity leak isolation, boss phase 2, and Foreman silence hysteresis.
 - **Sound captions & subtitle coverage (Section G accessibility)** (`client/src/ui/captions.ts`, `client/src/game/lore.ts`, `client/test/captions.ts`, `client/package.json`): tracked and cleared `setTimeout` handles on caption eviction/`clear()`, ignored blank captions, added 8 missing `SUBTITLE_FX` entries (`heard`, `blackout`, `chalk_note`, `shock_tick`, `den_tell`, `den_open`, `drop`, `radio`), and wired `captions.ts` unit tests.
 
+### Fixed
+- **Event rooms never block the exit** (`server/rooms/GameRoom.ts`): an event room could be placed in or beside the exit room, and its interact prompt outranked the exit prompt, so E ran the event instead of the elevator (found by the playthrough soak at floor 8). Event rooms now skip the exit room and rooms within 10 m of it, or the floor has no event.
+
 ## [0.11.0] - 2026-12-20
 
 ### Added

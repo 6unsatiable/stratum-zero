@@ -482,12 +482,17 @@ export class GameRoom {
     const def = pickEventRoomForFloor(this.runSeed, this.floor);
     if (!def || !this.level.rooms.length) return;
     const [sx, , sz] = spawnWorldPos(this.level);
+    // never in or beside the exit room: its prompt outranks the exit prompt, so E would trigger the event instead of the elevator
+    const ex = this.exitRoom();
+    const exX = (ex.x + ex.w * 0.5) * CELL_SIZE, exZ = (ex.y + ex.h * 0.5) * CELL_SIZE;
     const candidates = this.level.rooms.filter((r) => {
+      if (r.kind === "exit") return false;
       const rx = (r.x + r.w * 0.5) * CELL_SIZE;
       const rz = (r.y + r.h * 0.5) * CELL_SIZE;
-      return Math.hypot(rx - sx, rz - sz) > 6;
+      return Math.hypot(rx - sx, rz - sz) > 6 && Math.hypot(rx - exX, rz - exZ) > 10;
     });
-    const pool = candidates.length ? candidates : this.level.rooms;
+    if (!candidates.length) return; // no safe room on this floor: skip the event rather than block the exit
+    const pool = candidates;
     const rng = mulberry32((this.runSeed ^ Math.imul(this.floor, 0x9e3779b1)) >>> 0);
     const pick = pool[Math.floor(rng() * pool.length)]!;
     const cx = Math.floor(pick.x + pick.w * 0.5);
