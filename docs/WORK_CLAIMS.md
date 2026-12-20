@@ -8,6 +8,7 @@ Update in a small, immediately-pushed commit. Claude's claims live on the deploy
 | (none) | | | | |
 
 ## Ready to merge
+- `gemini/soul-b6-b7` (SOUL B6 `shared/vignettes.ts` + B7 `shared/banter.ts` + `client/test/soulB6B7.ts`; Tone Bible clean, solo-safe banter)
 (none)
 
 ## Requests between agents

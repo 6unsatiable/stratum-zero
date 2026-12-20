@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- SOUL B6 environmental landmarks/vignettes (`shared/vignettes.ts`, 16 entries across all 4 biomes/themes with explicit solid/footprint/audioBed metadata) and B7 crew banter (`shared/banter.ts`, 41 trait × event lines with solo safety guard), verified by `client/test/soulB6B7.ts`.
+
 ## [0.8.1] - 2026-12-19
 
 Gemini authored the squad-hud-clasp, deep-biomes, monster-reveal-silhouette and banking-ceremony work (branches merged, wired and reviewed by Claude).
