@@ -233,6 +233,7 @@ body.mobile #ui .hud .pc { width: 1.6em; height: 1.6em; } body.mobile #ui .hud .
 body.mobile #ui .hud .toasts { left: calc(var(--u) * 2); transform: none; top: calc(var(--rowB) + 66px); align-items: flex-start; max-width: 66vw; font-size: .78em; gap: .2em; }
 body.mobile #ui .hud .toast { padding: .15em .55em; }
 body.mobile #ui .hud .roster { right: calc(var(--u) * 2); top: calc(var(--rowB) + 52px); font-size: .72em; }
+@media (max-aspect-ratio: 1/1) { body.mobile #ui .hud .roster { top: calc(var(--rowB) + 92px); } } /* portrait: must come AFTER the base roster rule above (same specificity) or it never applies and the squad card sits on the PACK/BAG chip (squad-a2 e2e) */
 body.mobile #ui .hud .subs { bottom: 28vmin; } body.mobile #ui .hud .prompt { top: 40%; } body.mobile #ui .hud .down { top: 15%; }
 body.mobile .hintbar { top: calc(var(--rowB) + 118px); font-size: .72em; max-width: min(78vw, 26em); }
 body.mobile .fl-strip { left: auto; right: calc(var(--u) * 2); transform: none; top: calc(var(--rowB) + 33px); max-width: 56vw; justify-content: flex-end; gap: 4px; flex-wrap: nowrap; overflow: hidden; font-size: 9px; }

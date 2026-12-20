@@ -15,6 +15,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
 ### Fixed
 - **Mobile `.ob-t` objective chip clipping & `e2e/squad-a2.mjs` rewrite (`gemini/fix-squad-a2-obt`)** (`client/src/ui/screens.css`, `e2e/squad-a2.mjs`): gave `.objective` full width on portrait phones (`<= 1/1`) and stacked `.collapse` / `.pack` / `.roster` cleanly below so `"Find the breaker fuses"` (`.ob-t`) never clips at `360`/`390 px`; rewrote `e2e/squad-a2.mjs` on real `e2e/lib.mjs` helpers (`startStack`, `newPage`, `openGame`, `skipTitle`, `waitFor`, `check`, `S.T`) with `360`/`390`/`844` overlap & `.ob-t` clipping checks.
+- **Squad card no longer sits on the PACK/BAG chip in phone portrait** (`client/src/ui/screens.css`, `e2e/squad-a2.mjs`): the portrait `.roster` offset lived in a media block that came BEFORE the base mobile roster rule (same specificity), so it never applied at 360x740 / 390x844; moved after it. `squad-a2.mjs` now drives the real lobby flow with real phone contexts and caught it.
 
 ## [0.12.0] - 2026-12-20
 

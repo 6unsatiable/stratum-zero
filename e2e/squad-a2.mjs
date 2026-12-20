@@ -3,74 +3,69 @@
  * Uses real helpers from e2e/lib.mjs (startStack, newPage, openGame, skipTitle, waitFor, check, S.T).
  * Run on a machine with Playwright installed: node e2e/squad-a2.mjs
  */
-import { BROWSER_ARGS, G, check, chromium, newPage, openGame, results, section, skipTitle, sleep, startStack, waitFor } from "./lib.mjs";
+import { BROWSER_ARGS, G, check, chromium, newPage, openGame, results, section, sleep, startStack, waitFor } from "./lib.mjs";
 
 const S = await startStack();
 const browser = await chromium.launch({ args: BROWSER_ARGS });
 
-try {
-  section("A.2: 2-client real downed squad card");
-  const { page: pageA } = await newPage(browser, { viewport: { width: 1280, height: 720 } });
+const UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+const VPS = [
+  { width: 360, height: 740, name: "360x740" },
+  { width: 390, height: 844, name: "390x844" },
+  { width: 844, height: 390, name: "844x390" },
+];
+
+/** Host (A, desktop or a real phone context) + teammate B on desktop; start the run; return both pages and B's id. */
+async function startSquad(optsA) {
+  const { page: pageA } = await newPage(browser, optsA);
   const { page: pageB } = await newPage(browser, { viewport: { width: 1280, height: 720 } });
-
-  await openGame(pageA, S.base, "", { fresh: true });
-  await skipTitle(pageA);
-  await pageA.click('button:has-text("Host")').catch(() => pageA.click("#host-btn"));
-  await waitFor(pageA, "!!g.roomCode", 12000, "room code created");
+  await openGame(pageA, S.base);
+  await pageA.click("text=Create Room");
+  await waitFor(pageA, "g.roomCode && g.lobbyPlayers.length===1", 15000, "room created");
   const code = await G(pageA, "g.roomCode");
-
-  await openGame(pageB, S.base, `?room=${encodeURIComponent(code)}`, { fresh: true });
-  await skipTitle(pageB);
-  await pageB.click('button:has-text("Join")').catch(() => {});
-  await waitFor(pageA, "g.lobbyPlayers && g.lobbyPlayers.length >= 2", 12000, "2 players in lobby");
+  await openGame(pageB, S.base);
+  await pageB.fill("#code-in", code);
+  await pageB.click("text=Join Room");
+  await waitFor(pageB, "g.roomCode && g.lobbyPlayers.length===2", 15000, "B joined");
+  await waitFor(pageA, "g.lobbyPlayers.length===2", 15000, "A sees B");
   const bobId = await G(pageB, "g.selfId");
-
-  await pageA.click('button:has-text("Start")').catch(() => pageA.click("#start-btn"));
+  await pageA.click("#start-btn");
   await Promise.all([
-    waitFor(pageA, "g.mode === 'run' && !!g.snap", 20000, "Alice in run"),
-    waitFor(pageB, "g.mode === 'run' && !!g.snap", 20000, "Bob in run"),
+    waitFor(pageA, "g.mode === 'run' && !!g.snap", 30000, "A in run"),
+    waitFor(pageB, "g.mode === 'run' && !!g.snap", 30000, "B in run"),
   ]);
+  await sleep(800);
+  return { pageA, pageB, code, bobId };
+}
 
-  await pageA.waitForSelector("#ui .roster .rm", { timeout: 8000 });
-  check("squad card visible for teammate", true);
+try {
+  section("A.2: 2-client real downed squad card (desktop)");
+  {
+    const { pageA, code, bobId } = await startSquad({ viewport: { width: 1280, height: 720 } });
+    await pageA.waitForSelector("#ui .roster .rm", { timeout: 8000 });
+    check("squad card visible for teammate", true);
+    await S.T("hp", { room: code, player: bobId, value: 0 });
+    await pageA.waitForSelector("#ui .roster .rm.down", { timeout: 8000 });
+    const downText = await pageA.locator("#ui .roster .rm.down").first().innerText();
+    check("downed squad card renders teammate state", downText.length > 0, downText);
+  }
 
-  // Really down Bob via the server test hook (S.T)
-  await S.T("hp", { room: code, player: bobId, value: 0 });
-  await pageA.waitForSelector("#ui .roster .rm.down", { timeout: 8000 });
-  const downText = await pageA.locator("#ui .roster .rm.down").first().innerText();
-  check("downed squad card renders teammate state", downText.length > 0, downText);
-
-  section("A.2: mobile portrait (360/390) & landscape (844) overlap + .ob-t clipping");
-  for (const vp of [
-    { width: 360, height: 740, name: "360x740" },
-    { width: 390, height: 844, name: "390x844" },
-    { width: 844, height: 390, name: "844x390" },
-  ]) {
-    await pageA.setViewportSize({ width: vp.width, height: vp.height });
-    await pageA.evaluate(() => document.body.classList.add("mobile"));
-    await sleep(150);
+  for (const vp of VPS) {
+    section(`A.2: real phone ${vp.name}: roster vs PACK/BAG chip overlap + .ob-t clipping (teammate present)`);
+    const { pageA } = await startSquad({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, userAgent: UA });
+    await pageA.waitForSelector("#ui .roster .rm", { timeout: 8000 });
     const info = await pageA.evaluate(() => {
-      const r = document.querySelector("#ui .hud .roster")?.getBoundingClientRect();
-      const p = document.querySelector("#ui .hud .packh")?.getBoundingClientRect();
+      const rect = (sel) => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return r.width > 0 ? r.toJSON() : null; };
       const ob = document.querySelector("#ui .hud .objective .ob-t");
-      const obR = ob?.getBoundingClientRect();
-      const clipped = ob ? ob.scrollWidth > ob.clientWidth + 2 : false;
-      return {
-        r: r ? r.toJSON() : null,
-        p: p ? p.toJSON() : null,
-        obText: ob?.textContent ?? "",
-        obClipped: clipped,
-        obW: obR?.width ?? 0,
-      };
+      return { r: rect("#ui .hud .roster"), p: rect("#ui .hud .packh"), obText: ob?.textContent ?? "", obClipped: ob ? ob.scrollWidth > ob.clientWidth + 2 : false, obW: ob?.getBoundingClientRect().width ?? 0 };
     });
-    if (info.r && info.p && info.r.width > 0 && info.p.width > 0) {
+    check(`${vp.name}: roster and PACK chip both rendered`, !!info.r && !!info.p, JSON.stringify({ r: !!info.r, p: !!info.p }));
+    if (info.r && info.p) {
       const ox = info.r.left < info.p.right && info.r.right > info.p.left;
       const oy = info.r.top < info.p.bottom && info.r.bottom > info.p.top;
-      check(`${vp.name}: .roster clear of .packh`, !(ox && oy), `${JSON.stringify({ r: info.r, p: info.p })}`);
+      check(`${vp.name}: .roster clear of .packh`, !(ox && oy), JSON.stringify({ r: info.r, p: info.p }));
     }
-    if (info.obText) {
-      check(`${vp.name}: .ob-t not clipped`, !info.obClipped, `"${info.obText}" w=${Math.round(info.obW)}px`);
-    }
+    if (info.obText) check(`${vp.name}: .ob-t not clipped`, !info.obClipped, `"${info.obText}" w=${Math.round(info.obW)}px`);
   }
 
   const bad = results.filter((x) => !x.ok).length;
