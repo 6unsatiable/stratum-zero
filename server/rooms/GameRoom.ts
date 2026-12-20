@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { WebSocket } from "ws";
 import {
   CELL_SIZE, RECONNECT_GRACE_MS, TICK_MS, biomeForFloor, collapseMsForFloor, dailyId, dailySeed, generateLevel, hasFreightElevator,
-  hasLineOfSight, isFinalFloor, needsBreaker, pushMultiplier, solidAt, spawnWorldPos, stepPlayer, tuningFor, worldToCell, CARD_BY_ID, CARD_DRAFT_MS, offerCards, themeFor, MAX_TIER,
+  hasLineOfSight, isFinalFloor, needsBreaker, pushMultiplier, solidAt, spawnWorldPos, stepPlayer, tuningFor, worldToCell, CARD_BY_ID, CARD_DRAFT_MS, LOOT_MULT_CAP, offerCards, pickFloorRule, themeFor, MAX_TIER,
+  type FloorRuleCard,
   DEFAULT_MUTATOR_FLAGS, epochFor, epochRules, mutatorFlagsFor, type EpochRules, type FloorTuning, mutatorScoreMult, profileRank,
   type ClientMsg, type MutatorFlags, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunMode, type RunPhase, type ServerMsg, type Vec3,
   inSafeZone, midrunSafeCells, packHasLoot, type ItemView, type Room, TRUTH,
@@ -112,11 +113,21 @@ export class GameRoom {
   epoch: EpochRules = epochRules(1);
   /** F.1: Active deterministic Event Room for this floor (zero layout-hash change, once-per-room reward guard). */
   activeEventRoom: { def: EventRoomDef; x: number; z: number; resolved: boolean } | null = null;
+  /** C6: Active deterministic Floor Rule Card for the current floor (null on floor 1 or baseline rolls). */
+  activeFloorRule: FloorRuleCard | null = null;
   private tuningMemo: { key: string; t: FloorTuning } | null = null;
-  /** The floor's full tuning (table + cards + tier + mutators + beat + epoch mix/scaling). Memoised per (floor, cards, tier, mutators). */
+  /** The floor's full tuning (table + cards + tier + mutators + beat + epoch mix/scaling + floor rule lootMult). */
   get tuning(): FloorTuning {
-    const key = `${this.floor}|${this.cards.join(",")}|${this.tier}|${this.mutators.join(",")}`;
-    if (this.tuningMemo?.key !== key) this.tuningMemo = { key, t: roomTuning(this.floor, this.cards, this.tier, this.mutators) };
+    const ruleId = this.activeFloorRule?.id ?? "";
+    const key = `${this.floor}|${this.cards.join(",")}|${this.tier}|${this.mutators.join(",")}|${ruleId}`;
+    if (this.tuningMemo?.key !== key) {
+      const base = roomTuning(this.floor, this.cards, this.tier, this.mutators);
+      const r = this.activeFloorRule;
+      const t = r && r.lootMult !== 1
+        ? { ...base, lootMult: Math.min(LOOT_MULT_CAP, Math.round(base.lootMult * r.lootMult * 100) / 100) }
+        : base;
+      this.tuningMemo = { key, t };
+    }
     return this.tuningMemo.t;
   }
   onEmpty: (() => void) | null = null;
@@ -371,7 +382,7 @@ export class GameRoom {
     this.items.clear(); this.barricades.clear(); this.zones = []; this.noises = [];
     this.enemies.clear(); this.split.resetRun(); this.lucidity.reset();
     this.occupant.reset(); this.midrun.reset(); resetEvolution(this);
-    this.activeEventRoom = null;
+    this.activeEventRoom = null; this.activeFloorRule = null;
     this.mutators = []; this.mutatorFlags = { ...DEFAULT_MUTATOR_FLAGS }; this.weekly = false;
     this.world.deploy = [];
     for (const q of [...this.players.values()]) {
@@ -404,6 +415,7 @@ export class GameRoom {
   // ───────────── Floors ─────────────
   private startFloor() {
     this.pause.onFloorStart();
+    this.activeFloorRule = pickFloorRule(this.runSeed, this.floor);
     this.level = generateLevel(this.runSeed, this.floor);
     this.items.clear(); this.barricades.clear();
     const content = populateFloor(this.level, this.runSeed, this.floor, this.tuning);
@@ -427,6 +439,15 @@ export class GameRoom {
     this.elevatorOpen = false; this.elevatorDirty = true; this.leaveReq = null;
     this.director.reset(); this.soul.reset();
     startMutators(this); // P6
+    if (this.activeFloorRule) {
+      const r = this.activeFloorRule;
+      this.mutatorFlags = {
+        ...this.mutatorFlags,
+        noiseMult: this.mutatorFlags.noiseMult * r.noiseMult,
+        lampDrainMult: this.mutatorFlags.lampDrainMult * r.lampDrainMult,
+        lucidityDrainMult: this.mutatorFlags.lucidityDrainMult * r.lucidityDrainMult,
+      };
+    }
     this.meta.floorReached(this.floor);
 
     const [sx, , sz] = spawnWorldPos(this.level);
@@ -446,6 +467,7 @@ export class GameRoom {
       this.sendFloorInit(p);
     }
     if (this.enemies.apex) this.broadcastNotice("Something enormous walks this floor. It is not hiding.");
+    if (this.activeFloorRule) this.broadcastNotice(`${this.activeFloorRule.name}: ${this.activeFloorRule.tagline}`);
     this.placeEventRoom();
     checkpointAll(this);
   }
