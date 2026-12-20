@@ -92,6 +92,15 @@ export function squadTable(players: PlayerStat[], extra?: (p: PlayerStat) => str
 }
 
 /** Recap shown when the run ends, or when you die while the squad plays on. Keeps the e2e-facing ids/classes of the old summary. */
+/** S21: compact chalk summary card for recap when marks were placed this run. */
+export function chalkRecapCard(counts: Partial<Record<"safe" | "danger" | "verified" | "question", number>>): HTMLElement | null {
+  const s = counts.safe ?? 0, d = counts.danger ?? 0, v = counts.verified ?? 0, q = counts.question ?? 0;
+  const total = s + d + v + q;
+  if (total <= 0) return null;
+  return h("div", { class: "recap-chalk", style: { fontSize: "0.84em", opacity: "0.88", marginBottom: "0.35em", color: "#e8dfc8" } },
+    `Chalk left on the walls (${total}): ${s} safe · ${d} danger · ${v} verified · ${q} ?`);
+}
+
 export class RecapPanel {
   readonly el = h("div", { class: "runend recap hidden" });
   onLobby: () => void = () => {};
