@@ -1,4 +1,4 @@
-import { ITEMS, type RunStats, type RunRewards } from "@stratum/shared";
+import { ITEMS, formatShareRecapCard, pickEpitaph, type RunStats, type RunRewards } from "@stratum/shared";
 import type { PlayerStat, RunSummary } from "../game/runTracker";
 import { archetypeSketch } from "../world/entityVisuals";
 import { h, clear, money } from "./dom";
@@ -123,6 +123,22 @@ export class RecapPanel {
     const lostItems = sm.lostItems.filter((i) => i.itemId);
     const title = ok ? "EXTRACTED" : died ? "YOU DIED" : "SQUAD LOST";
     const sub = ok ? "The lift groans upward. Daylight, finally." : died ? "The squad is still down there. Watch over them." : "The mine keeps what you carried. Only banked loot comes home.";
+    const epitaph = pickEpitaph(r.kind, r.floor * 31 + r.earned);
+    const shareText = formatShareRecapCard({
+      kind: r.kind, floor: r.floor, earned: r.earned, banked: r.banked,
+      kills: r.stats?.killsTotal, revives: r.stats?.revives, clasps: r.stats?.clasps,
+      causeLabel: ok ? undefined : killer?.label,
+    });
+    const shareBtn = h("button", {
+      class: "btn", type: "button", id: "recap-share",
+      on: {
+        click: () => {
+          const done = () => { shareBtn.textContent = "Copied!"; setTimeout(() => { shareBtn.textContent = "Share Recap"; }, 1800); };
+          if (navigator.clipboard?.writeText) navigator.clipboard.writeText(shareText).then(done, () => { shareBtn.textContent = "Copy unavailable"; });
+          else shareBtn.textContent = "Copy unavailable";
+        },
+      },
+    }, "Share Recap");
     const details = h("details", { class: "recap-details" },
       h("summary", null, `Run breakdown (${fmtTime(sm.durationMs)} · ${sm.lootCount} loot)`),
       h("div", { class: "rstats" },
@@ -140,7 +156,7 @@ export class RecapPanel {
       sm.players.length > 1 ? h("div", { class: "squadwrap" }, h("span", { class: "k" }, "SQUAD"), squadTable(sm.players),
         (r.stats?.clasps ?? 0) === 0 ? h("p", { class: "clasp-tip" }, "Tip: Stand beside a squadmate and press E to clasp hands and steady each other's nerve.") : null) : null);
     this.el.append(h("div", { class: `px runbox ${ok ? "good" : "bad"}${died ? " died" : ""}` },
-      h("div", { class: "rtitle" }, title), h("div", { class: "rsub" }, sub), cause,
+      h("div", { class: "rtitle" }, title), h("div", { class: "rsub" }, sub), h("div", { class: "recap-epitaph", style: { fontStyle: "italic", opacity: "0.82", marginBottom: "0.45em" } }, `"${epitaph}"`), cause,
       h("div", { class: "rgrid" },
         h("div", null, h("span", { class: "k" }, "FLOOR"), h("b", null, String(r.floor))),
         h("div", null, h("span", { class: "k" }, "BANKED"), h("b", { class: "banked" }, money(r.banked))),
@@ -152,7 +168,8 @@ export class RecapPanel {
       h("div", { class: "rbtns" },
         died ? h("button", { class: "btn primary big", type: "button", id: "recap-spectate", "data-autofocus": "1", on: { click: () => this.onSpectate() } }, "Spectate squad") : null,
         !died && canLobby ? h("button", { class: "btn primary big", type: "button", id: "back-lobby", "data-autofocus": "1", on: { click: () => this.onLobby() } }, "DESCEND AGAIN") : null,
-        h("button", { class: "btn", type: "button", id: "leave-hub", on: { click: () => this.onLeave() } }, died ? "Leave run" : "Surface Hub (Shop)")),
+        h("button", { class: "btn", type: "button", id: "leave-hub", on: { click: () => this.onLeave() } }, died ? "Leave run" : "Surface Hub (Shop)"),
+        shareBtn),
       details));
     this.el.classList.remove("hidden");
     if (!died) {
