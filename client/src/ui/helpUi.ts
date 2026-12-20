@@ -1,5 +1,6 @@
 import { h, clear } from "./dom";
 import { keyLabel, prefs } from "../game/prefs";
+import { detectPadKind, glyphForAction } from "../game/padProfile";
 import { isMobileDevice } from "../engine/device";
 
 const STYLE_ID = "p9-help-css";
@@ -46,10 +47,26 @@ export function helpPanel(start?: Tab): HTMLElement {
       h("div", { class: "hint" }, "Left-handed layout and button size are in Settings > Controls."));
   };
 
-  const pad = () => h("div", null, table([
-    ["Move (sprint at the rim)", "L stick"], ["Look", "R stick"], ["Hit or fire", "RT"], ["Reality Check (hold)", "LT"], ["Interact, loot, revive", "A"], ["Use item", "X"],
-    ["Headlamp", "Y"], ["Crouch", "B"], ["Hotbar previous or next", "LB | RB"], ["Ping", "D-pad up"], ["Quick-chat wheel (hold + R stick)", "D-pad down"], ["Scoreboard (hold)", "Back"], ["Pause", "Start"], ["Menus", "D-pad + A / B"],
-  ]));
+  const pad = () => {
+    const list = navigator.getGamepads?.();
+    let activeId: string | null = null;
+    if (list) for (const g of list) { if (g && g.connected) { activeId = g.id; break; } }
+    const kind = detectPadKind(activeId);
+    const gm = prefs.data.gamepadMap;
+    const g = (a: Parameters<typeof glyphForAction>[1]) => glyphForAction(kind, a, gm);
+    return h("div", null,
+      table([
+        ["Move (sprint at the rim)", "L stick"], ["Look", "R stick"],
+        ["Sprint / Crouch", `${g("sprint")} | ${g("crouch")}`],
+        ["Hit or fire", g("primary")], ["Reality Check (hold)", g("reality")],
+        ["Interact, loot, revive", g("interact")], ["Use item", g("secondary")],
+        ["Headlamp", g("lamp")], ["Hotbar previous or next", `${g("hotbarPrev")} | ${g("hotbarNext")}`],
+        ["Ping / Guide arrow", g("ping")], ["Inventory", g("inventory")],
+        ["Quick-chat wheel (hold + R stick)", g("chat")], ["Scoreboard (hold)", g("scoreboard")],
+        ["Pause", g("pause")], ["Menus", "D-pad + A / B | LB/RB tabs | LT/RT scroll"],
+      ]),
+      h("div", { class: "hint" }, `Layout: ${prefs.data.gamepadPreset} (${kind}). Tune sensitivity, dead zone, and presets in Settings > Controls.`));
+  };
 
   const rules = () => h("div", { class: "rules" },
     h("p", null, h("b", null, "Lucidity. "), "A second health bar for your mind. Darkness, staring at things that should not be there, and loud guns drain it. Flare light and the Freight Elevator restore it. Rx Pills are the emergency button."),

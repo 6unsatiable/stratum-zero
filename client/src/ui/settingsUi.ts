@@ -2,6 +2,7 @@ import { meta } from "../game/meta";
 import { ACTIONS, DEFAULT_PREFS, SCARE_HELP, SCARE_LABELS, keyLabel, normScare, prefs, type CaptionMode, type ColorMode } from "../game/prefs";
 import { isMobileDevice } from "../engine/device";
 import { h, clear } from "./dom";
+import { DEFAULT_PAD_MAP, detectPadKind } from "../game/padProfile";
 
 /**
  * Tabbed settings: Graphics / Audio / Controls / Access. Every control writes straight into the persisted stores and calls
@@ -89,7 +90,15 @@ export function settingsPanel(onChange: () => void, opts: { startTab?: TabId } =
       slider("s-pad-sens-x", "Look speed X", "Horizontal multiplier", 0.4, 2.5, 0.05, () => p.gamepadSensX, (v) => (p.gamepadSensX = v), (v) => v.toFixed(2) + "x", commitPrefs),
       slider("s-pad-sens-y", "Look speed Y", "Vertical multiplier", 0.4, 2.5, 0.05, () => p.gamepadSensY, (v) => (p.gamepadSensY = v), (v) => v.toFixed(2) + "x", commitPrefs),
       slider("s-pad-dead", "Stick dead zone", "Raise it if the view drifts", 0.05, 0.4, 0.01, () => p.gamepadDeadzone, (v) => (p.gamepadDeadzone = v), (v) => Math.round(v * 100) + "%", commitPrefs),
-      slider("s-pad-vib", "Vibration strength", "Scaled with haptics toggle", 0, 1, 0.05, () => p.gamepadVibStrength, (v) => (p.gamepadVibStrength = v), (v) => Math.round(v * 100) + "%", commitPrefs));
+      slider("s-pad-vib", "Vibration strength", "Scaled with haptics toggle", 0, 1, 0.05, () => p.gamepadVibStrength, (v) => (p.gamepadVibStrength = v), (v) => Math.round(v * 100) + "%", commitPrefs),
+      (() => {
+        const list = navigator.getGamepads?.();
+        let active: Gamepad | null = null;
+        if (list) for (const g of list) { if (g && g.connected) { active = g; break; } }
+        const label = active ? `Connected: ${detectPadKind(active.id).toUpperCase()} (${active.id.slice(0, 36)})` : "No controller detected — press any button on your pad";
+        return h("div", { class: "hint", id: "pad-live-status" }, label);
+      })(),
+      h("button", { class: "btn small", id: "reset-pad-binds", type: "button", on: { click: () => { p.gamepadMap = { ...DEFAULT_PAD_MAP }; p.gamepadPreset = "default"; p.gamepadSensX = 1; p.gamepadSensY = 1; p.gamepadVibStrength = 1; commitPrefs(); render(); } } }, "Reset controller settings"));
     if (!isMobileDevice) out.push(head("Key bindings"), bindingsTable(), h("button", { class: "btn small", id: "reset-binds", type: "button", on: { click: () => { prefs.resetBindings(); onChange(); render(); } } }, "Reset to defaults"));
     return out;
   };
