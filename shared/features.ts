@@ -74,6 +74,9 @@ function bfsFrom(l: Pick<Level, "w" | "h" | "cells">, sx: number, sy: number, bl
 }
 
 /** Entrance cells of a room: orthogonally adjacent walkable cells just outside its rectangle. */
+/** Widest room entrance we will seal with locked doors. */
+const MAX_DOOR_CELLS = 2;
+
 export function entranceCells(level: Pick<Level, "w" | "h" | "cells">, r: Room): Array<[number, number]> {
   const out: Array<[number, number]> = [];
   for (let x = r.x; x < r.x + r.w; x++) {
@@ -217,7 +220,8 @@ export function decorateLevel(l: Level): void {
     if (f.doorRooms.length >= doorCount) break;
     const r = l.rooms[ri]!;
     const cells = entranceCells(l, r);
-    if (!cells.length || cells.some(([x, y]) => doorCells.has(idx(x, y)) || protectedCell(x, y))) continue;
+    // a wide opening would render as a row of identical slabs: only seal narrow (1-2 cell) entrances
+    if (!cells.length || cells.length > MAX_DOOR_CELLS || cells.some(([x, y]) => doorCells.has(idx(x, y)) || protectedCell(x, y))) continue;
     const trial = new Set(doorCells);
     for (const [x, y] of cells) trial.add(idx(x, y));
     if (!stillConnected(l, trial, [...sealed, r])) continue;
