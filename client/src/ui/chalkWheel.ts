@@ -2,7 +2,7 @@
  * S21: Quick-select Chalk Wheel UI for the 4 wall marks (Safe, Danger, Verified, Question).
  * Designed for desktop (keybind), mobile touch (44px+ buttons), and controller focus navigation.
  */
-import type { ChalkKind } from "../world/chalkVisuals";
+import type { ChalkKind } from "@stratum/shared";
 import { h } from "./dom";
 
 export interface ChalkOption {

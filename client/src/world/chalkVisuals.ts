@@ -4,17 +4,8 @@
  * Zero per-frame Map-key copies; disposes all textures & geometries cleanly on floor swap.
  */
 import * as THREE from "three";
-
-export type ChalkKind = "safe" | "danger" | "verified" | "question";
-export interface ChalkMarkView {
-  id: string;
-  kind: ChalkKind;
-  x: number;
-  z: number;
-  /** Wall face index: 0 = +Z, 1 = -Z, 2 = +X, 3 = -X */
-  face: number;
-  by?: string;
-}
+import type { ChalkKind, ChalkMarkView } from "@stratum/shared";
+export type { ChalkKind, ChalkMarkView };
 
 const FACE_YAW: readonly number[] = [0, Math.PI, Math.PI / 2, -Math.PI / 2];
 const FACE_OFF: readonly [number, number][] = [
