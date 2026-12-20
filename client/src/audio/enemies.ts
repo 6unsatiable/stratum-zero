@@ -12,7 +12,7 @@ export interface Pressure { threat: number; chase: boolean; boss: boolean; boss2
 export const BOSS_R = 42, FOREMAN_R = 48;
 
 const IDLE: Record<string, [number, number]> = {
-  shadow_tall: [7, 14], eye_cluster: [5, 11], static_husk: [4, 9], mimic: [9, 18], whisperer: [5, 10], grinning_man: [8, 15], spiral_hound: [3, 6], foreman: [2.4, 2.8],
+  shadow_tall: [7, 14], eye_cluster: [5, 11], static_husk: [4, 9], mimic: [9, 18], whisperer: [5, 10], grinning_man: [8, 15], spiral_hound: [3, 6], foreman: [2.4, 2.8], occupant: [6, 12],
 };
 interface S { idle: number; alert: number; anim: string; x: number; z: number; step: number; chain: number; voice: number; seen: number }
 
@@ -25,6 +25,7 @@ export class EnemyAudio {
   private st = new Map<string, S>(); private frame = 0; private cd = 0; private foremanSaw = false;
   private out: Pressure = { threat: 0, chase: false, boss: false, boss2: false, foreman: false, bossHp01: 1 };
   private pos: [number, number, number] = [0, 0, 0];
+  private rel: [number, number, number] = [0, 0, 0];
 
   update(dt: number, ents: readonly AEnt[], px: number, pz: number, audio: AudioEngine): Pressure {
     this.frame++; this.cd -= dt;
@@ -44,8 +45,11 @@ export class EnemyAudio {
       const spd = Math.hypot(e.pos[0] - s.x, e.pos[2] - s.z) / Math.max(dt, 1e-3); s.x = e.pos[0]; s.z = e.pos[2];
       if (d < 30 && this.cd <= 0) {
         this.pos[0] = e.pos[0]; this.pos[1] = 1.2; this.pos[2] = e.pos[2];
-        const atk = (e.anim ?? "").includes("attack") && !s.anim.includes("attack");
+        const anim = e.anim ?? "";
+        const atk = anim.includes("attack") && !s.anim.includes("attack");
+        const tell = (anim.includes("tell") || anim.includes("windup")) && !(s.anim.includes("tell") || s.anim.includes("windup"));
         if (atk) { audio.enemy(e.archetype, "attack", this.pos); this.cd = 0.3; }
+        else if (tell) { audio.enemy(e.archetype, "alert", this.pos); this.cd = 0.25; }
         else if (al >= 0.5 && s.alert < 0.5) { if (!fore) audio.silence(0.9, 4); audio.enemy(e.archetype, "alert", this.pos); this.cd = 0.3; s.idle = 2; }
         else {
           s.idle -= dt * (1 + al);
@@ -55,9 +59,9 @@ export class EnemyAudio {
           s.step -= dt;
           if (s.step <= 0) { s.step = 0.3 + clamp(d / 40) * 0.5; this.pos[1] = 0.1; audio.playAt(this.pos, "thud"); }
           s.chain -= dt; // chain volume scales ~1/dist: closer = louder, more frequent
-          if (s.chain <= 0) { s.chain = 1.2 + clamp(d / 30) * 3; audio.playHallucination("chain", [e.pos[0] - px, 0.6, e.pos[2] - pz], 0.9, 500 + 300 * (1 - clamp(d / 30))); }
+          if (s.chain <= 0) { s.chain = 1.2 + clamp(d / 30) * 3; this.rel[0] = e.pos[0] - px; this.rel[1] = 0.6; this.rel[2] = e.pos[2] - pz; audio.playHallucination("chain", this.rel, 0.9, 500 + 300 * (1 - clamp(d / 30))); }
         }
-        if (e.archetype === "mimic" && d < 12 && !(e.anim ?? "").includes("attack")) { s.voice -= dt; if (s.voice <= 0) { s.voice = 7 + Math.random() * 8; audio.playHallucination("reverse_voice", [e.pos[0] - px, 1.5, e.pos[2] - pz], 1, 1100); } }
+        if (e.archetype === "mimic" && d < 12 && !anim.includes("attack")) { s.voice -= dt; if (s.voice <= 0) { s.voice = 7 + Math.random() * 8; this.rel[0] = e.pos[0] - px; this.rel[1] = 1.5; this.rel[2] = e.pos[2] - pz; audio.playHallucination("reverse_voice", this.rel, 1, 1100); } }
       }
       s.alert = al; s.anim = e.anim ?? "";
     }
