@@ -412,6 +412,7 @@ export class EntityRenderer {
   private lightPool: Array<{ pos: THREE.Vector3; color: number; intensity: number; dist: number; id: string }> = [];
   private lightCount = 0;
   private zeroCam = new THREE.Vector3();
+  private deadIds: string[] = [];
   private pushLight(x: number, y: number, z: number, color: number, intensity: number, dist: number, id: string) {
     let s = this.lightPool[this.lightCount];
     if (!s) { s = { pos: new THREE.Vector3(x, y, z), color, intensity, dist, id }; this.lightPool.push(s); }
@@ -602,7 +603,9 @@ export class EntityRenderer {
       // sprite
       this.updateSprite(v, e, spec, dt, age, yawToCam, cam, watched, beamReveal(cam, fwd, e.pos));
     }
-    for (const id of [...this.ents.keys()]) if (!seen.has(id)) { const v = this.ents.get(id)!; this.removeEntity(id, v.scope === "private" && v.lastPos != null && HALLUCINATIONS.has(v.kind === "sprite" ? v.arch : "whisperer")); }
+    this.deadIds.length = 0;
+    for (const id of this.ents.keys()) if (!seen.has(id)) this.deadIds.push(id);
+    for (let i = 0; i < this.deadIds.length; i++) { const id = this.deadIds[i]!; const v = this.ents.get(id)!; this.removeEntity(id, v.scope === "private" && v.lastPos != null && HALLUCINATIONS.has(v.kind === "sprite" ? v.arch : "whisperer")); }
     inkState.edge += (this.lock - inkState.edge) * Math.min(1, dt * (this.lock > inkState.edge ? 3 : 1.2)); this.lock = 0;
     this.updateNotes(dt);
     this.updateGhosts(dt, cam);
@@ -1073,7 +1076,9 @@ export class EntityRenderer {
       }
       if (iv.kind === "crate" && !iv.fake) v.group.rotation.y = (v.seed % 6.28) * 0.1;
     }
-    for (const id of [...this.items.keys()]) if (!seen.has(id)) this.removeItem(id);
+    this.deadIds.length = 0;
+    for (const id of this.items.keys()) if (!seen.has(id)) this.deadIds.push(id);
+    for (let i = 0; i < this.deadIds.length; i++) this.removeItem(this.deadIds[i]!);
   }
   private removeItem(id: string) {
     const v = this.items.get(id); if (!v) return;
