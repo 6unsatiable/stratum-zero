@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- **Floor Rule Cards** (`shared/floorRules.ts`, `shared/floorRules.test.ts`, `shared/index.ts`): 7 bounded, deterministic `mulberry32`-seeded floor modifiers (`Steady Lamps`, `Echoing Shaft`, `Rich Seam`, `Damp Quiet`, `Heavy Air`, `Calm Drift`, `Cold Brass`); Floor 1 stays baseline for onboarding.
+
 ## [0.10.2] - 2026-12-20
 
 ### Added
@@ -15,7 +20,6 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
 ### Changed (render scale)
 - Default render scale is now 60% (was 42%) for sharper visuals out of the box. Players who already saved a Render scale keep their setting; the adaptive frame-time governor still lowers resolution on slow devices.
-
 
 ## [0.10.1] - 2026-12-20
 
