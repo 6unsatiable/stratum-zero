@@ -1,4 +1,4 @@
-import { isPrivateVoiceText } from "../ui/twoRoomsNote";
+import { privateVoiceReaction } from "../ui/twoRoomsNote";
 import { TwoRoomsVisual } from "../world/twoRoomsVisual";
 import { PointerLock } from "../engine/pointerLock";
 import * as THREE from "three";
@@ -158,6 +158,7 @@ export class Game {
   private selfAvatar: Avatar | null = null;
   private fm: FloorMesh | null = null;
   private twoRooms: TwoRoomsVisual | null = null;
+  private lastClaspAt = -1e9;
   private level: Level | null = null;
   private pred: Prediction | null = null;
   private avatars = new Map<string, Avatar>();
@@ -639,7 +640,17 @@ export class Game {
       case "notice":
         if (this.pause.visible && /^(Pause limit|You can pause again|You can't pause)/.test(m.text)) this.pause.note(m.text); // the menu covers the HUD toasts
         if (this.inv.isOpen && /pack|toolbar|slot|stack|split|count|already|nothing|changed/i.test(m.text)) this.inv.setNote(m.text);
-        if (this.mode === "run" && isPrivateVoiceText(m.text)) this.audio.playHallucination("whisper", [-1.2, 0.4, -1.2], 0.9, 1400); // SOUL B5 tell: the voice has a fingerprint
+        if (this.mode === "run") {
+          const pv = privateVoiceReaction(m.text, prefs.data.scare as ScarePref);
+          if (pv) {
+            if (!pv.show) break;
+            if (pv.playTell) this.audio.playHallucination("whisper", [-1.2, 0.4, -1.2], 0.9, 1400); // SOUL B5 S07 fingerprint
+            if (pv.playChime) this.audio.tuningFork();
+            if (pv.caption) this.shell.captionHallu("whisper", [-1.2, 0.4, -1.2], pv.caption);
+            this.hud.notice(m.text, pv.tone);
+            break;
+          }
+        }
         if (this.mode === "run" || this.mode === "ended") this.hud.notice(m.text, /down|died|dead|collapse|bleed|empty|spent|snaps|locked|gas|flood/i.test(m.text) ? "warn" : "info");
         else { this.lobby.setError(m.text); if (this.shell.screens.isActive && !this.autoStart) void this.shell.screens.reveal(300); }
         break;
@@ -809,14 +820,35 @@ export class Game {
   debugPatch: ((s: Snap) => void) | null = null;
   injectMsg(m: ServerMsg) { this.onMsg(m); }
 
-  /** SOUL B2: (re)mount the per-viewer Two Rooms facade for this floor; the captions/tell are owner-only by construction. */
+  /** SOUL B2: (re)mount the per-viewer Two Rooms facade for this floor; captions/tells are owner-only and respect Scares Soft/Off. */
   private mountTwoRooms() {
     this.twoRooms?.dispose(); if (this.twoRooms) this.scene.remove(this.twoRooms.group);
-    this.twoRooms = new TwoRoomsVisual((e, facade) => {
+    this.twoRooms = new TwoRoomsVisual((e, facade, pos) => {
+      const scare = prefs.data.scare as ScarePref;
+      if (scare === 2) return;
+      const at: Vec3 = pos ?? [this.camera.position.x, 0.8, this.camera.position.z];
+      const rel: Vec3 = [at[0] - this.camera.position.x, 0.2, at[2] - this.camera.position.z];
       if (e === "appear") {
-        this.hud.notice(facade === "collapsed_tunnel" ? TWO_ROOMS_COPY.banterB : TWO_ROOMS_COPY.banterA, "info");
-        if (facade === "collapsed_tunnel") this.audio.playAt([this.camera.position.x, 0, this.camera.position.z], "thud");
-      } else { this.hud.notice(TWO_ROOMS_COPY.checkResolved, "info"); this.audio.playAt([this.camera.position.x, 0, this.camera.position.z], "creak"); }
+        const solo = this.lobbyPlayers.length <= 1;
+        const text = solo ? TWO_ROOMS_COPY.wrenSoloNotebook : (facade === "collapsed_tunnel" ? TWO_ROOMS_COPY.banterB : TWO_ROOMS_COPY.banterA);
+        this.hud.notice(text, "info");
+        if (facade === "collapsed_tunnel" && scare === 0) {
+          this.audio.playAt(at, "thud");
+          this.shell.captionHallu("knock", rel, "stone shifts in the drift");
+        }
+      } else if (e === "bump") {
+        const text = facade === "open_hall" ? TWO_ROOMS_COPY.bumpNotice : "Your boot passes straight through the rubble.";
+        this.hud.notice(text, "info");
+        if (scare === 0) this.audio.playHallucination(facade === "open_hall" ? "knock" : "scratch", rel, 0.88, 420);
+        if (facade === "collapsed_tunnel") this.entities.dissolve(at, "graphite", 18);
+        this.shell.captionHallu("knock", rel, facade === "open_hall" ? "dull thud against stone" : "dust shifts where stone looked solid");
+      } else {
+        const byClasp = performance.now() - this.lastClaspAt < 2500;
+        this.hud.notice(byClasp ? TWO_ROOMS_COPY.claspResolved : TWO_ROOMS_COPY.checkResolved, "good");
+        this.audio.playAt(at, "creak");
+        this.entities.dissolve(at, "chalk", 28);
+        this.shell.captionHallu("whisper", rel, "the dust settles");
+      }
     });
     this.scene.add(this.twoRooms.group);
   }
@@ -840,7 +872,8 @@ export class Game {
     this.barricades.clear();
     for (const it of s.items) if (isBlockerKind(it.kind)) { const [cx, cy] = worldToCell(it.pos[0], it.pos[2]); this.barricades.add(cy * lw + cx); }
     this.noteFuses(s);
-    this.twoRooms?.sync(s.ghostFeatures);
+    this.twoRooms?.sync(s.ghostFeatures, prefs.data.scare as ScarePref);
+    this.twoRooms?.checkBump(s.self.pos[0], s.self.pos[2], performance.now(), prefs.data.scare as ScarePref);
     if (s.self.stamina <= 0) { if (!this.exhausted) this.audio.breath(0.8); this.exhausted = true; } else if (s.self.stamina >= 25) this.exhausted = false;
     if (prev && s.self.hp < prev.hp - 0.5 && prev.state === "alive") { /* hurt handled by fx; this covers silent bleed */ }
     if (performance.now() > this.selUntil || s.self.sel === this.selLocal) { this.selLocal = s.self.sel; }
@@ -992,7 +1025,7 @@ export class Game {
     else if (m.kind === "foreman_roar") soul.emit({ k: "foreman_roar" });
     else if (m.kind === "mon_death") soul.emit({ k: "kill" });
     else if (m.kind === "radio" && isRadioId(m.text)) soul.emit({ k: "radio", id: m.text });
-    else if (m.kind === "flash" && m.text === "clasp") soul.emit({ k: "clasp" });
+    else if (m.kind === "flash" && m.text === "clasp") { this.lastClaspAt = performance.now(); soul.emit({ k: "clasp" }); }
     else if (m.kind === "grounded") soul.emit({ k: "grounded" });
     else if (m.kind === "settling") soul.emit({ k: "settling" });
     else if (m.kind === "near_miss") { soul.emit({ k: "near_miss" }); juice.nearMissSlow(0.25); }
