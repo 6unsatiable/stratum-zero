@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- **SOUL B5 Voices that lie** (`shared/privateVoice.ts`, `shared/index.ts`, `server/systems/splitReality.ts`, `server/test/privateVoiceLeak.ts`): owner-only `tryEmitPrivateVoice` / `resolvePrivateVoice` gated by lucidity `40..70`, Scares Full/Soft/Off, 150 s per-player cooldown, blocked windows, `+6` lucidity `"Caught it"` resolution, deep-floor (9+) Dispatch miscount helper, and dedicated leak test.
+
 ## [0.9.2] - 2026-12-20
 
 ### Added
