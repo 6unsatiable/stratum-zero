@@ -29,6 +29,8 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
 ### Fixed
 - **Mobile `.ob-t` objective chip clipping & `e2e/squad-a2.mjs` rewrite (`gemini/fix-squad-a2-obt`)** (`client/src/ui/screens.css`, `e2e/squad-a2.mjs`): gave `.objective` full width on portrait phones (`<= 1/1`) and stacked `.collapse` / `.pack` / `.roster` cleanly below so `"Find the breaker fuses"` (`.ob-t`) never clips at `360`/`390 px`; rewrote `e2e/squad-a2.mjs` on real `e2e/lib.mjs` helpers (`startStack`, `newPage`, `openGame`, `skipTitle`, `waitFor`, `check`, `S.T`) with `360`/`390`/`844` overlap & `.ob-t` clipping checks.
+### Added
+- **Living hub fixtures & 3 secrets (SOUL_PLAN S24)** (`client/src/ui/campWings.ts`): added interactive **Lamp Board**, **Log Radio**, and **Notebook Desk** cards inside the Surface Camp panel with `44 px` mobile tap targets, `:focus-visible` amber rings, Tone Bible-safe rotating notes, `aria-live` readout, and 3 discoverable secrets (`c_hub_lamp`, `c_hub_radio`, `c_hub_desk`) awarded via `journal.award()`.
 
 ## [0.11.3] - 2026-12-20
 
