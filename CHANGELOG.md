@@ -8,7 +8,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ## Unreleased
 
 ### Added
-- **Opening Beat (first 3 minutes)** (`shared/openingBeat.ts`, `shared/index.ts`, `client/src/ui/openingBeat.ts`, `client/test/openingBeat.ts`): 5 concise, Tone Bible-compliant premise beats triggered by player progress (lamp, first haul, sound, Reality Check, lift).
+- **Opening Beat (first 3 minutes, wired live)** (`shared/openingBeat.ts`, `shared/index.ts`, `client/src/ui/openingBeat.ts`, `client/src/game/game.ts`, `client/test/openingBeat.ts`): 5 concise, Tone Bible-compliant premise beats triggered live by player progress (lamp, first haul, sound, Reality Check, lift), auto-hidden during pause/inventory/scare windows.
 
 ## [0.10.2] - 2026-12-20
 
