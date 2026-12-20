@@ -22,6 +22,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - **Smoothness budget H.1 — zero-alloc dynamic light pool** (`client/src/world/entityVisuals.ts`): eliminated per-frame `Vector3`, wrapper-object, and `.map().sort().slice().map()` allocations in `EntityVisuals` Foreman/flare lighting path using a reusable `lightPool` + linear 2-minimum scan.
 - **Smoothness budget H.1 — zero-alloc `MirrorRig.update()`** (`client/src/world/characterMesh.ts`): reused `wp` `Vector3` and iterated `this.tracked` directly without `[...this.tracked]` array copies every frame (deferred cleanup via `stale`).
 - **Smoothness budget H.1 — zero-alloc Map cleanup sweeps** (`client/src/world/entityVisuals.ts`, `client/src/world/featureVisuals.ts`): replaced per-frame `[...this.ents.keys()]` / `[...this.items.keys()]` copies with reusable `deadIds` scratch arrays.
+- **Pacing curve H.3 — clamp finale `applyBeatTuning` loot multiplier** (`shared/pacingCurve.ts`, `shared/pacingCurve.test.ts`, `shared/package.json`): clamped floor 12 beat `lootMult` (`x1.2`) to `LOOT_MULT_CAP = 4.5` so finale runs cannot exceed the economy cap, and added `pacingCurve.test.ts`.
 
 ### Fixed
 - **Event rooms never block the exit** (`server/rooms/GameRoom.ts`): an event room could be placed in or beside the exit room, and its interact prompt outranked the exit prompt, so E ran the event instead of the elevator (found by the playthrough soak at floor 8). Event rooms now skip the exit room and rooms within 10 m of it, or the floor has no event.
