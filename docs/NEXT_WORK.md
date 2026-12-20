@@ -18,3 +18,14 @@ Play a full run solo and with 2 clients (desktop + phone), write the 10 worst mo
 
 ## E. Fun multipliers (when A-C are moving)
 Daily/weekly challenges with leaderboards, cosmetic unlocks from achievements, shareable run recap card, squad roles with unique tools, spectate/ghost for dead players, more biomes/monsters/apex fights with distinct counterplay, secret rooms, lore threads across floors, seasonal mutators.
+
+## F. WIRING BACKLOG (highest value: players cannot see helpers that nothing calls; do these BEFORE new helper modules)
+Wire into the live game with server authority, tests, leak/pause/Scares checks, and a visible in-game result:
+1. Event rooms (Sealed Vault, Collapsed Cart, Radio Room): level placement via shared/features.ts (seeded, reachability sweeps, no layout-hash change for existing seeds unless intended), interactions on the server, once-per-room reward guard + cap.
+2. Two Rooms (B2) and Voices that lie (B5): triggers (tryStartTwoRooms, tryEmitPrivateVoice, resolve*), pause-safe clocks (pause.gameNow()), owner-only streams, Scares gating, 2-client e2e proving the non-owner sees nothing.
+3. Opening beat (first 3 minutes), floor rules (floor rule cards), trader/bench depth (midrunDepth: weapon wear, discounts, hub upgrades), loot multiplier cap (~4-5x) + test:balance.
+4. Memorial/echoes: make sure dead squads actually get recorded on wipes and show in the hub; Roll Call/Extra Miner/False Exit triggers.
+5. Controller support (0.11.0): rebase on the deploy tip and release.
+
+## G. New ideas once F is done
+Spectate/ghost for dead players, daily/weekly challenge with a leaderboard, cosmetics from achievements, squad roles with unique tools, more biomes/monsters/apex fights with counterplay, secret rooms and lore threads, seasonal mutators, accessibility pass (text size, colour-blind safe palettes, subtitles for all sounds incl. Wren's voice), low-end phone performance pass, tutorial polish.
