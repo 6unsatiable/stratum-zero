@@ -46,7 +46,10 @@ export function installFeedback() {
       floatText(env, String(Math.round(m.value!)), [pos[0], pos[1] + 0.3, pos[2]], crit ? "crit" : "dmg");
       lastHit.x = pos[0]; lastHit.z = pos[2]; lastHit.at = performance.now();
     }
-    if (own && !barricade) { // hit-confirm: only the player's own strikes
+    if (own && barricade) {
+      env.trauma(0.1 * k);
+      haptic("hit");
+    } else if (own && !barricade) { // hit-confirm: only the player's own strikes
       juice.hitstop(crit ? 0.09 : 0.065); juice.kick(env, 2, 120);
       env.trauma(0.18 * k * (crit ? 1.5 : 1));
       haptic(crit ? "crit" : "hit");
@@ -65,7 +68,12 @@ export function installFeedback() {
     if (pos) { env.entities.dissolve(pos, m.text === "graphite" ? "graphite" : "chalk", 36); env.audio.playFx("dust_pop", pos); env.noteDissolve(); }
   });
   registerFx("swing", ({ d, pos, env }) => { if (d > 1.4 && pos) env.audio.weapon("pickaxe", "swing", pos); });
-  registerFx("gunshot", ({ m, d, pos, env }) => { if (d > 1.6 && pos) env.audio.weapon(m.text ?? "rusty_revolver", "fire", pos); });
+  registerFx("gunshot", ({ m, d, pos, env }) => {
+    if (d > 1.6 && pos) env.audio.weapon(m.text ?? "rusty_revolver", "fire", pos);
+    if (pos) env.entities.dissolve(pos, "spark", d < 2 ? 6 : 4);
+    if (d < 1.6) { env.trauma(0.24 * juice.intensity()); haptic("hit"); }
+    else if (d < 12) env.trauma(0.08 * juice.intensity());
+  });
   registerFx("static_shriek", ({ m, pos, d, env }) => {
     if (m.text === "pulse_tell") { // the apex's wind-up: a sound and a lamp tick, no screen flash (the burst only reaches players in its line of sight)
       env.audio.playFx("static_shriek", pos); if (d < 24) { env.renderer.lamp.flicker(0.5); env.trauma(0.12); }
@@ -73,11 +81,12 @@ export function installFeedback() {
     }
     env.audio.playFx("static_shriek", pos); env.hud.flash("#dce8ff", 360); env.renderer.flashScreen(0.55, "#dce8ff"); env.renderer.lamp.flicker(1.2); env.trauma(0.65);
   });
-  registerFx("flash", ({ m, pos, env }) => {
+  registerFx("flash", ({ m, pos, d, env }) => {
     if (m.text?.startsWith("ping:") && pos) env.addPing(m.text.slice(5), pos);
-    else if (m.text === "elevator_power") { env.audio.playFx("banked", pos); env.renderer.lamp.flicker(0.5); env.hud.flash("#ffd68a", 300); }
-    else if (m.text === "pills") { env.audio.playFx("revive", pos); env.hud.flash("#cfe8ff", 260); }
-    else if (m.text === "mimic_unmask") { if (pos) env.entities.dissolve(pos, "graphite", 30); env.audio.playFx("static_shriek", pos); env.renderer.flashScreen(0.4, "#ffffff"); }
+    else if (m.text === "elevator_power") { env.audio.playFx("banked", pos); env.renderer.lamp.flicker(0.5); env.hud.flash("#ffd68a", 300); env.hud.notice("Elevator powered", "good"); if (d < 18) haptic("crit"); }
+    else if (m.text === "clasp") { env.audio.playFx("revive", pos); if (d < 4) { env.hud.flash("#ffd98a", 320); haptic("pickup"); env.hud.notice("Hands clasped — steady nerve", "good"); } }
+    else if (m.text === "pills") { env.audio.playFx("revive", pos); env.hud.flash("#cfe8ff", 260); if (d < 2) { haptic("pickup"); env.hud.notice("Steadied", "good"); } }
+    else if (m.text === "mimic_unmask") { if (pos) env.entities.dissolve(pos, "graphite", 30); env.audio.playFx("static_shriek", pos); env.renderer.flashScreen(0.4, "#dce8ff"); }
     else env.audio.playFx("flash", pos);
   });
   registerFx("pickup", ({ m, pos, d, env }) => {
@@ -86,10 +95,11 @@ export function installFeedback() {
     if (pos && (m.value ?? 0) > 0 && d < 3) pickupCombo(env, pos, m.value!);
     if (m.text) env.hud.notice(`+ ${m.text}${m.value ? ` (${money(m.value)})` : ""}`, "good");
   });
-  registerFx("drop", ({ m, pos, env }) => {
+  registerFx("drop", ({ m, pos, d, env }) => {
     if (!pos) return;
     env.audio.playFx("drop", pos);
     env.entities.dissolve(pos, "graphite", 5);
+    if (d < 1.8) haptic("pickup");
     // my own toss starts at my hand; a teammate's at their body
     const o = m.text ? env.tossOrigin(pos) : null;
     if (o) env.entities.registerToss(pos, o);
@@ -111,17 +121,18 @@ export function installFeedback() {
       env.hud.notice(`LAST STAND (${label})`, "warn");
       return;
     }
-    if (d < 1.5) { env.hud.flash("#bfe8ff", 400); env.hud.notice(m.text === "healed" ? "Healed" : "Back on your feet", "good"); }
+    if (d < 1.5) { env.hud.flash("#bfe8ff", 400); haptic("pickup"); env.hud.notice(m.text === "healed" ? "Healed" : "Back on your feet", "good"); }
   });
   registerFx("flare_burst", ({ pos, d, env }) => {
     if (!pos) return;
     env.entities.dissolve(pos, "spark", 44); env.audio.playFx("flare_burst", pos);
-    if (d < 9) { env.hud.flash("#ff9a40", 260); env.renderer.flashScreen(0.35, "#ffb060"); }
+    if (d < 9) { env.hud.flash("#ff9a40", 260); env.renderer.flashScreen(0.35, "#ffb060"); env.trauma((d < 5 ? 0.2 : 0.08) * juice.intensity()); }
+    if (d < 5) haptic("hit");
   });
   registerFx("break_barricade", ({ pos, d, env }) => {
     env.audio.playFx("break_barricade", pos); if (pos) env.entities.dissolve(pos, "graphite", 40); env.trauma(d < 8 ? 0.4 : 0.15);
   });
-  registerFx("banked", ({ m, pos, env }) => { env.audio.playFx("banked", pos); env.hud.flash("#ffe08a", 300); if (m.text) env.hud.notice(m.text, "good"); });
+  registerFx("banked", ({ m, pos, env }) => { env.audio.playFx("banked", pos); env.hud.flash("#ffe08a", 300); haptic("pickup"); if (m.text) env.hud.notice(m.text, "good"); });
   registerFx("foreman_roar", ({ pos, env }) => {
     env.audio.playFx("foreman_roar", pos); env.roar(2.4); env.trauma(1); env.renderer.lamp.flicker(2.2); env.hud.flash("#7a1008", 600); env.renderer.flashScreen(0.5, "#601008");
     env.hud.notice("THE FOREMAN HAS ARRIVED", "warn");

@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Changed
+- **Per-verb feel pass (`gemini/feel-pass`)** (`client/src/fx/feedback.ts`, `docs/KNOWN_ISSUES.md`): audited all 13 verbs and added missing player-facing feedback — barricade strike haptic/trauma, gunshot spark puff + trauma + haptic, `flare_burst` trauma + haptic, `pills` `"Steadied"` notice + haptic, own `drop` haptic, standard `revive` haptic, dedicated `clasp` handler (warm `#ffd98a` flash, chime, haptic, `"Hands clasped — steady nerve"` notice), `elevator_power` notice + haptic, `banked` haptic, and softened `mimic_unmask` flash (`#dce8ff`). Logged one-line verdict per verb in `docs/KNOWN_ISSUES.md`.
+
 ## [0.11.2] - 2026-12-20
 
 ### Added
