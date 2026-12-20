@@ -3,6 +3,20 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.10.0",
+    "date": "2026-12-20",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**SOUL B1 Echoes persistence & Hub Memorial Wall** (shared/protocol.ts, server/accounts/store.ts, server/accounts/service.ts, server/rooms/GameRoom.ts, client/src/game/meta.ts, client/src/ui/lobby.ts, server/test/echoPersistence.ts): persisted meta.echoes with strict sanitizeEchoes corruption repair, 14-day TTL expiry, ECHO_MAX_VALUE = 180 cap, guest isolation, death recording on killPlayer, and live brass-plate memorialWallPanel in the Surface Hub for signed-in accounts.",
+          "**SOUL B2 Two Rooms reality-split** (shared/twoRooms.ts, shared/protocol.ts, server/systems/splitReality.ts, server/rooms/GameRoom.ts, client/src/ui/twoRoomsNote.ts, client/test/soulB2TwoRooms.ts, server/test/twoRoomsLeak.ts): floor 4+ eligibility gates (once/run, lucidity >= 30, 20 s blocked cooldown, Scares Off excluded), strictly per-viewer private ghostFeatures facades (collapsed_tunnel vs open_hall), Reality Check ~3 s reveal, Clasp dual resolve, solo fallback copy, and dedicated leak test.",
+          "**SOUL B5 Voices that lie** (shared/privateVoice.ts, shared/index.ts, server/systems/splitReality.ts, server/test/privateVoiceLeak.ts): owner-only tryEmitPrivateVoice / resolvePrivateVoice gated by lucidity 40..70, Scares Full/Soft/Off, 150 s per-player cooldown, blocked windows, +6 lucidity \"Caught it\" resolution, deep-floor (9+) Dispatch miscount helper, and dedicated leak test."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.2",
     "date": "2026-12-20",
     "sections": [

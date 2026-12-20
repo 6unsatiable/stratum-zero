@@ -1,7 +1,8 @@
 import {
   CELL_SIZE, ITEMS, isWalkable, LOOT_IDS, REALITY_CHECK_RANGE, REALITY_VERIFY_LUCIDITY, REALITY_VERIFY_WINDOW_MS, TICK_MS, TRUTH, worldToCell,
   assignTwoRoomsFacades, canTriggerTwoRooms, facadeForViewer, resolveTwoRoomsCheck, resolveTwoRoomsClasp,
-  type GhostFeature, type ItemView, type TwoRoomsAssignment, type Vec3,
+  PRIVATE_VOICE_CAUGHT_LUCIDITY, canFirePrivateVoice, pickPrivateVoice,
+  type GhostFeature, type ItemView, type PrivateVoiceLine, type PrivateVoiceScareMode, type TwoRoomsAssignment, type Vec3,
 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { round2, type Player, type SnapshotEntity, type WorldItem } from "../rooms/state";
@@ -33,10 +34,12 @@ export class SplitReality {
   private contagionTick = 0;
   private twoRooms: TwoRoomsAssignment | null = null;
   private twoRoomsTriggeredThisRun = false;
+  private privateVoiceLastMs = new Map<string, number>();
+  private activePrivateVoice = new Map<string, PrivateVoiceLine>();
 
   constructor(private readonly room: GameRoom) {}
 
-  reset(): void { this.fakes.clear(); this.contagionTick = 0; this.twoRooms = null; }
+  reset(): void { this.fakes.clear(); this.contagionTick = 0; this.twoRooms = null; this.privateVoiceLastMs.clear(); this.activePrivateVoice.clear(); }
   resetRun(): void { this.reset(); this.twoRoomsTriggeredThisRun = false; }
 
   // ───────────── SOUL B2: Two Rooms (strictly per-viewer visual facade) ─────────────
@@ -87,6 +90,41 @@ export class SplitReality {
   resolveTwoRoomsClasp(a: Player, b: Player): void {
     if (!this.twoRooms) return;
     resolveTwoRoomsClasp(this.twoRooms, a.id, b.id);
+  }
+
+  // ───────────── SOUL B5: Voices that lie (owner-only, never broadcast) ─────────────
+  tryEmitPrivateVoice(
+    viewer: Player,
+    scareMode: PrivateVoiceScareMode,
+    nowMs: number,
+    inBlockedWindow: boolean,
+    seed: number,
+    name?: string
+  ): PrivateVoiceLine | null {
+    const lastMs = this.privateVoiceLastMs.get(viewer.id);
+    const secondsSinceLast = lastMs === undefined ? Infinity : (nowMs - lastMs) / 1000;
+    if (!canFirePrivateVoice({ lucidity: viewer.lucidity, scareMode, secondsSinceLast, inBlockedWindow })) {
+      return null;
+    }
+    const line = pickPrivateVoice(scareMode, seed, name);
+    if (!line) return null;
+    this.privateVoiceLastMs.set(viewer.id, nowMs);
+    this.activePrivateVoice.set(viewer.id, line);
+    // Strictly owner-only delivery via room.notice (never broadcast).
+    this.room.notice(viewer, line.text);
+    return line;
+  }
+
+  /** Resolving an active private voice pays +lucidity and a "Caught it" notice to the owner only. */
+  resolvePrivateVoice(viewer: Player): boolean {
+    const active = this.activePrivateVoice.get(viewer.id);
+    if (!active) return false;
+    this.activePrivateVoice.delete(viewer.id);
+    if (active.kind === "lie") {
+      this.room.lucidity.restore(viewer, PRIVATE_VOICE_CAUGHT_LUCIDITY);
+      this.room.notice(viewer, "Caught it.");
+    }
+    return true;
   }
 
   // ───────────── Outbound private channel ─────────────

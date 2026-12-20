@@ -35,3 +35,4 @@ export * from "./echoes";
 export * from "./rollCall";
 export * from "./edge";
 export * from "./twoRooms";
+export * from "./privateVoice";
