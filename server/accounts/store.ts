@@ -32,7 +32,16 @@ export interface RunSave {
   cards?: string[]; tier?: number; mutators?: string[];
   /** Fraction (0..1) of the floor's collapse timer still left when the run was last saved. Resume keeps it (no timer reset by leaving and coming back). */
   collapseLeft?: number;
+  /** C1: floor number (1..999) on which Solo Second-Wind was spent; restored on resume so abandon->resume cannot re-arm it. */
+  secondWindUsedFloor?: number;
   savedAt: number;
+}
+
+/** Sanitise persisted secondWindUsedFloor: finite integer 1..999, else undefined. Never throws. */
+export function sanitizeSecondWindFloor(raw: unknown): number | undefined {
+  if (typeof raw !== "number" || !Number.isFinite(raw) || !Number.isInteger(raw)) return undefined;
+  if (raw < 1 || raw > 999) return undefined;
+  return raw;
 }
 
 export interface Account {

@@ -1,7 +1,7 @@
 import { UPGRADES, sanitizeCharacterConfig, MAX_LUCIDITY, applyRunResult, pruneEchoes, type CharacterConfig, type EchoRecord, type InventorySlot, type RunMode, type RunStats, type ServerMsg } from "@stratum/shared";
 import { applyProgression, progressionFields, traitAllowed } from "./progression";
 import {
-  AccountStore, emptyMeta, getStore, hashPassword, newAccountKey, sanitizeEchoes, sha256, verifyPassword,
+  AccountStore, emptyMeta, getStore, hashPassword, newAccountKey, sanitizeEchoes, sanitizeSecondWindFloor, sha256, verifyPassword,
   type Account, type AccountMeta, type RunSave,
 } from "./store";
 import type { Player } from "../rooms/state";
@@ -106,7 +106,8 @@ export class AccountService {
     const a = this.store.get(p.accountId);
     if (!a) return;
     const copy = (l: InventorySlot[]) => l.map((s) => (s.value === undefined ? { itemId: s.itemId, count: s.count } : { itemId: s.itemId, count: s.count, value: s.value }));
-    a.run = { runId, runSeed, floor, mode, dailyId, hp: Math.round(p.hp), lucidity: Math.round(p.lucidity), hotbar: copy(p.hotbar), pack: copy(p.pack), banked: p.banked, carried, cards: cards.length ? [...cards] : undefined, tier: tier || undefined, mutators: mutators.length ? [...mutators] : undefined, collapseLeft: collapseLeft < 1 ? Math.round(Math.max(0, collapseLeft) * 1000) / 1000 : undefined, savedAt: Date.now() };
+    const swf = sanitizeSecondWindFloor(p.secondWindUsedFloor);
+    a.run = { runId, runSeed, floor, mode, dailyId, hp: Math.round(p.hp), lucidity: Math.round(p.lucidity), hotbar: copy(p.hotbar), pack: copy(p.pack), banked: p.banked, carried, cards: cards.length ? [...cards] : undefined, tier: tier || undefined, mutators: mutators.length ? [...mutators] : undefined, collapseLeft: collapseLeft < 1 ? Math.round(Math.max(0, collapseLeft) * 1000) / 1000 : undefined, ...(swf !== undefined ? { secondWindUsedFloor: swf } : {}), savedAt: Date.now() };
     this.store.touch();
   }
 
@@ -120,6 +121,7 @@ export class AccountService {
     p.hp = Math.min(p.maxHp, r.hp > 0 ? r.hp : 25);
     p.lucidity = Math.max(0, Math.min(MAX_LUCIDITY, r.lucidity));
     p.state = "alive"; p.bleedMs = 0;
+    p.secondWindUsedFloor = sanitizeSecondWindFloor(r.secondWindUsedFloor) ?? 0;
     return true;
   }
 

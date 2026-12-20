@@ -34,7 +34,7 @@ assert.equal(done.bonusCash, q1s.bonusCash);
 
 // 3. Chip render model
 assert.equal(renderQuotaChipModel(30, q1s).label, "QUOTA $30/$60");
-assert.equal(renderQuotaChipModel(60, q1s).label, `QUOTA MET +$${q1s.bonusCash}`);
+assert.equal(renderQuotaChipModel(60, q1s).label, "QUOTA MET");
 
 // 4. Solo Second-Wind safety rules
 assert.equal(canTriggerSoloSecondWind({ isSolo: true, usedThisFloor: false, wasAlive: true, hpAfterHit: 0 }), true);

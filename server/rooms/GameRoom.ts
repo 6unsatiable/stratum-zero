@@ -7,6 +7,8 @@ import {
   type ClientMsg, type MutatorFlags, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunMode, type RunPhase, type ServerMsg, type Vec3,
   inSafeZone, midrunSafeCells, packHasLoot, type ItemView, type Room, TRUTH,
   buildRollCall, edgeStatusForLucidity,
+  SOLO_SECOND_WIND_HP_FRAC, SOLO_SECOND_WIND_INVULN_S, SOLO_SECOND_WIND_LINE, SOLO_SECOND_WIND_LUCIDITY_MIN,
+  canTriggerSoloSecondWind,
 } from "@stratum/shared";
 import {
   EMPTY_SLOT, carriedValue, createPlayer, packCapFor, pingRange, resetPlayerForRun, round2, sprintCostMult, staminaRegenMult,
@@ -357,6 +359,7 @@ export class GameRoom {
     this.broadcastLobby();
   }
 
+  markSecondWindUsed(p: Player) { p.secondWindUsedFloor = this.floor; }
   private handleReturnHub() {
     if (this.phase !== "ended") return;
     this.phase = "hub";
@@ -612,6 +615,7 @@ export class GameRoom {
   // ───────────── Player health ─────────────
   damagePlayer(p: Player, dmg: number, fromX: number, fromZ: number, knock = 0) {
     if (p.state === "dead" || this.phase !== "run") return;
+    if (p.invulnUntilTick !== undefined && this.tick < p.invulnUntilTick) return;
     if (p.channel) cancelChannel(this, p, "Interrupted");
     if (p.state === "down") { this.killPlayer(p); return; }
     p.hp -= dmg;
@@ -634,6 +638,24 @@ export class GameRoom {
   }
 
   private downPlayer(p: Player) {
+    // Solo rule: only connected, non-dead players count (a duo with one disconnected/dead is still deliberate).
+    const activeCount = [...this.players.values()].filter((q) => q.connected && q.state !== "dead").length;
+    if (canTriggerSoloSecondWind({
+      isSolo: activeCount === 1,
+      usedThisFloor: p.secondWindUsedFloor === this.floor,
+      wasAlive: p.state === "alive",
+      hpAfterHit: p.hp,
+    })) {
+      p.secondWindUsedFloor = this.floor;
+      p.hp = Math.max(1, Math.round(p.maxHp * SOLO_SECOND_WIND_HP_FRAC));
+      p.lucidity = Math.max(p.lucidity, SOLO_SECOND_WIND_LUCIDITY_MIN);
+      p.bleedDotMs = 0;
+      p.status = [];
+      p.invulnUntilTick = this.tick + Math.ceil((SOLO_SECOND_WIND_INVULN_S * 1000) / TICK_MS);
+      this.fx(p, "revive", [p.x, 1, p.z], p.hp);
+      this.notice(p, SOLO_SECOND_WIND_LINE);
+      return;
+    }
     p.hp = 0; p.state = "down"; p.bleedMs = BLEED_OUT_MS; p.channel = null; p.pillsMs = 0;
     p.stats.downs++;
     p.inputQueue = [];

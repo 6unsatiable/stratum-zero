@@ -3,6 +3,25 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.10.2",
+    "date": "2026-12-20",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Per-floor salvage Quota & Solo Second-Wind (wired live)** (server/rooms/state.ts, server/rooms/GameRoom.ts, client/src/ui/hud.ts): live QUOTA $X/$Y / QUOTA MET chip in the HUD cash row, and solo-only once-per-floor Second-Wind stand-up (35% HP, >= 35 lucidity, 2.5 s invuln grace, grounded Wren line).",
+          "**Shareable Run Recap card & Tone Bible epitaphs** (shared/recapCard.ts, shared/index.ts, client/src/ui/recap.ts, client/test/recapShare.ts): deterministic epitaph picked from EPITAPHS on every extract/wipe/death recap plus a one-click Share Recap clipboard button with graceful fallback."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "**0.10.2 gate fixes** (server/rooms/state.ts, server/rooms/GameRoom.ts, server/rooms/testHooks.ts, server/accounts/store.ts, server/accounts/service.ts, client/src/ui/quotaChip.ts, client/src/ui/hud.ts, shared/constants.ts, server/package.json, server/test/secondWindGameRoom.ts): persisted secondWindUsedFloor in RunSave via checkpoint/restore with sanitizeSecondWindFloor (1..999 int, else unset; survives abandon→resume; auto re-arms on floor+1), solo rule counts connected non-dead players, clears bleedDotMs/status and enforces min lucidity on trigger, test hook hp value=0 bypasses Second Wind so wipe tests stay deterministic, honest \"QUOTA MET\" chip label tracking current floor carried, total LOOT_MULT_CAP = 4.5 clamped at the end of tuningFor() (covering endless base + Dread Cards + mutators), and wired secondWindGameRoom.ts, midrunDepth.test.ts, and recapShare.ts into package test scripts."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.10.1",
     "date": "2026-12-20",
     "sections": [

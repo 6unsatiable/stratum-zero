@@ -38,3 +38,5 @@ export * from "./twoRooms";
 export * from "./privateVoice";
 export * from "./floorQuota";
 export * from "./eventRooms";
+export * from "./recapCard";
+export * from "./midrunDepth";
