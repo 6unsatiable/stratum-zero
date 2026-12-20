@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- **Floor Rule Cards wired live (F.3)** (`server/rooms/GameRoom.ts`, `server/test/wireFloorRules.ts`, `server/package.json`, `shared/package.json`): `startFloor()` deterministically activates `pickFloorRule(runSeed, floor)` on floors >= 2 (floor 1 stays baseline), folds `noiseMult`/`lampDrainMult`/`lucidityDrainMult` cleanly into `mutatorFlags` after `startMutators` (never compounding), applies `lootMult` inside `room.tuning` clamped to `LOOT_MULT_CAP = 4.5`, and broadcasts the rule notice on entry.
+
 ## [0.11.0] - 2026-12-20
 
 ### Added
