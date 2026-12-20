@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- **Dread Cards x30** (`shared/constants.ts`, `shared/cards30.test.ts`): expanded `CARDS` from 9 to 30 balanced boon/price cards covering hazard shaping (`iron_lungs`, `dead_pump`, `dry_sump`, `second_bracing`), enemy mix (`pack_trail`, `grinning_ledger`, `silent_vein`), combat (`brittle_rock`, `soft_blows`, `glass_teeth`), and high-stakes greed (`gilded_dark`, `red_tally`, `rich_seam`). Verified across floors 1–12 with Tone Bible checks.
+
 ## [0.9.2] - 2026-12-20
 
 ### Added
