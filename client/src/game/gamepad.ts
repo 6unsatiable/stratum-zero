@@ -1,18 +1,62 @@
 import type { PadFrame } from "../engine/input";
+import {
+  PAD_BUTTONS,
+  applyDeadzone,
+  applyResponseCurve,
+  detectPadKind,
+  glyphForAction,
+  resolveSticks,
+  type PadAction,
+  type PadKind,
+} from "./padProfile";
 import { prefs } from "./prefs";
 
 /**
- * Basic Gamepad API support ("standard" mapping): sticks move/look, triggers act, buttons mirror the keyboard.
- *
- *   L stick move (push past 88% to sprint)   R stick look        RT primary   LT reality check (hold)
- *   A interact   X use item   Y headlamp   B crouch   LB/RB hotbar -/+   D-pad up ping   D-pad down hold: quick-chat wheel
- *   L3 sprint (hold)   Start pause   Back (hold) scoreboard
- * `frame()` feeds Input.poll(); `menu()` feeds the menu navigator (separate edge memory so the two never steal each other's presses).
+ * Full Gamepad API support ("standard" mapping + non-standard fallback):
+ *   Default: L stick move, R stick look (deadzone, squared curve, X/Y sens, invert Y),
+ *            RT primary, LT Reality Check, A interact/loot/revive, X lamp, Y use item,
+ *            B crouch/back, L3 sprint, R3 crouch, LB/RB hotbar -/+ (menus: switch tabs),
+ *            D-pad up ping, D-pad down inventory, D-pad right quick-chat,
+ *            Start pause, Back scoreboard.
+ * Supports Xbox, PlayStation (DualShock/DualSense), Switch Pro, and generic pads,
+ * hot-plug connect/disconnect, last-active multi-pad selection, visibility guard,
+ * haptic strength scaling, and automatic last-device tracking for prompt glyphs.
  */
-const B = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 } as const;
+const B = PAD_BUTTONS;
 
-export interface MenuPad { up: boolean; down: boolean; left: boolean; right: boolean; accept: boolean; back: boolean; start: boolean }
-export interface GameEdges { start: boolean; backHeld: boolean; chatHeld: boolean; chatStick: [number, number]; spectatePrev: boolean; spectateNext: boolean }
+export type InputDevice = "keyboard" | "mouse" | "touch" | "gamepad";
+
+export interface MenuPad {
+  up: boolean;
+  down: boolean;
+  left: boolean;
+  right: boolean;
+  accept: boolean;
+  back: boolean;
+  start: boolean;
+  tabPrev: boolean;
+  tabNext: boolean;
+  scrollUp: boolean;
+  scrollDown: boolean;
+}
+
+export interface GameEdges {
+  start: boolean;
+  backHeld: boolean;
+  chatHeld: boolean;
+  chatStick: [number, number];
+  spectatePrev: boolean;
+  spectateNext: boolean;
+  inventory?: boolean;
+}
+
+export interface PadDebugSnapshot {
+  connected: boolean;
+  id: string;
+  kind: PadKind;
+  axes: [number, number, number, number];
+  pressedButtons: number[];
+}
 
 export class Pad {
   /** current hotbar selection so LB/RB can step relative to it */
@@ -20,68 +64,184 @@ export class Pad {
   private lastGame = new Array<boolean>(17).fill(false);
   private lastMenu: Record<string, boolean> = {};
   private lastMenuAt: Record<string, number> = {};
+  private menuOnce: Record<number, boolean> = {};
   private t = performance.now();
   private lastGameEdge = new Array<boolean>(17).fill(false);
+  private lastActiveIndex = -1;
   connected = false;
+  lastDevice: InputDevice = "keyboard";
   private onConnect: Array<(name: string | null) => void> = [];
+  private onDevice: Array<(dev: InputDevice, kind: PadKind) => void> = [];
 
   constructor() {
-    window.addEventListener("gamepadconnected", (e) => { this.connected = true; this.onConnect.forEach((f) => f(e.gamepad.id)); });
-    window.addEventListener("gamepaddisconnected", () => { this.connected = !!this.pad(); this.onConnect.forEach((f) => f(this.connected ? "pad" : null)); });
+    window.addEventListener("gamepadconnected", (e) => {
+      this.connected = true;
+      this.lastActiveIndex = e.gamepad.index;
+      this.setDevice("gamepad");
+      this.onConnect.forEach((f) => f(e.gamepad.id));
+    });
+    window.addEventListener("gamepaddisconnected", (e) => {
+      if (this.lastActiveIndex === e.gamepad.index) this.lastActiveIndex = -1;
+      const next = this.pad();
+      this.connected = !!next;
+      if (!this.connected && this.lastDevice === "gamepad") this.setDevice("keyboard");
+      this.onConnect.forEach((f) => f(next ? next.id : null));
+    });
+    window.addEventListener("keydown", () => this.setDevice("keyboard"), true);
+    window.addEventListener("pointerdown", (e) => this.setDevice(e.pointerType === "touch" ? "touch" : "mouse"), true);
   }
+
+  private setDevice(dev: InputDevice) {
+    if (this.lastDevice === dev) return;
+    this.lastDevice = dev;
+    this.onDevice.forEach((f) => f(dev, this.padKind));
+  }
+
   onConnection(f: (name: string | null) => void) { this.onConnect.push(f); }
+  onDeviceChange(f: (dev: InputDevice, kind: PadKind) => void) { this.onDevice.push(f); }
 
   private pad(): Gamepad | null {
+    if (typeof document !== "undefined" && document.hidden) return null; // visibility guard
     const list = navigator.getGamepads?.();
     if (!list) return null;
-    for (const g of list) if (g && g.connected) return g;
+    if (this.lastActiveIndex >= 0) {
+      const preferred = list[this.lastActiveIndex];
+      if (preferred && preferred.connected) return preferred;
+    }
+    for (const g of list) {
+      if (g && g.connected) {
+        this.lastActiveIndex = g.index;
+        return g;
+      }
+    }
     return null;
   }
-  private btn(g: Gamepad, i: number) { const b = g.buttons[i]; return !!b && (b.pressed || b.value > 0.5); }
-  private dz(v: number, dead: number) { const a = Math.abs(v); return a < dead ? 0 : Math.sign(v) * (a - dead) / (1 - dead); }
+
+  get padKind(): PadKind {
+    return detectPadKind(this.pad()?.id);
+  }
+
+  glyph(action: PadAction): string {
+    return glyphForAction(this.padKind, action, prefs.data.gamepadMap);
+  }
+
+  private btn(g: Gamepad, i: number) {
+    const b = g.buttons[i];
+    return !!b && (b.pressed || b.value > 0.5);
+  }
+
+  private dz(v: number, dead: number) {
+    return applyDeadzone(v, dead);
+  }
+
+  private isActive(g: Gamepad, dead: number): boolean {
+    if (g.axes.some((a) => Math.abs(a ?? 0) > dead + 0.08)) return true;
+    return g.buttons.some((b) => !!b && (b.pressed || b.value > 0.5));
+  }
+
+  /** Detect multi-pad switches: whichever connected pad moved last takes over. */
+  private pickActivePad(): Gamepad | null {
+    if (typeof document !== "undefined" && document.hidden) return null;
+    const list = navigator.getGamepads?.();
+    if (!list) return null;
+    const dead = prefs.data.gamepadDeadzone;
+    for (const g of list) {
+      if (g && g.connected && this.isActive(g, dead)) {
+        if (this.lastActiveIndex !== g.index) this.lastActiveIndex = g.index;
+        this.setDevice("gamepad");
+        return g;
+      }
+    }
+    return this.pad();
+  }
+
+  /** Live snapshot for the Settings controller test readout. */
+  debugSnapshot(): PadDebugSnapshot {
+    const g = this.pad();
+    if (!g) return { connected: false, id: "", kind: "generic", axes: [0, 0, 0, 0], pressedButtons: [] };
+    const pressed: number[] = [];
+    for (let i = 0; i < g.buttons.length; i++) if (this.btn(g, i)) pressed.push(i);
+    return {
+      connected: true,
+      id: g.id,
+      kind: detectPadKind(g.id),
+      axes: [g.axes[0] ?? 0, g.axes[1] ?? 0, g.axes[2] ?? 0, g.axes[3] ?? 0],
+      pressedButtons: pressed,
+    };
+  }
 
   /** Gameplay frame (called from Input.poll, once per rendered frame). */
   frame(): PadFrame | null {
-    const g = this.pad(); if (!g) return null;
-    const now = performance.now(), dt = Math.min(0.1, (now - this.t) / 1000); this.t = now;
-    const p = prefs.data, dead = p.gamepadDeadzone;
-    const edge = (i: number) => { const d = this.btn(g, i); const e = d && !this.lastGame[i]; this.lastGame[i] = d; return e; };
-    const lx = this.dz(g.axes[0] ?? 0, dead), ly = this.dz(g.axes[1] ?? 0, dead);
-    const rx = this.dz(g.axes[2] ?? 0, dead), ry = this.dz(g.axes[3] ?? 0, dead);
-    const mag = Math.hypot(lx, ly);
-    const chatHeld = this.btn(g, B.DOWN);
-    const rate = 2.6 * p.gamepadSens; // rad/s at full deflection
-    // squared response curve: fine aim near the centre, fast turns at the rim
-    const curve = (v: number) => Math.sign(v) * v * v;
-    const lb = edge(B.LB), rb = edge(B.RB);
-    const rt = this.btn(g, B.RT), rtEdge = rt && !this.lastGameEdge[B.RT]; this.lastGameEdge[B.RT] = rt;
+    const g = this.pickActivePad();
+    if (!g) return null;
+    const now = performance.now(), dt = Math.min(0.1, (now - this.t) / 1000);
+    this.t = now;
+    const p = prefs.data, dead = p.gamepadDeadzone, map = p.gamepadMap;
+    const edge = (i: number) => {
+      const d = this.btn(g, i);
+      const e = d && !this.lastGame[i];
+      this.lastGame[i] = d;
+      return e;
+    };
+    const rawLx = this.dz(g.axes[0] ?? 0, dead), rawLy = this.dz(g.axes[1] ?? 0, dead);
+    const rawRx = this.dz(g.axes[2] ?? 0, dead), rawRy = this.dz(g.axes[3] ?? 0, dead);
+    const { moveX, moveY, lookX, lookY } = resolveSticks(rawLx, rawLy, rawRx, rawRy, p.gamepadPreset);
+    const mag = Math.hypot(moveX, moveY);
+    const chatHeld = this.btn(g, map.chat);
+    const rateX = 2.6 * p.gamepadSens * p.gamepadSensX;
+    const rateY = 2.6 * p.gamepadSens * p.gamepadSensY;
+    const lb = edge(map.hotbarPrev), rb = edge(map.hotbarNext);
+    const rt = this.btn(g, map.primary), rtEdge = rt && !this.lastGameEdge[map.primary];
+    this.lastGameEdge[map.primary] = rt;
     let hotbar: number | undefined;
-    if (lb) hotbar = (this.sel + 3) % 4; else if (rb) hotbar = (this.sel + 1) % 4;
-    const lt = this.btn(g, B.LT), ltEdge = lt && !this.lastGameEdge[B.LT]; this.lastGameEdge[B.LT] = lt;
-    const frame: PadFrame = {
-      move: [lx, -ly], yaw: chatHeld ? 0 : -curve(rx) * rate * dt, pitch: chatHeld ? 0 : -curve(ry) * rate * dt * (p.invertY ? -1 : 1),
-      sprint: mag > 0.92 || this.btn(g, B.L3),
-      primary: rtEdge, primaryHeld: rt, secondary: edge(B.X), interact: edge(B.A), ping: edge(B.UP),
-      realityHeld: lt, realityEdge: ltEdge, lamp: edge(B.Y), crouch: edge(B.B), hotbar,
-    };
-    return frame;
-  }
-
-  /** Shared edges the game itself cares about (pause, scoreboard, chat wheel, spectate cycling). */
-  edges(): GameEdges {
-    const g = this.pad();
-    if (!g) return { start: false, backHeld: false, chatHeld: false, chatStick: [0, 0], spectatePrev: false, spectateNext: false };
-    const e = (i: number) => { const d = this.btn(g, i); const r = d && !this.lastGameEdge[i]; this.lastGameEdge[i] = d; return r; };
+    if (lb) hotbar = (this.sel + 3) % 4;
+    else if (rb) hotbar = (this.sel + 1) % 4;
+    const lt = this.btn(g, map.reality), ltEdge = lt && !this.lastGameEdge[map.reality];
+    this.lastGameEdge[map.reality] = lt;
     return {
-      start: e(B.START), backHeld: this.btn(g, B.BACK), chatHeld: this.btn(g, B.DOWN),
-      chatStick: [this.dz(g.axes[2] ?? 0, 0.3), this.dz(g.axes[3] ?? 0, 0.3)],
-      spectatePrev: e(B.LB), spectateNext: e(B.RB),
+      move: [moveX, -moveY],
+      yaw: chatHeld ? 0 : -applyResponseCurve(lookX) * rateX * dt,
+      pitch: chatHeld ? 0 : -applyResponseCurve(lookY) * rateY * dt * (p.invertY ? -1 : 1),
+      sprint: mag > 0.92 || this.btn(g, map.sprint),
+      primary: rtEdge,
+      primaryHeld: rt,
+      secondary: edge(map.secondary),
+      interact: edge(map.interact),
+      ping: edge(map.ping),
+      realityHeld: lt,
+      realityEdge: ltEdge,
+      lamp: edge(map.lamp),
+      crouch: edge(map.crouch),
+      hotbar,
     };
   }
 
-  /** Menu navigation (d-pad / left stick = move, A = accept, B = back). Repeats while held. */
+  /** Shared edges the game itself cares about (pause, scoreboard, chat wheel, inventory, spectate cycling). */
+  edges(): GameEdges {
+    const g = this.pickActivePad();
+    if (!g) return { start: false, backHeld: false, chatHeld: false, chatStick: [0, 0], spectatePrev: false, spectateNext: false, inventory: false };
+    const map = prefs.data.gamepadMap;
+    const e = (i: number) => {
+      const d = this.btn(g, i);
+      const r = d && !this.lastGameEdge[i];
+      this.lastGameEdge[i] = d;
+      return r;
+    };
+    return {
+      start: e(map.pause),
+      backHeld: this.btn(g, map.scoreboard),
+      chatHeld: this.btn(g, map.chat),
+      chatStick: [this.dz(g.axes[2] ?? 0, 0.3), this.dz(g.axes[3] ?? 0, 0.3)],
+      spectatePrev: e(map.hotbarPrev),
+      spectateNext: e(map.hotbarNext),
+      inventory: e(map.inventory),
+    };
+  }
+
+  /** Menu navigation (d-pad / left stick = move, A = accept, B = back, LB/RB = tabs, LT/RT = scroll). Repeats while held. */
   menu(): MenuPad | null {
-    const g = this.pad(); if (!g) return null;
+    const g = this.pickActivePad();
+    if (!g) return null;
     const now = performance.now();
     const rep = (i: string, down: boolean) => {
       if (!down) { this.lastMenu[i] = false; return false; }
@@ -89,21 +249,41 @@ export class Pad {
       if (now >= this.lastMenuAt[i]!) { this.lastMenuAt[i] = now + 110; return true; }
       return false;
     };
-    const lx = g.axes[0] ?? 0, ly = g.axes[1] ?? 0;
-    const out: MenuPad = {
-      up: rep("u", this.btn(g, B.UP) || ly < -0.6), down: rep("d", this.btn(g, B.DOWN) || ly > 0.6),
-      left: rep("l", this.btn(g, B.LEFT) || lx < -0.6), right: rep("r", this.btn(g, B.RIGHT) || lx > 0.6),
-      accept: false, back: false, start: false,
+    const once = (i: number) => {
+      const d = this.btn(g, i);
+      const was = this.menuOnce[i] ?? false;
+      this.menuOnce[i] = d;
+      return d && !was;
     };
-    const once = (i: number) => { const d = this.btn(g, i); const was = this.menuOnce[i] ?? false; this.menuOnce[i] = d; return d && !was; };
-    out.accept = once(B.A); out.back = once(B.B); out.start = once(B.START);
-    return out;
+    const lx = g.axes[0] ?? 0, ly = g.axes[1] ?? 0;
+    return {
+      up: rep("u", this.btn(g, B.UP) || ly < -0.6),
+      down: rep("d", this.btn(g, B.DOWN) || ly > 0.6),
+      left: rep("l", this.btn(g, B.LEFT) || lx < -0.6),
+      right: rep("r", this.btn(g, B.RIGHT) || lx > 0.6),
+      accept: once(B.A),
+      back: once(B.B),
+      start: once(B.START),
+      tabPrev: once(B.LB),
+      tabNext: once(B.RB),
+      scrollUp: this.btn(g, B.LT),
+      scrollDown: this.btn(g, B.RT),
+    };
   }
-  private menuOnce: Record<number, boolean> = {};
 
-  /** Short haptic pulse where the browser supports it (hurt, shriek). */
+  /** Short haptic pulse where the browser supports it (honours haptics toggle & strength). */
   rumble(strength = 0.6, ms = 160) {
+    if (!prefs.data.haptics) return;
+    const scaled = Math.max(0, Math.min(1, strength * prefs.data.gamepadVibStrength));
+    if (scaled <= 0.01) return;
     const g = this.pad() as (Gamepad & { vibrationActuator?: { playEffect?: (t: string, p: object) => Promise<unknown> } }) | null;
-    try { void g?.vibrationActuator?.playEffect?.("dual-rumble", { startDelay: 0, duration: ms, weakMagnitude: strength * 0.7, strongMagnitude: strength }); } catch { /* unsupported */ }
+    try {
+      void g?.vibrationActuator?.playEffect?.("dual-rumble", {
+        startDelay: 0,
+        duration: ms,
+        weakMagnitude: scaled * 0.7,
+        strongMagnitude: scaled,
+      });
+    } catch { /* unsupported */ }
   }
 }

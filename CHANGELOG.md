@@ -5,6 +5,16 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.11.0] - 2026-12-20
+
+### Added
+- **Full Controller Support** (`client/src/game/padProfile.ts`, `client/src/game/gamepad.ts`, `client/src/game/prefs.ts`, `client/src/ui/menuNav.ts`, `client/src/ui/settingsUi.ts`, `client/test/controller.ts`, `e2e/controller.mjs`):
+  - Xbox, PlayStation (DualShock/DualSense), Switch Pro, and generic pad-family detection (`detectPadKind`) with matching button glyphs (`PAD_GLYPHS` / `glyphForAction`).
+  - Layout presets (`Default`, `Southpaw`, `Legacy`), separate Look X / Look Y sensitivity sliders, deadzone & squared response curve, vibration strength scaling (honouring existing haptics toggle), and button remapping with conflict swap + safe save sanitization (`sanitizePadMap`).
+  - Multi-pad last-active selection, `document.hidden` visibility guard, hot-plug connect/disconnect handling, and automatic last-used device tracking (`keyboard` / `mouse` / `touch` / `gamepad`).
+  - Full menu navigation with visible amber focus ring (`sz-pad-focus-css`), LB/RB tab switching, LT/RT scroll, and `.invpanel` / `.elev` layer support.
+  - Unit tests (`client/test/controller.ts`, wired into `client` test script) and stubbed-gamepad Playwright e2e (`e2e/controller.mjs`).
+
 ## [0.10.2] - 2026-12-20
 
 ### Added
@@ -15,7 +25,6 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
 ### Changed (render scale)
 - Default render scale is now 60% (was 42%) for sharper visuals out of the box. Players who already saved a Render scale keep their setting; the adaptive frame-time governor still lowers resolution on slow devices.
-
 
 ## [0.10.1] - 2026-12-20
 

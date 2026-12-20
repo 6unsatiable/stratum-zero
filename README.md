@@ -4,7 +4,7 @@
 
 **A co-op extraction horror game where you and your squad each see a different mine.**
 
-[![version](https://img.shields.io/badge/version-0.10.2-b8860b)](CHANGELOG.md) [![play](https://img.shields.io/badge/play-stratum.noahs.world-8b0000)](https://stratum.noahs.world) ![players](https://img.shields.io/badge/co--op-1--4-444) ![platform](https://img.shields.io/badge/browser-desktop%20%2B%20phone-444)
+[![version](https://img.shields.io/badge/version-0.11.0-b8860b)](CHANGELOG.md) [![play](https://img.shields.io/badge/play-stratum.noahs.world-8b0000)](https://stratum.noahs.world) ![players](https://img.shields.io/badge/co--op-1--4-444) ![platform](https://img.shields.io/badge/browser-desktop%20%2B%20phone-444)
 
 **[Play it now: stratum.noahs.world](https://stratum.noahs.world)** (no install, works on desktop and phone)
 
@@ -98,6 +98,22 @@ npm run dev        # server :8080 + client :5173
 npm run test:quick # ~10 s typecheck + unit tests
 npm run test:e2e   # real browser run (needs playwright)
 ```
+
+## Controller (Gamepad)
+
+Xbox, PlayStation (DualShock/DualSense), Switch Pro, and generic standard-mapping pads are supported automatically (matching button glyphs, hot-plug connect/disconnect, vibration strength, Default/Southpaw/Legacy presets, separate Look X/Y sensitivity, and deadzone tuning under **Settings > Controls > Controller**).
+
+| Action | Default (Xbox) | PlayStation | Switch |
+|---|---|---|---|
+| Move / Look | Left / Right stick | Left / Right stick | Left / Right stick |
+| Sprint / Crouch | `L3` / `R3` | `L3` / `R3` | `L3` / `R3` |
+| Swing / Fire | `RT` | `R2` | `ZR` |
+| Reality Check | `LT` | `L2` | `ZL` |
+| Interact / Loot / Revive | `A` | `✕` | `B` |
+| Toggle Lamp / Use Item | `X` / `Y` | `□` / `△` | `Y` / `X` |
+| Hotbar Prev / Next (Menu Tabs) | `LB` / `RB` | `L1` / `R1` | `L` / `R` |
+| Ping / Inventory / Quick Chat | `D↑` / `D↓` / `D→` | `D↑` / `D↓` / `D→` | `D↑` / `D↓` / `D→` |
+| Pause / Scoreboard | `Menu` / `View` | `Options` / `Share` | `+` / `-` |
 
 Docs: [Game reference](docs/GAME_REFERENCE.md) | [Agent guide](docs/AGENTS.md) | [Owner rules](docs/OWNER_RULES.md) | [Deploy (LXC)](docs/DEPLOY_LXC.md) | [Changelog](CHANGELOG.md)
 

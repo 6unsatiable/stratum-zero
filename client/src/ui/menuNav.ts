@@ -7,10 +7,27 @@ import type { MenuPad } from "../game/gamepad";
  */
 const FOCUSABLE = "button:not(:disabled), input:not([type=hidden]):not(:disabled), select:not(:disabled), [tabindex='0']";
 /** top-most layer wins; the first selector whose element is visible owns the focus */
-const LAYERS = [".sz-confirm", ".modal:not(.hidden)", ".recap:not(.hidden)", ".runend:not(.hidden)", ".pause:not(.hidden)", ".warn-screen:not(.hidden)", ".netscreen:not(.hidden)", ".title:not(.hidden)", ".hub:not(.hidden)"];
+const LAYERS = [".sz-confirm", ".modal:not(.hidden)", ".invpanel:not(.hidden)", ".elev:not(.hidden)", ".recap:not(.hidden)", ".runend:not(.hidden)", ".pause:not(.hidden)", ".warn-screen:not(.hidden)", ".netscreen:not(.hidden)", ".title:not(.hidden)", ".hub:not(.hidden)"];
+
+const PAD_FOCUS_CSS = `
+#ui button:focus-visible, #ui input:focus-visible, #ui select:focus-visible, #ui [tabindex='0']:focus-visible {
+  outline: 2px solid #f4c66a !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 3px rgba(244, 198, 106, 0.28) !important;
+}
+`;
+
+function ensurePadFocusCss() {
+  if (typeof document === "undefined" || document.getElementById("sz-pad-focus-css")) return;
+  const st = document.createElement("style");
+  st.id = "sz-pad-focus-css";
+  st.textContent = PAD_FOCUS_CSS;
+  document.head.appendChild(st);
+}
 
 export class MenuNav {
   constructor(private active: () => boolean, private onBack: () => boolean) {
+    ensurePadFocusCss();
     window.addEventListener("keydown", (e) => this.key(e), true);
   }
 
@@ -65,8 +82,21 @@ export class MenuNav {
   pad(p: MenuPad) {
     if (!this.active()) return;
     if (p.up) this.move("up"); if (p.down) this.move("down"); if (p.left) this.move("left"); if (p.right) this.move("right");
+    const root = this.layer();
+    if (root && (p.tabPrev || p.tabNext)) {
+      const tabs = [...root.querySelectorAll<HTMLElement>("[role='tab'], .tab")].filter((el) => el.getClientRects().length > 0);
+      if (tabs.length > 1) {
+        const curIdx = tabs.findIndex((t) => t.classList.contains("on") || t.getAttribute("aria-selected") === "true" || t === document.activeElement);
+        const nextIdx = ((curIdx < 0 ? 0 : curIdx) + (p.tabNext ? 1 : -1) + tabs.length) % tabs.length;
+        tabs[nextIdx]?.click();
+        tabs[nextIdx]?.focus({ preventScroll: true });
+      }
+    }
+    if (root && (p.scrollUp || p.scrollDown)) {
+      root.scrollBy?.({ top: p.scrollDown ? 42 : -42, behavior: "auto" });
+    }
     if (p.accept) {
-      const root = this.layer(); const cur = document.activeElement as HTMLElement | null;
+      const cur = document.activeElement as HTMLElement | null;
       if (cur && root?.contains(cur) && cur !== document.body) cur.click(); else if (root) this.items(root)[0]?.focus();
     }
     if (p.back) this.onBack();

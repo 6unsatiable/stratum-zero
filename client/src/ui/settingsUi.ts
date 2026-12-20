@@ -81,9 +81,15 @@ export function settingsPanel(onChange: () => void, opts: { startTab?: TabId } =
         toggle("s-lefty", "Left-handed layout", "Swaps the thumbstick and the buttons", () => p.leftHanded, (v) => (p.leftHanded = v), commitPrefs),
         slider("s-btnsize", "Button size", "", 0.8, 1.4, 0.05, () => p.buttonSize, (v) => (p.buttonSize = v), (v) => Math.round(v * 100) + "%", commitPrefs));
     }
-    out.push(head("Gamepad"),
-      slider("s-pad-sens", "Look speed", "Right stick", 0.4, 2.5, 0.05, () => p.gamepadSens, (v) => (p.gamepadSens = v), (v) => v.toFixed(2) + "x", commitPrefs),
-      slider("s-pad-dead", "Stick dead zone", "Raise it if the view drifts", 0.05, 0.4, 0.01, () => p.gamepadDeadzone, (v) => (p.gamepadDeadzone = v), (v) => Math.round(v * 100) + "%", commitPrefs));
+    out.push(head("Controller"),
+      choice<"default" | "southpaw" | "legacy">("s-pad-preset", "Layout preset", "Stick & movement layout",
+        [["default", "Default"], ["southpaw", "Southpaw"], ["legacy", "Legacy"]],
+        () => p.gamepadPreset, (v) => { p.gamepadPreset = v; }, commitPrefs),
+      slider("s-pad-sens", "Look speed", "Right stick overall", 0.4, 2.5, 0.05, () => p.gamepadSens, (v) => (p.gamepadSens = v), (v) => v.toFixed(2) + "x", commitPrefs),
+      slider("s-pad-sens-x", "Look speed X", "Horizontal multiplier", 0.4, 2.5, 0.05, () => p.gamepadSensX, (v) => (p.gamepadSensX = v), (v) => v.toFixed(2) + "x", commitPrefs),
+      slider("s-pad-sens-y", "Look speed Y", "Vertical multiplier", 0.4, 2.5, 0.05, () => p.gamepadSensY, (v) => (p.gamepadSensY = v), (v) => v.toFixed(2) + "x", commitPrefs),
+      slider("s-pad-dead", "Stick dead zone", "Raise it if the view drifts", 0.05, 0.4, 0.01, () => p.gamepadDeadzone, (v) => (p.gamepadDeadzone = v), (v) => Math.round(v * 100) + "%", commitPrefs),
+      slider("s-pad-vib", "Vibration strength", "Scaled with haptics toggle", 0, 1, 0.05, () => p.gamepadVibStrength, (v) => (p.gamepadVibStrength = v), (v) => Math.round(v * 100) + "%", commitPrefs));
     if (!isMobileDevice) out.push(head("Key bindings"), bindingsTable(), h("button", { class: "btn small", id: "reset-binds", type: "button", on: { click: () => { prefs.resetBindings(); onChange(); render(); } } }, "Reset to defaults"));
     return out;
   };

@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.11.0",
+    "date": "2026-12-20",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Full Controller Support** (client/src/game/padProfile.ts, client/src/game/gamepad.ts, client/src/game/prefs.ts, client/src/ui/menuNav.ts, client/src/ui/settingsUi.ts, client/test/controller.ts, e2e/controller.mjs):"
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.10.2",
     "date": "2026-12-20",
     "sections": [

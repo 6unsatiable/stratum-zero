@@ -4,6 +4,7 @@
  * Everything is persisted in localStorage and applied live through `prefs.subscribe`.
  */
 
+import { DEFAULT_PAD_MAP, sanitizePadMap, type PadAction, type PadPreset } from "./padProfile";
 export type ActionId = "forward" | "back" | "left" | "right" | "sprint" | "crouch" | "lamp" | "interact" | "use" | "ping" | "chat" | "scoreboard" | "slot1" | "slot2" | "slot3" | "slot4" | "drop";
 export type ColorMode = "off" | "deuteranopia" | "protanopia" | "tritanopia" | "mono";
 /** Scares: 0 full, 1 soft, 2 off. Mirrors shared `ScarePref`; the server applies it per player (`prefs` message + `join.scare`). */
@@ -36,7 +37,7 @@ export interface Prefs {
   // graphics
   fov: number; dither: number; viewBob: number; fxIntensity: number;
   // controls
-  invertY: boolean; leftHanded: boolean; buttonSize: number; gamepadSens: number; gamepadDeadzone: number;
+  invertY: boolean; leftHanded: boolean; buttonSize: number; gamepadSens: number; gamepadSensX: number; gamepadSensY: number; gamepadDeadzone: number; gamepadPreset: PadPreset; gamepadVibStrength: number; gamepadMap: Record<PadAction, number>;
   bindings: Record<ActionId, string>;
   // accessibility
   reducedFlicker: boolean; reducedShake: boolean; haptics: boolean; captions: CaptionMode; colorMode: ColorMode; textScale: number;
@@ -50,7 +51,7 @@ const KEY = "stratum-zero/prefs/v1";
 
 export const DEFAULT_PREFS: Prefs = {
   fov: 74, dither: 1, viewBob: 1, fxIntensity: 1,
-  invertY: false, leftHanded: false, buttonSize: 1, gamepadSens: 1, gamepadDeadzone: 0.18, bindings: { ...DEFAULT_BINDINGS },
+  invertY: false, leftHanded: false, buttonSize: 1, gamepadSens: 1, gamepadSensX: 1, gamepadSensY: 1, gamepadDeadzone: 0.18, gamepadPreset: "default", gamepadVibStrength: 1, gamepadMap: { ...DEFAULT_PAD_MAP }, bindings: { ...DEFAULT_BINDINGS },
   reducedFlicker: false, reducedShake: false, haptics: true, captions: "hallucinations", colorMode: "off", textScale: 1,
   sprintToggle: false, crouchHold: false, realityToggle: false, hints: true, highContrast: false,
   scare: 0, scareChosen: false,
@@ -71,7 +72,14 @@ function load(): Prefs {
   return {
     fov: num(raw.fov, 60, 100, d.fov), dither: num(raw.dither, 0, 1, d.dither), viewBob: num(raw.viewBob, 0, 1.5, d.viewBob), fxIntensity: num(raw.fxIntensity, 0, 1.5, d.fxIntensity),
     invertY: bool(raw.invertY, false), leftHanded: bool(raw.leftHanded, false), buttonSize: num(raw.buttonSize, 0.8, 1.4, 1),
-    gamepadSens: num(raw.gamepadSens, 0.4, 2.5, 1), gamepadDeadzone: num(raw.gamepadDeadzone, 0.05, 0.4, d.gamepadDeadzone), bindings,
+    gamepadSens: num(raw.gamepadSens, 0.4, 2.5, 1),
+    gamepadSensX: num(raw.gamepadSensX, 0.4, 2.5, 1),
+    gamepadSensY: num(raw.gamepadSensY, 0.4, 2.5, 1),
+    gamepadDeadzone: num(raw.gamepadDeadzone, 0.05, 0.4, d.gamepadDeadzone),
+    gamepadPreset: raw.gamepadPreset === "southpaw" || raw.gamepadPreset === "legacy" ? raw.gamepadPreset : "default",
+    gamepadVibStrength: num(raw.gamepadVibStrength, 0, 1, 1),
+    gamepadMap: sanitizePadMap(raw.gamepadMap),
+    bindings,
     reducedFlicker: bool(raw.reducedFlicker, false), reducedShake: bool(raw.reducedShake, false), haptics: bool(raw.haptics, true),
     captions: cap === "off" || cap === "all" || cap === "hallucinations" ? cap : d.captions,
     colorMode: cm === "deuteranopia" || cm === "protanopia" || cm === "tritanopia" || cm === "mono" ? cm : "off",
