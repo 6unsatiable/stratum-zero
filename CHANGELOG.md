@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- **Trader / Bench / Altar depth helpers** (`shared/midrunDepth.ts`, `shared/midrunDepth.test.ts`, `shared/index.ts`): weapon durability bands (`sharp` / `worn` / `dull` with `0.7x` floor to prevent soft-locks), Hub Depot wing trader discount scaling (`1.0 / 0.9 / 0.82`), and bench repair cost calculation.
+
 ## [0.10.0] - 2026-12-20
 
 ### Added
