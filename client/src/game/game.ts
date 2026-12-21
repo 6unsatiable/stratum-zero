@@ -38,7 +38,7 @@ import { h, money } from "../ui/dom";
 import { chat } from "./chat";
 import { HubScene } from "./hubScene";
 import { FeatureLayer, setDenList } from "./featureLayer";
-import { selectedMode, selectedMutators, selectedTier } from "../ui/modeSelect";
+import { selectedDarkRun, selectedStartFloor, selectedMode, selectedMutators, selectedTier } from "../ui/modeSelect";
 import { rankToast, rankUpToast, clearRankToasts } from "../ui/rankToast";
 import { revealUnlocks } from "../ui/unlockReveal";
 import { quality } from "../fx/quality";
@@ -295,7 +295,7 @@ export class Game {
       canSaveProgress: () => !account.loggedIn && this.net.guestKey !== "",
       create: () => this.startRoom(randCode(5), false, this.social.createPublic),
       join: (code) => this.startRoom(code, false),
-      start: () => this.net.startRun({ mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators() }),
+      start: () => this.net.startRun({ mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators(), darkRun: selectedDarkRun(), startFloor: selectedStartFloor() }),
       leave: () => this.leaveRoom(),
       openSettings: () => this.openSettings(),
       openHelp: () => this.openHelp(),
@@ -773,7 +773,7 @@ export class Game {
       if (this.autoStart && m.hostId === this.selfId) { this.autoStart = false; 
         // solo / training: honour the hub picker (mode, Dread tier, mutators); training and resume stay plain. The server re-validates tier + mutators against rank.
         const plain = this.forceTutorial || this.autoResume;
-        this.net.startRun(plain ? { mode: "normal", resume: this.autoResume } : { mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators() }); this.autoResume = false;
+        this.net.startRun(plain ? { mode: "normal", resume: this.autoResume } : { mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators(), darkRun: selectedDarkRun(), startFloor: selectedStartFloor() }); this.autoResume = false;
       }
     } else if (m.phase === "ended" && this.mode === "hub") {
       this.net.send({ t: "return_hub" }); // we missed the run_end (reconnect); just go back to the lobby
