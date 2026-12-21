@@ -114,7 +114,9 @@ export function throwDynamite(room: GameRoom, p: Player, stack: { count: number 
   const def = ITEMS.dynamite!;
   if (def.lucidityCost) room.lucidity.drain(p, def.lucidityCost);
   const max = def.range ?? 12;
-  const d = Math.max(0, Math.min(max, room.rayDistance(p.x, p.z, aim[0], aim[1], max, false) - 0.4));
+  // the stick drops at the first monster in the throwing line, else as far as it flies before a wall
+  const hit = hitscan(room, p, aim, max);
+  const d = hit.e ? hit.t : Math.max(0, hit.t - 0.4);
   const x = p.x + aim[0] * d, z = p.z + aim[1] * d;
   state(room).fuses.push({ x, z, due: room.tick + msToTicks(DYNAMITE.fuseMs), owner: p.id });
   room.fxAll("flare_burst", [x, 0.2, z], DYNAMITE.fuseMs); // the lit fuse is visible where it lands
