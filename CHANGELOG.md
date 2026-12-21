@@ -21,6 +21,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Added
 - **Set-piece bosses** on floors 5 and 10, and the survey log in the journal.
 
+## [0.13.3] - 2026-12-21
+
+### Added
+- Your hits now flash on the crosshair, light aim assist for touch and controller (switch in Settings), pings say danger/loot/door, and some loot is now heavy, loud, fragile or cursed.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
