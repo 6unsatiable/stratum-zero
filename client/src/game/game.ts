@@ -1,3 +1,4 @@
+import { addSurveyPage } from "../ui/journalUi";
 import { privateVoiceReaction } from "../ui/twoRoomsNote";
 import { showBeam } from "../ui/beamOverlay";
 import { TwoRoomsVisual } from "../world/twoRoomsVisual";
@@ -723,6 +724,7 @@ export class Game {
         break;
       case "lore_page": {
         const page = SURVEY_LOG.find((s) => s.id === m.id);
+        if (page) addSurveyPage(page.id);
         if (page && this.mode === "run") { this.hud.notice(`Survey log, ${page.title}: ${page.text}`, "info"); rankToast({ title: "SURVEY PAGE", sub: page.title, kind: "contract" }); }
         break;
       }

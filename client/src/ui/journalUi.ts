@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS as SERVER_ACHIEVEMENTS, ENEMY_STATS, NOTES, type EnemyId } from "@stratum/shared";
+import { ACHIEVEMENTS as SERVER_ACHIEVEMENTS, ENEMY_STATS, NOTES, SURVEY_LOG, type EnemyId } from "@stratum/shared";
 import { archetypeFrameCount, archetypeSketch } from "../world/entityVisuals";
 import { GROUND_TRUTH_ENTRIES, JOURNAL_BEASTS as BEASTS, journal, variantSummary } from "../game/journal";
 import { ACHIEVEMENTS, MINE_LOGS, statRows, type BeastEntry } from "../game/lore";
@@ -109,11 +109,30 @@ export function bestiaryPanel(): HTMLElement {
   return root;
 }
 
+const SURVEY_KEY = "sz_survey_pages";
+/** Survey-log page ids found on this device. */
+export function surveyFound(): string[] {
+  try { const v = JSON.parse(localStorage.getItem(SURVEY_KEY) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; }
+}
+export function addSurveyPage(id: string): void {
+  const have = surveyFound();
+  if (have.includes(id)) return;
+  try { localStorage.setItem(SURVEY_KEY, JSON.stringify([...have, id])); } catch { /* private mode: the page is still shown once */ }
+}
+function surveySection(): HTMLElement {
+  const have = new Set(surveyFound());
+  return h("div", { class: "dsec", id: "survey-log" },
+    h("div", { class: "shead" }, `Survey log (${SURVEY_LOG.filter((s) => have.has(s.id)).length}/${SURVEY_LOG.length})`),
+    h("ul", { class: "notelist" }, ...SURVEY_LOG.map((s) => h("li", { class: "wnote", style: have.has(s.id) ? undefined : { opacity: "0.55" } },
+      h("b", null, have.has(s.id) ? s.title : `Floor ${s.floor}: not found`), have.has(s.id) ? h("p", null, s.text) : null))));
+}
+
 export function groundTruthPanel(): HTMLElement {
   const unlocked = journal.groundTruthCount();
   return h("div", { class: "gt-panel", id: "ground-truth-panel" },
     h("div", { class: "bhead" }, `${unlocked}/${GROUND_TRUTH_ENTRIES.length} notes verified`),
     h("p", { class: "dim", style: { marginBottom: "0.7em" } }, "Wren's notebook: things noticed in the dark that turned out true. Perception is an instrument."),
+    surveySection(),
     h("ul", { class: "notelist", id: "ground-truth-list" },
       ...GROUND_TRUTH_ENTRIES.map((g) => {
         const has = journal.hasGroundTruth(g.id);
