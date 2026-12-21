@@ -252,12 +252,15 @@ export class Shell {
   hintBreaker() { this.hints.trigger("breaker", isMobileDevice ? "Find the breaker fuse and seat it at the panel to unlock the exit." : `Find the breaker fuse and press ${keyLabel(prefs.data.bindings.interact)} at the panel to unlock the exit.`); }
   /** C4 onboarding: four non-blocking event toasts (first pickup / sighting / low stamina / lucidity < 60). */
   hintFirstPickup() { this.hints.trigger("ob_pickup", `Loot goes in your pack. Only banked loot is safe: the elevator banks it.`); }
-  markOnboardSeen() { for (const id of ["ob_pickup", "ob_sight", "ob_stamina", "ob_luc"]) prefs.markHint(id); }
+  markOnboardSeen() { for (const id of ["ob_pickup", "ob_sight", "ob_stamina", "ob_luc", "ob_lamp", "ob_rollcall"]) prefs.markHint(id); }
   onboardTick(c: { stamina: number; lucidity: number; nearestEnemy: number }) {
     if (c.nearestEnemy < 16) this.hints.trigger("ob_sight", isMobileDevice ? `Something is out there. Tap the big button to swing, back away from the light, and hold the eye button to check if it is real.` : `Something is out there. Swing with left mouse, back away from the light, and hold Right Mouse to check if it is real.`);
     if (c.stamina < 20) this.hints.trigger("ob_stamina", "Out of breath. Sprinting drains stamina and makes noise. Stop to recover.");
+    if (c.lucidity < 85) this.hints.trigger("ob_lamp", isMobileDevice ? "Your headlamp is your nerve. Tap the bulb button to toggle it. Darkness drains Lucidity." : `Your headlamp is your nerve. Press ${keyLabel(prefs.data.bindings.lamp)} to toggle it. Darkness drains Lucidity.`);
     if (c.lucidity < 60) this.hints.trigger("ob_luc", "Lucidity is slipping. Keep the lamp lit, stay near flares and teammates. Low Lucidity makes the mine lie.");
   }
+  /** First Roll Call (pre-lift head count): taught by doing, once. */
+  hintRollCall() { this.hints.trigger("ob_rollcall", "Roll Call: before the lift leaves, count your squad out loud. If the count is one too many, one of them is not a miner."); }
   hintElevator() { this.hints.trigger("elevator", isMobileDevice ? "Freight Elevator: Bank saves your loot, Push goes deeper for a bigger multiplier, Extract ends the run with your haul. Unbanked loot dies with you." : "Freight Elevator: B banks your loot, N pushes deeper, X extracts. Unbanked loot dies with you."); this.tutorial.noteElevator(); }
   hintFakeCrate() { this.hints.trigger("fake_crate", "That crate was a hallucination. A Pocket Watch makes fake loot jitter before you open it."); }
   spectBarHide() { this.spect.classList.add("hidden"); }

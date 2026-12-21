@@ -659,7 +659,7 @@ export class Game {
         else if (!m.open && this.elevData?.open) soul.emit({ k: "lift_close" });
         this.elevData = { open: m.open, floor: m.floor, banked: m.banked, carried: m.carried, multiplier: m.multiplier, final: this.floorFinal }; this.elevAt = performance.now();
         break;
-      case "leave_pending": this.leaveWarn.set(m.ms > 0 ? { kind: m.kind, by: m.by, byId: m.byId, away: m.away, until: performance.now() + m.ms, rollCall: m.rollCall } : null, this.selfId); break;
+      case "leave_pending": if (m.ms > 0 && m.rollCall) this.shell.hintRollCall(); this.leaveWarn.set(m.ms > 0 ? { kind: m.kind, by: m.by, byId: m.byId, away: m.away, until: performance.now() + m.ms, rollCall: m.rollCall } : null, this.selfId); break;
       case "cards_offer": if (this.mode === "run") this.cardDraft.show(m, this.selfId, new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string]))); break;
       case "run_end": this.cardDraft.hide(); this.onRunEnd(m); break;
       case "notice":
