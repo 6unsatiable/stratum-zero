@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { DIM_ENEMY_GLSL } from "../fx/closeLight";
 import { mulberry32, ENEMY_STATS, RG_STRIDE, type CharacterConfig, type EnemyId, type ItemView, type Rng, type Vec3 } from "@stratum/shared";
 import { Avatar, buildItemModel, type ItemModel } from "./characterMesh";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -452,7 +453,8 @@ function spriteMaterial(): THREE.MeshLambertMaterial {
     // stipple fade (interleaved-gradient noise): no transparency, so no sorting / blending cost and it matches the dithered look
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uGlow;\nuniform float uFade;")
       .replace("#include <alphatest_fragment>", "#include <alphatest_fragment>\n#ifndef USE_MAP\n discard;\n#endif\n if (diffuseColor.a < 0.3) discard;\n if (uFade < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > uFade) discard;")
-      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * smoothstep(0.45, 0.88, dot(diffuseColor.rgb, vec3(0.333))) * uGlow + diffuseColor.rgb * 0.24 + vec3(0.005, 0.005, 0.007);");
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * smoothstep(0.45, 0.88, dot(diffuseColor.rgb, vec3(0.333))) * uGlow + diffuseColor.rgb * 0.24 + vec3(0.005, 0.005, 0.007);")
+      .replace("#include <opaque_fragment>", DIM_ENEMY_GLSL + "\n#include <opaque_fragment>");
   };
   m.customProgramCacheKey = () => "sprite";
   return m;
@@ -725,7 +727,7 @@ export class EntityRenderer {
     // material: same tint / ink-silhouette / emissive lift as the sprite so a mesh and a sprite of one monster read alike
     rig.mat.color.setRGB(look.tint[0] * df * litK * (halluc ? 0.9 : 1), look.tint[1] * df * litK * (1 - pose.tint * 0.5) * (halluc ? 0.9 : 1), look.tint[2] * df * litK * (1 - pose.tint * 0.55) * (halluc ? 0.9 : 1));
     if (e.unreal) rig.mat.color.multiply(UNREAL_TINT);
-    rig.mat.emissive.setScalar(v.arch === "occupant" ? 0.04 + pose.flash * 0.5 : 0.018 + Math.min(1, Math.max(0, (camD - 6) / 12)) * 0.04 + reveal * 0.16 + pose.flash * 0.75);
+    rig.mat.emissive.setScalar(v.arch === "occupant" ? 0.04 + pose.flash * 0.5 : 0.018 + Math.min(1, Math.max(0, (camD - 6) / 12)) * 0.04 + reveal * 0.012 + pose.flash * 0.75);
     const u = rig.u;
     u.uFade.value = fade; u.uTime.value = this.t; u.uJit.value = halluc ? 1 : 0; u.uGlowK.value = 1;
     u.uEmberK.value = look.ember || id === "matron_static" ? 1 : 0;
@@ -1037,8 +1039,8 @@ export class EntityRenderer {
     const litK = 1 - 0.32 * nearInk * (1 - reveal);
     v.mat.color.setRGB(look.tint[0] * df * litK, look.tint[1] * df * litK * (1 - pose.tint * 0.5), look.tint[2] * df * litK * (1 - pose.tint * 0.55));
     if (e.unreal) v.mat.color.multiply(UNREAL_TINT);
-    v.mat.emissive.setScalar(0.018 + Math.min(1, Math.max(0, (camD - 6) / 12)) * 0.04 + reveal * 0.16 + pose.flash * 0.75); // near: deep ink black; beam sweep reveals detail
-    (v.mat.userData.glow as { value: number }).value = (0.65 + alert * 0.9 + (e.archetype === "foreman" ? 0.6 : 0) + Math.min(1, Math.max(0, (camD - 6) / 10)) * 0.15 + reveal * 0.45 + pose.glow + look.glow) * (0.25 + 0.75 * rimAt(camD)); // pale rims/eyes pop against dark walls while ink bodies stay charcoal-black
+    v.mat.emissive.setScalar(0.018 + Math.min(1, Math.max(0, (camD - 6) / 12)) * 0.04 + reveal * 0.012 + pose.flash * 0.75); // near: deep ink black; the lamp itself reveals detail
+    (v.mat.userData.glow as { value: number }).value = (0.65 + alert * 0.9 + (e.archetype === "foreman" ? 0.6 : 0) + Math.min(1, Math.max(0, (camD - 6) / 10)) * 0.15 + reveal * 0.1 + pose.glow + look.glow) * (0.25 + 0.75 * rimAt(camD)); // pale rims/eyes pop against dark walls while ink bodies stay charcoal-black
     (v.mat.userData.fade as { value: number }).value = pose.alpha;
     if (v.arch === "occupant") { // huge pale mask at the lens: keep it shaded (no distance glow, no wash-out) so the face reads instead of blowing out in the dither
       v.mat.color.multiplyScalar(0.72); v.mat.emissive.setScalar(0.04 + pose.flash * 0.5);
