@@ -85,7 +85,8 @@ export function clipFor(kind: AnimKind, id: ModelId, has: (clip: string) => bool
     case "mirror_R": return pick(1, "mirror_step_R", "walk", "idle");
     case "write_wall": return pick(1, "write_wall", "walk", "idle");
     case "flinch_light": return pick(1, "flinch_light", "stagger", "idle");
-    case "sniff": case "grin": case "idle": default:
+    case "grin": if (has("freeze")) return { clip: "freeze", rate: 1 }; return pick(1, "idle", "walk");
+    case "sniff": case "idle": default:
       return mimic ? pick(1, "spider_idle", "idle", "walk") : pick(1, "idle", "walk");
   }
 }

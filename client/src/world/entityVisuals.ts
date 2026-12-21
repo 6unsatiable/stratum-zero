@@ -752,7 +752,7 @@ export class EntityRenderer {
       let v = this.ents.get(e.id);
       const spec = SPECS[e.archetype];
       const disg = e.archetype === "mimic" || e.archetype === "hollow_miner";
-      const broken = disg && (e.archetype === "hollow_miner" ? !e.disguise : !!e.anim && /spider|broken|reveal|unmask/.test(e.anim));
+      const broken = disg && (e.archetype === "hollow_miner" ? !e.disguise : !!e.anim && (/spider|broken|reveal|unmask|ceiling|drop/.test(e.anim) || (!e.disguise && /attack|stagger/.test(e.anim))));
       if (v && ((v.kind === "avatar" && broken) || (v.kind === "sprite" && (v.arch === "mimic" || v.arch === "hollow_miner") && !broken) || (v.kind === "sprite" && v.arch !== e.archetype))) { this.removeEntity(e.id, false); v = undefined; }
       if (!v) v = this.spawn(e, broken);
       v.lastPos = [e.pos[0], e.pos[1], e.pos[2]];

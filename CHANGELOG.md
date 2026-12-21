@@ -5,6 +5,15 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.22] - 2026-12-21
+
+### Changed
+- **Six monsters remade** to be far more frightening: Static Husk, Matron Static, Grinning Man, Mimic, Spiral Hound and Alpha Spiral. Warning lengths and hit sizes are unchanged.
+
+### Fixed
+- A Mimic in its spider form now plays its wind-up, strike and flinch, and shows as the spider on the ceiling and while dropping.
+- A watched Grinning Man holds its `freeze` pose.
+
 ## [0.12.21] - 2026-12-21
 
 ### Changed

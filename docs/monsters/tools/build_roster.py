@@ -1,18 +1,21 @@
-"""blender -b --factory-startup -P tools/build_roster.py -- <out_dir> [ids...]   (new enemy roster only)"""
+"""blender -b --factory-startup -P tools/build_roster.py -- <out_dir> [ids...]   (new roster, and second versions of the first 11)"""
 import sys, os, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 import sz_lib
-import monsters_roster as roster
+import monsters_roster
+import monsters_v2
+
+REGISTRY = {**monsters_roster.REGISTRY, **monsters_v2.REGISTRY}
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 out = os.path.abspath(argv[0] if argv else 'out/models')
-ids = argv[1:] or list(roster.REGISTRY)
+ids = argv[1:] or list(REGISTRY)
 os.makedirs(out, exist_ok=True)
 report = {}
 for mid in ids:
     sz_lib.reset_scene()
-    m = roster.REGISTRY[mid]()
+    m = REGISTRY[mid]()
     if hasattr(m, 'build'):
         m.build()
     path = os.path.join(out, 'monster_%s.glb' % mid)

@@ -3,6 +3,25 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.22",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "**Six monsters remade** to be far more frightening: Static Husk, Matron Static, Grinning Man, Mimic, Spiral Hound and Alpha Spiral. Warning lengths and hit sizes are unchanged."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "A Mimic in its spider form now plays its wind-up, strike and flinch, and shows as the spider on the ceiling and while dropping.",
+          "A watched Grinning Man holds its freeze pose."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.21",
     "date": "2026-12-21",
     "sections": [

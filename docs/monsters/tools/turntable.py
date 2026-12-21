@@ -6,6 +6,9 @@ blender -b --factory-startup -P tools/turntable.py -- <glb> <out_dir> [pose_clip
 then 5 luminance bands + 4x4 Bayer ordered dither + timber_shafts ramp. Writes:
   turntable_<id>.gif  (12 yaw steps, then each pose held)
   turntable_<id>.png  (sheet: 8 yaw steps + poses)
+
+With --motion the arguments are clip:loops[:yaw[:lift_m]] segments, played in order at real speed from a closer camera:
+  motion_<id>.gif, and motion_<id>.png (every 6th frame, for review)
 """
 import sys, os, math, struct
 import bpy
@@ -13,7 +16,8 @@ import numpy as np
 
 argv = sys.argv[sys.argv.index('--') + 1:]
 glb, out_dir = os.path.abspath(argv[0]), os.path.abspath(argv[1])
-poses = [a.split(':') for a in argv[2:]]
+motion = '--motion' in argv
+poses = [a.split(':') for a in argv[2:] if a != '--motion']
 mid = os.path.basename(glb)[8:-4]
 os.makedirs(out_dir, exist_ok=True)
 W, H = 640, 360
@@ -137,6 +141,121 @@ def shoot(yaw_deg):
 def label(idx, text):
     return idx  # labels go in the sheet filename order; keep pixels clean
 
+
+def lzw(idx):
+    """Standard GIF LZW, 4-bit symbols."""
+    out, acc, nb = bytearray(), 0, 0
+    tab, nxt, size = {}, 10, 4
+    acc, nb = 8, size
+    it = iter(idx.reshape(-1).tolist())
+    cur = next(it)
+    for c in it:
+        k = (cur << 4) | c
+        v = tab.get(k)
+        if v is not None:
+            cur = v
+            continue
+        acc |= cur << nb
+        nb += size
+        while nb >= 8:
+            out.append(acc & 255)
+            acc >>= 8
+            nb -= 8
+        tab[k] = nxt
+        if nxt == (1 << size) and size < 12:
+            size += 1
+        nxt += 1
+        if nxt > 4095:
+            acc |= 8 << nb
+            nb += size
+            tab, nxt, size = {}, 10, 4
+        cur = c
+    acc |= cur << nb
+    nb += size
+    nxt += 1
+    if nxt > (1 << size) and size < 12:
+        size += 1
+    acc |= 9 << nb
+    nb += size
+    while nb > 0:
+        out.append(acc & 255)
+        acc >>= 8
+        nb -= 8
+    b = bytearray([3])
+    for i in range(0, len(out), 255):
+        b.append(len(out[i:i + 255]))
+        b += out[i:i + 255]
+    b.append(0)
+    return bytes(b)
+
+
+def play():
+    global W, H
+    W, H = 480, 360
+    r.resolution_x, r.resolution_y = W, H
+    sc.render.fps = 30
+    cam_d.angle_y = math.radians(50)
+    rest_pose()
+    bpy.context.view_layer.update()
+    top = max((o.matrix_world @ v.co).z for o in bpy.data.objects if o.type == 'MESH' and o.find_armature() for v in o.data.vertices)
+    k = max(1.0, top / 2.65)  # stand further back from the big ones
+    cam.location = (0, 3.4 * k, 1.3 * k)
+    lamp.location = (0.15, 3.4 * k, 1.3 * k + 0.45)
+    ld.energy = 1500 * k * k
+    out = []
+    for clip, loops, *more in poses:
+        yaw = float(more[0]) if more else 25.0
+        lift = [float(v) for v in more[1].split('>')] if len(more) > 1 else [0.0]  # a>b = the entity falls from a to b
+        rest_pose()
+        set_pose(clip, 0.0)
+        f0, f1 = arm.animation_data.action.frame_range
+        n = int(round(f1 - f0))
+        st = 1 if n < 20 else 2
+        fr = []
+        for f in range(0, n + 1, st):
+            sc.frame_set(int(round(f0)) + f)
+            dz = lift[0] + (lift[-1] - lift[0]) * (f / n) ** 2
+            for o in tops:
+                o.location.z += dz
+            fr.append((shoot(yaw), 3 if st == 1 else 7))
+            for o in tops:
+                o.location.z -= dz
+        for q in range(int(loops)):
+            out += fr[:-1] if q < int(loops) - 1 else fr
+        if clip in ('death', 'lens_break'):
+            out[-1] = (out[-1][0], 90)
+    pal = np.zeros((8, 3), np.uint8)
+    pal[:5] = RAMP
+    g = bytearray(b'GIF89a' + struct.pack('<HHBBB', W, H, 0xF2, 0, 0) + pal.tobytes())
+    g += b'\x21\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00'
+    prev = None
+    for idx, delay in out:
+        px = idx if prev is None else np.where(idx == prev, 7, idx).astype(np.uint8)  # 7 = unchanged
+        prev = idx
+        g += b'\x21\xf9\x04\x05' + struct.pack('<H', delay) + b'\x07\x00'
+        g += b'\x2c' + struct.pack('<HHHHB', 0, 0, W, H, 0) + lzw(px)
+    g += b'\x3b'
+    open(os.path.join(out_dir, 'motion_%s.gif' % mid), 'wb').write(g)
+    t = [f[0][::2, ::2] for f in out[::6]]
+    cols = 8
+    rows = -(-len(t) // cols)
+    sh = np.zeros((rows * H // 2, cols * W // 2, 4), np.float32)
+    for i, a in enumerate(t):
+        y, x = divmod(i, cols)
+        sh[y * H // 2:(y + 1) * H // 2, x * W // 2:(x + 1) * W // 2, :3] = RAMP[a] / 255.0
+    sh[..., 3] = 1
+    img = bpy.data.images.new('sheet', sh.shape[1], sh.shape[0], alpha=False)
+    img.pixels[:] = sh[::-1].reshape(-1)
+    img.filepath_raw = os.path.join(out_dir, 'motion_%s.png' % mid)
+    img.file_format = 'PNG'
+    img.save()
+    os.remove(tmp)
+    print('[turntable] motion %s frames=%d kb=%d' % (mid, len(out), len(g) // 1024))
+
+
+if motion:
+    play()
+    sys.exit(0)
 
 frames = []  # (idx, delay_cs)
 for k in range(12):
