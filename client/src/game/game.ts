@@ -490,6 +490,7 @@ export class Game {
 
   private shellHost() {
     return {
+      inSession: () => this.joining || !!this.roomCode,
       onTitle: () => this.audio.setMusicState({ biome: "menu", lucidity: 100, collapse: 0, threat: 0, inElevator: false, down: false, chase: false }),
       openModal: (t: string, c: HTMLElement) => {
         this.modalReturn = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
