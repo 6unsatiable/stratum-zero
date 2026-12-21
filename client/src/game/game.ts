@@ -1396,6 +1396,7 @@ export class Game {
     if (this.input.isMobile && self) this.input.setHotbar(self.hotbar.map((sl) => ({ itemId: sl.itemId || undefined, count: sl.count })), selIdx);
     if (s.headlampToggled) this.audio.headlampClick(s.headlamp);
     this.entities.setWatchActive(performance.now() < this.watchUntil);
+    this.entities.setSight(this.renderer.lamp.sightScale, (() => { try { return localStorage.getItem("sz_highvis_enemies") === "1"; } catch { return false; } })());
 
     // ── world: remote players, entities, items ──
     this.updateRemote(dt, px, pz);

@@ -4,6 +4,7 @@ import { isMobileDevice } from "./device";
 import { quality, AdaptiveScale } from "../fx/quality";
 import { beamState } from "../fx/beamDust";
 import { getLightTuning, effectiveRange } from "../fx/lightTuning";
+import { sightScale } from "../fx/enemyVisibility";
 import { rampFor, ditherConfigFor, PALETTE_MIX } from "../fx/biomePalettes";
 import { VM_NEAR, VM_FAR, vmFovFor, fovKickAmount, VM_FOV } from "./vmMath";
 
@@ -165,6 +166,8 @@ export class Headlamp {
   /** Trait hypervigilant: +25% cone. */
   setConeScale(m: number) { this.widthMul = m; }
   setOn(on: boolean) { this.on = on; }
+  /** Enemy sight range scale: 1 = stock lamp, larger with upgrades, smaller when dim or off. */
+  get sightScale() { return sightScale(this.on, this.light.distance * (this.light.intensity > 1 ? 1 : 0.6)); }
   /** Lamp dies for `seconds`, then returns dimmer (dimmerTo 0..1 of full) for ~6s. */
   blackout(seconds = 2, dimmerTo = 0.55) { this.black = Math.max(this.black, seconds); this.recover = 0; this.recoverFloor = dimmerTo; }
   get isBlackedOut() { return this.black > 0; }

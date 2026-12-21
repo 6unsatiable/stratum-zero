@@ -5,6 +5,13 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.14] - 2026-12-21
+
+### Changed
+- **Horror pass: enemies obey the dark** (`client/src/fx/enemyVisibility.ts`, `client/src/world/entityVisuals.ts`): monsters now follow a distance curve. Within about 8 m they are fully clear; they fade to a near-invisible silhouette by about 18 m, and the pale rim and glow are gone by mid range. The lamp sets the ranges (upgrades push them out; a dim or off lamp pulls them in). Hallucinations use the same curve. Accessibility: `localStorage sz_highvis_enemies=1` restores the readable look.
+- **Hear before you see** (`client/src/audio/enemies.ts`): enemy signature sounds now carry to 36 m (was 30) and repeat faster once the enemy is beyond about 14 m.
+- Fixed a stale typecheck error in `shared/meta.test.ts`.
+
 ## [0.12.13] - 2026-12-21
 
 ### Changed
