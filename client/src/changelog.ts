@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.33",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Doubled loot: a signed-in miner leaving a team mid-run no longer keeps the dropped pack in their saved run."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.32",
     "date": "2026-12-21",
     "sections": [
