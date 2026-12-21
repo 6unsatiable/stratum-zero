@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.26] - 2026-12-21
+
+### Fixed
+- **Teammates keep their shading under the headlamp** (`client/src/world/characterMesh.ts`): strong light now rolls off on characters, so they no longer render as flat pale-yellow silhouettes.
+
 ## [0.12.25] - 2026-12-21
 
 ### Added

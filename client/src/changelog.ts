@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.26",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "**Teammates keep their shading under the headlamp** (client/src/world/characterMesh.ts): strong light now rolls off on characters, so they no longer render as flat pale-yellow silhouettes."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.25",
     "date": "2026-12-21",
     "sections": [

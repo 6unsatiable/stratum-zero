@@ -23,6 +23,22 @@ const HEX = /^#[0-9a-fA-F]{6}$/;
 const DISTORT_TINT = new THREE.Color("#6dffb4");
 const col = (hex: string | undefined, fallback: string) => new THREE.Color(hex && HEX.test(hex) ? hex : fallback);
 
+
+/** Characters are bright flat colours: under the headlamp they clip to a pale silhouette. Roll strong light off so faces keep their shading. */
+function softenLamp(m: THREE.Material) {
+  const prev = m.onBeforeCompile.bind(m), ps1 = m.customProgramCacheKey();
+  m.onBeforeCompile = (shader, renderer) => {
+    prev(shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", `{
+      vec3 lw = vec3(0.299, 0.587, 0.114);
+      float lit = dot(outgoingLight, lw) / max(dot(diffuseColor.rgb, lw), 0.02);
+      outgoingLight *= 1.0 / (1.0 + 0.9 * max(lit - 0.3, 0.0));
+    }
+    #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => ps1 + "|softLamp";
+}
+
 // ───────────────────────── Kit: owned resources ─────────────────────────
 export class Kit {
   /** when true (non-overlay only) primitives are baked + merged per (parent, material) on flush(): fewer draw calls. */
@@ -51,6 +67,7 @@ export class Kit {
     } else {
       m = new THREE.MeshLambertMaterial({ color: c, emissive: c.clone().multiplyScalar(o.emissive ?? 0.07), ...common });
       if (this.ps1) applyPS1(m, { breathe: false });
+      softenLamp(m);
     }
     this.mats.set(key, m);
     return m;
