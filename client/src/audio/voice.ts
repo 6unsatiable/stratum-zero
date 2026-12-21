@@ -8,7 +8,7 @@
  */
 import type { ClientMsg, VoiceSignal } from "@stratum/shared";
 
-interface Peer {
+interface Peer { stream?: MediaStream;
   id: string; pc: RTCPeerConnection; polite: boolean; makingOffer: boolean; offerAt: number; pending: RTCIceCandidateInit[]; remoteSet: boolean;
   el?: HTMLAudioElement; src?: MediaStreamAudioSourceNode; filter?: BiquadFilterNode; panner?: PannerNode; gain?: GainNode;
 }
@@ -133,6 +133,8 @@ export class ProximityVoice {
   }
 
   private attach(p: Peer, stream: MediaStream) {
+    // an invite-link joiner has no AudioContext until their first tap: keep the stream and let update() wire it then
+    p.stream = stream;
     const ctx = this.ctx(); if (!ctx || p.panner) return;
     // Chromium only pumps a remote stream while it is attached to a media element; the element stays muted, the Web Audio graph does the playing.
     const el = new Audio(); el.srcObject = stream; el.muted = true; void el.play().catch(() => {});
@@ -147,6 +149,7 @@ export class ProximityVoice {
   /** Per frame: listener pose and each speaker's position. `peers` are the other players' world positions; unknown players keep their last place. */
   update(listener: { x: number; z: number; yaw: number; lucidity: number }, peers: Array<{ id: string; x: number; z: number }>) {
     const ctx = this.ctx(); if (!ctx || !this.started) return;
+    for (const p of this.peers.values()) if (!p.panner && p.stream) this.attach(p, p.stream);
     const L = ctx.listener, t = ctx.currentTime;
     const fx = -Math.sin(listener.yaw), fz = -Math.cos(listener.yaw); // yaw 0 faces -Z (matches the rest of the renderer)
     if (L.positionX) { L.positionX.value = listener.x; L.positionY.value = 1.6; L.positionZ.value = listener.z; L.forwardX.value = fx; L.forwardY.value = 0; L.forwardZ.value = fz; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
