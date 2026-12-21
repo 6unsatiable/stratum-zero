@@ -58,7 +58,7 @@ import { ChalkWheel } from "../ui/chalkWheel";
 import { noteChalkPlaced, resetChalkCounts } from "../ui/recap";
 import { THEMES, type ChalkKind } from "@stratum/shared";
 import { Objective } from "../ui/objective";
-import { ProximityVoice, voiceFlagOn } from "../audio/voice";
+import { ProximityVoice } from "../audio/voice";
 
 import { DEFAULT_CHARACTER, meta, rankTitle, sanitizeCharacter, type Settings } from "./meta";
 
@@ -260,14 +260,13 @@ export class Game {
     this.plock = new PointerLock(canvas, this.input, () => this.wantsLock(), (show) => this.lockHint.classList.toggle("hidden", !show), !isMobileDevice);
     (window as unknown as { __plock?: PointerLock }).__plock = this.plock;
     this.audio.attachUnlock();
-    if (voiceFlagOn()) { // proximity voice prototype: H starts it (needs the mic prompt, so a key press), then toggles mute
-      this.voice = new ProximityVoice((m) => this.net.send(m), () => this.audio.ctx);
-      window.addEventListener("keydown", (e) => {
-        if (e.code !== "KeyH" || e.repeat || !this.voice || (e.target as HTMLElement | null)?.closest?.("input,textarea")) return;
-        if (!this.voice.active) void this.startVoice();
-        else { this.voice.setMuted(!this.voice.muted); this.hud.notice(this.voice.muted ? "Mic muted" : "Mic live", "info"); }
-      });
-    }
+    // proximity voice: built always, running only while the Settings toggle is on and we are in a room. H mutes your mic.
+    this.voice = new ProximityVoice((m) => this.net.send(m), () => this.audio.ctx);
+    prefs.subscribe(() => this.syncVoice());
+    window.addEventListener("keydown", (e) => {
+      if (e.code !== "KeyH" || e.repeat || !this.voice?.active || (e.target as HTMLElement | null)?.closest?.("input,textarea")) return;
+      this.voice.setMuted(!this.voice.muted); this.hud.notice(this.voice.muted ? "Mic muted" : "Mic live", "info");
+    });
     setFullscreenNotice((m) => this.hud.notice(m, "info"));
     installFullscreen(() => this.mode !== "hub" || this.joining || !!this.roomCode);
     setItemIconResolver(itemIconHtml);
@@ -574,6 +573,7 @@ export class Game {
 
   private toHubOffline(err: string) {
     this.selfId = ""; this.roomCode = ""; this.hostId = ""; this.lobbyPlayers = []; this.lobbyMutators = undefined; this.lobbyPhase = "hub"; this.autoStart = false; this.autoResume = false; this.joining = false;
+    this.syncVoice();
     this.social.reset(); this.runEnd.hide(); this.pause.show(false); this.dropRoomPause(); this.elevator.update(null); this.leaveWarn.set(null, ""); this.hud.show(false); this.input.exitPointerLock();
     this.shell.tutorial.stop(); this.shell.resetRun(); this.shell.endScreen.hide(); this.shell.confirm.dismiss(); this.deathCard = false;
     if (this.shell.screens.isActive) void this.shell.screens.reveal(300);
@@ -746,9 +746,10 @@ export class Game {
   private dropRoomPause() { this.roomPause = null; this.pausedSince = 0; this.pauseReq = false; this.pause.setRoom(null); }
 
   private onLobby(m: Extract<ServerMsg, { t: "lobby" }>) {
-    this.voice?.syncPeers(m.players.map((p) => p.id)); this.refreshVoicePanel();
+    this.voice?.syncPeers(m.players.map((p) => p.id));
     this.hostId = m.hostId; this.lobbyPlayers = m.players; this.lobbyPhase = m.phase; this.roomPublic = !!m.public; this.lobbyMutators = m.mutators;
     this.tracker.setNames(new Map(m.players.map((p) => [p.id, p.name] as [string, string])));
+    this.syncVoice(); this.refreshVoicePanel();
     this.shell.screens.setProgress(0.8);
     const me = m.players.find((p) => p.id === this.selfId);
     if (me) this.myCfg = me.character;
@@ -1596,13 +1597,23 @@ export class Game {
   }
   private voice: ProximityVoice | null = null;
   private voicePanel: HTMLDivElement | null = null;
-  /** Voice prototype entry point (key H; also called by e2e/voice.mjs): mic prompt, connections to the room, mute panel. */
-  async startVoice(): Promise<boolean> {
-    if (!this.voice) return false;
-    const ok = await this.voice.start(this.selfId, this.lobbyPlayers.map((p) => p.id));
-    this.hud.notice(ok ? "Voice on. H mutes your mic." : "Microphone unavailable", ok ? "good" : "warn");
-    if (ok) this.refreshVoicePanel();
-    return ok;
+  setVoiceChat(on: boolean) { prefs.set("voiceChat", on); }
+  private voiceStarting = false;
+  private voiceDenied = false;
+  /** Match voice to the Settings toggle and the room: start when on and in a room, stop otherwise. A refused mic is not asked again until the toggle is flipped. */
+  private syncVoice() {
+    const v = this.voice; if (!v) return;
+    if (!prefs.data.voiceChat) this.voiceDenied = false;
+    const want = prefs.data.voiceChat && !!this.selfId;
+    if (!want) { if (v.active) v.stop(); this.voicePanel?.remove(); this.voicePanel = null; return; }
+    if (v.active || this.voiceStarting || this.voiceDenied) return;
+    this.voiceStarting = true;
+    void v.start(this.selfId, this.lobbyPlayers.map((p) => p.id)).then((ok) => {
+      this.voiceStarting = false; this.voiceDenied = !ok;
+      this.hud.notice(ok ? "Voice chat on. H mutes your mic." : "Microphone unavailable, voice chat is off", ok ? "good" : "warn");
+      this.syncVoice(); // the toggle or the room may have changed while the mic prompt was open
+      if (v.active) this.refreshVoicePanel();
+    });
   }
   /** Voice prototype: one button per other player to silence just them (local only). */
   private refreshVoicePanel() {

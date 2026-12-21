@@ -131,16 +131,16 @@ export type ClientMsg =
   | { t: "card_vote"; id: string }                   // vote for a Dread Card during the post-floor draft
   | { t: "return_hub" }                              // after run_end
   /** Room pause (run phase only): on=true freezes the whole simulation for everyone in the room, on=false asks for a resume (3-2-1 countdown, then the world continues). Any player may resume. */
-  | { t: "voice_signal"; to: string; data: VoiceSignal } // voice prototype: relayed to `to` (same room) as { t: "voice_signal", from }, dropped unless the server runs with STRATUM_VOICE=1
-  | { t: "voice_level"; level: number } // voice prototype: how loud this player is talking right now (0..1, sent ~4/s while speaking). Feeds the noise system: enemies hear shouting. Dropped unless STRATUM_VOICE=1
+  | { t: "voice_signal"; to: string; data: VoiceSignal } // voice prototype: relayed to `to` (same room) as { t: "voice_signal", from }, dropped when the server runs with STRATUM_VOICE=0
+  | { t: "voice_level"; level: number } // voice prototype: how loud this player is talking right now (0..1, sent ~4/s while speaking). Feeds the noise system: enemies hear shouting. Dropped when STRATUM_VOICE=0
   | { t: "haunt"; kind: "flicker" | "knock"; targetId: string } // dead/downed only: a weak nudge to one living teammate (lamp flicker or a faint knock); 20 s cooldown, server checked
   | { t: "chalk_mark"; kind: ChalkKind; x: number; z: number; face: number } // S21: place a wall mark (server checks reach, rate, cap)
   | { t: "pause"; on: boolean }
   | { t: "ping_keepalive"; ts: number };
 
 // ───────────── Server -> Client ─────────────
-/** Proximity voice prototype (flagged, STRATUM_VOICE=1 on the server): WebRTC signalling only. The server relays it between two players in one room and never sees audio. */
-export type VoiceSignal = { kind: "offer" | "answer"; sdp: string } | { kind: "ice"; candidate: string; sdpMid?: string | null; sdpMLineIndex?: number | null };
+/** Proximity voice prototype (player opt-in in Settings; STRATUM_VOICE=0 turns the relay off): WebRTC signalling only. The server relays it between two players in one room and never sees audio. */
+export type VoiceSignal = { kind: "bye" } | { kind: "offer" | "answer"; sdp: string } | { kind: "ice"; candidate: string; sdpMid?: string | null; sdpMLineIndex?: number | null };
 export type ServerMsg =
   | { t: "joined"; id: string; token: string; roomCode: string; hostId: string }
   | { t: "profile"; cash: number; upgrades: Record<string, number>; character: CharacterConfig | null; hasRunSave: boolean; resumeFloor?: number; resumeMode?: RunMode; username?: string; /** persisted career: stats, achievements, bestiary (accounts only) */ career?: ProfileData; journal?: JournalData;

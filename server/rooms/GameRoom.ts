@@ -321,14 +321,14 @@ export class GameRoom {
     switch (msg.t) {
       case "ping_keepalive": this.send(p, { t: "pong_keepalive", ts: msg.ts }); return;
       case "pause": this.pause.handle(p, msg.on); return;
-      case "voice_signal": { // voice prototype: flagged off by default; relay only inside this room, never inspect or store
-        if (process.env.STRATUM_VOICE !== "1") return;
+      case "voice_signal": { // voice chat (player opt-in; STRATUM_VOICE=0 kills it): relay only inside this room, never inspect or store
+        if (process.env.STRATUM_VOICE === "0") return;
         const t = this.players.get(msg.to);
         if (t && t !== p && t.connected) this.send(t, { t: "voice_signal", from: p.id, data: msg.data });
         return;
       }
       case "voice_level": { // talking is noise: quiet speech ~6 m, shouting ~24 m (the dead make none)
-        if (process.env.STRATUM_VOICE !== "1" || this.phase !== "run" || p.state !== "alive" || msg.level < 0.12) return;
+        if (process.env.STRATUM_VOICE === "0" || this.phase !== "run" || p.state !== "alive" || msg.level < 0.12) return;
         noteNoise(this, p, 6 + msg.level * 18, "voice");
         return;
       }
