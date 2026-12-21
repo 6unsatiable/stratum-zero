@@ -7,6 +7,7 @@ import { applyPS1 } from "../engine/renderer";
 import { TextureSet, type TexKind } from "./textures";
 import { BeamDust, beamState } from "../fx/beamDust";
 import { quality } from "../fx/quality";
+import { dressFloor, type DressKey } from "./horrorDressing";
 
 /**
  * buildFloorMesh(level, biome) -> FloorMesh
@@ -133,7 +134,7 @@ function hash3(x: number, y: number, z: number): number {
 
 type MatKey =
   | "wallA" | "wallB" | "floor" | "plate" | "ceil" | "timber" | "rust" | "concrete" | "coal" | "crate" | "dark" | "hazard"
-  | "copper" | "chalk" | "tarp" | "ore" | "screen" | "lampWarm" | "lampRed" | "pit";
+  | "copper" | "chalk" | "tarp" | "ore" | "screen" | "lampWarm" | "lampRed" | "pit" | DressKey;
 
 class MatLib {
   private m = new Map<string, THREE.Material>();
@@ -157,6 +158,11 @@ class MatLib {
     if (mat) return mat;
     const b = this.biome;
     switch (k) {
+      case "flesh": mat = this.solid(0x2e1a1c, true); break; // the growth: wet, near black, breathes with the walls
+      case "bone": mat = this.solid(0x7d735f); break;
+      case "cloth": mat = this.solid(0x5c5142); break;
+      case "sac": mat = applyPS1(new THREE.MeshLambertMaterial({ color: 0x8a7a66, emissive: new THREE.Color(b === "seepage" ? 0x0e241c : 0x160a06) }), { breathe: true }); break;
+      case "gore": mat = applyPS1(new THREE.MeshLambertMaterial({ map: this.tex.get("gore"), transparent: true, depthWrite: false, alphaTest: 0.12, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), { breathe: false }); break;
       case "wallA": mat = b === "sub_basalt" ? this.lam("concrete", 0xc4c9d0) : this.lam("coal", 0xdedede); break;
       case "wallB": mat = b === "timber_shafts" ? this.lam("timber", 0xb8b8b8) : b === "seepage" ? this.lam("copper") : b === "sub_basalt" ? this.lam("rust", 0xa4a4a4) : this.lam("concrete", 0x8a8a8a); break;
       case "floor": mat = this.lam(b === "timber_shafts" ? "floor_dirt" : b === "seepage" ? "floor_mud" : b === "sub_basalt" ? "floor_concrete" : "floor_graphite"); break;
@@ -654,6 +660,24 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
     addBoxAt("dark", [lx, H - 0.64, lz], [0.32, 0.07, 0.32]);
     lamp([lx, H - 0.9, lz], 0xffc07a, 15, 12, (t) => 0.85 + 0.15 * Math.sin(t * 9.7 + lx) * Math.sin(t * 2.3));
   }
+
+  // ── horror set dressing (visual only) ──
+  dressFloor({
+    level, biome, H, wallFaces, faceCenter, cellRng, lamp,
+    add: (key, geo, pos, scale, rot) => B(key, pos[0], pos[2], { reflect: false }).add(geo, pos, scale, rot, 1.5),
+    decal(o, u, v, cell) {
+      const g = B("gore", o[0], o[2], { reflect: false, order: 2 });
+      const base = g.p.length / 3;
+      const n = new THREE.Vector3(...u).cross(new THREE.Vector3(...v)).normalize();
+      const u0 = (cell % 2) * 0.5, v0 = cell < 2 ? 0.5 : 0;
+      for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]] as const) {
+        g.p.push(o[0] + u[0] * a + v[0] * b, o[1] + u[1] * a + v[1] * b, o[2] + u[2] * a + v[2] * b);
+        g.n.push(n.x, n.y, n.z);
+        g.t.push(u0 + a * 0.5, v0 + b * 0.5);
+      }
+      g.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    },
+  });
 
   // ── assemble meshes ──
   const group = new THREE.Group();
