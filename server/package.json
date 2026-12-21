@@ -27,7 +27,7 @@
     "bench": "tsx test/netbench.ts",
     "test:flow": "tsx test/flow.ts",
     "test:balance": "BAL_TOUR=6 tsx test/balance.ts --seeds 12",
-    "test:leak": "tsx test/leak.ts"
+    "test:leak": "tsx test/leak.ts && tsx test/deadView.ts"
   },
   "dependencies": {
     "@stratum/shared": "*",

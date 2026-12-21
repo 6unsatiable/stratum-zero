@@ -38,6 +38,8 @@ export interface EntityView {
   hp?: number; maxHp?: number; disguise?: string; alert?: number; staggered?: boolean; boss?: boolean;
   /** mutation bitmask (bit = mutation idx), 1 elite / 2 apex, ms of tell remaining (see shared/protocol snapshot entity) */
   mu?: number; el?: number; tl?: number;
+  /** dead-miner view: another player's hallucination, drawn tinted green-grey so the dead can tell it is unreal */
+  unreal?: boolean;
 }
 
 // ───────────────────────── sprite drawing ─────────────────────────
@@ -389,6 +391,8 @@ const EYES: Partial<Record<EnemyId, Array<[number, number]>>> = {
   shadow_tall: [[-0.07, 0.87], [0.07, 0.87]], static_husk: [[-0.1, 0.83], [0.1, 0.83]], grinning_man: [[-0.1, 0.82], [0.1, 0.82]],
   spiral_hound: [[-0.22, 0.62], [-0.04, 0.64]], foreman: [[-0.06, 0.89], [0.06, 0.89]],
 };
+/** Dead-miner view: hallucinations that belong to another player read pale green so the dead can tell what is unreal. */
+const UNREAL_TINT = new THREE.Color(0.55, 1.15, 0.8);
 const HALLUCINATIONS = new Set<EnemyId>(["shadow_tall", "eye_cluster", "whisperer"]);
 
 const SHADOW_MAX = 96;
@@ -632,6 +636,7 @@ export class EntityRenderer {
     else rig.pose(dt, kind, tMs, v.animDur);
     // material: same tint / ink-silhouette / emissive lift as the sprite so a mesh and a sprite of one monster read alike
     rig.mat.color.setRGB(look.tint[0] * df * litK * (halluc ? 0.9 : 1), look.tint[1] * df * litK * (1 - pose.tint * 0.5) * (halluc ? 0.9 : 1), look.tint[2] * df * litK * (1 - pose.tint * 0.55) * (halluc ? 0.9 : 1));
+    if (e.unreal) rig.mat.color.multiply(UNREAL_TINT);
     rig.mat.emissive.setScalar(v.arch === "occupant" ? 0.04 + pose.flash * 0.5 : 0.018 + Math.min(1, Math.max(0, (camD - 6) / 12)) * 0.04 + reveal * 0.16 + pose.flash * 0.75);
     const u = rig.u;
     u.uFade.value = fade; u.uTime.value = this.t; u.uJit.value = halluc ? 1 : 0; u.uGlowK.value = 1;
@@ -898,6 +903,7 @@ export class EntityRenderer {
     const nearInk = 1 - Math.min(1, Math.max(0, (camD - 6) / 6));
     const litK = 1 - 0.32 * nearInk * (1 - reveal);
     v.mat.color.setRGB(look.tint[0] * df * litK, look.tint[1] * df * litK * (1 - pose.tint * 0.5), look.tint[2] * df * litK * (1 - pose.tint * 0.55));
+    if (e.unreal) v.mat.color.multiply(UNREAL_TINT);
     v.mat.emissive.setScalar(0.018 + Math.min(1, Math.max(0, (camD - 6) / 12)) * 0.04 + reveal * 0.16 + pose.flash * 0.75); // near: deep ink black; beam sweep reveals detail
     (v.mat.userData.glow as { value: number }).value = (0.65 + alert * 0.9 + (e.archetype === "foreman" ? 0.6 : 0) + Math.min(1, Math.max(0, (camD - 6) / 10)) * 0.15 + reveal * 0.45 + pose.glow + look.glow) * (0.25 + 0.75 * rimAt(camD)); // pale rims/eyes pop against dark walls while ink bodies stay charcoal-black
     (v.mat.userData.fade as { value: number }).value = pose.alpha;

@@ -25,7 +25,9 @@ export type FxKind =
   | "settling" | "near_miss"
   // S21 chalk social / S23 collapse chase. chalk_mark: broadcast scrape sound at pos. chalk_dissolve: private to the Reality Check owner, text = mark id.
   // lamp_pop: broadcast, pos = the lamp that died, value = sequence idx. last_lamp: broadcast, text "start"|"end", value = ms. cave_arm: broadcast, pos = rubble drop point, value = ms until it falls (>= 2000).
-  | "chalk_mark" | "chalk_dissolve" | "lamp_pop" | "last_lamp" | "cave_arm";
+  | "chalk_mark" | "chalk_dissolve" | "lamp_pop" | "last_lamp" | "cave_arm"
+  // haunt (dead-miner role): PRIVATE to the one living player a dead or downed teammate reached. haunt_flicker: no pos. haunt_knock: pos = a faint knock a few metres off, no ids.
+  | "haunt_flicker" | "haunt_knock";
 
 /** Chalk kinds. face: 0 = +Z, 1 = -Z, 2 = +X, 3 = -X (wall face the mark sits on). `by` is set on shared marks only; private fake marks (owner stream) omit it. */
 export type ChalkKind = "safe" | "danger" | "verified" | "question";
@@ -125,11 +127,15 @@ export type ClientMsg =
   | { t: "card_vote"; id: string }                   // vote for a Dread Card during the post-floor draft
   | { t: "return_hub" }                              // after run_end
   /** Room pause (run phase only): on=true freezes the whole simulation for everyone in the room, on=false asks for a resume (3-2-1 countdown, then the world continues). Any player may resume. */
+  | { t: "voice_signal"; to: string; data: VoiceSignal } // voice prototype: relayed to `to` (same room) as { t: "voice_signal", from }, dropped unless the server runs with STRATUM_VOICE=1
+  | { t: "haunt"; kind: "flicker" | "knock"; targetId: string } // dead/downed only: a weak nudge to one living teammate (lamp flicker or a faint knock); 20 s cooldown, server checked
   | { t: "chalk_mark"; kind: ChalkKind; x: number; z: number; face: number } // S21: place a wall mark (server checks reach, rate, cap)
   | { t: "pause"; on: boolean }
   | { t: "ping_keepalive"; ts: number };
 
 // ───────────── Server -> Client ─────────────
+/** Proximity voice prototype (flagged, STRATUM_VOICE=1 on the server): WebRTC signalling only. The server relays it between two players in one room and never sees audio. */
+export type VoiceSignal = { kind: "offer" | "answer"; sdp: string } | { kind: "ice"; candidate: string; sdpMid?: string | null; sdpMLineIndex?: number | null };
 export type ServerMsg =
   | { t: "joined"; id: string; token: string; roomCode: string; hostId: string }
   | { t: "profile"; cash: number; upgrades: Record<string, number>; character: CharacterConfig | null; hasRunSave: boolean; resumeFloor?: number; resumeMode?: RunMode; username?: string; /** persisted career: stats, achievements, bestiary (accounts only) */ career?: ProfileData; journal?: JournalData;
@@ -162,6 +168,7 @@ export type ServerMsg =
       hudOverride?: { fakeAmmo?: number; fakeTeammateHp?: Record<string, number>; breathingWallIntensity?: number; fakeTeammateState?: Record<string, "down"> };
       players: Array<{ id: string; pos: Vec3; yaw: number; pitch: number; headlamp: boolean; crouch: boolean; state: "alive" | "down" | "dead"; distortion?: number; /** 1 = you clasped hands with this player in the last 60 s (handprint on their pip; pair-specific) */ hand?: 1; /** currently selected hotbar itemId (real shared inventory only; omitted when empty) */ held?: string }>;
       entities: Array<{ id: string; archetype: EnemyId; scope: RealityScope; pos: Vec3; yaw: number; anim: string; frame: number; hp?: number; maxHp?: number; boss?: boolean; disguise?: string /* mimic: player id it imitates */; alert?: number /* 0..1 */; staggered?: boolean;
+        /** dead-miner view ONLY: this is another player's private hallucination, sent to a dead/downed spectator and marked unreal. Never set for a living viewer. */ unreal?: true;
         /** mutation bitmask (bit = shared/evolution mutation idx, idx <= 30); omitted when 0 */ mu?: number;
         /** 1 elite, 2 apex; omitted when 0 */ el?: 1 | 2;
         /** ms of tell / windup remaining (0..2000, quantised to 50); omitted when 0; only inside the 48 m interest radius */ tl?: number }>;
@@ -193,6 +200,7 @@ export type ServerMsg =
   /** A wall note the receiving player just read (owner only). `first` = not read earlier this run. The text lives in shared/notes.ts. */
   | { t: "note_read"; id: string; first: boolean }
   | { t: "trade_state"; open: boolean; kind?: "trader" | "bench" | "altar"; stock?: TradeLine[]; cash: number; /** why a panel closed or an action failed (toast text) */ note?: string }
+  | { t: "voice_signal"; from: string; data: VoiceSignal }
   | { t: "chalk_state"; marks: ChalkMarkView[] } // S21: FULL per-viewer list (shared marks + this viewer's private fakes); resent on change and on floor start
   | { t: "notice"; text: string }
   /** Room pause state. on=true: the world is frozen (no snapshots). `until` = ms left before the auto-resume (0 = none, solo). `left` = pauses the pauser has left on this floor. `cd` = resume countdown ms left while still frozen (absent = not resuming). on=false: simulation continues. */

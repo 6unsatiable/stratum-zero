@@ -321,6 +321,13 @@ export class GameRoom {
     switch (msg.t) {
       case "ping_keepalive": this.send(p, { t: "pong_keepalive", ts: msg.ts }); return;
       case "pause": this.pause.handle(p, msg.on); return;
+      case "voice_signal": { // voice prototype: flagged off by default; relay only inside this room, never inspect or store
+        if (process.env.STRATUM_VOICE !== "1") return;
+        const t = this.players.get(msg.to);
+        if (t && t !== p && t.connected) this.send(t, { t: "voice_signal", from: p.id, data: msg.data });
+        return;
+      }
+      case "haunt": this.handleHaunt(p, msg.kind, msg.targetId); return;
       case "chalk_mark": {
         if (this.phase !== "run" || p.state !== "alive" || this.pause.on) return;
         const m = this.chalk.place(p.id, p.x, p.z, this.tick, msg.kind, msg.x, msg.z, msg.face);
@@ -356,6 +363,18 @@ export class GameRoom {
         return;
       case "join": return; // already joined
     }
+  }
+
+  private readonly hauntAt = new WeakMap<Player, number>();
+  /** Dead-miner role: a dead/downed player can only nudge one living teammate: a lamp flicker or a faint knock. Private to the target, no ids, 20 s cooldown. */
+  private handleHaunt(p: Player, kind: "flicker" | "knock", targetId: string) {
+    if (this.phase !== "run" || p.state === "alive" || this.pause.on) return;
+    const t = this.players.get(targetId);
+    if (!t || t === p || t.state !== "alive" || !t.connected) return;
+    if (this.tick < (this.hauntAt.get(p) ?? 0)) return;
+    this.hauntAt.set(p, this.tick + Math.ceil(20_000 / TICK_MS));
+    if (kind === "flicker") this.fx(t, "haunt_flicker");
+    else { const a = t.yaw + Math.PI * (0.6 + Math.random() * 0.8); this.fx(t, "haunt_knock", [round2(t.x + Math.sin(a) * 3), 1.2, round2(t.z - Math.cos(a) * 3)]); }
   }
 
   private handleInput(p: Player, msg: Extract<ClientMsg, { t: "input" }>) {

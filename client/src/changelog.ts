@@ -9,6 +9,20 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Added",
         "items": [
+          "**Dead-miner view** (server/systems/splitReality.ts, shared/protocol.ts, client/src/world/entityVisuals.ts, client/src/game/shell.ts, server/test/deadView.ts): a downed or dead player now sees the living players' hallucinations and fake crates, drawn pale green and flagged unreal. This is the one exception to the private-hallucination rule; living players still never receive them. npm run test:leak now also runs deadView.ts, which pins the exception to downed/dead viewers.",
+          "**Haunt** (server/rooms/GameRoom.ts, server/rooms/validate.ts, client/src/fx/atmosphere.ts): spectators can flicker the lamp of, or knock near, one living teammate (20 s cooldown, private to the target, no ids).",
+          "**Proximity voice prototype, flagged off** (client/src/audio/voice.ts, server/rooms/GameRoom.ts): audio-only WebRTC mesh signalled over the game socket, spatialised per speaker and muffled by the listener's lucidity. Client needs ?voice=1 (or localStorage sz_voice=1); the server relay needs STRATUM_VOICE=1. STUN only, no TURN relay."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "shared/meta.test.ts typecheck error on the Shotgun rename check."
+        ]
+      },
+      {
+        "title": "Added",
+        "items": [
           "**\"What did you see?\" recap** (shared/sightings.ts, server/systems/runMeta.ts, client/src/ui/recap.ts, client/src/ui/shareCard.ts): every private sight (fake shadows, eyes, whisperers, fake crates, Two Rooms facades, lying voices) is logged per miner and revealed only in run_end.sightings. The recap lists them (\"You saw a door. Nobody else did.\") and Share Recap now makes an image card with the best mismatch plus the join link (native share sheet, else PNG download and copied text). Other systems log a sight with room.meta.sight(player, kind, label).",
           "**Salute (\"Raise lamp\")** (shared/salute.ts, quick-chat preset 14, GameRoom.salute): two lamps raised within 10 m and 5 s steady both (+3 Lucidity, 20 s pair cooldown). In the chat wheel.",
           "**Revive reward**: the rescuer gets +10 Lucidity and +25 banked cash (30 s per-pair cooldown, so it cannot be farmed).",

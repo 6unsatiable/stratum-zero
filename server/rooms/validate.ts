@@ -152,6 +152,17 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
       if (!kind || face < 0 || typeof o.x !== "number" || typeof o.z !== "number" || !Number.isFinite(o.x) || !Number.isFinite(o.z)) return null;
       return { t: "chalk_mark", kind, x: o.x, z: o.z, face };
     }
+    case "voice_signal": {
+      const d = o.data as Record<string, unknown> | null;
+      if (typeof o.to !== "string" || o.to.length > 40 || !d || typeof d !== "object") return null;
+      if ((d.kind === "offer" || d.kind === "answer") && typeof d.sdp === "string" && d.sdp.length <= 12000) return { t: "voice_signal", to: o.to, data: { kind: d.kind, sdp: d.sdp } };
+      if (d.kind === "ice" && typeof d.candidate === "string" && d.candidate.length <= 600) {
+        const mid = typeof d.sdpMid === "string" && d.sdpMid.length <= 40 ? d.sdpMid : null, idx = typeof d.sdpMLineIndex === "number" && Number.isInteger(d.sdpMLineIndex) && d.sdpMLineIndex >= 0 && d.sdpMLineIndex < 16 ? d.sdpMLineIndex : null;
+        return { t: "voice_signal", to: o.to, data: { kind: "ice", candidate: d.candidate, sdpMid: mid, sdpMLineIndex: idx } };
+      }
+      return null;
+    }
+    case "haunt": return (o.kind === "flicker" || o.kind === "knock") && typeof o.targetId === "string" && o.targetId.length <= 40 ? { t: "haunt", kind: o.kind, targetId: o.targetId } : null;
     case "pause": return typeof o.on === "boolean" ? { t: "pause", on: o.on } : null;
     case "ping_keepalive": return { t: "ping_keepalive", ts: num(o.ts) };
     default: return null;
