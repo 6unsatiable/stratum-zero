@@ -43,3 +43,4 @@ export * from "./midrunDepth";
 export * from "./floorRules";
 export * from "./openingBeat";
 export * from "./weaponAffinity";
+export * from "./darkRun";
