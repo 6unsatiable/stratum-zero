@@ -5,6 +5,15 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.24] - 2026-12-21
+
+### Fixed
+- **Slow walking at low frame rates** (`client/src/game/game.ts`): under 10 fps the client capped each frame's movement time at 0.1 s, so it sent fewer than 20 input steps a second and the miner walked slower than 3.2 m/s (the 0.43-0.64 m/s seen in software-rendered browser runs). Movement now follows wall time (up to 0.25 s per frame), so full speed holds down to 4 fps. Animation step is unchanged.
+- **Playthrough checks** (`e2e/playthrough.mjs`): the walk is timed from the page's own key events, and the chat-wheel check waits for the wheel instead of a fixed 250 ms.
+
+### Added
+- **Weapon damage server test** (`server/test/weaponAffinity.ts`): a real melee swing scales by the per-enemy affinity.
+
 ## [0.12.23] - 2026-12-21
 
 ### Added
