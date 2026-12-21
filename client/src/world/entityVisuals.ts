@@ -544,6 +544,7 @@ export class EntityRenderer {
 
   constructor() {
     this.group.name = "entities";
+    this.group.userData.fogCull = true;
     { const c = document.createElement("canvas"); c.width = c.height = 32; const g = c.getContext("2d")!; const gr = g.createRadialGradient(16, 16, 1, 16, 16, 16); gr.addColorStop(0, "rgba(0,0,0,0.85)"); gr.addColorStop(0.55, "rgba(0,0,0,0.5)"); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
       this.shTex = new THREE.CanvasTexture(c); this.shGeo = new THREE.PlaneGeometry(1, 1);
       this.shMat = new THREE.MeshBasicMaterial({ map: this.shTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, fog: false });
@@ -752,7 +753,7 @@ export class EntityRenderer {
       let v = this.ents.get(e.id);
       const spec = SPECS[e.archetype];
       const disg = e.archetype === "mimic" || e.archetype === "hollow_miner";
-      const broken = disg && (e.archetype === "hollow_miner" ? !e.disguise : !!e.anim && /spider|broken|reveal|unmask/.test(e.anim));
+      const broken = disg && (e.archetype === "hollow_miner" ? !e.disguise : !!e.anim && (/spider|broken|reveal|unmask|ceiling|drop/.test(e.anim) || (!e.disguise && /attack|stagger/.test(e.anim))));
       if (v && ((v.kind === "avatar" && broken) || (v.kind === "sprite" && (v.arch === "mimic" || v.arch === "hollow_miner") && !broken) || (v.kind === "sprite" && v.arch !== e.archetype))) { this.removeEntity(e.id, false); v = undefined; }
       if (!v) v = this.spawn(e, broken);
       v.lastPos = [e.pos[0], e.pos[1], e.pos[2]];

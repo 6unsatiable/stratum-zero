@@ -683,8 +683,10 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
   // ── assemble meshes ──
   const group = new THREE.Group();
   group.name = `floor${level.floor}:${biome}`;
+  group.userData.fogCull = true;
   const meshes: THREE.Mesh[] = [];
   const mirrorGroup = new THREE.Group();
+  mirrorGroup.userData.fogCull = true;
   const mirrorY = 0.01;
   const waterMirror = mirrors.some((m) => m.kind === "water") && quality.level !== "low"; // low tier: skip reflected duplicate geometry (halves draw calls)
   let triangles = 0;
