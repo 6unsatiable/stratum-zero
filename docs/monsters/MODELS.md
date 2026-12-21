@@ -1,7 +1,5 @@
 # STRATUM ZERO monsters: 3D deliverables
 
-> **In this repo:** the `.glb` files are in `client/public/models/monsters/`, and the turntable sheets are in `docs/monsters/turntables/` (the GIFs were left out because of their size). The build scripts are in `docs/monsters/tools/`; they read and write an `out/` folder next to `tools/`.
-
 Built from `MONSTER_BRIEF.md` (section 4) by a procedural Blender 5.3 pipeline in `tools/`. Everything rebuilds from source:
 
 ```
@@ -41,7 +39,7 @@ powershell tools/render_all.ps1                                          # turnt
 
 ### Bones
 
-- Every rig has bones named `root`, `hips` and `head` in snake_case with `_L`/`_R` suffixes, at most 21 bones.
+- Every rig has bones named `root`, `hips` and `head` in snake_case with `_L`/`_R` suffixes.
 - Eye bones are `eye_L`/`eye_R`, or `eyes` for the Mimic, Eye Cluster and Foreman. The Hound has only `eye_R` (one eye, per the brief).
 
 ### Clip lengths
@@ -50,16 +48,20 @@ Clips are baked at 30 fps. Durations that fall between frames use the nearest fr
 
 Tell lengths follow the live `WINDUP_MS` in `shared/horror.ts`, not the brief: the Spiral Hound and Alpha Spiral use 320 ms (the brief said 260), and the Shadow uses 550 ms.
 
+## Second versions
+
+The first 11 are being redrawn in `tools/monsters_v2.py`. Ids, clip names, clip lengths and hit sizes stay the same; the bones differ. `tools/build.py` builds the second version of a monster when there is one, else the original from `tools/monsters.py`. The original .glb files are in this folder's git history before the second versions.
+
 ## Clips per monster
 
 | id | tris | bones | clips |
 |---|---|---|---|
-| static_husk | 1640 | 21 | idle, walk, tell 650, strike 200, stagger 450, death 900, emerge 900, howl 1200 |
-| matron_static | 2010 | 21 | Husk set, but death is 2000 ms |
-| mimic | 868 | 21 | idle, spider_idle, walk, tell 450, strike, stagger, death, ceiling, drop 350, retreat, break 300 |
-| grinning_man | 848 | 17 | idle, walk, run, tell 750, strike, stagger, death, freeze (1 frame), peek 1800, retreat |
-| spiral_hound | 1030 | 18 | idle, walk, run, tell 320, strike, stagger, death, emerge, howl |
-| alpha_spiral | 1762 | 18 | Hound set, but death is 2000 ms |
+| static_husk | 1890 | 25 | idle, walk, tell 650, strike 200, stagger 450, death 900, emerge 900, howl 1200 |
+| matron_static | 2184 | 25 | Husk set, but death is 2000 ms |
+| mimic | 1566 | 23 | idle, spider_idle, walk, tell 450, strike, stagger, death, ceiling, drop 350, retreat, break 300 |
+| grinning_man | 2140 | 22 | idle, walk, run, tell 750, strike, stagger, death, freeze (1 frame), peek 1800, retreat |
+| spiral_hound | 1198 | 19 | idle, walk, run, tell 320, strike, stagger, death, emerge, howl |
+| alpha_spiral | 1878 | 19 | Hound set, but death is 2000 ms |
 | shadow_tall | 752 | 18 | idle, walk, tell 550, strike, stagger, death, emerge, peek 1800, retreat 1400 |
 | eye_cluster | 746 | 6 | idle, stare (same as idle), emerge 900, death 900 |
 | whisperer | 32 | none | No clips. Three mesh nodes: `mark_tally`, `mark_x`, `mark_scatter`. |
@@ -100,13 +102,6 @@ Tell lengths follow the live `WINDUP_MS` in `shared/horror.ts`, not the brief: t
      - Every clip runs through `AnimationMixer` frame by frame without errors.
      - Feet at y≈0, and the eye nodes sit at −Z.
      - In three.js the custom channels arrive as geometry attributes `_ember`, `_eye` and `_glow`.
-
-## In the client (0.12.0)
-
-- **Code:** `client/src/world/monsterModels.ts` (lazy GLTFLoader, rig pool, mixer, material with the `_eye` / `_ember` / `_glow` masks), `monsterModelPlan.ts` (pure: who gets a mesh, which file, which clip; unit-tested), hooks in `EntityRenderer` (`pickModels`, `updateModel`, death ghosts, Whisperer mark, `resetFloor`).
-- **Who gets a mesh:** nearest 6 inside 25 m (28 m to leave), boss first. Sprites for the rest, low-end phones, Scares Off, Occupant on Soft / Reduce flicker, `3D monsters` off (Settings > Graphics), load failure. `?models=0|1` overrides for testing; sandbox: `sandbox.html?demo=1&ent=<id>&anim=<anim>&q=high`.
-- **Review decisions:** all deviations above accepted. Mimic `drop`: the entity keeps the sprite's ceiling-anchor fall (`pose.fall`) while the clip flips upright. Occupant `jolt` / `retreat` are scrubbed from the server phase and clamp on the last frame, then crossfade to the next anim. Whisperer: one of the three marks shows at a time, billboarded to the camera. Eye Cluster: placed at the server position with the server's wall-facing `yaw`, so its back plane sits on the wall.
-- **Checks:** `npm run check:monsters` (GLB structure and clip lengths), `client/src/world/monsterModelPlan.test.ts`, and `npx gltf-validator <file>` for the Khronos pass.
 
 ## New enemy roster (8 models)
 

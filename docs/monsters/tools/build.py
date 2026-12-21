@@ -4,15 +4,18 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 import sz_lib
 import monsters
+import monsters_v2
+
+REGISTRY = {**monsters.REGISTRY, **monsters_v2.REGISTRY}  # the second version wins when there is one
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 out = os.path.abspath(argv[0] if argv else 'out/models')
-ids = argv[1:] or list(monsters.REGISTRY)
+ids = argv[1:] or list(REGISTRY)
 os.makedirs(out, exist_ok=True)
 report = {}
 for mid in ids:
     sz_lib.reset_scene()
-    m = monsters.REGISTRY[mid]()
+    m = REGISTRY[mid]()
     if hasattr(m, 'build'):
         m.build()
     path = os.path.join(out, 'monster_%s.glb' % mid)
