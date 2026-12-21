@@ -13,7 +13,7 @@ export function voiceFlagOn(): boolean {
 }
 
 interface Peer {
-  id: string; pc: RTCPeerConnection; polite: boolean; makingOffer: boolean; pending: RTCIceCandidateInit[]; remoteSet: boolean;
+  id: string; pc: RTCPeerConnection; polite: boolean; makingOffer: boolean; offerAt: number; pending: RTCIceCandidateInit[]; remoteSet: boolean;
   el?: HTMLAudioElement; src?: MediaStreamAudioSourceNode; filter?: BiquadFilterNode; panner?: PannerNode; gain?: GainNode;
 }
 
@@ -33,6 +33,13 @@ export class ProximityVoice {
   private selfId = "";
   private started = false;
   muted = false;
+  /** Per-player mute (local only: you stop hearing them; they are unaffected). */
+  private mutedPeers = new Set<string>();
+  private meter: AnalyserNode | null = null;
+  private meterBuf: Uint8Array<ArrayBuffer> | null = null;
+  private lastLevelSent = 0;
+  /** Latest local mic loudness 0..1 (0 while muted). */
+  level = 0;
   constructor(private send: (m: ClientMsg) => void, private ctx: () => AudioContext | null) {}
 
   get active() { return this.started; }
@@ -44,19 +51,39 @@ export class ProximityVoice {
       try { this.local = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false }); } catch { return false; }
     }
     this.started = true;
+    const ctx = this.ctx();
+    if (ctx && !this.meter) { this.meter = ctx.createAnalyser(); this.meter.fftSize = 512; ctx.createMediaStreamSource(this.local).connect(this.meter); this.meterBuf = new Uint8Array(this.meter.fftSize); } // analyser only: never connected to the speakers
     this.setMuted(this.muted);
     this.syncPeers(peerIds);
     return true;
   }
 
   stop() {
-    this.started = false;
+    this.started = false; this.meter = null; this.level = 0;
     for (const id of [...this.peers.keys()]) this.drop(id);
     this.local?.getTracks().forEach((t) => t.stop());
     this.local = null;
   }
 
   setMuted(m: boolean) { this.muted = m; this.local?.getAudioTracks().forEach((t) => { t.enabled = !m; }); }
+
+  setPeerMuted(id: string, m: boolean) {
+    if (m) this.mutedPeers.add(id); else this.mutedPeers.delete(id);
+    const g = this.peers.get(id)?.gain; if (g) g.gain.value = m ? 0 : 1;
+  }
+  isPeerMuted(id: string) { return this.mutedPeers.has(id); }
+  /** Peers whose audio is flowing into the mixer (tests, HUD). */
+  connectedPeers(): string[] { return [...this.peers.values()].filter((p) => !!p.panner).map((p) => p.id); }
+
+  /** Per frame: measure the mic (RMS -> 0..1) and, at most 4x/s while speaking, tell the server so shouting is noise. */
+  pollLevel(nowMs: number, report: (level: number) => void) {
+    if (!this.meter || !this.meterBuf) return;
+    if (this.muted) { this.level = 0; return; }
+    this.meter.getByteTimeDomainData(this.meterBuf);
+    let s = 0; for (const v of this.meterBuf) { const d = (v - 128) / 128; s += d * d; }
+    this.level = Math.min(1, Math.sqrt(s / this.meterBuf.length) * 4);
+    if (this.level >= 0.12 && nowMs - this.lastLevelSent >= 250) { this.lastLevelSent = nowMs; report(this.level); }
+  }
 
   /** Keep one connection per other player in the room. */
   syncPeers(ids: string[]) {
@@ -68,14 +95,14 @@ export class ProximityVoice {
 
   private open(id: string): Peer {
     const pc = new RTCPeerConnection(ICE);
-    const p: Peer = { id, pc, polite: this.selfId > id, makingOffer: false, pending: [], remoteSet: false };
+    const p: Peer = { id, pc, polite: this.selfId > id, makingOffer: false, offerAt: 0, pending: [], remoteSet: false };
     this.peers.set(id, p);
     this.local?.getTracks().forEach((t) => pc.addTrack(t, this.local!));
     pc.onicecandidate = (e) => { if (e.candidate) this.send({ t: "voice_signal", to: id, data: { kind: "ice", candidate: e.candidate.candidate, sdpMid: e.candidate.sdpMid, sdpMLineIndex: e.candidate.sdpMLineIndex } }); };
     pc.onnegotiationneeded = async () => {
       try {
         p.makingOffer = true; await pc.setLocalDescription();
-        if (pc.localDescription) this.send({ t: "voice_signal", to: id, data: { kind: "offer", sdp: pc.localDescription.sdp } });
+        if (pc.localDescription) { p.offerAt = performance.now(); this.send({ t: "voice_signal", to: id, data: { kind: "offer", sdp: pc.localDescription.sdp } }); }
       } catch { /* retried on the next negotiationneeded */ } finally { p.makingOffer = false; }
     };
     pc.ontrack = (e) => this.attach(p, e.streams[0] ?? new MediaStream([e.track]));
@@ -113,7 +140,7 @@ export class ProximityVoice {
     const src = ctx.createMediaStreamSource(stream), filter = ctx.createBiquadFilter(), panner = ctx.createPanner(), gain = ctx.createGain();
     filter.type = "lowpass"; filter.frequency.value = 12000; filter.Q.value = 0.7;
     panner.panningModel = "equalpower"; panner.distanceModel = "inverse"; panner.refDistance = REF_DIST; panner.maxDistance = MAX_DIST; panner.rolloffFactor = 1.4;
-    gain.gain.value = 1;
+    gain.gain.value = this.mutedPeers.has(p.id) ? 0 : 1;
     src.connect(filter); filter.connect(panner); panner.connect(gain); gain.connect(ctx.destination);
     Object.assign(p, { el, src, filter, panner, gain });
   }
@@ -124,6 +151,9 @@ export class ProximityVoice {
     const L = ctx.listener, t = ctx.currentTime;
     const fx = -Math.sin(listener.yaw), fz = -Math.cos(listener.yaw); // yaw 0 faces -Z (matches the rest of the renderer)
     if (L.positionX) { L.positionX.value = listener.x; L.positionY.value = 1.6; L.positionZ.value = listener.z; L.forwardX.value = fx; L.forwardY.value = 0; L.forwardZ.value = fz; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
+    // A peer that had not started voice yet drops our offer: while we are still waiting for an answer, re-send it every 3 s (idempotent for the receiver).
+    const now = performance.now();
+    for (const p of this.peers.values()) if (p.pc.signalingState === "have-local-offer" && p.pc.localDescription && now - p.offerAt > 3000) { p.offerAt = now; this.send({ t: "voice_signal", to: p.id, data: { kind: "offer", sdp: p.pc.localDescription.sdp } }); }
     const cutoff = lucidityCutoff(listener.lucidity);
     for (const q of peers) {
       const p = this.peers.get(q.id); if (!p?.panner) continue;
