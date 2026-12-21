@@ -37,6 +37,7 @@ export class FeatureVisuals {
   constructor(private readonly level: Level, private readonly biome: string) {
     this.disposables.push(this.box, this.plane);
     this.group.name = "feature-visuals";
+    this.group.userData.fogCull = true;
     this.buildDecor();
   }
 
