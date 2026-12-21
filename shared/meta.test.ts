@@ -10,7 +10,7 @@ import { dailyId, dailySeed } from "./daily";
 import type { ItemView } from "./protocol";
 import { CARDS, CARD_BY_ID, MAX_TIER, THEMES, applyCards, offerCards, themeFor } from "./constants";
 import { CONTRACTS, pickContracts, pickHighlights, superlatives } from "./contracts";
-import { CATALOG, CHARACTER_JSON_BUDGET, DEFAULT_CHARACTER, EXTRA_NUM, cosmeticLocked, sanitizeCharacterConfig } from "./cosmetics";
+import { CATALOG, CHARACTER_JSON_BUDGET, DEFAULT_CHARACTER, EXTRA_NUM, cosmeticLocked, cosmeticUnlockHint, sanitizeCharacterConfig } from "./cosmetics";
 
 let fails = 0;
 const check = (c: unknown, m: string) => { if (!c) { fails++; console.error("FAIL " + m); } };
@@ -195,6 +195,14 @@ check(CONTRACTS.every((c) => c.minFloor <= 4), "every contract is available by f
   check(sanitizeCharacterConfig(sanitizeCharacterConfig(full, {}), {}) && JSON.stringify(sanitizeCharacterConfig(locked, {})) === JSON.stringify(locked), "sanitize is idempotent");
   const free = Object.keys(CATALOG).every((k) => CATALOG[k as keyof typeof CATALOG].filter((d) => !d.tier).length >= 2) && CATALOG.helmet.filter((d) => !d.tier).length >= 8 && CATALOG.outerwear.filter((d) => !d.tier).length >= 6;
   check(free, "generous free set (every category has options without the upgrade)");
+  // Achievement-unlocked cosmetics (NEXT_WORK E)
+  check(cosmeticLocked("sh", 4, {}, []) === true, "Crow shoulder stays locked without shop upgrade or Myth Buster");
+  check(cosmeticLocked("sh", 4, {}, ["myth_buster"]) === false, "Myth Buster unlocks Crow shoulder without buying shop pass");
+  check(cosmeticLocked("mk", 3, {}, ["myth_buster"]) === true, "unrelated achievement does not unlock Skull Mask");
+  const achSan = sanitizeCharacterConfig({ ...old, sh: 4, mk: 3, helmet: 3 }, {}, ["myth_buster", "deep_diver"]);
+  check(achSan.sh === 4 && achSan.helmet === 3 && achSan.mk === undefined, "sanitizeCharacterConfig preserves achievement-unlocked cosmetics and strips unearned ones");
+  check(cosmeticUnlockHint("sh", 4).includes("Myth Buster"), "achievement cosmetic hint names the required Mark");
+  check(cosmeticUnlockHint("helmet", 2).includes("Cosmetic Unlocks"), "shop-only cosmetic hint names the shop pass");
 }
 
 if (fails) { console.error(`${fails} failures`); process.exit(1); }

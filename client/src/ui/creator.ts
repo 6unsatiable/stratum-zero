@@ -1,8 +1,9 @@
 import "./creator.css";
 import {
   ACCENT_COLORS, CATALOG, COAT_COLORS, HAIR_COLORS, LAMP_TINTS, PANTS_COLORS, SKIN_TONES, TRAIT_IDS, DEFAULT_CHARACTER,
-  accentOf, cosmeticLocked, hairColorOf, pantsColorOf, sanitizeCharacterConfig, topColorOf, type CharacterConfig, type CosmeticField,
+  accentOf, cosmeticDef, cosmeticLocked, cosmeticUnlockHint, hairColorOf, pantsColorOf, sanitizeCharacterConfig, topColorOf, type CharacterConfig, type CosmeticField,
 } from "@stratum/shared";
+import { journal } from "../game/journal";
 import { meta, OUTFIT_SLOTS } from "../game/meta";
 import { traitHint, traitLocked } from "../game/traitProgress";
 import type { HubScene, StageFocus } from "../game/hubScene";
@@ -86,7 +87,7 @@ export class Creator {
   attachHub(hub: HubScene) { this.hub = hub; this.applyFocus(); }
   setConfig(c: CharacterConfig) { this.cfg = sanitizeCharacterConfig(c, null); this.history = []; this.render(); }
   setLocked(locked: boolean, msg = "") { if (locked === this.locked && msg === this.lockMsg) return; this.locked = locked; this.lockMsg = msg; this.render(); }
-  refresh() { this.cfg = sanitizeCharacterConfig(this.cfg, this.upgrades()); this.nameIn.value = meta.data.name; this.render(); }
+  refresh() { this.cfg = sanitizeCharacterConfig(this.cfg, this.upgrades(), this.achievements()); this.nameIn.value = meta.data.name; this.render(); }
   /** called when the creator tab becomes visible/hidden */
   setActive(on: boolean) { if (!this.hub) return; this.hub.setCreatorMode(on && !this.locked); if (on) this.applyFocus(); else thumbs.cancel(); }
 
@@ -122,7 +123,7 @@ export class Creator {
     if (this.locked) return;
     const up = this.upgrades(), R = Math.random;
     const pick = <T,>(a: readonly T[]) => a[Math.floor(R() * a.length)]!;
-    const free = (f: CosmeticField) => pick(CATALOG[f].filter((d) => !cosmeticLocked(f, d.v, up))).v;
+    const free = (f: CosmeticField) => pick(CATALOG[f].filter((d) => !cosmeticLocked(f, d.v, up, this.achievements()))).v;
     const n: Record<string, unknown> = {
       bodyBuild: free("bodyBuild"), headStyle: free("headStyle"), hairStyle: free("hairStyle"), skinTone: pick(SKIN_TONES), helmet: free("helmet"), lampTint: pick(LAMP_TINTS),
       outerwear: free("outerwear"), coatColor: pick(COAT_COLORS), gloveStyle: free("gloveStyle"), charm: free("charm"), trait: pick(TRAIT_IDS.filter((t) => !traitLocked(t))),
@@ -138,7 +139,7 @@ export class Creator {
     if (this.locked) return;
     const cur = meta.data.outfits[i] ?? null;
     if (this.saving || !cur) { meta.setOutfit(i, this.cfg); this.saving = false; this.flash(`Saved to slot ${i + 1}`); this.render(); return; }
-    this.commit(sanitizeCharacterConfig(cur, this.upgrades()));
+    this.commit(sanitizeCharacterConfig(cur, this.upgrades(), this.achievements()));
     if (!same(sanitizeCharacterConfig(cur, null), this.cfg)) this.flash("Locked pieces were swapped out");
   }
 
@@ -175,9 +176,13 @@ export class Creator {
     );
   }
 
+  private achievements(): Set<string> { return new Set(Object.keys(journal.data.ach)); }
+
   // ───────── rendering ─────────
   private tile(field: CosmeticField, v: number, name: string, view: ThumbView, locked: boolean) {
     const cur = cfgHas(this.cfg, field) === v;
+    const def = cosmeticDef(field, v);
+    const hint = locked ? cosmeticUnlockHint(field, v) : name;
     const img = h("img", { class: "cr-img", alt: "", draggable: false });
     const base = { ...this.cfg } as unknown as Record<string, unknown>;
     if (field === "tp" && this.cfg.outerwear !== 3 && this.cfg.outerwear !== 8) base.outerwear = 8; // undershirt thumbs show the shirt, not the jacket over it
@@ -185,16 +190,16 @@ export class Creator {
     // bareheaded / none variants should show their own look even if a hat/mask is on
     thumbs.request(base as unknown as CharacterConfig, view, 96, (url) => { img.src = url; img.classList.add("ready"); });
     return h("button", {
-      class: `cr-tile${cur ? " on" : ""}${locked ? " lk" : ""}`, type: "button", title: locked ? `${name} (locked)` : name, "aria-label": name, "aria-pressed": cur ? "true" : "false",
-      on: { click: () => { if (locked) { this.flash("Locked - buy Cosmetic Unlocks ($100) in the shop"); this.onNeedShop?.(); return; } this.setField(field, v); } },
-    }, img, h("span", { class: "cr-nm" }, name), locked ? h("span", { class: "cr-lock" }, "LOCK") : null);
+      class: `cr-tile${cur ? " on" : ""}${locked ? " lk" : ""}`, type: "button", title: locked ? `${name} — ${hint}` : name, "aria-label": name, "aria-pressed": cur ? "true" : "false",
+      on: { click: () => { if (locked) { this.flash(hint); this.onNeedShop?.(); return; } this.setField(field, v); } },
+    }, img, h("span", { class: "cr-nm" }, name), locked ? h("span", { class: "cr-lock" }, def?.achId ? "MARK" : "LOCK") : null);
   }
 
   private gridSec(s: Extract<Sec, { k: "grid" }>) {
-    const up = this.upgrades();
+    const up = this.upgrades(), achs = this.achievements();
     return h("section", { class: "cr-sec" },
       h("div", { class: "cr-h" }, s.label, h("span", { class: "cr-cur" }, CATALOG[s.field].find((d) => d.v === cfgHas(this.cfg, s.field))?.name ?? "")),
-      h("div", { class: "cr-grid" }, ...CATALOG[s.field].map((d) => this.tile(s.field, d.v, d.name, s.view, cosmeticLocked(s.field, d.v, up)))));
+      h("div", { class: "cr-grid" }, ...CATALOG[s.field].map((d) => this.tile(s.field, d.v, d.name, s.view, cosmeticLocked(s.field, d.v, up, achs)))));
   }
 
   private colorSec(t: Target, compact = true) {

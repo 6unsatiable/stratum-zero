@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- **Cosmetic unlocks from achievements (NEXT_WORK E)** (`shared/cosmetics.ts`, `client/src/ui/creator.ts`, `shared/meta.test.ts`): 8 signature cosmetics (Gas-Mask Hood, Welder Helm, Skull Mask, Hockey Mask, Trench Coat, Radio Pack, Crow shoulder, Key charm) can now be unlocked directly by earning their matching expedition Marks (`deep_diver`, `lights_on`, `exterminator`, `the_bottom`, `home_safe`, `hand_in_hand`, `myth_buster`, `secret_keeper`) in addition to the Cosmetic Unlocks shop pass; the Avatar Creator tags them `MARK` and shows the exact requirement in tooltips/toasts.
+
 ## [0.12.0] - 2026-12-20
 
 ### Added
