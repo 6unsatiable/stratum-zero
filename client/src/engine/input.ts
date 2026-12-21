@@ -65,6 +65,7 @@ export interface InputOptions {
 export const ITEM_ABBR: Record<string, string> = {
   pickaxe: "PICK", shovel: "SHVL", flare_gun: "FLRG", rivet_gun: "RVT", rusty_revolver: "REVO",
   road_flare: "FLRE", rx_pills: "RX", pocket_watch: "WTCH", med_kit: "MED",
+  nail_gun: "NAIL", rebar_crossbow: "XBOW", dynamite: "DYNA", pipe_wrench: "WRCH", arc_prod: "ARC",
 };
 
 const ICONS: Record<string, string[]> = {

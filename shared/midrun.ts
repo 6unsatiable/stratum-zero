@@ -129,6 +129,11 @@ export const STOCK_POOL: readonly StockDef[] = [
   { id: "chalk_ward", itemId: "chalk_ward", count: 1, base: 140, qty: 1 },
   { id: "noise_maker", itemId: "noise_maker", count: 2, base: 80, qty: 2, minRank: 3 },
   { id: "gas_mask", itemId: "gas_mask", count: 45, base: 160, qty: 1 },
+  { id: "pipe_wrench", itemId: "pipe_wrench", count: 1, base: 180, qty: 1, minRank: 2 },
+  { id: "nail_gun", itemId: "nail_gun", count: 8, base: 320, qty: 1, minRank: 4 },
+  { id: "rebar_crossbow", itemId: "rebar_crossbow", count: 4, base: 420, qty: 1, minRank: 6 },
+  { id: "dynamite", itemId: "dynamite", count: 2, base: 380, qty: 1, minRank: 8 },
+  { id: "arc_prod", itemId: "arc_prod", count: 4, base: 600, qty: 1, tier: "tier2", minRank: 10 },
   { id: "blast_charge", itemId: "blast_charge", count: 1, base: 400, qty: 1, tier: "tier2", minRank: 10 },
   { id: "rusty_revolver", itemId: "rusty_revolver", count: 4, base: 650, qty: 1, tier: "tier2", minRank: 10 },
 ];

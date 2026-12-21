@@ -2,6 +2,7 @@ import {
   CELL_SIZE, Cell, HOTBAR_SLOTS, ITEMS, invRemove, isLootId, packAdd, packAddSlot, packBankLoot, TICK_MS, LOOT_IDS, LOOT_WEIGHTS, bfs, entranceCells, floorSeed, mulberry32, resolveCollision, rngInt, rngShuffle, stillConnected, tuningFor,
   type InventorySlot, type Level, type Rng,
 } from "@stratum/shared";
+import { isSpentBolt } from "./newWeapons";
 import type { GameRoom } from "../rooms/GameRoom";
 import { cancelChannel } from "./combat";
 import { applyInv, invView, packCapFor, slotValue, type Barricade, type Player, type WorldItem } from "../rooms/state";
@@ -35,6 +36,11 @@ const TOOL_WEIGHTS: Array<[string, number, [number, number], number]> = [
   ["chalk_ward", 7, [1, 1], 3],
   ["sledgehammer", 3, [1, 1], 3],
   ["blast_charge", 3, [1, 2], 4],
+  ["pipe_wrench", 6, [1, 1], 1],
+  ["nail_gun", 5, [6, 10], 2],
+  ["rebar_crossbow", 4, [3, 5], 3],
+  ["dynamite", 4, [1, 2], 4],
+  ["arc_prod", 3, [3, 5], 6],
 ];
 
 export interface FloorContent { items: WorldItem[]; barricades: Barricade[] }
@@ -190,6 +196,7 @@ export function tryPickup(room: GameRoom, p: Player, item: WorldItem): boolean {
     return false;
   }
   if (item.kind === "tool") {
+    if (isSpentBolt(room, item.id) && !p.hotbar.some((sl) => sl.itemId === item.itemId)) { room.notice(p, "A crossbow bolt. You have no crossbow."); return false; }
     const want = item.count ?? 1;
     const had = p.hotbar.some((sl) => sl.itemId === item.itemId);
     const added = addToHotbar(p, item.itemId, want);
