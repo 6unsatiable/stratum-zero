@@ -1338,7 +1338,7 @@ def weight():
         p = Pose().l('belly', z=-0.39 * (1 - sm(u / 0.7)) + 0.05 * math.sin(math.pi * u)).l('hump', z=-0.1 * (1 - e) - 0.16 * math.sin(math.pi * sm((u - 0.6) / 0.4)))
         for i in range(NA):
             arm(p, i, 62 * (1 - e) + 50 * math.sin(math.pi * u), 0, 62 * (1 - e) + 25 * math.sin(math.pi * u))
-        return p.l('hips', z=a['hips'][5] * (1 - e))
+        return p.l('hips', z=a['hips'][5] * (1 - u * u))  # keeps pace with the fall, so it never rises first
 
     def pin(u):  # kneading down onto the player; 0.12 m of room underneath
         p = Pose().l('belly', z=-0.04 - 0.04 * cyc(u)).l('hump', z=-0.1 - 0.06 * cyc(u))
