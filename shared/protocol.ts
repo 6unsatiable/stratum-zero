@@ -26,6 +26,8 @@ export type FxKind =
   // S21 chalk social / S23 collapse chase. chalk_mark: broadcast scrape sound at pos. chalk_dissolve: private to the Reality Check owner, text = mark id.
   // lamp_pop: broadcast, pos = the lamp that died, value = sequence idx. last_lamp: broadcast, text "start"|"end", value = ms. cave_arm: broadcast, pos = rubble drop point, value = ms until it falls (>= 2000).
   | "chalk_mark" | "chalk_dissolve" | "lamp_pop" | "last_lamp" | "cave_arm"
+  // wave 2. ink_ring: broadcast, pos=ring centre, text="write"|"close"|"burn" (scratch / snap / hiss). shutter: broadcast, pos=Tessellate, text="unfold"|"open"|"snap" (wakes / fan opens for Shutter / clap).
+  | "ink_ring" | "shutter"
   // haunt (dead-miner role): PRIVATE to the one living player a dead or downed teammate reached. haunt_flicker: no pos. haunt_knock: pos = a faint knock a few metres off, no ids.
   | "haunt_flicker" | "haunt_knock";
 
@@ -104,7 +106,7 @@ export type ClientMsg =
   | { t: "buy_upgrade"; id: string }                 // server-validated purchase (hub phase)
   | { t: "set_character"; character: CharacterConfig }
   | { t: "journal_sync"; journal: JournalData }       // account players: client-side journal progress (logs, c_* achievements) to persist
-  | { t: "input"; seq: number; dt: number; move: [number, number]; yaw: number; pitch: number; headlamp: boolean; crouch: boolean; sprint: boolean }
+  | { t: "input"; seq: number; dt: number; move: [number, number]; yaw: number; pitch: number; headlamp: boolean; crouch: boolean; sprint: boolean; /** light model v1: lamp on LOW (short sight, quiet) */ lampLow?: boolean }
   | { t: "action"; kind: ActionKind; slot: number; dir: [number, number, number]; targetId?: string }
   | { t: "hotbar"; slot: number }
   /** Per-player settings the server must know (rate limited ~2/s). scare: 0 full, 1 soft, 2 off. */
@@ -131,15 +133,16 @@ export type ClientMsg =
   | { t: "shaft_vote"; id: string }
   | { t: "return_hub" }                              // after run_end
   /** Room pause (run phase only): on=true freezes the whole simulation for everyone in the room, on=false asks for a resume (3-2-1 countdown, then the world continues). Any player may resume. */
-  | { t: "voice_signal"; to: string; data: VoiceSignal } // voice prototype: relayed to `to` (same room) as { t: "voice_signal", from }, dropped unless the server runs with STRATUM_VOICE=1
+  | { t: "voice_signal"; to: string; data: VoiceSignal } // voice prototype: relayed to `to` (same room) as { t: "voice_signal", from }, dropped when the server runs with STRATUM_VOICE=0
+  | { t: "voice_level"; level: number } // voice prototype: how loud this player is talking right now (0..1, sent ~4/s while speaking). Feeds the noise system: enemies hear shouting. Dropped when STRATUM_VOICE=0
   | { t: "haunt"; kind: "flicker" | "knock"; targetId: string } // dead/downed only: a weak nudge to one living teammate (lamp flicker or a faint knock); 20 s cooldown, server checked
   | { t: "chalk_mark"; kind: ChalkKind; x: number; z: number; face: number } // S21: place a wall mark (server checks reach, rate, cap)
   | { t: "pause"; on: boolean }
   | { t: "ping_keepalive"; ts: number };
 
 // ───────────── Server -> Client ─────────────
-/** Proximity voice prototype (flagged, STRATUM_VOICE=1 on the server): WebRTC signalling only. The server relays it between two players in one room and never sees audio. */
-export type VoiceSignal = { kind: "offer" | "answer"; sdp: string } | { kind: "ice"; candidate: string; sdpMid?: string | null; sdpMLineIndex?: number | null };
+/** Proximity voice prototype (player opt-in in Settings; STRATUM_VOICE=0 turns the relay off): WebRTC signalling only. The server relays it between two players in one room and never sees audio. */
+export type VoiceSignal = { kind: "bye" } | { kind: "offer" | "answer"; sdp: string } | { kind: "ice"; candidate: string; sdpMid?: string | null; sdpMLineIndex?: number | null };
 export type ServerMsg =
   | { t: "joined"; id: string; token: string; roomCode: string; hostId: string }
   | { t: "profile"; cash: number; upgrades: Record<string, number>; character: CharacterConfig | null; hasRunSave: boolean; resumeFloor?: number; resumeMode?: RunMode; username?: string; /** persisted career: stats, achievements, bestiary (accounts only) */ career?: ProfileData; journal?: JournalData;
@@ -167,16 +170,19 @@ export type ServerMsg =
         blurMs?: number; // rx_pills blur
         noise?: number; // 0..1 how loud you currently are (HUD ear meter)
         lamp?: number; // 0..1 headlamp battery
+        /** 0..1 how far something is eating your light (Lamp Eater); omitted when 0 */ lampDim?: number;
+        /** 1 = your lamp is snuffed out right now (forced off client-side); omitted otherwise */ lampOut?: 1;
         /** SOUL B4: owner-only edge indicator (omitted when steady; never sent in players[]). */
         edge?: "steady" | "edge";
       };
-      hudOverride?: { fakeAmmo?: number; fakeTeammateHp?: Record<string, number>; breathingWallIntensity?: number; fakeTeammateState?: Record<string, "down"> };
+      hudOverride?: { fakeAmmo?: number; fakeTeammateHp?: Record<string, number>; breathingWallIntensity?: number; fakeTeammateState?: Record<string, "down">; fakeTeammateDot?: { name: string; x: number; z: number }; fakeFuses?: number };
       players: Array<{ id: string; pos: Vec3; yaw: number; pitch: number; headlamp: boolean; crouch: boolean; state: "alive" | "down" | "dead"; distortion?: number; /** 1 = you clasped hands with this player in the last 60 s (handprint on their pip; pair-specific) */ hand?: 1; /** currently selected hotbar itemId (real shared inventory only; omitted when empty) */ held?: string }>;
       entities: Array<{ id: string; archetype: EnemyId; scope: RealityScope; pos: Vec3; yaw: number; anim: string; frame: number; hp?: number; maxHp?: number; boss?: boolean; disguise?: string /* mimic: player id it imitates */; alert?: number /* 0..1 */; staggered?: boolean;
         /** dead-miner view ONLY: this is another player's private hallucination, sent to a dead/downed spectator and marked unreal. Never set for a living viewer. */ unreal?: true;
         /** mutation bitmask (bit = shared/evolution mutation idx, idx <= 30); omitted when 0 */ mu?: number;
         /** 1 elite, 2 apex; omitted when 0 */ el?: 1 | 2;
-        /** ms of tell / windup remaining (0..2000, quantised to 50); omitted when 0; only inside the 48 m interest radius */ tl?: number }>;
+        /** ms of tell / windup remaining (0..2000, quantised to 50); omitted when 0; only inside the 48 m interest radius */ tl?: number;
+        /** Scrivener only: its ink rings, flat groups of RG_STRIDE numbers [x, z, radius, msToClose (0 = closed slow ground)] (shared/wave2.ts) */ rg?: number[] }>;
       /** Full item list when `itemsFull`; otherwise empty and the delta below applies (wsClient rebuilds the full list). */
       items: ItemView[];
       /** private per-viewer feature overrides (never broadcast) */

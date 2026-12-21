@@ -19,7 +19,7 @@ export const CALM_CAP = 75;
 const DARK_SOLO = 0.6, DARK_TEAM = 0.25, TEAM_RADIUS = 6;
 const GAZE_DEG = 25;
 const EYE_CLUSTER_DRAIN = 7;
-const FEAR: Partial<Record<string, number>> = { static_husk: 0.8, spiral_hound: 0.5, grinning_man: 1.2, shadow_tall: 1.5, foreman: 2.5 };
+const FEAR: Partial<Record<string, number>> = { static_husk: 0.8, spiral_hound: 0.5, grinning_man: 1.2, shadow_tall: 1.5, foreman: 2.5, tessellate: 1.0, scrivener: 0.9 };
 
 type HudOverride = NonNullable<Extract<ServerMsg, { t: "snapshot" }>["hudOverride"]>;
 
@@ -29,7 +29,7 @@ const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 interface LState {
   nextEntity: number; nextFoot: number; nextCrate: number; nextWhisper: number; nextLie: number; nextDistort: number; nextCull: number;
   forming: Array<{ at: number; arch: PrivateArchetype }>;
-  lieUntil: number; lieMate: string; lieHp: number;
+  lieUntil: number; lieMate: string; lieHp: number; lieDot: [number, number] | null; lieSeen: boolean;
   distort: { id: string; start: number; end: number; peak: number } | null;
   /** Test hook: freeze lucidity and suppress automatic hallucinations. */
   pinned: boolean;
@@ -50,7 +50,7 @@ export class LucidityManager {
       s = {
         nextEntity: t + sec(rnd(8, 16)), nextFoot: t + sec(rnd(12, 30)), nextCrate: t + sec(rnd(15, 30)), nextWhisper: t + sec(rnd(30, 70)),
         nextLie: t + sec(rnd(6, 14)), nextDistort: t + sec(rnd(8, 18)), nextCull: 0,
-        forming: [], lieUntil: 0, lieMate: "", lieHp: 0, distort: null, pinned: false,
+        forming: [], lieUntil: 0, lieMate: "", lieHp: 0, lieDot: null, lieSeen: false, distort: null, pinned: false,
       };
       this.st.set(p.id, s);
     }
@@ -218,6 +218,9 @@ export class LucidityManager {
         const m = healthy.length ? healthy[Math.floor(Math.random() * healthy.length)]! : null;
         s.lieMate = m ? m.id : "";
         s.lieHp = Math.round(rnd(12, 32));
+        const a = rnd(0, Math.PI * 2), r = rnd(9, 18);
+        s.lieDot = [round2(p.x + Math.cos(a) * r), round2(p.z + Math.sin(a) * r)];
+        s.lieSeen = false;
       }
       if (t >= s.nextDistort) {
         const mates = room.enemies.alive.filter((o) => o !== p);
@@ -235,8 +238,11 @@ export class LucidityManager {
   }
 
   // ───────────── Per-viewer lies ─────────────
+  /** Reality Check is the verify verb for HUD lies: it ends the current window. */
+  clearLies(p: Player): void { this.state(p).lieUntil = 0; }
+
   hudOverrideFor(p: Player): HudOverride | undefined {
-    if (p.state !== "alive" || p.inWard || bandOf(p.lucidity) !== "psychosis") return undefined;
+    if (p.state !== "alive" || p.inWard || p.scarePref === 2 || bandOf(p.lucidity) !== "psychosis") return undefined;
     const s = this.state(p), t = this.room.tick;
     const out: HudOverride = { breathingWallIntensity: round2(Math.min(1, (30 - p.lucidity) / 30)) };
     if (t < s.lieUntil) {
@@ -244,6 +250,13 @@ export class LucidityManager {
       if (stack && stack.itemId && ITEMS[stack.itemId]?.category === "ranged" && stack.count > 0) out.fakeAmmo = stack.count - 1;
       const m = s.lieMate ? this.room.players.get(s.lieMate) : undefined;
       if (m && m.state === "alive" && m.hp >= m.maxHp * 0.7) out.fakeTeammateHp = { [m.id]: s.lieHp };
+      // a teammate dot where nobody is (tell: it stutters; check: Reality Check ends the lie). Soft scares skip it.
+      const mate = [...this.room.players.values()].find((o) => o !== p && o.state === "alive");
+      if (mate && s.lieDot && p.scarePref !== 1) out.fakeTeammateDot = { name: mate.name, x: s.lieDot[0], z: s.lieDot[1] };
+      // one fuse more than the team really holds, on breaker floors
+      const w = this.room.world;
+      if (w.breaker && !w.powered && w.fusesHeld + w.fusesInserted < w.fusesNeeded - 1) out.fakeFuses = w.fusesHeld + 1;
+      if (!s.lieSeen && (out.fakeTeammateDot || out.fakeFuses !== undefined || out.fakeTeammateHp || out.fakeAmmo !== undefined)) { s.lieSeen = true; this.room.meta?.sight(p, "hud", "a reading that was wrong"); }
     }
     return out;
   }

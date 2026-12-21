@@ -3,6 +3,7 @@ import { TwoRoomsVisual } from "../world/twoRoomsVisual";
 import { track, setErrorContext, deathCauseTag } from "../ops/telemetry";
 import { PointerLock } from "../engine/pointerLock";
 import * as THREE from "three";
+import { isDreadCue, playDreadCue } from "../audio/dread";
 import {
   TWO_ROOMS_COPY, greedFor, ACHIEVEMENTS as SERVER_ACHS, CELL_SIZE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, stackMax, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, nextOpeningBeat, pushMultiplier, themeFor, worldToCell,
   type OpeningBeatId, type RunRewards, type ScarePref,
@@ -56,7 +57,7 @@ import { ChalkWheel } from "../ui/chalkWheel";
 import { noteChalkPlaced, resetChalkCounts } from "../ui/recap";
 import { THEMES, type ChalkKind } from "@stratum/shared";
 import { Objective } from "../ui/objective";
-import { ProximityVoice, voiceFlagOn } from "../audio/voice";
+import { ProximityVoice } from "../audio/voice";
 
 import { DEFAULT_CHARACTER, meta, rankTitle, sanitizeCharacter, type Settings } from "./meta";
 
@@ -216,6 +217,8 @@ export class Game {
   private shakeT = 0; private rollSm = 0; private heartT = 0; private fovSprint = 0;
   private roarT = 0;
   private flickerT = 6;
+  /** Lamp Eater snuff: server says the lamp is out */
+  private lampOut = false;
   private dustT = 0;
   private watchUntil = 0;
   /** the campaign bottom (floor 12): the elevator offers no PUSH there */
@@ -256,14 +259,13 @@ export class Game {
     this.plock = new PointerLock(canvas, this.input, () => this.wantsLock(), (show) => this.lockHint.classList.toggle("hidden", !show), !isMobileDevice);
     (window as unknown as { __plock?: PointerLock }).__plock = this.plock;
     this.audio.attachUnlock();
-    if (voiceFlagOn()) { // proximity voice prototype: V starts it (needs the mic prompt, so a key press), then toggles mute
-      this.voice = new ProximityVoice((m) => this.net.send(m), () => this.audio.ctx);
-      window.addEventListener("keydown", (e) => {
-        if (e.code !== "KeyV" || e.repeat || !this.voice || (e.target as HTMLElement | null)?.closest?.("input,textarea")) return;
-        if (!this.voice.active) void this.voice.start(this.selfId, this.lobbyPlayers.map((p) => p.id)).then((ok) => this.hud.notice(ok ? "Voice on. V mutes." : "Microphone unavailable", ok ? "good" : "warn"));
-        else { this.voice.setMuted(!this.voice.muted); this.hud.notice(this.voice.muted ? "Mic muted" : "Mic live", "info"); }
-      });
-    }
+    // proximity voice: built always, running only while the Settings toggle is on and we are in a room. H mutes your mic.
+    this.voice = new ProximityVoice((m) => this.net.send(m), () => this.audio.ctx);
+    prefs.subscribe(() => this.syncVoice());
+    window.addEventListener("keydown", (e) => {
+      if (e.code !== "KeyH" || e.repeat || !this.voice?.active || (e.target as HTMLElement | null)?.closest?.("input,textarea")) return;
+      this.voice.setMuted(!this.voice.muted); this.hud.notice(this.voice.muted ? "Mic muted" : "Mic live", "info");
+    });
     setFullscreenNotice((m) => this.hud.notice(m, "info"));
     installFullscreen(() => this.mode !== "hub" || this.joining || !!this.roomCode);
     setItemIconResolver(itemIconHtml);
@@ -490,6 +492,7 @@ export class Game {
 
   private shellHost() {
     return {
+      inSession: () => this.joining || !!this.roomCode,
       onTitle: () => this.audio.setMusicState({ biome: "menu", lucidity: 100, collapse: 0, threat: 0, inElevator: false, down: false, chase: false }),
       openModal: (t: string, c: HTMLElement) => {
         this.modalReturn = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
@@ -569,6 +572,7 @@ export class Game {
 
   private toHubOffline(err: string) {
     this.selfId = ""; this.roomCode = ""; this.hostId = ""; this.lobbyPlayers = []; this.lobbyMutators = undefined; this.lobbyPhase = "hub"; this.autoStart = false; this.autoResume = false; this.joining = false;
+    this.syncVoice();
     this.social.reset(); this.runEnd.hide(); this.pause.show(false); this.dropRoomPause(); this.elevator.update(null); this.leaveWarn.set(null, ""); this.hud.show(false); this.input.exitPointerLock();
     this.shell.tutorial.stop(); this.shell.resetRun(); this.shell.endScreen.hide(); this.shell.confirm.dismiss(); this.deathCard = false;
     if (this.shell.screens.isActive) void this.shell.screens.reveal(300);
@@ -694,6 +698,7 @@ export class Game {
         else { this.lobby.setError(m.text); if (this.shell.screens.isActive && !this.autoStart) void this.shell.screens.reveal(300); }
         break;
       case "event":
+        if (isDreadCue(m.kind) && (m.ms > 0 || m.kind === "ambush" || m.kind === "mini_boss")) playDreadCue(this.audio, m.kind);
         if (m.kind === "blackout" && m.ms > 0) soul.emit({ k: "blackout" }); else if (m.kind === "ambush") soul.emit({ k: "ambush" }); else if (m.kind === "held_breath") { if (m.ms <= 0) this.renderer.lamp.flicker(0.35); /* the tell: the lamp ticks, the swell follows in ~3 s */ soul.emit({ k: "held_breath", ms: m.ms }); }
         if (m.kind === "lull" || m.kind === "swell") dispatchFx({ t: "fx", kind: m.kind as never, value: m.ms, text: m.text }, this.fxEnv(), 99); this.feat.onMsg(m); break;
       case "floor_state": case "achievement": this.feat.onMsg(m); break;
@@ -743,6 +748,7 @@ export class Game {
     this.voice?.syncPeers(m.players.map((p) => p.id));
     this.hostId = m.hostId; this.lobbyPlayers = m.players; this.lobbyPhase = m.phase; this.roomPublic = !!m.public; this.lobbyMutators = m.mutators;
     this.tracker.setNames(new Map(m.players.map((p) => [p.id, p.name] as [string, string])));
+    this.syncVoice(); this.refreshVoicePanel();
     this.shell.screens.setProgress(0.8);
     const me = m.players.find((p) => p.id === this.selfId);
     if (me) this.myCfg = me.character;
@@ -943,8 +949,10 @@ export class Game {
   private wallAhead(): number {
     const lv = this.level; if (!lv || this.mode !== "run") return 99;
     const c = this.camera, d = c.getWorldDirection(this.fwdTmp); const hl = Math.hypot(d.x, d.z) || 1;
-    for (let m = 0.25; m <= 4; m += 0.25) { const [cx, cy] = worldToCell(c.position.x + (d.x / hl) * m, c.position.z + (d.z / hl) * m); if (!isWalkable(lv, cx, cy)) return m; }
-    return 99;
+    let mate = 99; // a teammate standing in the beam is blown flat yellow by decay 1.5 just like a wall
+    for (const a of this.avatars.values()) { const dx = a.group.position.x - c.position.x, dz = a.group.position.z - c.position.z, dist = Math.hypot(dx, dz); if (dist < 4 && (dx * d.x + dz * d.z) / (dist * hl || 1) > 0.8) mate = Math.min(mate, dist); }
+    for (let m = 0.25; m <= 4; m += 0.25) { const [cx, cy] = worldToCell(c.position.x + (d.x / hl) * m, c.position.z + (d.z / hl) * m); if (!isWalkable(lv, cx, cy)) return Math.min(m, mate); }
+    return mate;
   }
   /** Rock walls (runs of solid cells) between the listener and a world point: 0 open, 1, 2+. Grid line walk, cached per source cell until the listener moves a cell. */
   private wallsTo(x: number, z: number): number {
@@ -1337,7 +1345,7 @@ export class Game {
       while (this.acc >= STEP && n++ < 5) {
         this.acc -= STEP;
         this.prevSim = [pred.x, pred.z];
-        const pkt = pred.apply({ move, yaw: this.yaw, pitch: this.pitch, headlamp: s.headlamp, crouch, sprint }, STEP);
+        const pkt = pred.apply({ move, yaw: this.yaw, pitch: this.pitch, headlamp: s.headlamp && !this.lampOut, crouch, sprint, lampLow: s.lampLow }, STEP);
         this.send(pkt);
       }
       if (this.acc > STEP) this.acc = 0;
@@ -1365,7 +1373,7 @@ export class Game {
     for (const k of this.feat.floorState?.keys ?? []) this.guideKeys.add(k);
     if (this.objective.crumbVer !== this.crumbVer) { this.crumbVer = this.objective.crumbVer; this.crumbs.set(this.objective.crumbs); }
     this.objective.update(rawDt, this.level && this.snap ? {
-      level: this.level, floorState: this.feat.floorState, needsBreaker: this.needsBreaker, hasElevator: this.hasElevator, px, pz, yaw: this.yaw, elevOpen: this.elevatorOpen, floorTime: this.floorT, alive,
+      level: this.level, floorState: this.snap.hudOverride?.fakeFuses !== undefined && this.feat.floorState ? { ...this.feat.floorState, fuses: this.snap.hudOverride.fakeFuses } : this.feat.floorState, needsBreaker: this.needsBreaker, hasElevator: this.hasElevator, px, pz, yaw: this.yaw, elevOpen: this.elevatorOpen, floorTime: this.floorT, alive,
       keys: this.guideKeys, blockers: this.barricades, fuseGone: this.fuseGone, hasPickaxe: !!self && (self.hotbar.some((sl) => sl.itemId === "pickaxe") || self.pack.some((p) => p.itemId === "pickaxe")),
       panelOpen: this.tradeOpen || this.modal.isOpen || this.hud.packOpen, newPlayer: this.floor === 1 && meta.runStats().runs < 3,
     } : null);
@@ -1381,7 +1389,10 @@ export class Game {
     this.renderer.setBreathing(snap?.hudOverride?.breathingWallIntensity ?? 0);
     const blurring = (self?.blurMs ?? 0) > 0;
     this.renderer.setBlur(blurring ? 1 : 0); document.body.classList.toggle("room-paused", !!this.roomPause); this.audio.setMuffle(blurring || this.roomPause ? 1 : 0); // a paused room low-passes the music and ambience
-    this.renderer.lamp.setOn(s.headlamp && state !== "dead");
+    this.lampOut = self?.lampOut === 1;
+    this.renderer.lamp.setOn(s.headlamp && state !== "dead" && !this.lampOut);
+    this.renderer.lamp.setLow(s.lampLow);
+    this.renderer.lamp.eaten = self?.lampDim ?? 0;
     this.renderer.lamp.setCold(luc < 25 ? (25 - luc) / 25 * 0.8 : 0);
     this.flickerT -= dt;
     if (this.flickerT <= 0) { this.flickerT = 3 + Math.random() * 7; if (luc < 35 || (snap?.collapse ?? 1) <= 0.0) this.renderer.lamp.flicker(0.25 + Math.random() * 0.4); }
@@ -1467,6 +1478,7 @@ export class Game {
       this.runEnd.show({ kind: "died", floor: this.floor, earned: 0, banked: self.banked, carried: self.carried, stash: meta.data.cash, summary: this.tracker.summary("dead") }, false);
       this.updateBlocking();
     }
+    if (this.voice?.active) this.voice.pollLevel(performance.now(), (level) => { if (state === "alive") this.net.send({ t: "voice_level", level }); });
     if (this.voice?.active && self) this.voice.update({ x: px, z: pz, yaw: this.yaw, lucidity: self.lucidity }, this.interpP.sample().map((p) => ({ id: p.id, x: p.pos[0], z: p.pos[2] })));
     this.shell.frame(dt, { self, state, rtt: this.net.rtt, status: this.net.status, stale: this.roomPause ? 0 : this.tracker.snapAge(), tracker: this.tracker, floor: this.floor, spectatorName: this.spectateName, mode: this.mode });
   }
@@ -1582,6 +1594,42 @@ export class Game {
     void s;
   }
   private voice: ProximityVoice | null = null;
+  private voicePanel: HTMLDivElement | null = null;
+  setVoiceChat(on: boolean) { prefs.set("voiceChat", on); }
+  private voiceStarting = false;
+  private voiceDenied = false;
+  /** Match voice to the Settings toggle and the room: start when on and in a room, stop otherwise. A refused mic is not asked again until the toggle is flipped. */
+  private syncVoice() {
+    const v = this.voice; if (!v) return;
+    if (!prefs.data.voiceChat) this.voiceDenied = false;
+    const want = prefs.data.voiceChat && !!this.selfId;
+    if (!want) { if (v.active) v.stop(); this.voicePanel?.remove(); this.voicePanel = null; return; }
+    if (v.active || this.voiceStarting || this.voiceDenied) return;
+    this.voiceStarting = true;
+    void v.start(this.selfId, this.lobbyPlayers.map((p) => p.id)).then((ok) => {
+      this.voiceStarting = false; this.voiceDenied = !ok;
+      this.hud.notice(ok ? "Voice chat on. H mutes your mic." : "Microphone unavailable, voice chat is off", ok ? "good" : "warn");
+      this.syncVoice(); // the toggle or the room may have changed while the mic prompt was open
+      if (v.active) this.refreshVoicePanel();
+    });
+  }
+  /** Voice prototype: one button per other player to silence just them (local only). */
+  private refreshVoicePanel() {
+    const v = this.voice; if (!v?.active) return;
+    if (!this.voicePanel) {
+      const d = document.createElement("div"); d.id = "voice-panel";
+      d.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:9999;display:flex;gap:6px;flex-wrap:wrap;font:12px monospace;pointer-events:auto";
+      (document.getElementById("ui") ?? document.body).appendChild(d); this.voicePanel = d;
+    }
+    const d = this.voicePanel; d.textContent = "";
+    for (const p of this.lobbyPlayers) {
+      if (p.id === this.selfId) continue;
+      const b = document.createElement("button"); b.className = "btn small"; b.dataset.peer = p.id;
+      const paint = () => { b.textContent = `${p.name}: ${v.isPeerMuted(p.id) ? "muted" : "voice"}`; };
+      b.addEventListener("click", () => { v.setPeerMuted(p.id, !v.isPeerMuted(p.id)); paint(); });
+      paint(); d.appendChild(b);
+    }
+  }
   private spectateName: string | undefined;
   private spectateId: string | undefined;
   private snapIds = new Set<string>();
@@ -1697,6 +1745,11 @@ export class Game {
     for (const p of this.pings) {
       const [x, y, on] = this.project(p.pos);
       markers.push({ id: p.id, label: p.label, x: clamp(x, 20, this.renderer.width - 20), y: clamp(y, 20, this.renderer.height - 20), onScreen: on, kind: p.kind });
+    }
+    const dot = snap.hudOverride?.fakeTeammateDot;
+    if (dot && Math.sin(nowMs / 90) > -0.6) { // the tell: a real teammate's marker never stutters
+      const [x, y, on] = this.project([dot.x, 1.7, dot.z]);
+      markers.push({ id: "lie-mate", label: dot.name, x: clamp(x, 20, this.renderer.width - 20), y: clamp(y, 20, this.renderer.height - 20), onScreen: on, kind: "mate" });
     }
     const hs: HudState = {
       hp: self.hp, maxHp: self.maxHp, stamina: self.stamina, lucidity: self.lucidity, state, bleedMs: self.bleedMs ?? 0,

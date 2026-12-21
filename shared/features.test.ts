@@ -101,7 +101,12 @@ if (tuningFor(1).cave_in !== 0 || !l1.features!.ore.length) fail("floor 1 tuning
     if (!alcoves.length) continue;
     let best = alcoves[0]!;
     for (const r of alcoves) if ((r.x - l.exit.x) ** 2 + (r.y - l.exit.y) ** 2 < (best.x - l.exit.x) ** 2 + (best.y - l.exit.y) ** 2) best = r;
-    if (f.panel.cx !== best.x || f.panel.cy !== best.y) fail(`panel not at the alcove closest to the exit seed=${seed} floor=${floor}`);
+    // the nearest alcove, unless that one is past the low-fuse distance cap (then the panel moves to a floor cell within the cap)
+    const capM = fusesNeeded(floor) <= 1 ? 30 : fusesNeeded(floor) === 2 ? 40 : 52;
+    const bestM = Math.hypot((best.x - l.exit.x) * 4, (best.y - l.exit.y) * 4);
+    const panelM = Math.hypot((f.panel.cx - l.exit.x) * 4, (f.panel.cy - l.exit.y) * 4);
+    const atBest = f.panel.cx === best.x && f.panel.cy === best.y;
+    if (!atBest && !(bestM > capM - 4 && panelM <= capM + 2)) fail(`panel not at the alcove closest to the exit seed=${seed} floor=${floor}`);
     checked++;
   }
   if (!checked) fail("no breaker panel/alcove cases checked");

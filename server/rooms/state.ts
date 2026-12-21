@@ -14,7 +14,7 @@ export const EMPTY_SLOT = (): InventorySlot => ({ itemId: "", count: 0 });
 
 export interface QueuedInput {
   seq: number; dt: number; move: [number, number]; yaw: number; pitch: number;
-  headlamp: boolean; crouch: boolean; sprint: boolean;
+  headlamp: boolean; crouch: boolean; sprint: boolean; lampLow?: boolean;
 }
 
 export interface Channel {
@@ -102,6 +102,8 @@ export interface Player {
   banked: number;
 
   headlamp: boolean; crouch: boolean; sprint: boolean; moving: boolean;
+  /** light model v1: lamp on LOW */ lampLow: boolean;
+  /** Lamp Eater: 0..1 light being eaten, and the tick until which the lamp is snuffed out */ lampDim: number; snuffUntilTick: number;
   ackSeq: number; lastQueuedSeq: number;
   inputQueue: QueuedInput[];
   moveBudget: number;
@@ -257,7 +259,7 @@ export function createPlayer(init: {
     stamina: 100, staminaDelayMs: 0, exhausted: false,
     lucidity: MAX_LUCIDITY, state: "alive", bleedMs: 0,
     hotbar: [], sel: 0, pack: [], banked: 0,
-    headlamp: true, crouch: false, sprint: false, moving: false,
+    headlamp: true, crouch: false, sprint: false, moving: false, lampLow: false, lampDim: 0, snuffUntilTick: 0,
     ackSeq: 0, lastQueuedSeq: 0, inputQueue: [], moveBudget: 0.1,
     nextActionTick: 0, nextDropTick: 0, channel: null, pillsMs: 0, blurMs: 0, watchUntilTick: 0, bleedDotMs: 0, bleedAcc: 0,
     stepNoiseMs: 0, inElevator: false, prompt: "", lastMsgAt: Date.now(),

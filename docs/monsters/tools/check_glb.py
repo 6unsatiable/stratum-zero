@@ -16,6 +16,15 @@ SPEC = {  # id: (w, h, hit_radius, tri_min, tri_max, required clips {name: ms or
     'whisperer': (0.5, 0.5, 0.3, 0, 800, dict(), 0),
     'foreman': (1.9, 3.4, 0.7, 800, 2500, dict(idle=None, walk=None, run=None, tell=700, strike=200, stagger=450, roar=1200, chain=1500), 30),
     'occupant': (1.5, 2.6, 0.5, 800, 2500, dict(folded=1000, jolt=350, retreat=1400, stagger=400, emerge=900), 30),
+    # new roster (REFINEMENT_PLAN_v3, monster brief addendum)
+    'lamp_eater': (1.2, 1.6, 0.5, 800, 2500, dict(idle=None, walk=None, strike=200, stagger=450, death=900, emerge=900, tell=1500, inhale=1500, snuff=400, recoil_light=600), 30),
+    'hollow_miner': (0.8, 1.8, 0.4, 800, 2500, dict(idle=None, walk=None, strike=200, stagger=450, death=900, emerge=900, tell=1200, walk_with=None, unmask=1200), 30),
+    'tessellate': (1.8, 2.2, 0.7, 800, 2500, dict(idle=None, walk=None, strike=200, stagger=450, death=900, emerge=900, tell=1200, folded=None, unfold=900, mirror_step_L=400, mirror_step_R=400), 30),
+    'scrivener': (0.9, 1.5, 0.4, 800, 2500, dict(idle=None, walk=None, strike=200, stagger=450, death=900, emerge=900, tell=2000, write_wall=None, write_floor=2000, flinch_light=600), 30),
+    'surveyor': (1.0, 2.6, 0.45, 800, 2500, dict(idle=None, walk=None, strike=200, stagger=450, death=900, emerge=900, tell=1200, align=1000, thrust=600, plumb_swing=None), 30),
+    'tick_heap': (1.1, 0.7, 0.55, 800, 2500, dict(idle=None, walk=None, strike=200, stagger=450, death=900, emerge=900, tell=1200, seethe=None, rear=1200, leap=500, latched=None), 30),
+    'weight': (1.8, 1.1, 0.8, 800, 2500, dict(idle=None, walk=None, strike=200, stagger=450, death=900, emerge=900, tell=2000, ceiling_sag=None, drop=350, pin=None, roll_off=900, crawl=None), 30),
+    'shadowcaster': (1.0, 2.0, 0.45, 800, 2500, dict(idle=None, walk=None, strike=200, stagger=450, death=900, emerge=900, tell=2000, project=None, aim=2000, rush=None, lens_break=700), 30),
 }
 COMP = {5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4}
 NC = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}

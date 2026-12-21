@@ -13,6 +13,14 @@ $poses = @{
   whisperer     = @()
   foreman       = @('tell:1', 'strike:0.4')
   occupant      = @('folded:0', 'jolt:1')
+  lamp_eater    = @('tell:1', 'strike:0.4', 'recoil_light:0.5', 'death:1')
+  hollow_miner  = @('unmask:0.6', 'tell:1', 'strike:0.4', 'death:1')
+  tessellate    = @('folded:0', 'tell:1', 'strike:0.4', 'death:1')
+  scrivener     = @('write_wall:0.3', 'tell:0.4', 'flinch_light:0.4', 'death:1')
+  surveyor      = @('tell:1', 'strike:0.4', 'plumb_swing:0.25', 'death:1')
+  tick_heap     = @('tell:1', 'strike:0.4', 'latched:0:1.2', 'death:1')
+  weight        = @('ceiling_sag:0:2.7', 'tell:1:2.7', 'strike:0.22', 'death:1')  # third field lifts ceiling clips
+  shadowcaster  = @('project:0.35', 'tell:1', 'strike:0.4', 'lens_break:1')
 }
 $ids = if ($args.Count) { $args } else { $poses.Keys }
 foreach ($id in $ids) {

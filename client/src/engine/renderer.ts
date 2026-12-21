@@ -1,8 +1,9 @@
 import * as THREE from "three";
-import type { Biome } from "@stratum/shared";
+import { LAMP_MODEL, type Biome } from "@stratum/shared";
 import { isMobileDevice } from "./device";
 import { quality, AdaptiveScale } from "../fx/quality";
 import { beamState } from "../fx/beamDust";
+import { fogCull, fogReach } from "../fx/fogCull";
 import { getLightTuning, effectiveRange } from "../fx/lightTuning";
 import { sightScale } from "../fx/enemyVisibility";
 import { rampFor, ditherConfigFor, PALETTE_MIX } from "../fx/biomePalettes";
@@ -133,6 +134,10 @@ export class Headlamp {
   battery = 1;
   /** 0..1 how dim the battery is (cosmetic, e.g. when collapsing). */
   dim = 0;
+  /** light model v1: LOW lamp (short sight, quiet) */
+  low = false;
+  /** 0..1 light being eaten by a Lamp Eater (server-driven) */
+  eaten = 0;
   /** biome id for the tuning table (set by Renderer.applyBiome) */
   biome: string | undefined;
   /** 1 = full flicker, 0 = steady (reduced-flicker accessibility option) */
@@ -168,6 +173,7 @@ export class Headlamp {
   /** Metres from the lamp to the wall it faces (set by game each frame). Close walls would be blown out by decay 1.5, so the beam eases off. */
   wallDist = 99;
   setOn(on: boolean) { this.on = on; }
+  setLow(low: boolean) { this.low = low; }
   /** Enemy sight range scale: 1 = stock lamp, larger with upgrades, smaller when dim or off. */
   get sightScale() { return sightScale(this.on, this.light.distance * (this.light.intensity > 1 ? 1 : 0.6)); }
   /** Lamp dies for `seconds`, then returns dimmer (dimmerTo 0..1 of full) for ~6s. */
@@ -192,12 +198,13 @@ export class Headlamp {
     }
     if (this.flickerScale < 1) k = k0 + (k - k0) * this.flickerScale;
     k *= 1 - this.dim * 0.6;
+    k *= (1 - this.eaten * 0.9) * (this.low ? LAMP_MODEL.lowIntensityMul : 1);
     if (this.black > 0) { this.black = Math.max(0, this.black - dt); k *= this.flickerScale < 1 ? 0.04 : (this.black < 0.25 && Math.sin(this.t * 60) > 0 ? 0.25 : 0); }
     else if (this.recover < 1) { this.recover = Math.min(1, this.recover + dt / 6); k *= this.recoverFloor + (1 - this.recoverFloor) * this.recover; }
     const lt = getLightTuning(this.biome, this.battery);
     k *= lt.intensityMul;
     if (lt.flicker > 0 && this.flickerScale > 0 && Math.sin(this.t * 11) * Math.sin(this.t * 3.1) > 0.97 - lt.flicker * 0.12) k *= 1 - 0.7 * this.flickerScale;
-    this.light.distance = effectiveRange(this.baseRange, this.biome, this.battery);
+    this.light.distance = effectiveRange(this.baseRange, this.biome, this.battery) * (this.low ? LAMP_MODEL.lowSightMul : 1) * (1 - this.eaten * 0.6);
     // psychosis: cone narrows 0.62 -> 0.45 and goes cold below 35 lucidity
     const psy = Math.max(0, Math.min(1, (0.35 - lucidity01) / 0.35));
     this.light.angle = 0.62 * this.widthMul * (1 - psy * 0.27) * lt.angleMul;
@@ -345,6 +352,7 @@ export class Renderer {
   private flashColor = new THREE.Color("#ff2a1a");
   private fogBase = 0.09;
   private fog?: THREE.FogExp2;
+  private culled: THREE.Object3D[] = [];
   private gradeLevels = 26;
   private ambBase = 5.4; private ambColor = new THREE.Color(); private ambRed = new THREE.Color("#5a0c08");
   private fogColor = new THREE.Color(); private floorN = 1;
@@ -576,7 +584,10 @@ export class Renderer {
       if (kicked !== 0) { camera.fov += kicked; camera.updateProjectionMatrix(); }
     }
     this.gl.setRenderTarget(this.rt);
+    if (this.fog) fogCull(scene, camera.position, fogReach(this.fog.density), this.culled);
     this.gl.render(scene, camera);
+    for (const o of this.culled) o.visible = true;
+    this.culled.length = 0;
     if (kicked !== 0) { camera.fov -= kicked; camera.updateProjectionMatrix(); }
     if (this.vmCount > 0 && this.vmHasVisible()) {
       this.syncVmCamera();
