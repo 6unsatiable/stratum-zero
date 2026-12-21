@@ -3,6 +3,31 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.33",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Doubled loot: a signed-in miner leaving a team mid-run no longer keeps the dropped pack in their saved run."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.32",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Scares setting is kept on join; a mid-run reload keeps chalk marks and the open Dread Card draft.",
+          "Kicked players cannot rejoin with a made-up token; hound bleed no longer kills a just-downed miner."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.31",
     "date": "2026-12-21",
     "sections": [
