@@ -830,7 +830,7 @@ export class GameRoom {
 
   // ───────────── Player health ─────────────
   damagePlayer(p: Player, dmg: number, fromX: number, fromZ: number, knock = 0) {
-    if (p.state === "dead" || this.phase !== "run") return;
+    if (p.state === "dead" || this.phase !== "run" || this.draft || this.shaftDraft) return;
     if (p.invulnUntilTick !== undefined && this.tick < p.invulnUntilTick) return;
     if (p.channel) cancelChannel(this, p, "Interrupted");
     if (p.state === "down") { this.killPlayer(p); return; }
@@ -1143,8 +1143,11 @@ export class GameRoom {
     if (!this.housekeep(Date.now())) return;
     if (this.phase !== "run") return;
 
+    // The card / shaft vote covers the screen: the floor being left is frozen until it resolves (nobody can fight back).
+    const voting = !!(this.draft || this.shaftDraft);
     for (const p of this.players.values()) {
       this.processInputs(p);
+      if (voting) continue;
       updateStatus(this, p, TICK_S);
       this.updateVitals(p);
     }
@@ -1162,17 +1165,19 @@ export class GameRoom {
       this.collapseMsLeft = Math.max(0, this.collapseMsLeft - TICK_MS * (1 + 0.5 * greedLevel));
       if (greedLevel >= 0.5 && !this.greedWarned) { this.greedWarned = true; this.broadcastNotice("The timbers groan under the weight you carry. The mine is closing faster."); }
     }
-    if (this.collapseMsLeft <= 0 && !this.enemies.hasForeman) this.enemies.spawnForeman(this);
-    this.world.update();
-    this.director.update();
-    tickMutators(this, TICK_S);
-    this.enemies.update(this, TICK_S);
-    this.occupant.update(TICK_S);
-    this.midrun.update(TICK_S);
-    sampleEvolution(this, TICK_S);
-    this.lucidity.update(TICK_S);
-    this.split.update();
-    this.meta.update();
+    if (!this.draft && !this.shaftDraft) {
+      if (this.collapseMsLeft <= 0 && !this.enemies.hasForeman) this.enemies.spawnForeman(this);
+      this.world.update();
+      this.director.update();
+      tickMutators(this, TICK_S);
+      this.enemies.update(this, TICK_S);
+      this.occupant.update(TICK_S);
+      this.midrun.update(TICK_S);
+      sampleEvolution(this, TICK_S);
+      this.lucidity.update(TICK_S);
+      this.split.update();
+      this.meta.update();
+    }
     if (this.world.dirty) { this.world.dirty = false; this.sendFloorState(); }
 
     this.sendElevatorStates();
