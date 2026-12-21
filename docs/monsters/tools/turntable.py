@@ -195,9 +195,13 @@ def play():
     r.resolution_x, r.resolution_y = W, H
     sc.render.fps = 30
     cam_d.angle_y = math.radians(50)
-    cam.location = (0, 3.4, 1.3)
-    lamp.location = (0.15, 3.4, 1.75)
-    ld.energy = 1500
+    rest_pose()
+    bpy.context.view_layer.update()
+    top = max((o.matrix_world @ v.co).z for o in bpy.data.objects if o.type == 'MESH' and o.find_armature() for v in o.data.vertices)
+    k = max(1.0, top / 2.65)  # stand further back from the big ones
+    cam.location = (0, 3.4 * k, 1.3 * k)
+    lamp.location = (0.15, 3.4 * k, 1.3 * k + 0.45)
+    ld.energy = 1500 * k * k
     out = []
     for clip, loops, *more in poses:
         yaw = float(more[0]) if more else 25.0

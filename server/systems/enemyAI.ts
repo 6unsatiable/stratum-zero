@@ -886,7 +886,7 @@ export class Mimic extends Walker {
   get onCeiling(): boolean { return this.ceil === "crawl" || this.ceil === "hold"; }
   protected override decorate(e: SnapshotEntity): void {
     if (this.disguise && !this.spider) e.disguise = this.disguise;
-    if (this.spider) e.anim = "spider";
+    if (this.spider && !/attack|stagger/.test(e.anim)) e.anim = "spider"; // keep its tell, strike and flinch readable
     if (this.ceil === "crawl" || this.ceil === "hold") { e.anim = "ceiling"; e.pos = [e.pos[0], CEIL.y, e.pos[2]]; }
     else if (this.ceil === "drop") e.anim = "drop";
   }
