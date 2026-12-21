@@ -12,7 +12,9 @@ import type { EnemyId } from "@stratum/shared";
 
 export type AnimKind =
   | "idle" | "walk" | "stalk" | "peek" | "tell" | "strike" | "stagger" | "howl" | "emerge" | "ceiling" | "drop" | "retreat" | "jolt"
-  | "flee" | "rush" | "stare" | "grin" | "sniff" | "lurk";
+  | "flee" | "rush" | "stare" | "grin" | "sniff" | "lurk"
+  // wave 2 (Tessellate / Scrivener model clips; sprites treat them as idle/walk)
+  | "folded" | "unfold" | "mirror_L" | "mirror_R" | "write_wall" | "flinch_light";
 
 /** Pose canvas families. `base` = normal frames. `death` is only shown on ghost sprites. */
 export type FrameSet = "base" | "tell" | "strike" | "stagger" | "death";
@@ -118,6 +120,8 @@ const ALIAS: Record<string, AnimKind> = {
   howl: "howl", roar: "howl",
   emerge: "emerge", ceiling: "ceiling", drop: "drop", retreat: "retreat", jolt: "jolt",
   flee: "flee", rush: "rush", stare: "stare", grin: "grin", sniff: "sniff",
+  folded: "folded", unfold: "unfold", mirror_step_L: "mirror_L", mirror_step_R: "mirror_R",
+  write_wall: "write_wall", write_floor: "tell", flinch_light: "flinch_light",
 };
 export function canonAnim(anim: string | undefined, staggered?: boolean): AnimKind {
   if (!anim) return staggered ? "stagger" : "walk";
