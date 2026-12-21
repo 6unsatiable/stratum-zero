@@ -58,11 +58,34 @@ export const OCCUPANT_BEAST: BeastEntry = {
   tell: "Faint scratching and a breath from a locker, vent or doorway, a second before it opens.",
 };
 export const JOURNAL_BEASTS: readonly BeastEntry[] = [...BEASTS, OCCUPANT_BEAST];
+
+/** S10 Wren's Ground Truth notebook: notes written down in the dark that turned out to be right. */
+export interface GroundTruthEntry {
+  id: string;
+  label: string;
+  note: string;
+  /** Short hint shown while locked. */
+  hint: string;
+}
+export const GROUND_TRUTH_ENTRIES: readonly GroundTruthEntry[] = [
+  { id: "gt_hum", label: "The Wrong Hum", note: "I wrote that the hum was wrong. It was.", hint: "Dissolve a false sign with a Reality Check." },
+  { id: "gt_door", label: "Two Rooms", note: "I marked a door that was not on the crew map. Someone else tried the handle too.", hint: "Steady a teammate's false sight or spot two fakes in one shift." },
+  { id: "gt_crate", label: "High Stencil", note: "The stencil on that crate sat a finger too high. I stopped my hand in time.", hint: "Survive or spot a false supply crate." },
+  { id: "gt_count", label: "Fourth Lamp", note: "I counted four lamps in a three-person shift. Good thing I checked the fourth.", hint: "Spot three or more fakes in a single shift." },
+  { id: "gt_clasp", label: "Two Pairs of Eyes", note: "When I held their hand, the extra wall went quiet. Two pairs of eyes beat one.", hint: "Clasp hands with a squadmate during a shift." },
+  { id: "gt_foreman", label: "Cold Bend", note: "The air went cold two bends before the roar. My pencil shook before my knees did.", hint: "Cross paths with The Foreman." },
+  { id: "gt_depth", label: "Early Echo", note: "Below floor three the echoes answer half a beat early. I stopped trusting the first voice.", hint: "Reach floor 3 or deeper." },
+  { id: "gt_collapse", label: "Three Ticks", note: "The timber ticked in threes before the ceiling moved. We ran on the second tick.", hint: "Extract after the collapse timer hits zero." },
+];
+const GT_IDS = new Set(GROUND_TRUTH_ENTRIES.map((g) => g.id));
+
 interface JournalData {
   seen: Partial<Record<EnemyId, SeenRec>>;
   logs: string[];
   /** wall notes found (P17) */
   notes: string[];
+  /** Ground Truth notebook entries unlocked (S10) */
+  groundTruth: string[];
   ach: Record<string, { at: number }>;
   progress: Record<string, number>;
 }
@@ -71,12 +94,13 @@ const BEAST_IDS = new Set<string>([...BEASTS.map((b) => b.id), "occupant"]);
 const cleanMuts = (v: unknown): number[] | undefined => Array.isArray(v) ? [...new Set(v.filter((x): x is number => Number.isInteger(x) && x >= 1 && x <= 30))].sort((a, b) => a - b) : undefined;
 
 function load(): JournalData {
-  const d: JournalData = { seen: {}, logs: [], notes: [], ach: {}, progress: {} };
+  const d: JournalData = { seen: {}, logs: [], notes: [], groundTruth: [], ach: {}, progress: {} };
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<JournalData>;
     if (raw.seen && typeof raw.seen === "object") for (const [k, v] of Object.entries(raw.seen)) if (BEAST_IDS.has(k) && v && typeof v.count === "number") d.seen[k as EnemyId] = { count: v.count, first: Number(v.first) || 0, floor: Number(v.floor) || 1, kills: typeof v.kills === "number" ? v.kills : undefined, muts: cleanMuts(v.muts), apex: typeof v.apex === "number" && v.apex > 0 ? v.apex : undefined };
     if (Array.isArray(raw.logs)) d.logs = raw.logs.filter((x): x is string => typeof x === "string" && MINE_LOGS.some((l) => l.id === x));
     if (Array.isArray(raw.notes)) d.notes = raw.notes.filter((x): x is string => typeof x === "string" && NOTE_BY_ID.has(x));
+    if (Array.isArray(raw.groundTruth)) d.groundTruth = raw.groundTruth.filter((x): x is string => typeof x === "string" && GT_IDS.has(x));
     if (raw.ach && typeof raw.ach === "object") for (const [k, v] of Object.entries(raw.ach)) if (v && typeof v.at === "number") d.ach[k] = { at: v.at };
     if (raw.progress && typeof raw.progress === "object") for (const [k, v] of Object.entries(raw.progress)) if (typeof v === "number" && Number.isFinite(v)) d.progress[k] = v;
   } catch { /* corrupt -> empty journal */ }
@@ -118,7 +142,7 @@ class Journal {
 
   /** Switch to the signed-in account's journal. First bind replaces the local data; later binds merge so unsynced edits survive. */
   bindServer(career: ProfileData, blob?: ServerJournal) {
-    const fresh: JournalData = { seen: {}, logs: [...(blob?.logs ?? [])].filter((x) => MINE_LOGS.some((l) => l.id === x)), notes: [...(blob?.notes ?? [])].filter((x) => NOTE_BY_ID.has(x)), ach: {}, progress: { ...(blob?.progress ?? {}) } };
+    const fresh: JournalData = { seen: {}, logs: [...(blob?.logs ?? [])].filter((x) => MINE_LOGS.some((l) => l.id === x)), notes: [...(blob?.notes ?? [])].filter((x) => NOTE_BY_ID.has(x)), groundTruth: [...this.data.groundTruth], ach: {}, progress: { ...(blob?.progress ?? {}) } };
     for (const [id, e] of Object.entries(career.bestiary)) {
       if (!e || !BEAST_IDS.has(id) || !(e.seen || e.kills > 0)) continue;
       const j = blob?.seen[id];
@@ -170,6 +194,36 @@ class Journal {
     if (!NOTE_BY_ID.has(id) || this.hasNote(id)) return false;
     this.data.notes.push(id); this.save(); return true;
   }
+  /** Ground Truth notebook (S10): true if unlocked directly or implied by an already-earned career achievement. */
+  hasGroundTruth(id: string): boolean {
+    if (this.data.groundTruth.includes(id)) return true;
+    if (id === "gt_hum" && this.hasAch("c_shatter")) return true;
+    if (id === "gt_crate" && this.hasAch("c_fake_crate")) return true;
+    if (id === "gt_foreman" && this.hasAch("c_foreman")) return true;
+    if (id === "gt_depth" && this.hasAch("c_floor_3")) return true;
+    return false;
+  }
+  /** Unlock a Ground Truth entry once. Returns true if newly recorded. */
+  noteGroundTruth(id: string): boolean {
+    if (!GT_IDS.has(id) || this.data.groundTruth.includes(id)) return false;
+    this.data.groundTruth.push(id); this.save(); return true;
+  }
+  /** Credit Ground Truth entries retroactively from a finished run's observations. */
+  recordRunGroundTruth(run: { floor: number; extracted: boolean; collapsed: boolean; foremanSeen: boolean; fakesSpotted?: number; anchored?: number; clasps?: number }): string[] {
+    const added: string[] = [];
+    const credit = (id: string) => { if (this.noteGroundTruth(id)) added.push(id); };
+    const spotted = run.fakesSpotted ?? 0;
+    const anchored = run.anchored ?? 0;
+    if (spotted >= 1) credit("gt_hum");
+    if (spotted >= 2 || anchored >= 1) credit("gt_door");
+    if (spotted >= 3) credit("gt_count");
+    if ((run.clasps ?? 0) >= 1) credit("gt_clasp");
+    if (run.foremanSeen) credit("gt_foreman");
+    if (run.floor >= 3) credit("gt_depth");
+    if (run.extracted && run.collapsed) credit("gt_collapse");
+    return added;
+  }
+  groundTruthCount() { return GROUND_TRUTH_ENTRIES.filter((g) => this.hasGroundTruth(g.id)).length; }
   hasAch(id: string) { return !!this.data.ach[id]; }
   progress(id: string) { return this.data.progress[id] ?? 0; }
 
@@ -251,6 +305,6 @@ class Journal {
   total() { return ACHIEVEMENTS.length + SERVER_ACHIEVEMENTS.length; }
   unlockedCount() { return [...ACHIEVEMENTS, ...SERVER_ACHIEVEMENTS].filter((a) => this.hasAch(a.id)).length; }
   /** Forget everything (debug / settings "reset journal"). */
-  reset() { this.data = { seen: {}, logs: [], notes: [], ach: {}, progress: {} }; this.save(); }
+  reset() { this.data = { seen: {}, logs: [], notes: [], groundTruth: [], ach: {}, progress: {} }; this.save(); }
 }
 export const journal = new Journal();

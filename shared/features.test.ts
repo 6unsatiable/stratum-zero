@@ -85,6 +85,28 @@ if (l1.features!.doors.length || l1.features!.secrets.length) fail("floor 1 shou
 if (l1.features!.fuses.length !== 1 || !l1.features!.panel) fail("floor 1 has exactly one fuse and a breaker panel (the exit objective)");
 if (tuningFor(1).cave_in !== 0 || !l1.features!.ore.length) fail("floor 1 tuning / ore");
 
+// breaker panel sits in the alcove closest to the exit (ties -> first in room list)
+{
+  let checked = 0;
+  for (let seed = 1; seed <= 20; seed++) for (const floor of [2, 4, 6]) {
+    const l = generateLevel(seed, floor), f = l.features!;
+    if (!f.panel) continue;
+    const d = bfs(l, l.spawn.x, l.spawn.y);
+    const inSecret = (x: number, y: number) => f.secrets.some((s) => {
+      const r = l.rooms[s.room]!;
+      return (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) || (s.cx === x && s.cy === y);
+    });
+    const prot = (x: number, y: number) => { const c = l.cells[idx(l, x, y)]; return c === Cell.Spawn || c === Cell.Exit; };
+    const alcoves = l.rooms.filter((r) => r.kind === "alcove" && d[idx(l, r.x, r.y)]! >= 0 && !inSecret(r.x, r.y) && !prot(r.x, r.y));
+    if (!alcoves.length) continue;
+    let best = alcoves[0]!;
+    for (const r of alcoves) if ((r.x - l.exit.x) ** 2 + (r.y - l.exit.y) ** 2 < (best.x - l.exit.x) ** 2 + (best.y - l.exit.y) ** 2) best = r;
+    if (f.panel.cx !== best.x || f.panel.cy !== best.y) fail(`panel not at the alcove closest to the exit seed=${seed} floor=${floor}`);
+    checked++;
+  }
+  if (!checked) fail("no breaker panel/alcove cases checked");
+}
+
 // flooded cells slow the player (shared movement sim, identical on client prediction)
 {
   let found: { l: Level; x: number; y: number } | null = null;

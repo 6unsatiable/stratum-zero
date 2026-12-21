@@ -10,8 +10,10 @@ export interface AtmoFrame { floor: number; collapse01: number; lucidity: number
 
 let lastFloor = -1; let lastTheme: unknown = undefined; let installed = false;
 let blackoutLeft = 0; let propShiftPending = false; let forePulse = 0;
+let lastLampLeft = 0;
+export const isLastLampActive = (): boolean => lastLampLeft > 0;
 
-export function resetAtmosphere() { lastFloor = -1; lastTheme = undefined; blackoutLeft = 0; propShiftPending = false; forePulse = 0; }
+export function resetAtmosphere() { lastFloor = -1; lastTheme = undefined; blackoutLeft = 0; propShiftPending = false; forePulse = 0; lastLampLeft = 0; }
 
 export function installAtmosphere() {
   resetAtmosphere();
@@ -44,6 +46,54 @@ export function installAtmosphere() {
   // Whisperer (A's owner-only fx) -> chalk scratches converging on the player + ink creeping in from the screen edge (B's renderer)
   registerFx("chalk_note", ({ m, pos, env }) => { if (pos) env.entities.chalkNote(pos, m.value ?? 1); });
 
+  // S21 + S23: Chalk social & Collapse chase FX (respect Scares Soft/Off, reducedFlicker, reducedShake)
+  registerFx("chalk_mark", ({ pos, env }) => {
+    if (!pos) return;
+    env.entities.dissolve(pos, "chalk", 6);
+    env.audio.playAt(pos, "creak");
+  });
+  registerFx("chalk_dissolve", ({ pos, env }) => {
+    if (!pos) return;
+    env.entities.dissolve(pos, "chalk", 18);
+    env.audio.playAt(pos, "creak");
+  });
+  registerFx("lamp_pop", ({ pos, d, env }) => {
+    if (pos) {
+      env.entities.dissolve(pos, "spark", 12);
+      env.audio.playAt(pos, "zap");
+    }
+    if (!calm() && d < 22) env.renderer.lamp.flicker(0.35);
+    if (!prefs.data.reducedShake && d < 12) env.trauma(0.16);
+  });
+  registerFx("last_lamp", ({ m, env }) => {
+    const end = m.text === "end";
+    if (end) {
+      lastLampLeft = 0;
+      env.audio.setMusicState({ powerless: false });
+      env.audio.setMuffle(0);
+      return;
+    }
+    const durSec = Math.max(4, Math.min(40, (m.value ?? 25_000) / 1000));
+    lastLampLeft = durSec;
+    const scare = prefs.data.scare;
+    if (!calm()) env.renderer.lamp.blackout(Math.min(2.2, durSec * 0.08), 0.35);
+    env.audio.setMusicState({ powerless: true });
+    if (scare === 0) {
+      env.audio.setMuffle(0.35);
+      env.audio.heartbeat(0.55);
+    } else if (scare === 1) {
+      env.audio.heartbeat(0.25); // gentler on Soft
+    }
+    // Scares Off (2): no intrusive audio drone or heartbeat
+  });
+  registerFx("cave_arm", ({ pos, d, env }) => {
+    if (pos) {
+      env.entities.dissolve(pos, "graphite", 16);
+      env.audio.playAt(pos, "thud");
+    }
+    if (!prefs.data.reducedShake && d < 18) env.trauma(0.22);
+  });
+
   registerFrame((env, dt) => {
     const s = env.atmo(), r = env.renderer;
     if (s.floor !== lastFloor) { lastFloor = s.floor; r.setFloor(s.floor); }
@@ -62,6 +112,13 @@ export function installAtmosphere() {
         env.entities.dissolve(sp, "graphite", 6);
       }
       if (blackoutLeft === 0) env.audio.setMusicState({ powerless: false });
+    }
+    if (lastLampLeft > 0) {
+      lastLampLeft = Math.max(0, lastLampLeft - dt);
+      if (lastLampLeft === 0) {
+        env.audio.setMusicState({ powerless: false });
+        env.audio.setMuffle(0);
+      }
     }
     // B15: Foreman proximity telegraph (dust, lamp buzz/flicker, subtle tremor scaled by distance)
     const fd = env.audio.foremanDistance;

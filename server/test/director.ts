@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { BEATS, DEFAULT_MUTATOR_FLAGS, MAX_SHARED_ENEMIES, TICK_MS, dailyMutators, endlessScaleRatios, epochFor, epochRules, generateLevel, tuningFor, weeklyId, weeklyMutators, type MutatorFlags } from "@stratum/shared";
 import { cellCenter } from "../systems/pathing";
 import { Director, directorRng, waveComposition } from "../systems/director";
+import { CollapseChase } from "../systems/collapseChase";
 import { EPOCH_FOREMAN_START_MS, Pacing, beatFor, foremanDue, joltWindow, microMeanMs } from "../systems/pacing";
 import { MIX_TOTAL_CAP, applyEpochFlags, dailyMutatorIds, epochMix, privateCap, resolveRunMutators, roomTuning, startMutators, tickMutators } from "../systems/mutatorRuntime";
 
@@ -18,7 +19,7 @@ const T = (ms: number) => Math.round(ms / TICK_MS);
 console.log("Beats");
 check(BEATS.length === 12 && BEATS.every((b, i) => b.floor === i + 1 && b.title.length > 0) && beatFor(3).headline === BEATS[2]!.title, "12 authored beats (shared P5 table), ordered; the director view reads it, no local copy");
 check(beatFor(6).foremanAtFrac === 0.5 && beatFor(8).foremanAtFrac === 0.55, "floor 6 Foreman at 50% remaining, floor 8 at 55%");
-check(beatFor(9).restStopMs === 60_000 && beatFor(5).tremorP === 0.25 && tuningFor(7).blackout === 0.7 && beatFor(10).ambushes === 2 && beatFor(4).ambushes === 1, "floor 9 rest stop 60 s, floor 5 tremor 0.25, floor 7 blackout 0.7 (table row), floor 10 two ambushes");
+check(beatFor(9).restStopMs === 60_000 && beatFor(5).tremorP === 0.25 && tuningFor(7).blackout === 0.62 && beatFor(10).ambushes === 2 && beatFor(4).ambushes === 1, "floor 9 rest stop 60 s, floor 5 tremor 0.25, floor 7 blackout 0.62 (table row), floor 10 two ambushes");
 check(beatFor(12).foremanAtMs === 30_000, "floor 12 Foreman chases 30 s after floor start");
 check(beatFor(20).headline === "The Deep" && beatFor(20).microMult === 0.75 && beatFor(20).foremanAtFrac === null, "endless floors get a plain beat");
 check(beatFor(30, 4).foremanAtMs === EPOCH_FOREMAN_START_MS && beatFor(12, 4).foremanAtMs === 20_000, "Epoch 4: Foreman at floor start (20 s grace)");
@@ -67,7 +68,7 @@ function mkRoom(opts: { floor?: number; mutators?: string[]; flags?: Partial<Mut
   const room: any = {
     level, tick: 1000, floor: opts.floor ?? 4, runSeed: 777, mode: "normal", weekly: false, dailyId: "2026-03-04", phase: "run",
     mutators: opts.mutators ?? [], mutatorFlags: { ...DEFAULT_MUTATOR_FLAGS, ...opts.flags },
-    collapseTotalMs: 480_000, collapseMsLeft: 480_000,
+    collapseTotalMs: 480_000, collapseMsLeft: 480_000, chase: new CollapseChase(),
     get tuning() { return roomTuning(this.floor, [], 0, this.mutators); }, epoch: epochRules(opts.floor ?? 4),
     players: new Map([["p1", pl]]), noises: [] as any[],
     world: { blocks: () => false, inSecretRoom: () => false, dirty: false, placeHeldCache: () => true },

@@ -14,6 +14,10 @@ function ser(v: unknown): unknown {
 // That is harmless noise, so swallow it instead of letting it become an uncaught 'error' event.
 for (const st of [process.stdout, process.stderr]) st.on("error", (e: NodeJS.ErrnoException) => { if (e.code !== "EPIPE") throw e; });
 
+let errorSink: ((msg: string, fields?: Record<string, unknown>) => void) | null = null;
+/** errorReport registers here so every level=error line reaches the bug tracker. */
+export const setErrorSink = (fn: typeof errorSink) => { errorSink = fn; };
+
 export function log(level: Level, msg: string, fields?: Record<string, unknown>) {
   if (ORDER[level] < threshold) return;
   const rec: Record<string, unknown> = { ts: new Date().toISOString(), level, msg };
@@ -21,6 +25,7 @@ export function log(level: Level, msg: string, fields?: Record<string, unknown>)
   let line: string;
   try { line = JSON.stringify(rec); } catch { line = JSON.stringify({ ts: rec.ts, level, msg, note: "unserialisable fields" }); }
   (level === "error" || level === "warn" ? process.stderr : process.stdout).write(line + "\n");
+  if (level === "error" && errorSink) { try { errorSink(msg, fields); } catch { /* never throw from logging */ } }
 }
 
 export const logger = {

@@ -27,3 +27,21 @@ Burn down P1/P2 before release; root-cause flakes instead of retrying.
 | KI-108 | P3 | `server` / tests | Replaced `process.exit(0)` with `room.dispose()` in `wireEventRooms.ts`, `wireFloorRules.ts`, and `secondWindGameRoom.ts`. | `gemini/polish-h2-quota-dispose` |
 
 _Flake audit 2026-12-20: `test:leak` 3/3 and `server/test/world.ts` 4/4 passed back-to-back at seed 424242 on a quiet box; no flake reproduced._
+
+## Per-Verb Feel Pass (`gemini/feel-pass`)
+
+| Verb | Verdict |
+|---|---|
+| movement | Good — footstep audio & head-bob present; zero dead frames. |
+| sprint/crouch | Good — stamina bar, noise scaling, and crouch FOV/speed shift read clearly. |
+| swing | Improved — added haptic + `0.1` trauma on own barricade strikes; enemy hits already have hitstop, kick, floatText, haptic. |
+| fire | Improved — added spark puff, `0.24` own-shot trauma (scaled by `juice.intensity()`), `0.08` nearby trauma, and shot haptic. |
+| lamp | Good — toggle click, battery bar, biomed ramp, and flicker/overcharge cues already wired. |
+| flare | Improved — added distance-scaled trauma + close haptic to `flare_burst` alongside spark dissolve and warm flash. |
+| med kit / pills | Improved — added haptic + `"Steadied"` confirmation notice on `pills` alongside flash and heal audio. |
+| drop/pickup | Improved — added `pickup` haptic on own drops (`d < 1.8`) alongside toss arc, dust pop, and clatter audio. |
+| loot | Good — pickup combo text, cash count-up tween, haptic, and sound already crisp. |
+| revive | Improved — added `pickup` haptic on standard revive (`d < 1.5`); Last Stand already has 1.2 s beat, lamp flicker, and Scar badge. |
+| clasp | Improved — added dedicated `clasp` fx handler (warm `#ffd98a` flash, chime, haptic, `"Hands clasped — steady nerve"` notice) instead of generic flash fallback. |
+| Reality Check | Good — ray audio, dissolved/spread/real feedback, Truth Dividend Grounded flash, and subtitle coverage present. |
+| elevator | Improved — added `"Elevator powered"` notice + haptic on `elevator_power` and `pickup` haptic on `banked`; softened `mimic_unmask` flash to `#dce8ff`. |

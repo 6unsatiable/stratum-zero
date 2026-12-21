@@ -1,5 +1,6 @@
 import { privateVoiceReaction } from "../ui/twoRoomsNote";
 import { TwoRoomsVisual } from "../world/twoRoomsVisual";
+import { track, setErrorContext, deathCauseTag } from "../ops/telemetry";
 import { PointerLock } from "../engine/pointerLock";
 import * as THREE from "three";
 import {
@@ -49,8 +50,11 @@ import { prefs, applyPrefsToDom } from "./prefs";
 import { dispatchFx, runFrameHooks, type FxEnv } from "../fx/registry";
 import { installFeedback, juice, noteHp } from "../fx/feedback";
 import { haptic } from "../fx/haptics";
-import { installAtmosphere, type AtmoFrame } from "../fx/atmosphere";
-import { THEMES } from "@stratum/shared";
+import { installAtmosphere, isLastLampActive, type AtmoFrame } from "../fx/atmosphere";
+import { ChalkVisuals } from "../world/chalkVisuals";
+import { ChalkWheel } from "../ui/chalkWheel";
+import { noteChalkPlaced, resetChalkCounts } from "../ui/recap";
+import { THEMES, type ChalkKind } from "@stratum/shared";
 import { Objective } from "../ui/objective";
 
 import { DEFAULT_CHARACTER, meta, rankTitle, sanitizeCharacter, type Settings } from "./meta";
@@ -159,6 +163,9 @@ export class Game {
   private fm: FloorMesh | null = null;
   private twoRooms: TwoRoomsVisual | null = null;
   private lastClaspAt = -1e9;
+  private chalkVisuals: ChalkVisuals | null = null;
+  private chalkWheel!: ChalkWheel;
+  private chalkCounts: Partial<Record<ChalkKind, number>> = {};
   private level: Level | null = null;
   private pred: Prediction | null = null;
   private avatars = new Map<string, Avatar>();
@@ -287,6 +294,8 @@ export class Game {
     this.lobby.mount(root);
     this.hud.mount(root);
     installFeedback(); installAtmosphere();
+    this.chalkWheel = new ChalkWheel((kind) => this.placeChalk(kind));
+    document.body.append(this.chalkWheel.el);
     this.objective.mount(this.hud.el);
     this.objective.onComplete = () => { this.audio.playFx("banked"); this.hud.flash("#ffe08a", 320); this.shake = Math.max(this.shake, 0.15); };
     window.addEventListener("keydown", () => this.hud.dismissFloorCard()); canvas.addEventListener("pointerdown", () => this.hud.dismissFloorCard());
@@ -587,6 +596,8 @@ export class Game {
   private clearRun() {
     document.body.classList.remove("panel-open"); soul.reset();
     this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null; this.twoRooms?.dispose(); this.twoRooms = null;
+    this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null;
+    this.chalkVisuals?.dispose(); this.chalkVisuals = null; this.chalkWheel.close(); this.chalkCounts = {}; resetChalkCounts();
     this.entities.sync([], [], 0); this.entities.resetFloor(); this.feat.clear(); setDenList([]);
     juice.reset(); this.hud.setTarget(null); this.tradeOpen = false; this.trade.hide(); this.themeId = "";
     this.interpP.clear(); this.interpE.clear(); this.downSince.clear(); this.reviveSince = null;
@@ -625,6 +636,7 @@ export class Game {
       case "lobby": this.onLobby(m); break;
       case "chat": this.social.onMsg(m); break;
       case "floor_init": this.onFloorInit(m); break;
+      case "chalk_state": this.chalkVisuals?.sync(m.marks); break;
       case "snapshot": this.onSnapshot(m); break;
       case "fx": this.onFx(m); break;
       case "hallucination_audio": this.onHallu(m); break;
@@ -745,6 +757,9 @@ export class Game {
     this.autoStart = false;
     if (this.fm && this.floorSeed === m.seed && this.floor === m.floor) { this.updateBlocking(); return; } // reconnect re-send
     this.tracker.onFloor(m.floor);
+    setErrorContext(m.floor, "run");
+    if (first) track("run_start", { floor: m.floor, party: this.lobbyPlayers.length || 1 });
+    else if (m.floor > prevFloor) track("floor_reached", { floor: m.floor, party: this.lobbyPlayers.length || 1 });
     this.hud.setQuotaTarget(m.quotaTarget ?? 0);
     if (!first) { this.shell.tutorial.stop(); void this.shell.screens.blip({ title: `FLOOR ${m.floor}`, sub: biomeName(m.biome) }, 900); }
     this.fm?.dispose(); this.fm = null;
@@ -766,6 +781,8 @@ export class Game {
     this.fm = buildFloorMesh(level, biome);
     this.scene.add(this.fm.group);
     this.mountTwoRooms();
+    this.chalkVisuals?.dispose();
+    this.chalkVisuals = new ChalkVisuals(this.scene);
     this.feat.onFloor(level, biome, meta.data.upgrades.ore_scanner ?? 0);
     // Occupant dens: EVERY den is drawn as a decoy prop (armed or not), ids come from the same pure computeDens the server uses; midrun cells (trader / bench / altar) are excluded on both sides
     const dens = computeDens(level, midrunCells(level)); this.entities.buildDens(dens); setDenList(dens);
@@ -1043,6 +1060,8 @@ export class Game {
     soul.emit({ k: "run_end", cause: m.reason }); this.tracker.noteRunStats(m.stats);
     this.mode = "ended";
     const extracted = m.reason === "extract";
+    track(extracted ? "run_extract" : "run_wipe", { floor: m.floor, party: this.lobbyPlayers.length || 1, carried: Math.round(m.carried), banked: Math.round(m.banked) });
+    setErrorContext(0, "hub");
     if (!this.cashApplied) { this.cashApplied = true; if (!account.loggedIn) meta.recordRun({ extracted, floor: m.floor, earned: m.earned }); } // accounts: the server folds the run into the persisted career
     this.hud.show(false); this.elevator.update(null); this.leaveWarn.set(null, ""); this.pause.show(false); this.dropRoomPause(); this.lastRewards = m.rewards; clearRankToasts();
     this.input.exitPointerLock(); this.lockHint.classList.add("hidden");
@@ -1164,6 +1183,12 @@ export class Game {
       }
       // Esc with keyboard.lock active (fullscreen) is delivered as a key and does NOT release the mouse, so it must open the pause menu itself;
       // without the lock the browser eats Esc and onLockChange opens it. Never while any panel owns Esc (handled above) or while the world is blocked.
+      if (e.code === "Escape" && !e.repeat && this.chalkWheel.isOpen) { this.chalkWheel.close(); return; }
+      if (e.code === "KeyK" && !e.repeat && !this.uiBlock && !this.inv.isOpen && !this.tradeOpen && !this.elevatorOpen) {
+        this.chalkWheel.toggle();
+        if (this.chalkWheel.isOpen && !isMobileDevice) this.input.exitPointerLock();
+        return;
+      }
       if (e.code === "Escape" && !e.repeat && !this.uiBlock && !this.inv.isOpen && !this.tradeOpen && !this.trade.noteOpen && !this.elevatorOpen && !this.shell.wheel.open && document.pointerLockElement === this.canvas) { this.showPause(); return; }
       if (this.elevatorOpen && !e.repeat && !this.uiBlock) {
         if (e.code === "KeyB") this.net.send({ t: "elevator", choice: "bank" });
@@ -1189,9 +1214,39 @@ export class Game {
     const dt = frozen ? 0.0001 : realDt; this.tAbs += dt;
     if (frozen) this.pause.tick();
     try {
-      if (this.mode === "run" && this.pred && this.level && this.fm) this.runFrame(dt);
+      if (this.mode === "run" && this.pred && this.level && this.fm) { this.chalkVisuals?.setLastLamp(isLastLampActive()); this.runFrame(dt); }
       else this.hubFrame(dt);
     } catch (err) { console.error("frame error", err); }
+  }
+
+  private placeChalk(kind: ChalkKind) {
+    if (this.mode !== "run" || !this.level || !this.pred) return;
+    const px = this.pred.x, pz = this.pred.z;
+    const dir = this.forward();
+    const len = Math.hypot(dir[0], dir[2]);
+    if (len < 0.01) return;
+    const fx = dir[0] / len, fz = dir[2] / len;
+    // Step along aim ray up to 4.2m (server enforces <= 4.5m reach)
+    let hitX = 0, hitZ = 0, found = false, face = 0;
+    let prevCx = Math.floor(px / CELL_SIZE), prevCy = Math.floor(pz / CELL_SIZE);
+    for (let d = 0.25; d <= 4.2; d += 0.2) {
+      const wx = px + fx * d, wz = pz + fz * d;
+      const cx = Math.floor(wx / CELL_SIZE), cy = Math.floor(wz / CELL_SIZE);
+      if (cx < 0 || cy < 0 || cx >= this.level.w || cy >= this.level.h || this.level.cells[cy * this.level.w + cx] === 0) {
+        hitX = px + fx * Math.max(0.2, d - 0.15);
+        hitZ = pz + fz * Math.max(0.2, d - 0.15);
+        const dx = prevCx - cx, dz = prevCy - cy;
+        if (Math.abs(dz) >= Math.abs(dx)) face = dz >= 0 ? 0 : 1;
+        else face = dx >= 0 ? 2 : 3;
+        found = true;
+        break;
+      }
+      prevCx = cx; prevCy = cy;
+    }
+    if (!found) { this.hud.notice("Aim closer to a wall to mark it", "info"); return; }
+    this.net.send({ t: "chalk_mark", kind, x: hitX, z: hitZ, face });
+    this.chalkCounts[kind] = (this.chalkCounts[kind] ?? 0) + 1;
+    noteChalkPlaced(kind);
   }
 
   private hubFrame(dt: number) {
@@ -1370,6 +1425,7 @@ export class Game {
     if (this.net.status === "reconnecting" && this.reconnectAt && performance.now() - this.reconnectAt > 1200 && !this.shell.reconnect.visible) { this.shell.reconnect.show(); this.input.exitPointerLock(); this.updateBlocking(); }
     if (state === "dead" && !this.deathCard && !this.runEnd.visible && self) {
       this.deathCard = true; this.input.exitPointerLock();
+      track("player_death", { floor: this.floor, party: this.lobbyPlayers.length || 1, cause: deathCauseTag(this.tracker.summary("dead").killedBy) });
       this.runEnd.show({ kind: "died", floor: this.floor, earned: 0, banked: self.banked, carried: self.carried, stash: meta.data.cash, summary: this.tracker.summary("dead") }, false);
       this.updateBlocking();
     }

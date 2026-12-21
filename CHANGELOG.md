@@ -5,10 +5,66 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## [0.12.1] - 2026-12-20
+## [0.12.7] - 2026-12-21
 
 ### Added
-- **Two Rooms and Voices that lie are now felt on the client (SOUL S03/S14)** (`client/src/world/twoRoomsVisual.ts`, `client/src/ui/twoRoomsNote.ts`, `client/src/game/game.ts`, `client/test/twoRoomsVisual.ts`): the viewer who gets a `collapsed_tunnel` facade sees a rubble choke with snapped mine timber fade into the cell (visual only; the real cell stays walkable) with a thud, caption, and the "tunnel is caved in on mine" line (solo notebook line when alone); walking into the false room triggers a non-harmful bump cue + graphite dust/S07 tell; a Reality Check or Clasp fades it out with chalk dust particles and the matching resolution line ("Hands clasped..." vs "The dust settles..."). Scares Soft dims the facade and keeps soothing voices only; Scares Off suppresses private facades and lying/soothing voices on the client. Private voice lies play the S07 dry/pre-echo whisper fingerprint with captions, and `"Caught it."` chimes the S07 tuning fork. Only the owner's snapshot ever carries the facade. No protocol or server change.
+- **Two Rooms facade + Voices that lie (SOUL_PLAN S03/S14)** (`gemini/s03-s14-tworooms-voices`): client-side Two Rooms visual and private voice reactions, with Soft/Off scares respected, bump tell and clasp/check polish.
+
+## [0.12.6] - 2026-12-21
+
+### Fixed
+- **Rivet gun** (`server/systems/combat.ts`): `rivet_gun_plus` now handled in the shoot logic.
+- **Breaker panel** (`shared/features.ts`): placed in the alcove nearest the exit instead of far across the floor.
+- **Barricades** (`server/systems/loot.ts`): planks no longer spawn inside exit or spawn rooms (fixes planks stacked in the freight-elevator shaft).
+
+### Added
+- **Cave-in damage** (`server/systems/collapseChase.ts`, `server/systems/director.ts`): the Last Lamp `cave_arm` tell now hurts if you ignore it.
+
+### Changed
+- **Enemy murk** (`client/src/world/entityVisuals.ts`): monsters sink into murk beyond 18 m and read clearly up close.
+
+## [0.12.5] - 2026-12-21
+
+### Added
+- **Living hub fixtures & 3 secrets (SOUL_PLAN S24)** (`client/src/ui/campWings.ts`): added interactive **Lamp Board**, **Log Radio**, and **Notebook Desk** cards inside the Surface Camp panel with `44 px` mobile tap targets, `:focus-visible` amber rings, Tone Bible-safe rotating notes, `aria-live` readout, and 3 discoverable secrets (`c_hub_lamp`, `c_hub_radio`, `c_hub_desk`) awarded via `journal.award()`.
+- **Recap & hub delight (SOUL_PLAN S10)** (`shared/epitaphs.ts`, `shared/recapCard.ts`, `client/src/ui/recap.ts`, `client/src/game/journal.ts`, `client/src/ui/journalUi.ts`):
+  - Expanded `EPITAPHS` to 59 Tone Bible-compliant lines keyed to specific death/extract causes (Foreman, Spiral Hound, Static Husk, Mimic, Grinning Man, phantom/lucidity, bleed-out, collapse, solo/squad/collapse extract) so repeated deaths never read the same.
+  - Added `formatWhatYouNoticed` and the recap's perception line (`#recap-noticed`) framing spotted fakes, anchored teammates, and secrets as a strength.
+  - Added Wren's **Ground Truth** notebook tab (`#tab-ground-truth`, `GROUND_TRUTH_ENTRIES`) inside Mine Logs, retroactively crediting notes written in the dark that turned out true (`"I wrote that the hum was wrong. It was."`, etc.).
+
+### Changed
+- **Per-verb feel pass (`gemini/feel-pass`)** (`client/src/fx/feedback.ts`, `docs/KNOWN_ISSUES.md`): audited all 13 verbs and added missing player-facing feedback — barricade strike haptic/trauma, gunshot spark puff + trauma + haptic, `flare_burst` trauma + haptic, `pills` `"Steadied"` notice + haptic, own `drop` haptic, standard `revive` haptic, dedicated `clasp` handler (warm `#ffd98a` flash, chime, haptic, `"Hands clasped — steady nerve"` notice), `elevator_power` notice + haptic, `banked` haptic, and softened `mimic_unmask` flash (`#dce8ff`). Logged one-line verdict per verb in `docs/KNOWN_ISSUES.md`.
+
+### Fixed
+- **Mobile `.ob-t` objective chip clipping & `e2e/squad-a2.mjs` rewrite (`gemini/fix-squad-a2-obt`)** (`client/src/ui/screens.css`, `e2e/squad-a2.mjs`): gave `.objective` full width on portrait phones (`<= 1/1`) and stacked `.collapse` / `.pack` / `.roster` cleanly below so `"Find the breaker fuses"` (`.ob-t`) never clips at `360`/`390 px`; rewrote `e2e/squad-a2.mjs` on real `e2e/lib.mjs` helpers (`startStack`, `newPage`, `openGame`, `skipTitle`, `waitFor`, `check`, `S.T`) with `360`/`390`/`844` overlap & `.ob-t` clipping checks.
+- **Squad card no longer sits on the PACK/BAG chip in phone portrait** (`client/src/ui/screens.css`, `e2e/squad-a2.mjs`): the portrait `.roster` offset lived in a media block that came BEFORE the base mobile roster rule (same specificity), so it never applied at 360x740 / 390x844; moved after it. `squad-a2.mjs` now drives the real lobby flow with real phone contexts and caught it.
+
+## [0.12.4] - 2026-12-21
+
+### Added
+- **Umami analytics + GlitchTip bug tracking** (`client/src/ops/telemetry.ts`, `server/ops/errorReport.ts`, `server/ops/http.ts`, `server/ops/log.ts`, `server/test/errorReport.ts`, `docs/TELEMETRY.md`): env-configured self-hosted Umami (`UMAMI_HOST`, `UMAMI_WEBSITE_ID`, served at runtime via `/api/telemetry`) with events `run_start`, `floor_reached`, `run_extract`/`run_wipe`, `player_death` (coarse cause, never private hallucination data) and party size; client errors (`onerror`, `unhandledrejection`, WebGL context loss) and every server `level=error` log line are deduped, scrubbed, rate-limited and forwarded to GlitchTip (`GLITCHTIP_DSN_SERVER` / `GLITCHTIP_DSN_CLIENT`). Off when unset.
+
+## [0.12.3] - 2026-12-20
+
+### Added
+- **S21 chalk social: protocol + server board** (`shared/protocol.ts`, `server/rooms/validate.ts`, `server/rooms/GameRoom.ts`, `server/systems/chalk.ts`, `server/test/chalk.ts`): new `chalk_mark` client message (reach 4.5 m, 1.5 s cooldown per player, FIFO cap 24 per floor), per-floor reset, full-list `chalk_state` server message, and FX kinds `chalk_mark`, `chalk_dissolve`, `lamp_pop`, `last_lamp`, `cave_arm` (collapse chase server logic follows).
+- **S21 e2e** (`e2e/chalk.mjs`): real-browser chalk placement, cooldown and K-wheel check (7 checks).
+- **S23 collapse chase server** (`server/systems/collapseChase.ts`, `server/systems/director.ts`, `server/test/collapseChase.ts`): below 20% collapse, 4 `lamp_pop` FX behind the squad every 6 s; floors 3+ get one 25 s `last_lamp` (start/end) at 12% with a `cave_arm` tell (2.5 s) mid-way. Seeded, tick-based (pause-safe), broadcast-only, visual tells first (no damage yet).
+- **S21 + S23 Chalk Social & Collapse Chase art/UI (`gemini/chalk-collapse-art`)** (`client/src/world/chalkVisuals.ts`, `client/src/game/lore.ts`, `client/src/ui/recap.ts`, `client/src/fx/atmosphere.ts`, `client/src/ui/chalkWheel.ts`): added `ChalkVisuals` wall decal renderer for `safe`/`danger`/`verified`/`question` with identical rendering for shared/private fake marks, `setLastLamp(on)` fog-free glow, reusable `deadIds` sweep and full `dispose()`; added 5 `SUBTITLE_FX` captions; added `chalkRecapCard` recap helper; registered `chalk_dissolve`, `lamp_pop`, `last_lamp` (gentler on Scares Soft, no intrusive audio on Off, `isLastLampActive()`), and `cave_arm` FX handlers; added `ChalkWheel` quick-select dialog (4 marks, `48 px` touch targets, `:focus-visible` amber rings). Ready to wire once `claude/chalk-collapse` lands protocol types.
+
+## [0.12.2] - 2026-12-21
+
+### Changed
+- Balance (docs/BALANCE_REPORT.md sim): floor 7 blackout chance 0.70 -> 0.62 (duo wipe 17% -> 8%). Floor 8 left unchanged: collapse timers must not grow with depth (shared/meta test) and the Foreman 0.55 threshold is asserted by several tests; needs a design call.
+
+
+## [0.12.1] - 2026-12-20
+
+### Changed
+- **Player name is the signed-in username (no more "Miner name")** (`client/src/ui/lobby.ts`, `client/src/ui/creator.ts`, `client/src/net/account.ts`, `server/accounts/roomHooks.ts`): removed the editable Miner name inputs from the lobby and character creator. Signed-in players are always shown and joined as their account username (the server overrides the join name on account bind, so it cannot be spoofed); guests get a fixed random `Guest NNNN` name.
+
+### Fixed
+- **Flaky event-room exit-distance test** (`server/rooms/GameRoom.ts`): `placeEventRoom` measured the 10 m exit margin from the room's exact centre but placed the event on the snapped cell centre; the margin is now measured from the placement point.
 
 ## [0.12.0] - 2026-12-20
 
@@ -20,6 +76,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
   - Checks: `client/src/world/monsterModelPlan.test.ts` (selection, gating, clip mapping for every anim against each file's real clip list) and `npm run check:monsters` (GLB structure: header, one material, no extensions or textures, clip names, tell lengths vs the live `WINDUP_MS`, bones, triangles), both in the client test chain. Khronos glTF-Validator: 0 errors and 0 warnings on all 11 files (run in the pack build).
   - Deviations reviewed and accepted: sizes 12-22 % off the padded sprite boxes (gameplay rules win: hound stays under 1 m), Shadow 752 triangles, Eye Cluster origin at its wall plane (placed with the server's wall-facing yaw), Whisperer marks one at a time, Occupant held end poses, folded Occupant 1.4 m. Not made: LOD1 meshes, Whisperer wisp, Foreman beam quad (all optional in the brief).
 - `nginx.conf` gzips `.glb` (`model/gltf-binary`).
+
 ## [0.11.5] - 2026-12-20
 
 ### Fixed
@@ -29,6 +86,10 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
 ### Fixed
 - **Known issues triage** (`docs/KNOWN_ISSUES.md`): KI-001 cream-rectangle sprite marked fixed (shader fail-safe `3cfe23c`); flake audit of `test:leak` and `world.ts` found no repro (7/7 pass).
+
+## Unreleased
+
+### Added
 
 ## [0.11.3] - 2026-12-20
 
@@ -153,7 +214,6 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed (sprites)
 - Monster sprites can no longer render as a solid cream rectangle: the sprite shader now discards explicitly on alpha < 0.3 and on a missing map instead of relying on the alphaTest define alone (worst case is an invisible sprite). New `node e2e/sprite-rect.mjs` check (sandbox, SwiftShader, every monster at 3/8/16 m, headlamp and palette on/off, hits, mutations, floor swaps, cold boots).
 - A stale "Floor N" toast no longer lingers under the new floor card after a quick floor jump.
-
 
 ## [0.8.1] - 2026-12-19
 

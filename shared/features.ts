@@ -270,8 +270,15 @@ export function decorateLevel(l: Level): void {
     for (const [x, y] of fuseCells) f.fuses.push({ id: nid("f"), cx: x, cy: y });
     const alcoves = l.rooms.filter((r) => r.kind === "alcove" && open(r.x, r.y));
     if (alcoves.length) {
-      const r = alcoves[rngInt(rng, 0, alcoves.length - 1)]!;
-      f.panel = { cx: r.x, cy: r.y };
+      // keep the rng draw count identical (so later draws do not shift), but place the panel in the alcove nearest the exit
+      void rngInt(rng, 0, alcoves.length - 1);
+      let best = alcoves[0]!;
+      let bestD = (best.x - l.exit.x) ** 2 + (best.y - l.exit.y) ** 2;
+      for (const r of alcoves) {
+        const d = (r.x - l.exit.x) ** 2 + (r.y - l.exit.y) ** 2;
+        if (d < bestD) { best = r; bestD = d; }
+      }
+      f.panel = { cx: best.x, cy: best.y };
     } else {
       const c = keyCandidates().find(([x, y]) => kindAt(x, y) === FLOOR) ?? keyCandidates()[0];
       f.panel = c ? { cx: c[0], cy: c[1] } : { cx: l.spawn.x, cy: l.spawn.y };

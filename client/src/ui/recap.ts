@@ -1,4 +1,4 @@
-import { ITEMS, formatShareRecapCard, pickEpitaph, type RunStats, type RunRewards } from "@stratum/shared";
+import { ITEMS, formatShareRecapCard, formatWhatYouNoticed, pickEpitaph, type RunStats, type RunRewards } from "@stratum/shared";
 import { getLastStandScars, resetLastStandScars } from "../fx/feedback";
 import type { PlayerStat, RunSummary } from "../game/runTracker";
 import { archetypeSketch } from "../world/entityVisuals";
@@ -7,7 +7,7 @@ import { itemIcon } from "./icons";
 import { xpBarEl, unlockNames } from "./hubPanels";
 import { rankTitle, xpFill, nextUnlockTease } from "../game/meta";
 import { BEAST_BY_ID } from "../game/lore";
-import { OCCUPANT_BEAST } from "../game/journal";
+import { OCCUPANT_BEAST, journal } from "../game/journal";
 
 export interface RecapData {
   /** "extract" / "wipe" = the run is over; "died" = you are out but the squad fights on */
@@ -92,6 +92,21 @@ export function squadTable(players: PlayerStat[], extra?: (p: PlayerStat) => str
 }
 
 /** Recap shown when the run ends, or when you die while the squad plays on. Keeps the e2e-facing ids/classes of the old summary. */
+let chalkSessionCounts: Partial<Record<"safe" | "danger" | "verified" | "question", number>> = {};
+export function noteChalkPlaced(kind: "safe" | "danger" | "verified" | "question") {
+  chalkSessionCounts[kind] = (chalkSessionCounts[kind] ?? 0) + 1;
+}
+export function resetChalkCounts() { chalkSessionCounts = {}; }
+
+/** S21: compact chalk summary card for recap when marks were placed this run. */
+export function chalkRecapCard(counts: Partial<Record<"safe" | "danger" | "verified" | "question", number>>): HTMLElement | null {
+  const s = counts.safe ?? 0, d = counts.danger ?? 0, v = counts.verified ?? 0, q = counts.question ?? 0;
+  const total = s + d + v + q;
+  if (total <= 0) return null;
+  return h("div", { class: "recap-chalk", style: { fontSize: "0.84em", opacity: "0.88", marginBottom: "0.35em", color: "#e8dfc8" } },
+    `Chalk left on the walls (${total}): ${s} safe · ${d} danger · ${v} verified · ${q} ?`);
+}
+
 export class RecapPanel {
   readonly el = h("div", { class: "runend recap hidden" });
   onLobby: () => void = () => {};
@@ -124,9 +139,32 @@ export class RecapPanel {
     const lostItems = sm.lostItems.filter((i) => i.itemId);
     const title = ok ? "EXTRACTED" : died ? "YOU DIED" : "SQUAD LOST";
     const sub = ok ? "The lift groans upward. Daylight, finally." : died ? "The squad is still down there. Watch over them." : "The mine keeps what you carried. Only banked loot comes home.";
-    const epitaph = pickEpitaph(r.kind, r.floor * 31 + r.earned);
+    const epitaph = pickEpitaph(r.kind, r.floor * 31 + r.earned + Math.round(sm.durationMs / 1000), {
+      killId,
+      killKind: killer?.kind,
+      collapsed: sm.collapsed,
+      solo: sm.players.length <= 1,
+      lowestLucidity: sm.lowestLucidity,
+    });
+    const noticedLine = formatWhatYouNoticed({
+      fakesTotal: r.stats?.fakesTotal ?? sm.fakesTotal,
+      fakesSpotted: r.stats?.fakesSpotted ?? sm.fakesSpotted,
+      anchored: r.stats?.anchored ?? sm.anchored,
+      secretsFound: r.stats?.secretsFound,
+    });
+    journal.recordRunGroundTruth({
+      floor: r.floor,
+      extracted: ok,
+      collapsed: sm.collapsed,
+      foremanSeen: sm.foremanSeen,
+      fakesSpotted: r.stats?.fakesSpotted ?? sm.fakesSpotted,
+      anchored: r.stats?.anchored ?? sm.anchored,
+      clasps: r.stats?.clasps,
+    });
     const scars = getLastStandScars();
     resetLastStandScars();
+    const chalkCard = chalkRecapCard(chalkSessionCounts);
+    resetChalkCounts();
     const shareText = formatShareRecapCard({
       kind: r.kind, floor: r.floor, earned: r.earned, banked: r.banked,
       kills: r.stats?.killsTotal, revives: r.stats?.revives, clasps: r.stats?.clasps,
@@ -160,7 +198,9 @@ export class RecapPanel {
         (r.stats?.clasps ?? 0) === 0 ? h("p", { class: "clasp-tip" }, "Tip: Stand beside a squadmate and press E to clasp hands and steady each other's nerve.") : null) : null);
     this.el.append(h("div", { class: `px runbox ${ok ? "good" : "bad"}${died ? " died" : ""}` },
       h("div", { class: "rtitle" }, title), h("div", { class: "rsub" }, sub), h("div", { class: "recap-epitaph", style: { fontStyle: "italic", opacity: "0.82", marginBottom: "0.45em" } }, `"${epitaph}"`),
+      noticedLine ? h("div", { class: "recap-noticed", id: "recap-noticed", style: { color: "#d8e6b8", fontSize: "0.9em", marginBottom: "0.45em" } }, noticedLine) : null,
       scars > 0 ? h("div", { class: "recap-scar", style: { color: "#ffb8a8", fontSize: "0.88em", marginBottom: "0.35em" } }, `Last Stand: ${scars >= 2 ? "Scar II (twice back up)" : "Scar I (once back up)"}`) : null,
+      chalkCard,
       cause,
       h("div", { class: "rgrid" },
         h("div", null, h("span", { class: "k" }, "FLOOR"), h("b", null, String(r.floor))),

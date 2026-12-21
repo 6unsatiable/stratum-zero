@@ -1,3 +1,5 @@
+import { CollapseChase } from "../systems/collapseChase.js";
+import { ChalkBoard } from "../systems/chalk.js";
 import { randomUUID } from "node:crypto";
 import type { WebSocket } from "ws";
 import {
@@ -144,6 +146,8 @@ export class GameRoom {
 
   /** Room-wide pause (systems/roomPause.ts): while on, loop() never calls step(), so the whole simulation is frozen. */
   readonly pause = new RoomPause(this);
+  readonly chalk = new ChalkBoard();
+  readonly chase = new CollapseChase();
   private idCounter = 0;
   private timer: NodeJS.Timeout | null = null;
   private lastTime = Date.now();
@@ -311,6 +315,14 @@ export class GameRoom {
     switch (msg.t) {
       case "ping_keepalive": this.send(p, { t: "pong_keepalive", ts: msg.ts }); return;
       case "pause": this.pause.handle(p, msg.on); return;
+      case "chalk_mark": {
+        if (this.phase !== "run" || p.state !== "alive" || this.pause.on) return;
+        const m = this.chalk.place(p.id, p.x, p.z, this.tick, msg.kind, msg.x, msg.z, msg.face);
+        if (!m) return;
+        this.broadcast({ t: "chalk_state", marks: this.chalk.list() });
+        this.fxAll("chalk_mark", [m.x, 1.2, m.z]);
+        return;
+      }
       case "start": this.handleStart(p, msg.mode, msg.resume === true, msg.tier ?? 0, msg.mutators, msg.weekly === true); return;
       case "buy_upgrade": case "set_character": case "journal_sync": handleProfileMsg(this, p, msg); return;
       case "return_hub": this.handleReturnHub(); return;
@@ -414,6 +426,9 @@ export class GameRoom {
   // ───────────── Floors ─────────────
   private startFloor() {
     this.pause.onFloorStart();
+    this.chalk.reset();
+    this.chase.reset(this.runSeed, this.floor);
+    this.broadcast({ t: "chalk_state", marks: [] });
     this.activeFloorRule = pickFloorRule(this.runSeed, this.floor);
     const connectedCount = Math.max(1, [...this.players.values()].filter((q) => q.connected).length);
     this.floorQuotaTarget = floorQuotaFor(this.floor, connectedCount).target;
@@ -484,8 +499,9 @@ export class GameRoom {
     const exX = (ex.x + ex.w * 0.5) * CELL_SIZE, exZ = (ex.y + ex.h * 0.5) * CELL_SIZE;
     const candidates = this.level.rooms.filter((r) => {
       if (r.kind === "exit") return false;
-      const rx = (r.x + r.w * 0.5) * CELL_SIZE;
-      const rz = (r.y + r.h * 0.5) * CELL_SIZE;
+      // measure from where the event is actually placed (cell centre), not the room's exact centre: the half-cell snap could otherwise pull it inside the margin
+      const rx = (Math.floor(r.x + r.w * 0.5) + 0.5) * CELL_SIZE;
+      const rz = (Math.floor(r.y + r.h * 0.5) + 0.5) * CELL_SIZE;
       return Math.hypot(rx - sx, rz - sz) > 6 && Math.hypot(rx - exX, rz - exZ) > 10;
     });
     if (!candidates.length) return; // no safe room on this floor: skip the event rather than block the exit
