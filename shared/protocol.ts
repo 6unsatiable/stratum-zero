@@ -24,7 +24,9 @@ export type FxKind =
   | "settling" | "near_miss"
   // S21 chalk social / S23 collapse chase. chalk_mark: broadcast scrape sound at pos. chalk_dissolve: private to the Reality Check owner, text = mark id.
   // lamp_pop: broadcast, pos = the lamp that died, value = sequence idx. last_lamp: broadcast, text "start"|"end", value = ms. cave_arm: broadcast, pos = rubble drop point, value = ms until it falls (>= 2000).
-  | "chalk_mark" | "chalk_dissolve" | "lamp_pop" | "last_lamp" | "cave_arm";
+  | "chalk_mark" | "chalk_dissolve" | "lamp_pop" | "last_lamp" | "cave_arm"
+  // wave 2. ink_ring: broadcast, pos=ring centre, text="write"|"close"|"burn" (scratch / snap / hiss). shutter: broadcast, pos=Tessellate, text="unfold"|"open"|"snap" (wakes / fan opens for Shutter / clap).
+  | "ink_ring" | "shutter";
 
 /** Chalk kinds. face: 0 = +Z, 1 = -Z, 2 = +X, 3 = -X (wall face the mark sits on). `by` is set on shared marks only; private fake marks (owner stream) omit it. */
 export type ChalkKind = "safe" | "danger" | "verified" | "question";
@@ -163,7 +165,8 @@ export type ServerMsg =
       entities: Array<{ id: string; archetype: EnemyId; scope: RealityScope; pos: Vec3; yaw: number; anim: string; frame: number; hp?: number; maxHp?: number; boss?: boolean; disguise?: string /* mimic: player id it imitates */; alert?: number /* 0..1 */; staggered?: boolean;
         /** mutation bitmask (bit = shared/evolution mutation idx, idx <= 30); omitted when 0 */ mu?: number;
         /** 1 elite, 2 apex; omitted when 0 */ el?: 1 | 2;
-        /** ms of tell / windup remaining (0..2000, quantised to 50); omitted when 0; only inside the 48 m interest radius */ tl?: number }>;
+        /** ms of tell / windup remaining (0..2000, quantised to 50); omitted when 0; only inside the 48 m interest radius */ tl?: number;
+        /** Scrivener only: its ink rings, flat groups of RG_STRIDE numbers [x, z, radius, msToClose (0 = closed slow ground)] (shared/wave2.ts) */ rg?: number[] }>;
       /** Full item list when `itemsFull`; otherwise empty and the delta below applies (wsClient rebuilds the full list). */
       items: ItemView[];
       /** private per-viewer feature overrides (never broadcast) */

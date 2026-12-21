@@ -40,8 +40,8 @@ check(squadHpMult(1) === 1 && squadHpMult(2) > 1 && squadHpMult(4) > squadHpMult
 check(UPGRADES.every((u) => u.costs.length > 0 && u.costs.every((c, i) => c > 0 && (i === 0 || c > u.costs[i - 1]!))), "upgrade costs positive and increasing");
 for (const id of ["lucidity_res", "stamina", "harness", "med_eff", "kit_slots", "ore_scanner", "ping_range"]) check(UPGRADES.some((u) => u.id === id), "upgrade " + id);
 for (const id of ["sledgehammer", "blast_charge", "noise_maker", "chalk_ward", "smoke_flare", "battery", "gas_mask", "fuse", ...LOCK_COLORS.map(keyItemFor)]) check(ITEMS[id], "item " + id);
-check(ITEMS.blast_charge.name === "Shotgun", "blast charge is presented as Shotgun");
-check(BESTIARY.length === 9, "bestiary covers every creature (incl. the occupant)");
+check(ITEMS.blast_charge?.name === "Shotgun", "blast charge is presented as Shotgun");
+check(BESTIARY.length >= 11 && ["tessellate", "scrivener"].every((id) => BESTIARY.some((b) => b.id === id)), "bestiary covers every creature (incl. the occupant and wave 2)");
 
 // ───────── item delta sync ─────────
 {

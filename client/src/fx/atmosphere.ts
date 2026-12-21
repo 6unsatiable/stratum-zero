@@ -57,6 +57,18 @@ export function installAtmosphere() {
     env.entities.dissolve(pos, "chalk", 18);
     env.audio.playAt(pos, "creak");
   });
+  // wave 2: Scrivener ink rings + Tessellate shutter. The in-entity tell sounds come from audio/enemies.ts; these are the discrete beats.
+  registerFx("ink_ring", ({ m, pos, env }) => {
+    if (!pos) return;
+    if (m.text === "write") env.audio.enemy("scrivener", "alert", pos);
+    else if (m.text === "close") { env.entities.dissolve(pos, "graphite", 14); env.audio.playAt(pos, "thud"); }
+    else if (m.text === "burn") { env.entities.dissolve(pos, "spark", 8); env.audio.playAt(pos, "zap"); }
+  });
+  registerFx("shutter", ({ m, pos, env }) => {
+    if (!pos) return;
+    if (m.text === "unfold") env.audio.enemy("tessellate", "alert", pos);
+    else if (m.text === "snap") { env.entities.dissolve(pos, "graphite", 10); env.audio.playAt(pos, "thud"); }
+  });
   registerFx("lamp_pop", ({ pos, d, env }) => {
     if (pos) {
       env.entities.dissolve(pos, "spark", 12);

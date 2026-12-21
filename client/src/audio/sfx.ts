@@ -387,6 +387,16 @@ export function enemyVoice(a: AudioEngine, kindE: EnemyId | string, kind: EnemyV
       for (let i = 0; i < n; i++) { a.burst(st, 0.025, o, { type: "highpass", f0: rr(3000, 6500), gain: rr(0.2, 0.45), attack: 0.001 }); if (i % 2 === 0) a.tone(rr(130, 190), "sine", st, 0.04, 0.12, o, 80); st += gap * rr(0.7, 1.2); gap = Math.max(0.045, gap * 0.93); }
       if (alert) { const f = bp(a, o, 320, 3); const am = c.createGain(); am.gain.value = 0.6; const lf = c.createOscillator(); lf.frequency.value = 28; const lg = c.createGain(); lg.gain.value = 0.4; lf.connect(lg); lg.connect(am.gain); lf.start(t); lf.stop(t + 1.2); am.connect(f); a.tone(rr(66, 80), "sawtooth", t, 1.1, 0.5, am, 55, 0.1); }
       break; }
+    case "tessellate": { // sheet metal ringing and clattering: plates fanning open (alert/attack) or a lone shiver of tin (idle)
+      const n = alert ? 14 : 3; let st = t;
+      for (let i = 0; i < n; i++) { const f = rr(520, 1500); a.burst(st, 0.05, o, { f0: rr(2200, 5200), q: 5, gain: rr(0.2, 0.4), attack: 0.001 }); ring(a, st, f, alert ? 1.1 : 0.7, alert ? 0.14 : 0.08, o); st += alert ? rr(0.04, 0.09) : rr(0.2, 0.5); }
+      if (atk) { a.tone(rr(70, 90), "sine", t + 0.05, 0.25, 0.7, o, 40); a.burst(t, 0.12, o, { f0: 900, f1: 300, q: 0.6, gain: 0.6, attack: 0.002 }); }
+      break; }
+    case "scrivener": { // pen scratch: fast bandpassed strokes, quicker and higher while it writes a ring
+      const n = alert ? 26 : 7; let st = t;
+      for (let i = 0; i < n; i++) { const f = rr(2600, 6200); a.burst(st, rr(0.03, 0.09), o, { f0: f, f1: f * rr(0.6, 1.5), q: 9, gain: rr(0.15, 0.4), attack: 0.004 }); st += alert ? rr(0.035, 0.08) : rr(0.12, 0.3); }
+      if (alert) a.tone(rr(1900, 2400), "sine", t, 0.9, 0.04, o, 3400, 0.4);
+      break; }
     case "foreman": { // chain drag
       const n = 11; let st = t; const dr = bp(a, o, 600, 0.8, "lowpass");
       a.burst(t, n * 0.17, dr, { type: "bandpass", f0: 300, f1: 900, q: 0.9, gain: 0.35, attack: 0.3 }); // scrape of the drag

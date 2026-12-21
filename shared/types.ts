@@ -2,7 +2,11 @@ export type EnemyId =
   | "shadow_tall" | "eye_cluster" | "static_husk" | "mimic"
   | "whisperer" | "grinning_man" | "spiral_hound" | "foreman"
   /** The Occupant: rare shared-reality jump-scare figure that lives in dens (lockers/vents). Invulnerable, never lethal. */
-  | "occupant";
+  | "occupant"
+  /** Wave 2 (REFINEMENT_PLAN_v3): mirrors its target; fan of sheet-metal plates. */
+  | "tessellate"
+  /** Wave 2: never chases; writes ink rings on the floor. */
+  | "scrivener";
 
 export type Vec3 = [number, number, number];
 

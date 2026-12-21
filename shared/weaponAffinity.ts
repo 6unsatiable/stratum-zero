@@ -38,6 +38,10 @@ export const WEAPON_AFFINITY: Partial<Record<EnemyId, Record<WeaponClass, Affini
   mimic: { blunt: SLOW, pierce: NORMAL, fire: FAST, blast: NORMAL },
   static_husk: { blunt: FAST, pierce: SLOW, fire: NORMAL, blast: NORMAL },
   grinning_man: { blunt: SLOW, pierce: FAST, fire: NORMAL, blast: NORMAL },
+  /** Wave 2: sheet-metal plates shatter under blunt, shrug off piercing. */
+  tessellate: { blunt: FAST, pierce: SLOW, fire: NORMAL, blast: NORMAL },
+  /** Wave 2: paper and ink burn fast, soak blunt blows. */
+  scrivener: { blunt: SLOW, pierce: NORMAL, fire: FAST, blast: NORMAL },
 };
 
 /** Damage multiplier for `itemId` against `enemyId`. Unknown weapon or unknown enemy => 1. */

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { mulberry32, ENEMY_STATS, type CharacterConfig, type EnemyId, type ItemView, type Rng, type Vec3 } from "@stratum/shared";
+import { mulberry32, ENEMY_STATS, RG_STRIDE, type CharacterConfig, type EnemyId, type ItemView, type Rng, type Vec3 } from "@stratum/shared";
 import { Avatar, buildItemModel, type ItemModel } from "./characterMesh";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { generateTexture } from "./textures";
@@ -37,6 +37,8 @@ export interface EntityView {
   hp?: number; maxHp?: number; disguise?: string; alert?: number; staggered?: boolean; boss?: boolean;
   /** mutation bitmask (bit = mutation idx), 1 elite / 2 apex, ms of tell remaining (see shared/protocol snapshot entity) */
   mu?: number; el?: number; tl?: number;
+  /** Scrivener ink rings: flat groups of RG_STRIDE numbers [x, z, radius, msToClose (0 = closed)] */
+  rg?: number[];
 }
 
 // ───────────────────────── sprite drawing ─────────────────────────
@@ -55,6 +57,8 @@ const SPECS: Record<EnemyId, Spec> = {
   spiral_hound: { w: 1.8, h: 1.2, cw: 128, ch: 128, frames: 6, fps: 8, jitter: 0.05 },
   foreman: { w: 1.9, h: 3.4, cw: 128, ch: 256, frames: 5, fps: 4, jitter: 0.025 },
   occupant: { w: 1.5, h: 2.6, cw: 128, ch: 256, frames: 5, fps: 9, jitter: 0.06 },
+  tessellate: { w: 1.8, h: 2.2, cw: 144, ch: 176, frames: 6, fps: 6, jitter: 0.02 },
+  scrivener: { w: 0.9, h: 1.5, cw: 96, ch: 160, frames: 6, fps: 5, jitter: 0.025 },
 };
 
 function jl(g: G, pts: Pt[], w: number, col: string, j: Rng, jit = 1.2) {
@@ -219,6 +223,59 @@ function drawForeman(g: G, f: number, base: Rng, j: Rng) {
   void base;
 }
 
+/** Stand-in sprite for the Tessellate (final model: Blender, monster_tessellate.glb): a radially symmetric fan of sheet-metal plates around a dark core. */
+function drawTessellate(g: G, f: number, base: Rng, j: Rng) {
+  const cx = 72, cy = 92, n = 14, spin = f * 0.11;
+  for (let ring = 1; ring >= 0; ring--) { // back ring of plates is darker, front ring is lighter and rotated half a step
+    for (let i = 0; i < n; i++) {
+      const a = (i + ring * 0.5) / n * Math.PI * 2 + spin * (ring ? -1 : 1);
+      const r0 = 14, r1 = ring ? 60 : 70, hw = 0.19;
+      const p: Pt[] = [
+        [cx + Math.cos(a - hw * 0.4) * r0, cy + Math.sin(a - hw * 0.4) * r0 * 1.15],
+        [cx + Math.cos(a - hw) * r1, cy + Math.sin(a - hw) * r1 * 1.15],
+        [cx + Math.cos(a) * (r1 + 5), cy + Math.sin(a) * (r1 + 5) * 1.15],
+        [cx + Math.cos(a + hw) * r1, cy + Math.sin(a + hw) * r1 * 1.15],
+        [cx + Math.cos(a + hw * 0.4) * r0, cy + Math.sin(a + hw * 0.4) * r0 * 1.15],
+      ];
+      g.fillStyle = ring ? CHAR : GREY; g.beginPath(); polyPath(g, wobblePoly(p, j, 1.2)); g.fill();
+      g.strokeStyle = ring ? LGREY : INK; g.lineWidth = 1.2; g.beginPath(); polyPath(g, p); g.closePath(); g.stroke();
+      hatch(g, () => polyPath(g, p), a + 1.57, 5, 0.9, ring ? GREY : INK, j, 144, 176, 0.55); // rivet-row hatching in the plate's own direction
+      const rx = cx + Math.cos(a) * (r1 - 10), ry = cy + Math.sin(a) * (r1 - 10) * 1.15;
+      g.fillStyle = INK; g.beginPath(); g.arc(rx, ry, 1.6, 0, 7); g.fill();
+    }
+  }
+  g.fillStyle = INK; g.beginPath(); g.arc(cx, cy, 15, 0, 7); g.fill();
+  g.strokeStyle = LGREY; g.lineWidth = 1; g.beginPath(); g.arc(cx, cy, 15, 0, 7); g.stroke();
+  g.fillStyle = CHALK; g.beginPath(); g.arc(cx, cy, 2.2 + (f % 3) * 0.5, 0, 7); g.fill();
+  void base;
+}
+
+/** Stand-in sprite for the Scrivener (final model: Blender, monster_scrivener.glb): stooped bundle of rolled maps, long nib arm, paper-cone head. */
+function drawScrivener(g: G, f: number, base: Rng, j: Rng) {
+  const sway = Math.sin(f * 1.1) * 2.5;
+  const body: Pt[] = [[26, 62], [66, 60], [74, 112], [70, 150], [24, 150], [18, 108]];
+  g.fillStyle = INK; g.beginPath(); polyPath(g, wobblePoly(body, j, 2).map(([x, y]) => [x + sway * (1 - y / 150), y] as Pt)); g.fill();
+  for (let i = 0; i < 4; i++) { // rolled survey maps slung on the back
+    const x0 = 14 + i * 5, y0 = 52 + i * 7;
+    g.fillStyle = i % 2 ? LGREY : GREY; g.beginPath(); ellipsePath(g, x0, y0 + 30, 3.6, 30, 0.12); g.fill();
+    g.strokeStyle = INK; g.lineWidth = 1; g.beginPath(); ellipsePath(g, x0, y0 + 30, 3.6, 30, 0.12); g.stroke();
+  }
+  // paper cone head bent toward the page
+  const hx = 50 + sway, hy = 46;
+  const cone: Pt[] = [[hx - 16, hy - 12], [hx + 24, hy + 18], [hx + 8, hy + 22], [hx - 20, hy + 4]];
+  g.fillStyle = CHALK; g.beginPath(); polyPath(g, wobblePoly(cone, j, 1)); g.fill();
+  g.strokeStyle = INK; g.lineWidth = 1.2; g.beginPath(); polyPath(g, cone); g.closePath(); g.stroke();
+  for (let k = 0; k < 5; k++) jl(g, [[hx - 12 + k * 5, hy - 6 + k * 4], [hx - 4 + k * 5, hy + 1 + k * 4]], 0.9, GREY, j, 0.4); // tiny writing
+  // the long arm, ending in a nib; it scratches on alternate frames
+  const scratch = (f % 2) * 3;
+  jl(g, [[68, 74], [78, 104 + scratch], [84, 138], [90 + scratch, 152]], 4.5, INK, j, 1.1);
+  jl(g, [[86, 142], [92 + scratch, 156]], 1.8, CHALK, j, 0.3);
+  // ledger lines covering the coat, fine detail at the expense of structure
+  hatch(g, () => polyPath(g, body), 0.05, 4, 0.8, GREY, j, 96, 160, 0.55);
+  for (let k = 0; k < 8; k++) jl(g, [[28 + j() * 38, 76 + k * 9], [34 + j() * 38, 77 + k * 9]], 0.7, LGREY, j, 0.4);
+  void base;
+}
+
 function drawMarks(g: G, f: number, base: Rng, j: Rng) {
   const kind = f % 3;
   g.strokeStyle = CHALK; g.lineCap = "round";
@@ -232,7 +289,7 @@ function drawMarks(g: G, f: number, base: Rng, j: Rng) {
 const DRAW: Record<EnemyId, (g: G, f: number, base: Rng, j: Rng) => void> = {
   shadow_tall: drawShadowTall, eye_cluster: drawEyeCluster, static_husk: drawHusk, mimic: drawSpider,
   whisperer: drawMarks, grinning_man: drawGrinner, spiral_hound: drawHound, foreman: drawForeman,
-  occupant: drawOccupant,
+  occupant: drawOccupant, tessellate: drawTessellate, scrivener: drawScrivener,
 };
 
 /** Draw one frame of an archetype's ink sketch onto a fresh canvas (journal / bestiary UI reuses the in-game art). */
@@ -684,6 +741,7 @@ export class EntityRenderer {
     for (const id of this.ents.keys()) if (!seen.has(id)) this.deadIds.push(id);
     for (let i = 0; i < this.deadIds.length; i++) { const id = this.deadIds[i]!; const v = this.ents.get(id)!; this.removeEntity(id, v.scope === "private" && v.lastPos != null && HALLUCINATIONS.has(v.kind === "sprite" ? v.arch : "whisperer")); }
     inkState.edge += (this.lock - inkState.edge) * Math.min(1, dt * (this.lock > inkState.edge ? 3 : 1.2)); this.lock = 0;
+    this.syncInk(entities);
     this.updateNotes(dt);
     this.updateGhosts(dt, cam);
     this.dens.update(dt);
@@ -736,7 +794,50 @@ export class EntityRenderer {
     this.ghosts.length = 0; this.recentDeaths.length = 0;
   }
   /** Floor swap: free pose canvases, mark textures and ghosts (frames stay cached) and clear the den props. Call before building the next floor. */
+  // ───── Scrivener ink rings (floor decals; shared geometry/materials, one small group per ring) ─────
+  private ink = new Map<string, THREE.Group[]>();
+  private inkGeo: THREE.BufferGeometry | null = null;
+  private inkFillGeo: THREE.BufferGeometry | null = null;
+  private inkMat: THREE.MeshBasicMaterial | null = null;
+  private inkFillMat: THREE.MeshBasicMaterial | null = null;
+  private syncInk(entities: readonly EntityView[]) {
+    const live = new Set<string>();
+    for (const e of entities) {
+      if (e.archetype !== "scrivener" || !e.rg || e.rg.length < RG_STRIDE) continue;
+      live.add(e.id);
+      if (!this.inkGeo) {
+        this.inkGeo = new THREE.RingGeometry(0.9, 1, 40); this.inkFillGeo = new THREE.CircleGeometry(1, 32);
+        this.inkMat = new THREE.MeshBasicMaterial({ color: 0x08080a, transparent: true, opacity: 0.92, depthWrite: false, side: THREE.DoubleSide, fog: false });
+        this.inkFillMat = new THREE.MeshBasicMaterial({ color: 0x101014, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, fog: false });
+      }
+      let arr = this.ink.get(e.id); if (!arr) { arr = []; this.ink.set(e.id, arr); }
+      const n = Math.floor(e.rg.length / RG_STRIDE);
+      while (arr.length < n) {
+        const gr = new THREE.Group(); gr.rotation.x = -Math.PI / 2;
+        const ring = new THREE.Mesh(this.inkGeo!, this.inkMat!), fill = new THREE.Mesh(this.inkFillGeo!, this.inkFillMat!);
+        ring.renderOrder = 2; fill.renderOrder = 1; fill.position.z = -0.005;
+        gr.add(ring, fill); this.group.add(gr); arr.push(gr);
+      }
+      while (arr.length > n) arr.pop()!.removeFromParent();
+      for (let i = 0; i < n; i++) {
+        const o = i * RG_STRIDE, x = e.rg[o]!, z = e.rg[o + 1]!, r = e.rg[o + 2]!, closing = e.rg[o + 3]!;
+        const gr = arr[i]!; gr.position.set(x, 0.04, z);
+        // while it writes, the line races inward from twice the radius; the shaking edge is the tell
+        const k = closing > 0 ? 1 + Math.min(1, closing / 2000) * 1.1 + Math.sin(this.t * 40) * 0.015 : 1;
+        gr.scale.set(r * k, r * k, 1);
+      }
+    }
+    for (const [id, arr] of this.ink) if (!live.has(id)) { arr.forEach((g) => g.removeFromParent()); this.ink.delete(id); }
+  }
+  private disposeInk() {
+    for (const arr of this.ink.values()) arr.forEach((g) => g.removeFromParent());
+    this.ink.clear();
+    this.inkGeo?.dispose(); this.inkFillGeo?.dispose(); this.inkMat?.dispose(); this.inkFillMat?.dispose();
+    this.inkGeo = this.inkFillGeo = null; this.inkMat = this.inkFillMat = null;
+  }
+
   resetFloor() {
+    this.disposeInk();
     this.disposePose(); this.dens.clear();
     for (const v of this.ents.values()) if (v.kind === "sprite" && v.rig) { this.models.release(v.rig); v.rig = undefined; }
     this.models.disposeAll(); // skeletons, materials and geometry of the last floor's monsters; the next floor loads only what it spawns
@@ -1229,6 +1330,7 @@ export class EntityRenderer {
   get counts() { return { entities: this.ents.size, items: this.items.size }; }
 
   dispose() {
+    this.disposeInk();
     for (const id of [...this.ents.keys()]) this.removeEntity(id, false);
     for (const id of [...this.items.keys()]) this.removeItem(id);
     for (const arr of this.pool.values()) arr.forEach((s) => { s.mesh.removeFromParent(); s.mat.dispose(); });

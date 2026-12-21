@@ -3,6 +3,28 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.14",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Tessellate** (server/systems/enemyAI.ts, shared/wave2.ts, client/src/world/entityVisuals.ts, client/src/audio/sfx.ts): a ring of sheet-metal plates that rests folded on the wall, wakes when a miner comes close and mirrors that one miner (advance and it backs off, retreat and it keeps pace, it drifts closer while you stand still). Inside 2.8 m, or pinned against a wall, it fans open for 1.2 s and snaps shut across a 3 m arc (30 damage). Walk at it, flank it with a second miner, or hit it hard to break the fan. Floors 4+. Blunt weapons kill it fast, piercing ones slowly.",
+          "**Scrivener** (same files): never chases; keeps its distance and writes an ink ring around a miner over 2 s (tell: pen scratch, lines racing inward). Inside the ring when it closes: 20 damage and 6 lucidity. Closed rings stay as slow ground (up to 6, 70 s); a flare or a steady headlamp burns them away, and killing the Scrivener erases all of them. Floors 3+. Fire kills it fast, blunt slowly.",
+          "Stand-in sprites, sounds, bestiary and journal entries for both; weapon kill-speed rows in shared/weaponAffinity.ts; server/test/wave2.ts."
+        ]
+      },
+      {
+        "title": "Changed",
+        "items": [
+          "**Protocol** (shared/protocol.ts): optional rg on a snapshot entity (Scrivener rings) and the ink_ring / shutter fx kinds. Additive.",
+          "Wave 2 enemies reserve their slots under the shared enemy cap, so on the deepest floors the last classic spawn can give way to them.",
+          "shared/meta.test.ts typecheck fix; bestiary check now expects the wave 2 entries."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.13",
     "date": "2026-12-21",
     "sections": [

@@ -113,6 +113,30 @@ export const BEASTS: BeastEntry[] = [
     hint: "The Foreman cannot be killed. Run for the lift.", danger: 5,
     tell: "An amber searchlight where a face should be, and a chain dragging on stone. The ground shakes.",
   },
+  {
+    id: "tessellate", name: "Tessellate", alias: "The Wall Panel", reality: "Shared",
+    motif: "A ring of overlapping sheet-metal plates around a small dark core. No head, no front. It looks the same from every side.",
+    lore: [
+      "Patterned tin, nailed up to cover a crack. It was there on the left wall at the start of the shift. It was on the right wall at the end.",
+      "It does not run at you. It copies you. Step left and it steps with you, back off and it keeps pace, as if you were walking towards your own reflection.",
+      "It only has one reflection to give. That has to mean something. I have written it down in case it does.",
+    ],
+    counter: ["Walk at it. It backs away from anyone who advances, so push it into a wall or a corner and break the rhythm.", "It can only mirror one miner. Let a teammate come at it from the side.", "Plates clattering open means a 1.2 second wind-up. Step out of the arc in front of it. Blunt tools shatter it, piercing ones barely mark it."],
+    hint: "A wall panel that follows your steps? Do not back away from it. Walk at it.", danger: 3,
+    tell: "Plates clatter open and the pattern rotates, with a ring of sheet metal, just before it snaps shut.",
+  },
+  {
+    id: "scrivener", name: "Scrivener", alias: "The Ledger", reality: "Shared",
+    motif: "A stooped bundle of rolled survey maps and shift ledgers, one very long arm ending in a nib, a paper cone for a head bent over the page.",
+    lore: [
+      "Every shift logged in its own hand. It never learned that the shifts ended.",
+      "It keeps its distance and writes. A fast scratch, then ink racing across the floor, round and round you, until the line meets itself.",
+      "Where a ring has closed the floor stays wrong. Heavy. The longer it writes, the less of the room is yours.",
+    ],
+    counter: ["It never chases. Step out of the ink ring before it closes: the lines visibly converge for 2 seconds.", "A flare, or a headlamp held on the script, burns it away.", "Kill it and every ring it wrote is erased. Fire works fast, blunt tools slowly."],
+    hint: "A pen scratching and ink racing across the floor? Step out of the circle.", danger: 3,
+    tell: "A fast pen scratch and ink lines racing along the floor towards you.",
+  },
 ];
 
 export const BEAST_BY_ID = new Map(BEASTS.map((b) => [b.id, b]));
@@ -204,4 +228,5 @@ export const SUBTITLE_FX: Record<string, string> = {
   heard: "sharp knock in the shaft", blackout: "breaker clicks out", chalk_note: "chalk scraping", shock_tick: "lamp sputters",
   den_tell: "scraping behind the frame", den_open: "a latch snaps open", drop: "gear hits stone", radio: "radio crackles",
   chalk_mark: "chalk scraping", chalk_dissolve: "chalk crumbles away", lamp_pop: "a lamp pops behind you", last_lamp: "the lamps go out", cave_arm: "grit trickles overhead",
+  ink_ring: "a pen scratching on stone", shutter: "sheet metal ringing",
 };

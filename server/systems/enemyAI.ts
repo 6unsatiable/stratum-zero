@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import {
   CELL_SIZE, TICK_MS, ENEMY_STATS, FLINCH, FOREMAN, STRIKE_CONE_DEG, WINDUP_MS, flinchMs, foremanSpeed, ITEMS, LOOT_WEIGHTS, MAX_SHARED_ENEMIES, bfs, isWalkable, mulberry32, resolveCollision, rngShuffle, scaledCount, squadHpMult, tuningFor, type FloorTuning,
   SPRINT_SPEED, APEX_DEFS, apexForFloor, worldToCell, type EnemyId, type Level, type SpawnArch, type Vec3,
+  TESSELLATE, SCRIVENER, wave2Counts,
 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { applyApex, applyEvolution, memoryOf, takeSpawnCtx, type SpawnCtx } from "./evolution";
@@ -1268,6 +1269,205 @@ export class Foreman extends Enemy {
   }
 }
 
+// ───────────────────────────── Wave 2: Tessellate + Scrivener ─────────────────────────────
+const R2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * Tessellate: rests folded flat like a patterned panel; once a miner comes close it unfolds and MIRRORS that one target
+ * (step left and it steps its left, back away and it advances, advance and it backs off), drifting a little closer every second.
+ * Inside strike range, or when pinned against a wall, it fans open for 1.2 s and snaps shut across a 3 m arc ("Shutter").
+ * It can only mirror one miner: everybody else is ignored, so a second player simply walks up to it.
+ */
+export class Tessellate extends Walker {
+  private state: "folded" | "unfold" | "mirror" | "shutter" | "recover" = "folded";
+  private stateMs = 0;
+  private cdMs = 0;
+  private targetId = "";
+  private prev: [number, number] | null = null;
+  private cornerMs = 0;
+  constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "tessellate", hpScale); this.radius = 0.7; this.checkRadius = 1.0; this.dmgScale = dmgScale; }
+
+  private lockOn(t: Player): void { this.targetId = t.id; this.prev = [t.x, t.z]; this.cornerMs = 0; }
+
+  override update(room: GameRoom, dt: number): void {
+    const dtMs = dt * 1000;
+    this.cdMs = Math.max(0, this.cdMs - dtMs);
+    if (this.stunned()) { if (this.state === "shutter") { this.state = "mirror"; this.cdMs = Math.max(this.cdMs, 1500); } return; }
+    const alive = room.enemies.alive;
+    if (alive.length === 0) { this.state = "folded"; this.anim = "folded"; return; }
+    const near = nearestOf(alive, this.x, this.z);
+    const nd = near ? Math.hypot(near.x - this.x, near.z - this.z) : Infinity;
+
+    if (this.state === "folded") {
+      this.anim = "folded"; this.atkWind = 0;
+      if (near && nd <= TESSELLATE.wakeRange && room.lineClear(this.x, this.z, near.x, near.z, false)) {
+        this.state = "unfold"; this.stateMs = TESSELLATE.unfoldMs; this.lockOn(near);
+        this.yaw = Math.atan2(-(near.x - this.x), -(near.z - this.z));
+        room.fxAll("shutter", [R2(this.x), 1.2, R2(this.z)], 0, "unfold");
+      }
+      return;
+    }
+    if (this.state === "unfold") {
+      this.anim = "unfold"; this.stateMs -= dtMs;
+      if (this.stateMs <= 0) this.state = "mirror";
+      return;
+    }
+    if (this.state === "shutter") {
+      this.anim = "attack_tell";
+      const t = room.players.get(this.targetId);
+      if (t && this.atkWind > 350) this.yaw = Math.atan2(-(t.x - this.x), -(t.z - this.z)); // tracks, then commits to the heading
+      this.atkWind -= dtMs;
+      if (this.atkWind <= 0) {
+        this.atkWind = 0; this.anim = "attack"; this.holdAnim("attack", 400);
+        const [fx, fz] = [-Math.sin(this.yaw), -Math.cos(this.yaw)];
+        for (const p of alive) {
+          const dx = p.x - this.x, dz = p.z - this.z, d = Math.hypot(dx, dz) || 1;
+          if (d > TESSELLATE.shutterReach + this.radius || (dx * fx + dz * fz) / d < Math.cos(TESSELLATE.shutterHalfDeg * DEG)) continue;
+          if (!room.lineClear(this.x, this.z, p.x, p.z, false)) continue;
+          room.damagePlayer(p, ENEMY_STATS.tessellate.dmg * this.dmgScale * (room.director.graceDamageScale?.() ?? 1), this.x, this.z, 2.0);
+          room.lucidity.drain(p, TESSELLATE.lucidity);
+        }
+        room.fxAll("shutter", [R2(this.x), 1.2, R2(this.z)], 0, "snap");
+        this.state = "recover"; this.stateMs = 900; this.cdMs = TESSELLATE.cooldownMs;
+      }
+      return;
+    }
+    if (this.state === "recover") {
+      this.stateMs -= dtMs;
+      if (this.stateMs <= 0) this.state = "mirror";
+      return;
+    }
+
+    // mirror
+    if (!near || nd > TESSELLATE.restRange) { this.state = "folded"; this.targetId = ""; return; }
+    let tgt = room.players.get(this.targetId);
+    if (!tgt || tgt.state !== "alive") { this.lockOn(near); tgt = near; }
+    const dx = tgt.x - this.x, dz = tgt.z - this.z, gap = Math.hypot(dx, dz) || 1;
+    const ax = dx / gap, az = dz / gap;                       // unit vector Tessellate -> target
+    const pdx = tgt.x - this.prev![0], pdz = tgt.z - this.prev![1];
+    this.prev = [tgt.x, tgt.z];
+    const r = pdx * ax + pdz * az;                            // target motion along the axis (+ = backing away)
+    const tx = pdx - r * ax, tz = pdz - r * az;               // target motion across the axis
+    let mx = r * ax - tx, mz = r * az - tz;                   // radial copied (keeps the gap), lateral mirrored
+    // drift closer unless the target is walking at it; far gaps close faster
+    const walkingAtIt = r < -0.01;
+    let close = walkingAtIt ? 0 : TESSELLATE.drift;
+    if (gap > TESSELLATE.holdDist) close += Math.min(ENEMY_STATS.tessellate.speed * 0.6, (gap - TESSELLATE.holdDist) * 0.8);
+    mx += ax * close * dt; mz += az * close * dt;
+    const cap = this.spd(room, ENEMY_STATS.tessellate.speed, 1) * dt, ml = Math.hypot(mx, mz);
+    if (ml > cap) { mx = (mx / ml) * cap; mz = (mz / ml) * cap; }
+    const ox = this.x, oz = this.z;
+    if (ml > 1e-4) [this.x, this.z] = resolveCollision(room.level, ox + mx, oz + mz, this.radius, room.blockFn);
+    const moved = Math.hypot(this.x - ox, this.z - oz);
+    this.yaw = Math.atan2(-(tgt.x - this.x), -(tgt.z - this.z));
+    // animation: lateral steps read as the mirror steps, axial ones as a walk
+    if (moved < 0.004) this.anim = "idle";
+    else {
+      const lat = (this.x - ox) * -az + (this.z - oz) * ax;   // + = to Tessellate's own left (it faces the target)
+      this.anim = Math.abs(lat) > moved * 0.6 ? (lat > 0 ? "mirror_step_L" : "mirror_step_R") : "walk";
+    }
+    // pinned: the target is advancing and a wall stops the retreat
+    this.cornerMs = walkingAtIt && ml > cap * 0.5 && moved < ml * 0.35 && gap < TESSELLATE.holdDist ? this.cornerMs + dtMs : Math.max(0, this.cornerMs - dtMs * 2);
+    if (this.cdMs <= 0 && tgt.state === "alive" && (gap <= TESSELLATE.strikeDist || this.cornerMs > 600) && room.lineClear(this.x, this.z, tgt.x, tgt.z, false)) {
+      this.state = "shutter"; this.atkWind = TESSELLATE.shutterMs; this.anim = "attack_tell"; this.cornerMs = 0;
+      room.fxAll("shutter", [R2(this.x), 1.2, R2(this.z)], 0, "open");
+    }
+  }
+  protected override decorate(e: SnapshotEntity): void { e.alert = this.state === "folded" ? 0 : this.state === "shutter" ? 1 : 0.5; }
+}
+
+interface InkRing { x: number; z: number; r: number; closeMs: number; lifeMs: number; burnMs: number }
+
+/**
+ * Scrivener: never chases. Shuffles about keeping its distance, then writes a ring of ink around a miner over 2 s ("Ledger ring").
+ * Anyone inside when the ring closes is hurt; closed rings stay as slow ground, so the safe floor shrinks the longer it lives.
+ * A flare or a held headlamp burns script away; killing the Scrivener erases every ring (they live on it).
+ */
+export class Scrivener extends Walker {
+  private rings: InkRing[] = [];
+  private castCd: number = SCRIVENER.firstDelayMs;
+  private writing: InkRing | null = null;
+  constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "scrivener", hpScale); this.radius = 0.4; this.checkRadius = 0.8; this.dmgScale = dmgScale; }
+
+  get ringCount(): number { return this.rings.length; }
+  /** test hook */
+  ringsView(): ReadonlyArray<Readonly<InkRing>> { return this.rings; }
+
+  private dropRing(room: GameRoom, r: InkRing, fx = true): void {
+    const i = this.rings.indexOf(r);
+    if (i >= 0) this.rings.splice(i, 1);
+    if (this.writing === r) { this.writing = null; this.atkWind = 0; }
+    if (fx) room.fxAll("ink_ring", [R2(r.x), 0.1, R2(r.z)], r.r, "burn");
+  }
+
+  private tickRings(room: GameRoom, dt: number): void {
+    const dtMs = dt * 1000;
+    for (const r of [...this.rings]) {
+      if (r.closeMs > 0) {
+        if (litBy(room, r.x, r.z, 0)) { this.dropRing(room, r); continue; } // a flare ruins the page mid-line
+        r.closeMs -= dtMs;
+        if (r.closeMs > 0) continue;
+        r.closeMs = 0; r.lifeMs = SCRIVENER.ringLifeMs;
+        if (this.writing === r) { this.writing = null; this.atkWind = 0; this.holdAnim("attack", 300); }
+        for (const p of room.enemies.alive) {
+          if (Math.hypot(p.x - r.x, p.z - r.z) > r.r + 0.1) continue;
+          room.damagePlayer(p, SCRIVENER.dmg * this.dmgScale * (room.director.graceDamageScale?.() ?? 1), r.x, r.z, 0.8);
+          room.lucidity.drain(p, SCRIVENER.lucidity);
+        }
+        room.fxAll("ink_ring", [R2(r.x), 0.1, R2(r.z)], r.r, "close");
+        continue;
+      }
+      r.lifeMs -= dtMs;
+      if (r.lifeMs <= 0 || litBy(room, r.x, r.z, r.r * 0.5)) { this.dropRing(room, r, true); continue; }
+      let lit = false;
+      for (const p of room.enemies.alive) {
+        if (p.headlamp && isLookingAt(room, p, r.x, r.z, 22, 7)) lit = true;
+        if (Math.hypot(p.x - r.x, p.z - r.z) <= r.r) { // slow ground
+          p.slowK = p.slowUntilTick > room.tick ? Math.max(p.slowK, SCRIVENER.slowK) : SCRIVENER.slowK;
+          p.slowUntilTick = Math.max(p.slowUntilTick, room.tick + 4);
+        }
+      }
+      r.burnMs = lit ? r.burnMs + dtMs : Math.max(0, r.burnMs - dtMs * 0.5);
+      if (r.burnMs >= SCRIVENER.lampBurnMs) this.dropRing(room, r, true);
+    }
+  }
+
+  override update(room: GameRoom, dt: number): void {
+    const dtMs = dt * 1000;
+    this.tickRings(room, dt);
+    if (this.writing && this.atkWind > 0) this.atkWind = Math.max(1, this.writing.closeMs);
+    // light on its page: it recoils, and the half-written line is lost
+    if (this.staggerMs <= 0 && litBy(room, this.x, this.z, 1)) { this.staggerMs = 800; this.flinchMs = 800; }
+    if (this.stunned()) { if (this.writing) this.dropRing(room, this.writing); if (this.staggerMs > 0 && this.anim === "stagger" && litBy(room, this.x, this.z, 1.5)) this.anim = "flinch_light"; return; }
+    if (this.writing) { this.anim = "write_floor"; return; }
+    this.castCd = Math.max(0, this.castCd - dtMs);
+    const alive = room.enemies.alive;
+    const t = nearestOf(alive, this.x, this.z);
+    if (!t) { this.wander(room, this.spd(room, ENEMY_STATS.scrivener.speed, 1), dt, 5); if (this.anim === "walk") this.anim = "write_wall"; return; }
+    const d = Math.hypot(t.x - this.x, t.z - this.z);
+    if (this.castCd <= 0 && d <= SCRIVENER.castRange && this.rings.length < SCRIVENER.maxRings && room.lineClear(this.x, this.z, t.x, t.z, false)) {
+      const ring: InkRing = { x: t.x, z: t.z, r: SCRIVENER.ringR, closeMs: SCRIVENER.writeMs, lifeMs: SCRIVENER.ringLifeMs, burnMs: 0 };
+      this.rings.push(ring); this.writing = ring; this.atkWind = SCRIVENER.writeMs; this.castCd = SCRIVENER.cooldownMs;
+      this.anim = "write_floor"; this.yaw = Math.atan2(-(t.x - this.x), -(t.z - this.z)); this.resetPath();
+      room.fxAll("ink_ring", [R2(ring.x), 0.1, R2(ring.z)], ring.r, "write");
+      return;
+    }
+    const spd = this.spd(room, ENEMY_STATS.scrivener.speed, 1);
+    if (d < SCRIVENER.keepAway) { // keeps its distance: shuffles away along whatever wall it can reach
+      const dx = this.x - t.x, dz = this.z - t.z, l = Math.hypot(dx, dz) || 1;
+      this.walkTo(room, this.x + (dx / l) * 6, this.z + (dz / l) * 6, spd * 1.15, dt); this.anim = "write_wall";
+    } else {
+      this.wander(room, spd, dt, 6); if (this.anim === "walk") this.anim = "write_wall";
+    }
+  }
+  protected override decorate(e: SnapshotEntity): void {
+    if (!this.rings.length) return;
+    const rg: number[] = [];
+    for (const r of this.rings) rg.push(R2(r.x), R2(r.z), R2(r.r), Math.max(0, Math.round(r.closeMs / 50) * 50));
+    e.rg = rg;
+  }
+}
+
 // ───────────────────────────── Manager / spawn tables ─────────────────────────────
 interface SpawnPlan { arch: SpawnArch; count: number }
 
@@ -1312,14 +1512,26 @@ export class EnemyManager {
     const taken: Array<[number, number]> = [];
     const t = tuning ?? tuningFor(floor);
     const hpScale = t.hpMult * squadHpMult(playerCount), dmgScale = t.dmgMult; // a bigger squad brings more guns: creatures soak a little more per extra miner
+    const w2 = wave2Counts(floor), w2n = w2.scrivener + w2.tessellate; // wave 2 reserves its slots under the shared cap
     for (const { arch, count } of spawnPlan(floor, playerCount, t)) {
-      for (let k = 0; k < count && this.enemies.length < MAX_SHARED_ENEMIES; k++) {
+      for (let k = 0; k < count && this.enemies.length < MAX_SHARED_ENEMIES - w2n; k++) {
         const c = cells.find(([x, y]) => taken.every(([tx, ty]) => Math.abs(tx - x) + Math.abs(ty - y) >= 5));
         if (!c) break;
         taken.push(c);
         const e = this.make(arch, hpScale, dmgScale);
         [e.x, e.z] = cellCenter(c[0], c[1]);
         if (ctx) applyEvolution(e, ctx, this.enemies.length);
+        this.enemies.push(e);
+      }
+    }
+    // wave 2: Scrivener and Tessellate ride on top of the classic table (deeper floors only), after it so earlier placements never shift
+    for (const arch of ["scrivener", "tessellate"] as const) {
+      for (let k = 0; k < w2[arch] && this.enemies.length < MAX_SHARED_ENEMIES; k++) {
+        const c = cells.find(([x, y]) => taken.every(([tx, ty]) => Math.abs(tx - x) + Math.abs(ty - y) >= 5));
+        if (!c) break;
+        taken.push(c);
+        const e = this.make(arch, hpScale, dmgScale);
+        [e.x, e.z] = cellCenter(c[0], c[1]);
         this.enemies.push(e);
       }
     }
@@ -1372,9 +1584,11 @@ export class EnemyManager {
     return e;
   }
 
-  make(arch: SpawnPlan["arch"], hpScale: number, dmgScale: number): Enemy {
+  make(arch: SpawnPlan["arch"] | "tessellate" | "scrivener", hpScale: number, dmgScale: number): Enemy {
     const id = newId();
     switch (arch) {
+      case "tessellate": return new Tessellate(id, hpScale, dmgScale);
+      case "scrivener": return new Scrivener(id, hpScale, dmgScale);
       case "static_husk": return new StaticHusk(id, hpScale, dmgScale);
       case "spiral_hound": return new SpiralHound(id, hpScale, dmgScale);
       case "mimic": return new Mimic(id, hpScale, dmgScale);
@@ -1506,6 +1720,8 @@ export class EnemyManager {
       case "grinning_man": drop(lootRoll(), "loot"); if (Math.random() < 0.35) drop("med_kit", "tool"); break;
       case "mimic": if (Math.random() < 0.5) drop(lootRoll(), "loot"); break;
       case "shadow_tall": if (Math.random() < 0.25) drop("rx_pills", "tool"); break;
+      case "tessellate": drop(lootRoll(), "loot"); break;
+      case "scrivener": if (Math.random() < 0.5) drop("mine_log", "loot"); break;
       default: break;
     }
     room.fxAll("dust_pop", [round2(e.x), 1, round2(e.z)]);

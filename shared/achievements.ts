@@ -183,6 +183,8 @@ export const BESTIARY: BestiaryDef[] = [
   { id: "spiral_hound", name: "Spiral Crawler", blurb: "Knotted wire on four legs that walks the ceiling.", tip: "Drawn by noise. Crouch-walk past it." },
   { id: "foreman", name: "The Foreman", blurb: "Giant. Chain. Amber searchlight for a face. Cannot be killed.", tip: "Do not fight. Reach the lift." },
   { id: "occupant", name: "The Occupant", blurb: "Folded into somewhere too small. It never wants your blood. It wants your nerve.", tip: "Hear the scratching? Look away from the dead ends or hit it when it shows. It cannot kill you." },
+  { id: "tessellate", name: "Tessellate", blurb: "Sheet-metal plates in a ring around a dark core. It rests folded flat on the wall like a patterned panel.", tip: "It copies your steps. Walk at it to push it back, or let a teammate come at it from the side." },
+  { id: "scrivener", name: "Scrivener", blurb: "A stooped bundle of rolled survey maps and shift ledgers, one long arm ending in a nib. It never chases.", tip: "Step out of the ink ring before it closes. Flares and a steady lamp burn the script away." },
 ];
 export const bestiaryDef = (id: string): BestiaryDef | undefined => BESTIARY.find((b) => b.id === id);
 

@@ -37,6 +37,9 @@ export const ENEMY_STATS = {
   grinning_man: { hp: 110, dmg: 30, speed: 3.4 },
   spiral_hound: { hp: 45, dmg: 14, speed: 5.4 },
   foreman: { hp: Infinity, dmg: 45, speed: 3.1 },
+  /** Wave 2 (spec values from REFINEMENT_PLAN_v3). Tessellate matches its target up to speed; Scrivener never chases. */
+  tessellate: { hp: 120, dmg: 30, speed: 3.2 },
+  scrivener: { hp: 60, dmg: 20, speed: 1.4 },
   /** Never `Infinity` (JSON turns it into null): the Occupant is a normal-looking entity flagged invulnerable server-side. dmg 0: it only drains lucidity. */
   occupant: { hp: 1e9, dmg: 0, speed: 6.5 },
 } as const;
