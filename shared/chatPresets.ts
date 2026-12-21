@@ -18,4 +18,8 @@ export const QUICK_CHAT: readonly string[] = [
   "I see one",
   "Are you seeing this?",
   "I am steady, ask me",
+  // Salute verb (append-only; wire index 14). The server also reads this index: see shared/salute.ts and GameRoom.salute.
+  "Raise lamp",
 ];
+/** Wire index of the salute preset. */
+export const SALUTE_PRESET = 14;

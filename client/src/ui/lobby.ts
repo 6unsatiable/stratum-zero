@@ -19,7 +19,7 @@ let runSetupOpen = false;
 
 export interface RoomView { code: string; hostId: string; selfId: string; players: LobbyPlayer[]; public?: boolean; /** mutators the host picked (server echo) */ mutators?: string[] }
 export interface LobbyCallbacks {
-  solo(): void; resume(): void; logout(): void; create(): void; join(code: string): void; start(): void; leave(): void;
+  solo(): void; resume(): void; logout(): void; saveProgress?(): void; canSaveProgress?(): boolean; create(): void; join(code: string): void; start(): void; leave(): void;
   openSettings(): void; openHelp(): void; openMenu?(): void; training?(): void; gesture(): void;
   social: Social; ready(ready: boolean): void; kick(id: string): void; setPublic(isPublic: boolean): void;
 }
@@ -218,7 +218,9 @@ export class Lobby {
     clear(this.acctEl);
     this.acctEl.append(account.loggedIn
       ? h("span", null, h("b", null, account.username), " ", h("button", { class: "btn small ghost", type: "button", on: { click: () => this.cb.logout() } }, "Logout"))
-      : h("span", { class: "k" }, "GUEST - NOT SAVED ", h("button", { class: "btn small ghost", type: "button", on: { click: () => this.cb.logout() } }, "Sign in")));
+      : h("span", { class: "k" }, "GUEST - NOT SAVED ",
+        this.cb.canSaveProgress?.() ? h("button", { class: "btn small primary", type: "button", id: "hub-save-progress", on: { click: () => this.cb.saveProgress?.() } }, "Save progress") : null,
+        h("button", { class: "btn small ghost", type: "button", on: { click: () => this.cb.logout() } }, "Sign in")));
     if (this.tab === "shop") this.renderBody();
   }
 

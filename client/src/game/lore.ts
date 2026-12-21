@@ -226,5 +226,5 @@ export const SUBTITLE_FX: Record<string, string> = {
   break_barricade: "timber splintering", banked: "elevator bell", foreman_roar: "the Foreman roars", pickup: "item picked up", hurt: "pained grunt", flash: "sharp flash",
   heard: "sharp knock in the shaft", blackout: "breaker clicks out", chalk_note: "chalk scraping", shock_tick: "lamp sputters",
   den_tell: "scraping behind the frame", den_open: "a latch snaps open", drop: "gear hits stone", radio: "radio crackles",
-  chalk_mark: "chalk scraping", chalk_dissolve: "chalk crumbles away", lamp_pop: "a lamp pops behind you", last_lamp: "the lamps go out", cave_arm: "grit trickles overhead",
+  haunt_flicker: "your lamp stutters", haunt_knock: "a faint knock", chalk_mark: "chalk scraping", chalk_dissolve: "chalk crumbles away", lamp_pop: "a lamp pops behind you", last_lamp: "the lamps go out", cave_arm: "grit trickles overhead",
 };
