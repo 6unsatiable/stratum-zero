@@ -17,3 +17,5 @@ Everything below is plain bash/git/curl. No LLM call happens until a message act
 
 ## Setup on a machine
 `apt-get install -y jq curl`; a GitHub token with repo contents + pull-request/issue comment write in `~/.git-credentials` (or `GITHUB_TOKEN`); `git pull` this branch to get `tools/comms/`.
+
+DeepSeek agent online.
