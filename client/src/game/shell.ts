@@ -49,6 +49,8 @@ export interface ShellHost {
   leaveRoom(): void;
   retryJoin(): void;
   cycleSpectate(d: number): void;
+  /** dead-miner role: nudge the spectated living teammate (server enforces 20 s cooldown) */
+  haunt(kind: "flicker" | "knock"): void;
   pause(): void;
 }
 
@@ -97,7 +99,9 @@ export class Shell {
     this.endScreen.onBack = () => { host.leaveRoom(); this.showTitle(); };
     this.endScreen.onRetry = () => host.retryJoin();
     this.spect.append(h("button", { class: "btn small", id: "spec-prev", type: "button", on: { click: () => host.cycleSpectate(-1) } }, "<"), this.spectName,
-      h("button", { class: "btn small", id: "spec-next", type: "button", on: { click: () => host.cycleSpectate(1) } }, ">"));
+      h("button", { class: "btn small", id: "spec-next", type: "button", on: { click: () => host.cycleSpectate(1) } }, ">"),
+      h("button", { class: "btn small", id: "spec-flicker", type: "button", title: "Flicker their lamp", on: { click: () => host.haunt("flicker") } }, "Flicker"),
+      h("button", { class: "btn small", id: "spec-knock", type: "button", title: "A faint knock nearby", on: { click: () => host.haunt("knock") } }, "Knock"));
     this.chatBtn.addEventListener("click", () => { if (this.wheel.open) this.wheel.close(); else if (this.canChat()) this.wheel.show(); });
     this.chatBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
     this.sbBtn.addEventListener("click", () => { this.sbToggle = !this.sbToggle; });

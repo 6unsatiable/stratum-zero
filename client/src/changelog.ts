@@ -3,6 +3,26 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.14",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Dead-miner view** (server/systems/splitReality.ts, shared/protocol.ts, client/src/world/entityVisuals.ts, client/src/game/shell.ts, server/test/deadView.ts): a downed or dead player now sees the living players' hallucinations and fake crates, drawn pale green and flagged unreal. This is the one exception to the private-hallucination rule; living players still never receive them. npm run test:leak now also runs deadView.ts, which pins the exception to downed/dead viewers.",
+          "**Haunt** (server/rooms/GameRoom.ts, server/rooms/validate.ts, client/src/fx/atmosphere.ts): spectators can flicker the lamp of, or knock near, one living teammate (20 s cooldown, private to the target, no ids).",
+          "**Proximity voice prototype, flagged off** (client/src/audio/voice.ts, server/rooms/GameRoom.ts): audio-only WebRTC mesh signalled over the game socket, spatialised per speaker and muffled by the listener's lucidity. Client needs ?voice=1 (or localStorage sz_voice=1); the server relay needs STRATUM_VOICE=1. STUN only, no TURN relay."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "shared/meta.test.ts typecheck error on the Shotgun rename check."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.13",
     "date": "2026-12-21",
     "sections": [

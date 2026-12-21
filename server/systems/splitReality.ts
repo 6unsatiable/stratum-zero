@@ -164,10 +164,14 @@ export class SplitReality {
     const hidden = this.room.occupant.hiddenIds(); // the Occupant before its reveal exists for nobody (P4)
     for (const e of this.room.enemies.enemies) {
       if (e.removed || hidden.has(e.id)) continue;
-      if (e.scope === "private" && e.ownerId !== viewer.id) continue;
+      // Leak rule: private hallucinations reach their owner only. ONE decided exception (dead-miner role): a dead or downed viewer sees other players' hallucinations, marked unreal.
+      const spectatorSees = e.scope === "private" && e.ownerId !== viewer.id && viewer.state !== "alive";
+      if (e.scope === "private" && e.ownerId !== viewer.id && !spectatorSees) continue;
       // Interest management: far-off entities are invisible anyway (fog/walls); the Foreman is always sent (collapse chase cues).
       if (e.archetype !== "foreman" && (Math.abs(e.x - viewer.x) > ENTITY_VIEW_RANGE || Math.abs(e.z - viewer.z) > ENTITY_VIEW_RANGE)) continue;
-      out.push(e.toEntity(tick));
+      const ent = e.toEntity(tick);
+      if (spectatorSees) ent.unreal = true;
+      out.push(ent);
     }
     return out;
   }
@@ -177,9 +181,10 @@ export class SplitReality {
     const out: ItemView[] = [];
     const watch = this.room.tick < viewer.watchUntilTick;
     for (const f of this.fakes.values()) {
-      if (f.ownerId !== viewer.id) continue;
+      const spectatorSees = f.ownerId !== viewer.id && viewer.state !== "alive"; // dead-miner view: other players' fake crates, flagged fake
+      if (f.ownerId !== viewer.id && !spectatorSees) continue;
       const v: ItemView = { id: f.id, itemId: "crate", kind: "crate", pos: [round2(f.x), 0.3, round2(f.z)], value: f.value };
-      if (watch) v.fake = true;
+      if (watch || spectatorSees) v.fake = true;
       out.push(v);
     }
     return out;

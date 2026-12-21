@@ -56,6 +56,7 @@ import { ChalkWheel } from "../ui/chalkWheel";
 import { noteChalkPlaced, resetChalkCounts } from "../ui/recap";
 import { THEMES, type ChalkKind } from "@stratum/shared";
 import { Objective } from "../ui/objective";
+import { ProximityVoice, voiceFlagOn } from "../audio/voice";
 
 import { DEFAULT_CHARACTER, meta, rankTitle, sanitizeCharacter, type Settings } from "./meta";
 
@@ -255,6 +256,14 @@ export class Game {
     this.plock = new PointerLock(canvas, this.input, () => this.wantsLock(), (show) => this.lockHint.classList.toggle("hidden", !show), !isMobileDevice);
     (window as unknown as { __plock?: PointerLock }).__plock = this.plock;
     this.audio.attachUnlock();
+    if (voiceFlagOn()) { // proximity voice prototype: V starts it (needs the mic prompt, so a key press), then toggles mute
+      this.voice = new ProximityVoice((m) => this.net.send(m), () => this.audio.ctx);
+      window.addEventListener("keydown", (e) => {
+        if (e.code !== "KeyV" || e.repeat || !this.voice || (e.target as HTMLElement | null)?.closest?.("input,textarea")) return;
+        if (!this.voice.active) void this.voice.start(this.selfId, this.lobbyPlayers.map((p) => p.id)).then((ok) => this.hud.notice(ok ? "Voice on. V mutes." : "Microphone unavailable", ok ? "good" : "warn"));
+        else { this.voice.setMuted(!this.voice.muted); this.hud.notice(this.voice.muted ? "Mic muted" : "Mic live", "info"); }
+      });
+    }
     setFullscreenNotice((m) => this.hud.notice(m, "info"));
     installFullscreen(() => this.mode !== "hub" || this.joining || !!this.roomCode);
     setItemIconResolver(itemIconHtml);
@@ -505,6 +514,7 @@ export class Game {
       leaveRoom: () => this.leaveRoom(),
       retryJoin: () => { if (this.lastRoomCode) this.startRoom(this.lastRoomCode, false); },
       cycleSpectate: (d: number) => { this.spectateIdx += d; },
+      haunt: (kind: "flicker" | "knock") => { if (this.spectateId) this.net.send({ t: "haunt", kind, targetId: this.spectateId }); },
     };
   }
 
@@ -646,6 +656,7 @@ export class Game {
       case "chat": this.social.onMsg(m); break;
       case "floor_init": this.onFloorInit(m); break;
       case "chalk_state": this.chalkVisuals?.sync(m.marks); break;
+      case "voice_signal": void this.voice?.onSignal(m.from, m.data); break;
       case "snapshot": this.onSnapshot(m); break;
       case "fx": this.onFx(m); break;
       case "hallucination_audio": this.onHallu(m); break;
@@ -722,6 +733,7 @@ export class Game {
   private dropRoomPause() { this.roomPause = null; this.pausedSince = 0; this.pauseReq = false; this.pause.setRoom(null); }
 
   private onLobby(m: Extract<ServerMsg, { t: "lobby" }>) {
+    this.voice?.syncPeers(m.players.map((p) => p.id));
     this.hostId = m.hostId; this.lobbyPlayers = m.players; this.lobbyPhase = m.phase; this.roomPublic = !!m.public; this.lobbyMutators = m.mutators;
     this.tracker.setNames(new Map(m.players.map((p) => [p.id, p.name] as [string, string])));
     this.shell.screens.setProgress(0.8);
@@ -1438,6 +1450,7 @@ export class Game {
       this.runEnd.show({ kind: "died", floor: this.floor, earned: 0, banked: self.banked, carried: self.carried, stash: meta.data.cash, summary: this.tracker.summary("dead") }, false);
       this.updateBlocking();
     }
+    if (this.voice?.active && self) this.voice.update({ x: px, z: pz, yaw: this.yaw, lucidity: self.lucidity }, this.interpP.sample().map((p) => ({ id: p.id, x: p.pos[0], z: p.pos[2] })));
     this.shell.frame(dt, { self, state, rtt: this.net.rtt, status: this.net.status, stale: this.roomPause ? 0 : this.tracker.snapAge(), tracker: this.tracker, floor: this.floor, spectatorName: this.spectateName, mode: this.mode });
   }
 
@@ -1507,7 +1520,7 @@ export class Game {
   private updateCamera(dt: number, px: number, pz: number, state: "alive" | "down" | "dead", crouch: boolean, s: InputState) {
     const cam = this.camera;
     let tx = px, tz = pz, yaw = this.yaw, pitch = this.pitch, targetEye = crouch ? EYE_HEIGHT_CROUCH : EYE_HEIGHT, roll = 0;
-    this.spectateName = undefined;
+    this.spectateName = undefined; this.spectateId = undefined;
     if (state === "down" && !this.shell.watchingWhileDown) { targetEye = 0.45; roll = 0.45; pitch = clamp(pitch, -0.6, 0.5); }
     else if (state === "dead" || state === "down") {
       const others = this.interpP.sample().filter((p) => this.snapIds.has(p.id));
@@ -1517,6 +1530,7 @@ export class Game {
         const t = pool[((this.spectateIdx % pool.length) + pool.length) % pool.length]!;
         tx = t.pos[0]; tz = t.pos[2]; yaw = t.yaw; pitch = t.pitch ?? 0; targetEye = t.crouch ? EYE_HEIGHT_CROUCH : EYE_HEIGHT;
         this.spectateName = this.lobbyPlayers.find((p) => p.id === t.id)?.name;
+        if (t.state === "alive") this.spectateId = t.id;
       }
     }
     this.eyeY += (targetEye - this.eyeY) * Math.min(1, dt * 10);
@@ -1550,7 +1564,9 @@ export class Game {
     cam.updateMatrixWorld();
     void s;
   }
+  private voice: ProximityVoice | null = null;
   private spectateName: string | undefined;
+  private spectateId: string | undefined;
   private snapIds = new Set<string>();
   /** perf-clock ms a teammate was first seen down / when our hand-revive started (display estimates of the server timers) */
   private downSince = new Map<string, number>();
