@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.19] - 2026-12-21
+
+### Changed
+- **Voice prototype** (still flagged off): press H to start voice and to mute your mic; per-player mute buttons; talking is noise enemies hear (quiet speech about 6 m, shouting about 24 m; the dead make none); offers lost because the other side had not started yet are re-sent. `npm run test:e2e:voice` runs two fake-mic browsers and checks sound arrival, distance falloff and mute.
+
 ## [0.12.18] - 2026-12-21
 
 
@@ -12,7 +17,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Added
 - **Dead-miner view** (`server/systems/splitReality.ts`, `shared/protocol.ts`, `client/src/world/entityVisuals.ts`, `client/src/game/shell.ts`, `server/test/deadView.ts`): a downed or dead player now sees the living players' hallucinations and fake crates, drawn pale green and flagged `unreal`. This is the one exception to the private-hallucination rule; living players still never receive them. `npm run test:leak` now also runs `deadView.ts`, which pins the exception to downed/dead viewers.
 - **Haunt** (`server/rooms/GameRoom.ts`, `server/rooms/validate.ts`, `client/src/fx/atmosphere.ts`): spectators can flicker the lamp of, or knock near, one living teammate (20 s cooldown, private to the target, no ids).
-- **Proximity voice prototype, flagged off** (`client/src/audio/voice.ts`, `server/rooms/GameRoom.ts`): audio-only WebRTC mesh signalled over the game socket, spatialised per speaker and muffled by the listener's lucidity. Client needs `?voice=1` (or `localStorage sz_voice=1`); the server relay needs `STRATUM_VOICE=1`. STUN only, no TURN relay. Press H to start voice and to mute your mic. Per-player mute buttons; talking is noise (`voice_level`: quiet speech about 6 m, shouting about 24 m, enemies hear it; the dead make none). Offers lost because the other side had not started yet are re-sent. `npm run test:e2e:voice` runs two fake-mic browsers.
+- **Proximity voice prototype, flagged off** (`client/src/audio/voice.ts`, `server/rooms/GameRoom.ts`): audio-only WebRTC mesh signalled over the game socket, spatialised per speaker and muffled by the listener's lucidity. Client needs `?voice=1` (or `localStorage sz_voice=1`); the server relay needs `STRATUM_VOICE=1`. STUN only, no TURN relay.
 
 ### Fixed
 - `shared/meta.test.ts` typecheck error on the Shotgun rename check.
