@@ -3,7 +3,7 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
-    "version": "0.12.2",
+    "version": "0.12.3",
     "date": "2026-12-20",
     "sections": [
       {
@@ -12,6 +12,18 @@ export const CHANGELOG: ChangelogRelease[] = [
           "**S21 chalk social: protocol + server board** (shared/protocol.ts, server/rooms/validate.ts, server/rooms/GameRoom.ts, server/systems/chalk.ts, server/test/chalk.ts): new chalk_mark client message (reach 4.5 m, 1.5 s cooldown per player, FIFO cap 24 per floor), per-floor reset, full-list chalk_state server message, and FX kinds chalk_mark, chalk_dissolve, lamp_pop, last_lamp, cave_arm (collapse chase server logic follows).",
           "**S21 e2e** (e2e/chalk.mjs): real-browser chalk placement, cooldown and K-wheel check (7 checks).",
           "**S23 collapse chase server** (server/systems/collapseChase.ts, server/systems/director.ts, server/test/collapseChase.ts): below 20% collapse, 4 lamp_pop FX behind the squad every 6 s; floors 3+ get one 25 s last_lamp (start/end) at 12% with a cave_arm tell (2.5 s) mid-way. Seeded, tick-based (pause-safe), broadcast-only, visual tells first (no damage yet)."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.2",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Balance (docs/BALANCE_REPORT.md sim): floor 7 blackout chance 0.70 -> 0.62 (duo wipe 17% -> 8%). Floor 8 left unchanged: collapse timers must not grow with depth (shared/meta test) and the Foreman 0.55 threshold is asserted by several tests; needs a design call."
         ]
       }
     ]
