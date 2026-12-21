@@ -5,9 +5,13 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## [0.12.15] - 2026-12-21
+## [0.12.17] - 2026-12-21
 
 ### Added
+- **Light model v1** (`shared/lightModel.ts`, input `lampLow`, key B): the headlamp is BRIGHT (sees far, noticed from 20% farther) or LOW (45% reach, half brightness, noticed from 20% less). No fuel meter.
+- **Lamp Eater** (floor 3+, two from floor 8): lives in the dark, dims lamps within 10 m, will not enter a bright lamp cone or a flare bubble (1.2 m/s in light, 3.0 in dark). Snuff: your lamp gutters for 1.5 s, goes out for 4 s, and it bites for 18. Pierce kills it fast, fire slowly. Stand-in sprite until `monster_lamp_eater.glb` lands.
+- **Hollow Miner** (floor 4+, squads of 2+ only): wears a squad-mate's face, walks with the squad on a locked head with no footsteps, drifts toward wrong turns, counts in Roll Call. Unmask: 1.2 s slack, one strike for 26, then it flees and returns as someone else. No weapon affinity. Stand-in sprite and avatar until `monster_hollow_miner.glb` lands.
+- Journal entries, sounds and `server/test/wave1.ts` for both.
 - **Tessellate** (`server/systems/enemyAI.ts`, `shared/wave2.ts`, `client/src/world/entityVisuals.ts`, `client/src/audio/sfx.ts`): a ring of sheet-metal plates that rests folded on the wall, wakes when a miner comes close and mirrors that one miner (advance and it backs off, retreat and it keeps pace, it drifts closer while you stand still). Inside 2.8 m, or pinned against a wall, it fans open for 1.2 s and snaps shut across a 3 m arc (30 damage). Walk at it, flank it with a second miner, or hit it hard to break the fan. Floors 4+. Blunt weapons kill it fast, piercing ones slowly.
 - **Scrivener** (same files): never chases; keeps its distance and writes an ink ring around a miner over 2 s (tell: pen scratch, lines racing inward). Inside the ring when it closes: 20 damage and 6 lucidity. Closed rings stay as slow ground (up to 6, 70 s); a flare or a steady headlamp burns them away, and killing the Scrivener erases all of them. Floors 3+. Fire kills it fast, blunt slowly.
 - Stand-in sprites, sounds, bestiary and journal entries for both; weapon kill-speed rows in `shared/weaponAffinity.ts`; `server/test/wave2.ts`.
@@ -16,16 +20,27 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - **Protocol** (`shared/protocol.ts`): optional `rg` on a snapshot entity (Scrivener rings) and the `ink_ring` / `shutter` fx kinds. Additive.
 - Wave 2 enemies reserve their slots under the shared enemy cap, so on the deepest floors the last classic spawn can give way to them.
 
+## [0.12.16] - 2026-12-21
+
+### Changed
+- **Horror pass: enemies obey the dark** (`client/src/fx/enemyVisibility.ts`, `client/src/world/entityVisuals.ts`): monsters now follow a distance curve. Within about 8 m they are fully clear; they fade to a near-invisible silhouette by about 18 m, and the pale rim and glow are gone by mid range. The lamp sets the ranges (upgrades push them out; a dim or off lamp pulls them in). Hallucinations use the same curve. Accessibility: `localStorage sz_highvis_enemies=1` restores the readable look.
+- **Hear before you see** (`client/src/audio/enemies.ts`): enemy signature sounds now carry to 36 m (was 30) and repeat faster once the enemy is beyond about 14 m.
+- **Lamp no longer blows out close walls** (`engine/renderer.ts`, `game/game.ts`): the beam eases off when a wall is within about 3 m ahead (decay 1.5 made close walls flat beige).
+- Fixed a stale typecheck error in `shared/meta.test.ts`.
+- **Quick-chat tip toast** (`client/src/ui/screens.css`): no longer overlaps the objective strip on desktop.
+
+## [0.12.15] - 2026-12-21
+
+### Added
+- **False Exit** (`server/systems/splitReality.ts`): once the real elevator is open, a shaky miner (lucidity 40-70, Scares not Off, floor 4+) may see a private green lamp over a bricked shaft. Using it only costs lucidity and a line from Roll Call. Owner-only, once per floor.
+- **Closing clock** (`server/rooms/GameRoom.ts`): from floor 6 the collapse timer drains up to 50% faster the more loot the greediest living miner carries.
+- **Daily board** (`server/accounts/*`, `client/src/ui/modeSelect.ts`, `GET /api/daily/board`): the Daily mode shows the deepest miners on today's shared mine (names and floors only).
+
 ## [0.12.14] - 2026-12-21
 
 ### Added
-- **Light model v1** (`shared/lightModel.ts`, input `lampLow`, key B): the headlamp is BRIGHT (sees far, noticed from 20% farther) or LOW (45% reach, half brightness, noticed from 20% less). No fuel meter.
-- **Lamp Eater** (floor 3+, two from floor 8): lives in the dark, dims lamps within 10 m, will not enter a bright lamp cone or a flare bubble (1.2 m/s in light, 3.0 in dark). Snuff: your lamp gutters for 1.5 s, goes out for 4 s, and it bites for 18. Pierce kills it fast, fire slowly. Stand-in sprite until `monster_lamp_eater.glb` lands.
-- **Hollow Miner** (floor 4+, squads of 2+ only): wears a squad-mate's face, walks with the squad on a locked head with no footsteps, drifts toward wrong turns, counts in Roll Call. Unmask: 1.2 s slack, one strike for 26, then it flees and returns as someone else. No weapon affinity. Stand-in sprite and avatar until `monster_hollow_miner.glb` lands.
-- Journal entries, sounds and `server/test/wave1.ts` for both.
-
-### Fixed
-- `shared/meta.test.ts` typecheck (`ITEMS.blast_charge` possibly undefined).
+- **Extraction greed** (`shared/greed.ts`, `server/rooms/GameRoom.ts`, `client/src/game/game.ts`): from floor 3, carrying over 250 unbanked value slows you (down to 88%) and makes your footsteps louder (up to +30%) by 900. Client prediction uses the same rule.
+- **Memorial echoes** (`server/systems/echoes.ts`, `server/accounts/*`): a signed-in miner who died on a floor leaves a capped Last Pack crate on that floor in later runs. It pays once, then is marked claimed and never respawns.
 
 ## [0.12.13] - 2026-12-21
 

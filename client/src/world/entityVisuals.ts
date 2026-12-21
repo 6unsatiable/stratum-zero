@@ -9,6 +9,7 @@ import { prefs } from "../game/prefs";
 import { MonsterModels, type MonsterRig } from "./monsterModels";
 import { modelAllowed, modelIdFor, isApexModel, pickModelEntities, whisperMarkAt, type ModelId } from "./monsterModelPlan";
 import { drawOccupant } from "./occupantVisual";
+import { visibility, rimVisibility } from "../fx/enemyVisibility";
 import { DenLayer, type DenLike } from "./denVisuals";
 import { poseFor, deathPose, canonAnim, defaultDurMs, isThreatAnim, mutationLook, mutHas, MUT, poseCanvasPlan, buildPoseCanvas, type AnimKind, type MutationLook, type Pose, type PoseCanvasKind, hitFlash, hitLean } from "./monsterAnim";
 
@@ -357,7 +358,9 @@ export function beamReveal(
  * Murk falloff for monster visuals: 1 up close, sinking to ~0.12 past 18 m. Sprites have fog disabled, so distance has to be
  * applied by hand; every part of a monster (body, mesh, haze, eyes, deco) multiplies by this so they sink into the dark together.
  */
-const murkAt = (camD: number) => 1 - 0.88 * Math.min(1, Math.max(0, (camD - 10) / 8));
+let sightK = 1, highVisEnemies = false;
+const murkAt = (camD: number) => visibility(camD, sightK, highVisEnemies);
+const rimAt = (camD: number) => rimVisibility(camD, sightK, highVisEnemies);
 
 /** Stronger silhouette (ink rim) + a second hatch layer in the lower body, clipped to the sprite alpha. */
 function enrich(src: HTMLCanvasElement, j: Rng, soft = false): HTMLCanvasElement {
@@ -592,6 +595,8 @@ export class EntityRenderer {
   setPlayerConfigs(m: Map<string, CharacterConfig> | Record<string, CharacterConfig>) { this.players = m instanceof Map ? m : new Map(Object.entries(m)); }
   /** Pocket watch active: real items' glints freeze; fake items jitter. */
   setWatchActive(on: boolean) { this.watch = on; }
+  /** Lamp-driven enemy sight range scale (see fx/enemyVisibility) and the accessibility restore of the old readable look. */
+  setSight(scale: number, highVis = false) { sightK = scale; highVisEnemies = highVis; }
 
   // ───── dissolve / particles ─────
   /** Chalk-dust pop at pos (reality check shatter). Pass kind "graphite" for darker dust, "spark" for flare embers. */
@@ -1026,7 +1031,7 @@ export class EntityRenderer {
     const litK = 1 - 0.32 * nearInk * (1 - reveal);
     v.mat.color.setRGB(look.tint[0] * df * litK, look.tint[1] * df * litK * (1 - pose.tint * 0.5), look.tint[2] * df * litK * (1 - pose.tint * 0.55));
     v.mat.emissive.setScalar(0.018 + Math.min(1, Math.max(0, (camD - 6) / 12)) * 0.04 + reveal * 0.16 + pose.flash * 0.75); // near: deep ink black; beam sweep reveals detail
-    (v.mat.userData.glow as { value: number }).value = 0.65 + alert * 0.9 + (e.archetype === "foreman" ? 0.6 : 0) + Math.min(1, Math.max(0, (camD - 6) / 10)) * 0.15 + reveal * 0.45 + pose.glow + look.glow; // pale rims/eyes pop against dark walls while ink bodies stay charcoal-black
+    (v.mat.userData.glow as { value: number }).value = (0.65 + alert * 0.9 + (e.archetype === "foreman" ? 0.6 : 0) + Math.min(1, Math.max(0, (camD - 6) / 10)) * 0.15 + reveal * 0.45 + pose.glow + look.glow) * (0.25 + 0.75 * rimAt(camD)); // pale rims/eyes pop against dark walls while ink bodies stay charcoal-black
     (v.mat.userData.fade as { value: number }).value = pose.alpha;
     if (v.arch === "occupant") { // huge pale mask at the lens: keep it shaded (no distance glow, no wash-out) so the face reads instead of blowing out in the dither
       v.mat.color.multiplyScalar(0.72); v.mat.emissive.setScalar(0.04 + pose.flash * 0.5);

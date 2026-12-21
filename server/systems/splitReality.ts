@@ -1,7 +1,7 @@
 import {
   CELL_SIZE, ITEMS, isWalkable, LOOT_IDS, REALITY_CHECK_RANGE, REALITY_VERIFY_LUCIDITY, REALITY_VERIFY_WINDOW_MS, TICK_MS, TRUTH, worldToCell,
   assignTwoRoomsFacades, canTriggerTwoRooms, facadeForViewer, resolveTwoRoomsCheck, resolveTwoRoomsClasp,
-  PRIVATE_VOICE_CAUGHT_LUCIDITY, canFirePrivateVoice, pickPrivateVoice,
+  PRIVATE_VOICE_CAUGHT_LUCIDITY, canFirePrivateVoice, pickPrivateVoice, pickRollCallLine,
   type GhostFeature, type ItemView, type PrivateVoiceLine, type PrivateVoiceScareMode, type TwoRoomsAssignment, type Vec3,
 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
@@ -19,7 +19,7 @@ import { DEG, gazeAngle } from "./perception";
  * Ids are opaque (random hex for entities, shared counter for crates) so their shape never reveals reality.
  */
 export interface FakeCrate {
-  id: string; ownerId: string; x: number; z: number; value: number; ownerHint: string; expireTick: number;
+  id: string; ownerId: string; x: number; z: number; value: number; ownerHint: string; expireTick: number; falseExit?: boolean;
 }
 
 export type PrivateArchetype = "shadow_tall" | "eye_cluster" | "whisperer";
@@ -196,7 +196,7 @@ export class SplitReality {
   fakeItemsFor(p: Player): WorldItem[] {
     const out: WorldItem[] = [];
     for (const f of this.fakes.values()) {
-      if (f.ownerId === p.id) out.push({ id: f.id, itemId: "crate", kind: "crate", x: f.x, y: 0.3, z: f.z, value: f.value, ownerHint: f.ownerHint });
+      if (f.ownerId === p.id) out.push({ id: f.id, itemId: "crate", kind: "crate", x: f.x, y: 0.3, z: f.z, value: f.value, ownerHint: f.ownerHint, ...(f.falseExit ? { label: "Take the green-lit shaft" } : {}) });
     }
     return out;
   }
@@ -231,11 +231,43 @@ export class SplitReality {
     if (!f || f.ownerId !== p.id) return false;
     this.fakes.delete(f.id);
     const room = this.room;
+    if (f.falseExit) {
+      this.audio(p, "static", [0, 1.2, 0], 0.7, 1000);
+      room.lucidity.drain(p, 8);
+      room.notice(p, pickRollCallLine("false_exit", room.tick ^ Math.floor(f.x)).text);
+      return true;
+    }
     room.fx(p, "static_shriek", [round2(f.x), 0.6, round2(f.z)], 0, "fake_crate");
     room.fx(p, "dust_pop", [round2(f.x), 0.5, round2(f.z)], 0, "graphite");
     this.audio(p, "static", [0, 1.2, 0], 0.9, 1200);
     room.lucidity.drain(p, 12);
     room.notice(p, "It crumbles into graphite dust. There was never anything there.");
+    return true;
+  }
+
+  /**
+   * P2 False Exit: once the real elevator is open, a shaky miner (lucidity 40-70, Scares not Off) sees a private green
+   * lamp over a bricked shaft 8-16 m away. Using it only costs lucidity. Owner-only, one per player per floor.
+   */
+  private falseExitFloor = new Map<string, number>();
+  tryFalseExit(owner: Player): boolean {
+    const room = this.room;
+    if (room.floor < 4 || !room.elevatorOpen || owner.scarePref === 2 || owner.lucidity < 40 || owner.lucidity > 70) return false;
+    if (this.falseExitFloor.get(owner.id) === room.floor || this.fakeCount(owner) >= 2) return false;
+    const [cx, cy] = worldToCell(owner.x, owner.z);
+    const f = floodFrom(room.level, cx, cy, room.blockFn);
+    const cands: number[] = [];
+    for (let i = 0; i < f.dist.length; i++) { const d = f.dist[i]!; if (d >= 6 && d <= 12) cands.push(i); }
+    if (!cands.length) return false;
+    const i = cands[Math.floor(Math.random() * cands.length)]!;
+    const crate: FakeCrate = {
+      id: room.nextId("c"), ownerId: owner.id, falseExit: true, value: 0, ownerHint: "Green lamp",
+      x: ((i % room.level.w) + 0.5) * CELL_SIZE, z: (((i / room.level.w) | 0) + 0.5) * CELL_SIZE, expireTick: room.tick + Math.round(60_000 / TICK_MS),
+    };
+    this.fakes.set(crate.id, crate);
+    this.falseExitFloor.set(owner.id, room.floor);
+    room.meta.noteFake(owner);
+    room.notice(owner, "A green lamp glows down a side shaft. Another way out?");
     return true;
   }
 
@@ -462,6 +494,7 @@ export class SplitReality {
         if (q.scarePref === 2 || q.lucidity < 40 || q.lucidity > 70) continue;
         const mate = alive.find((o) => o !== q);
         this.tryEmitPrivateVoice(q, this.scareModeOf(q), nowMs, this.inBlockedWindow(q), this.voiceSeed(q), mate?.name);
+        this.tryFalseExit(q);
       }
     }
   }
