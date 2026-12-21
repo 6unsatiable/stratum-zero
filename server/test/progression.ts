@@ -79,8 +79,12 @@ async function main() {
   check(!o2.offers.some((o) => o.id === offer.offers[1]!.id), "taken cards are never re-offered");
   a.send({ t: "card_vote", id: o2.offers[0]!.id });
   b.send({ t: "card_vote", id: o2.offers[2]!.id });
+  // leaving floor 2 also opens the shaft vote (depth C1)
+  await waitFor(() => a.of("shaft_offer").length > 0, 2000, "shaft offer");
+  a.send({ t: "shaft_vote", id: "deep" }); b.send({ t: "shaft_vote", id: "deep" });
   await waitFor(() => a.of("floor_init").length >= 3, 3000, "floor 3 after tie");
   check(a.of("floor_init")[2]!.cards!.at(-1) === o2.offers[0]!.id, "host breaks a tied vote");
+  check(a.of("floor_init")[2]!.shaft === "deep", "the voted shaft leads to floor 3");
 
   // ── contracts + clasp + testimony
   await api("wipe", { reason: "extract" });
