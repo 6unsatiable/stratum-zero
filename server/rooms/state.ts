@@ -35,6 +35,8 @@ export interface WorldItem {
   count?: number; // tool stack / ammo count
   contents?: InventorySlot[]; // crate
   ownerHint?: string;
+  /** Overrides the interaction prompt (private fake exits). */
+  label?: string;
   /** Memorial echo crate: the dead miner's player id and echo record id (claimed on recovery). */
   echoOf?: { playerId: string; echoId: string };
   /** Player-dropped item: the dropper can't re-grab it until `noPickupUntil` (tick). Everyone else can at once. */

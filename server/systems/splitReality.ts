@@ -1,7 +1,7 @@
 import {
   CELL_SIZE, ITEMS, isWalkable, LOOT_IDS, REALITY_CHECK_RANGE, REALITY_VERIFY_LUCIDITY, REALITY_VERIFY_WINDOW_MS, TICK_MS, TRUTH, worldToCell,
   assignTwoRoomsFacades, canTriggerTwoRooms, facadeForViewer, resolveTwoRoomsCheck, resolveTwoRoomsClasp,
-  PRIVATE_VOICE_CAUGHT_LUCIDITY, canFirePrivateVoice, pickPrivateVoice,
+  PRIVATE_VOICE_CAUGHT_LUCIDITY, canFirePrivateVoice, pickPrivateVoice, pickRollCallLine, CHALK_KINDS, type ChalkMarkView,
   type GhostFeature, type ItemView, type PrivateVoiceLine, type PrivateVoiceScareMode, type TwoRoomsAssignment, type Vec3,
 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
@@ -19,8 +19,13 @@ import { DEG, gazeAngle } from "./perception";
  * Ids are opaque (random hex for entities, shared counter for crates) so their shape never reveals reality.
  */
 export interface FakeCrate {
-  id: string; ownerId: string; x: number; z: number; value: number; ownerHint: string; expireTick: number;
+  id: string; ownerId: string; x: number; z: number; value: number; ownerHint: string; expireTick: number; falseExit?: boolean;
 }
+
+/** A chalk mark only its owner sees (private hallucination). Never stored on the shared ChalkBoard; sent only in the owner's chalk_state. */
+export interface FakeChalk { id: string; ownerId: string; kind: ChalkMarkView["kind"]; x: number; z: number; face: number; expireTick: number }
+const FAKE_CHALK_MAX = 2;
+const FAKE_CHALK_EVERY_TICKS = 160;
 
 export type PrivateArchetype = "shadow_tall" | "eye_cluster" | "whisperer";
 
@@ -28,9 +33,12 @@ const VERIFY_TICKS = Math.ceil(REALITY_VERIFY_WINDOW_MS / TICK_MS);
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
 const ENTITY_VIEW_RANGE = 48;
+const SIGHT_LABEL: Record<PrivateArchetype, string> = { shadow_tall: "a tall shadow", eye_cluster: "a cluster of eyes", whisperer: "a small figure whispering" };
 
 export class SplitReality {
   private fakes = new Map<string, FakeCrate>();
+  private fakeChalk = new Map<string, FakeChalk>();
+  private lastFakeChalkTick = -1e9;
   private contagionTick = 0;
   private twoRooms: TwoRoomsAssignment | null = null;
   private twoRoomsTriggeredThisRun = false;
@@ -41,7 +49,7 @@ export class SplitReality {
 
   constructor(private readonly room: GameRoom) {}
 
-  reset(): void { this.fakes.clear(); this.contagionTick = 0; this.twoRooms = null; this.privateVoiceLastMs.clear(); this.activePrivateVoice.clear(); this.lastTwoRoomsAttemptTick = -1e9; this.lastVoiceAttemptTick = -1e9; }
+  reset(): void { this.fakes.clear(); this.fakeChalk.clear(); this.lastFakeChalkTick = -1e9; this.contagionTick = 0; this.twoRooms = null; this.privateVoiceLastMs.clear(); this.activePrivateVoice.clear(); this.lastTwoRoomsAttemptTick = -1e9; this.lastVoiceAttemptTick = -1e9; }
   resetRun(): void { this.reset(); this.twoRoomsTriggeredThisRun = false; }
 
   private scareModeOf(p: Player): PrivateVoiceScareMode {
@@ -85,6 +93,10 @@ export class SplitReality {
     const a = check.eligibleIds[0]!;
     const b = check.eligibleIds[1] ?? `__solo_${a}`;
     this.twoRooms = assignTwoRoomsFacades(cellX, cellY, a, b, false);
+    for (const id of [a, b]) {
+      const q = this.room.players.get(id), f = q ? facadeForViewer(this.twoRooms, id, this.gameNowMs()) : null;
+      if (q && f) this.room.meta?.sight(q, "room", f === "collapsed_tunnel" ? "a collapsed tunnel" : "an open hall");
+    }
     return check.mode;
   }
 
@@ -134,6 +146,7 @@ export class SplitReality {
     if (!line) return null;
     this.privateVoiceLastMs.set(viewer.id, nowMs);
     this.activePrivateVoice.set(viewer.id, line);
+    this.room.meta?.sight(viewer, "voice", line.kind === "lie" ? "a voice that was not there" : "a voice in the dark");
     // Strictly owner-only delivery via room.notice (never broadcast).
     this.room.notice(viewer, line.text);
     return line;
@@ -164,10 +177,14 @@ export class SplitReality {
     const hidden = this.room.occupant.hiddenIds(); // the Occupant before its reveal exists for nobody (P4)
     for (const e of this.room.enemies.enemies) {
       if (e.removed || hidden.has(e.id)) continue;
-      if (e.scope === "private" && e.ownerId !== viewer.id) continue;
+      // Leak rule: private hallucinations reach their owner only. ONE decided exception (dead-miner role): a dead or downed viewer sees other players' hallucinations, marked unreal.
+      const spectatorSees = e.scope === "private" && e.ownerId !== viewer.id && viewer.state !== "alive";
+      if (e.scope === "private" && e.ownerId !== viewer.id && !spectatorSees) continue;
       // Interest management: far-off entities are invisible anyway (fog/walls); the Foreman is always sent (collapse chase cues).
       if (e.archetype !== "foreman" && (Math.abs(e.x - viewer.x) > ENTITY_VIEW_RANGE || Math.abs(e.z - viewer.z) > ENTITY_VIEW_RANGE)) continue;
-      out.push(e.toEntity(tick));
+      const ent = e.toEntity(tick);
+      if (spectatorSees) ent.unreal = true;
+      out.push(ent);
     }
     return out;
   }
@@ -177,9 +194,10 @@ export class SplitReality {
     const out: ItemView[] = [];
     const watch = this.room.tick < viewer.watchUntilTick;
     for (const f of this.fakes.values()) {
-      if (f.ownerId !== viewer.id) continue;
+      const spectatorSees = f.ownerId !== viewer.id && viewer.state !== "alive"; // dead-miner view: other players' fake crates, flagged fake
+      if (f.ownerId !== viewer.id && !spectatorSees) continue;
       const v: ItemView = { id: f.id, itemId: "crate", kind: "crate", pos: [round2(f.x), 0.3, round2(f.z)], value: f.value };
-      if (watch) v.fake = true;
+      if (watch || spectatorSees) v.fake = true;
       out.push(v);
     }
     return out;
@@ -196,7 +214,7 @@ export class SplitReality {
   fakeItemsFor(p: Player): WorldItem[] {
     const out: WorldItem[] = [];
     for (const f of this.fakes.values()) {
-      if (f.ownerId === p.id) out.push({ id: f.id, itemId: "crate", kind: "crate", x: f.x, y: 0.3, z: f.z, value: f.value, ownerHint: f.ownerHint });
+      if (f.ownerId === p.id) out.push({ id: f.id, itemId: "crate", kind: "crate", x: f.x, y: 0.3, z: f.z, value: f.value, ownerHint: f.ownerHint, ...(f.falseExit ? { label: "Take the green-lit shaft" } : {}) });
     }
     return out;
   }
@@ -221,7 +239,7 @@ export class SplitReality {
     for (let k = 0, n = 1 + Math.floor(Math.random() * 3); k < n; k++) value += ITEMS[LOOT_IDS[Math.floor(Math.random() * 3)]!]!.value ?? 0;
     const crate: FakeCrate = { id: room.nextId("c"), ownerId: owner.id, x, z, value, ownerHint: hint, expireTick: room.tick + Math.round(45_000 / TICK_MS) };
     this.fakes.set(crate.id, crate);
-    room.meta.noteFake(owner);
+    room.meta.noteFake(owner, "a crate of ore", "crate");
     return crate;
   }
 
@@ -231,12 +249,84 @@ export class SplitReality {
     if (!f || f.ownerId !== p.id) return false;
     this.fakes.delete(f.id);
     const room = this.room;
+    if (f.falseExit) {
+      this.audio(p, "static", [0, 1.2, 0], 0.7, 1000);
+      room.lucidity.drain(p, 8);
+      room.notice(p, pickRollCallLine("false_exit", room.tick ^ Math.floor(f.x)).text);
+      return true;
+    }
     room.fx(p, "static_shriek", [round2(f.x), 0.6, round2(f.z)], 0, "fake_crate");
     room.fx(p, "dust_pop", [round2(f.x), 0.5, round2(f.z)], 0, "graphite");
     this.audio(p, "static", [0, 1.2, 0], 0.9, 1200);
     room.lucidity.drain(p, 12);
     room.notice(p, "It crumbles into graphite dust. There was never anything there.");
     return true;
+  }
+
+  /**
+   * P2 False Exit: once the real elevator is open, a shaky miner (lucidity 40-70, Scares not Off) sees a private green
+   * lamp over a bricked shaft 8-16 m away. Using it only costs lucidity. Owner-only, one per player per floor.
+   */
+  private falseExitFloor = new Map<string, number>();
+  tryFalseExit(owner: Player): boolean {
+    const room = this.room;
+    if (room.floor < 4 || !room.elevatorOpen || owner.scarePref === 2 || owner.lucidity < 40 || owner.lucidity > 70) return false;
+    if (this.falseExitFloor.get(owner.id) === room.floor || this.fakeCount(owner) >= 2) return false;
+    const [cx, cy] = worldToCell(owner.x, owner.z);
+    const f = floodFrom(room.level, cx, cy, room.blockFn);
+    const cands: number[] = [];
+    for (let i = 0; i < f.dist.length; i++) { const d = f.dist[i]!; if (d >= 6 && d <= 12) cands.push(i); }
+    if (!cands.length) return false;
+    const i = cands[Math.floor(Math.random() * cands.length)]!;
+    const crate: FakeCrate = {
+      id: room.nextId("c"), ownerId: owner.id, falseExit: true, value: 0, ownerHint: "Green lamp",
+      x: ((i % room.level.w) + 0.5) * CELL_SIZE, z: (((i / room.level.w) | 0) + 0.5) * CELL_SIZE, expireTick: room.tick + Math.round(60_000 / TICK_MS),
+    };
+    this.fakes.set(crate.id, crate);
+    this.falseExitFloor.set(owner.id, room.floor);
+    room.meta.noteFake(owner);
+    room.notice(owner, "A green lamp glows down a side shaft. Another way out?");
+    return true;
+  }
+
+  // ───────────── Fake chalk (owner-only wall marks) ─────────────
+  /** The viewer's own fake marks, shaped exactly like shared ones minus `by`. */
+  chalkFor(viewer: Player): ChalkMarkView[] {
+    const out: ChalkMarkView[] = [];
+    for (const f of this.fakeChalk.values()) if (f.ownerId === viewer.id) out.push({ id: f.id, kind: f.kind, x: f.x, z: f.z, face: f.face });
+    return out;
+  }
+
+  /** Clear all fake marks (new floor). The caller resends chalk_state. */
+  clearFakeChalk(): void { this.fakeChalk.clear(); }
+
+  addFakeChalk(owner: Player): FakeChalk | null {
+    const room = this.room;
+    let n = 0;
+    for (const f of this.fakeChalk.values()) if (f.ownerId === owner.id) n++;
+    if (n >= FAKE_CHALK_MAX) return null;
+    const [cx, cy] = worldToCell(owner.x, owner.z);
+    const fl = floodFrom(room.level, cx, cy, room.blockFn);
+    const cands: number[] = [];
+    for (let i = 0; i < fl.dist.length; i++) { const d = fl.dist[i]!; if (d >= 1 && d <= 5) cands.push(i); }
+    for (let tries = 0; tries < 12 && cands.length; tries++) {
+      const i = cands[Math.floor(Math.random() * cands.length)]!;
+      const x0 = i % room.level.w, y0 = (i / room.level.w) | 0;
+      // wall side -> face normal points into the open cell (0 = +Z, 1 = -Z, 2 = +X, 3 = -X)
+      const sides: Array<[number, number, number]> = [[0, -1, 0], [0, 1, 1], [-1, 0, 2], [1, 0, 3]];
+      const open = sides.filter(([dx, dy]) => !isWalkable(room.level, x0 + dx, y0 + dy));
+      if (!open.length) continue;
+      const [dx, dy, face] = open[Math.floor(Math.random() * open.length)]!;
+      const lat = rnd(-1, 1);
+      const x = (x0 + 0.5) * CELL_SIZE + dx * (CELL_SIZE / 2 - 0.2) + (dx === 0 ? lat : 0);
+      const z = (y0 + 0.5) * CELL_SIZE + dy * (CELL_SIZE / 2 - 0.2) + (dy === 0 ? lat : 0);
+      const kind = CHALK_KINDS[Math.floor(Math.random() * CHALK_KINDS.length)]!;
+      const f: FakeChalk = { id: `ch${room.nextId("")}`, ownerId: owner.id, kind, x: round2(x), z: round2(z), face, expireTick: room.tick + Math.round(60_000 / TICK_MS) };
+      this.fakeChalk.set(f.id, f);
+      room.sendChalk(owner);
+      return f;
+    }
+    return null;
   }
 
   // ───────────── Private entity creation ─────────────
@@ -254,7 +344,7 @@ export class SplitReality {
       e = this.build(arch, id, owner.id, spot.x, spot.z, spot.yaw);
     }
     room.enemies.add(e);
-    room.meta.noteFake(owner);
+    room.meta.noteFake(owner, SIGHT_LABEL[arch], "entity");
     return e;
   }
 
@@ -338,6 +428,26 @@ export class SplitReality {
     }
     const result = (to: Player, pos: Vec3, outcome: "real" | "dissolved" | "spread") => room.send(to, { t: "reality_result", targetPos: pos, outcome });
 
+    // Fake chalk on the wall: only the owner has any, so this reveals nothing to anyone else.
+    let fc: FakeChalk | null = null, ft = Infinity;
+    for (const f of this.fakeChalk.values()) {
+      if (f.ownerId !== p.id) continue;
+      const rx = f.x - p.x, rz = f.z - p.z;
+      const proj = rx * ux + rz * uz;
+      if (proj < 0 || proj > wallT + 0.5 || Math.abs(rx * uz - rz * ux) > 0.9) continue;
+      if (proj < ft) { ft = proj; fc = f; }
+    }
+    if (fc && ft < ht) {
+      const pos: Vec3 = [fc.x, 1.35, fc.z];
+      if (p.lucidity < REALITY_VERIFY_LUCIDITY) return result(p, pos, "real"); // too shaken to see through it
+      this.fakeChalk.delete(fc.id);
+      room.sendChalk(p);
+      result(p, pos, "dissolved");
+      room.fx(p, "chalk_dissolve", pos, 0, fc.id);
+      room.lucidity.restore(p, 4);
+      room.notice(p, "The chalk crumbles. You never wrote that.");
+      return;
+    }
     if (!hit) return result(p, rayEnd, "real");
     const [hx, hz] = hit.markPos();
     const hitPos: Vec3 = [round2(hx), 1, round2(hz)];
@@ -370,6 +480,7 @@ export class SplitReality {
     if (verifier.lucidity >= REALITY_VERIFY_LUCIDITY) {
       hit.removed = true;
       room.meta.onDissolved(p, verifier, owner);
+      if (owner) room.meta?.sightCaught(owner);
       if (verifier !== owner) room.meta.noteAnchor(verifier);
       const who = new Set<Player>([p, verifier]);
       if (owner) who.add(owner);
@@ -402,6 +513,17 @@ export class SplitReality {
     for (const f of [...this.fakes.values()]) {
       const o = room.players.get(f.ownerId);
       if (!o || o.state !== "alive" || room.tick >= f.expireTick || o.lucidity >= 70) this.fakes.delete(f.id);
+    }
+    for (const f of [...this.fakeChalk.values()]) {
+      const o = room.players.get(f.ownerId);
+      if (!o || o.state !== "alive" || room.tick >= f.expireTick || o.lucidity >= 70 || o.inWard) { this.fakeChalk.delete(f.id); if (o) room.sendChalk(o); }
+    }
+    if (room.phase === "run" && room.tick - this.lastFakeChalkTick >= FAKE_CHALK_EVERY_TICKS) {
+      this.lastFakeChalkTick = room.tick;
+      for (const q of room.players.values()) {
+        if (q.state !== "alive" || q.scarePref === 2 || q.inWard || q.lucidity >= 55) continue;
+        if (Math.random() < 0.35) this.addFakeChalk(q);
+      }
     }
     // Private entities whose owner is gone/down vanish.
     for (const e of room.enemies.enemies) {
@@ -462,6 +584,7 @@ export class SplitReality {
         if (q.scarePref === 2 || q.lucidity < 40 || q.lucidity > 70) continue;
         const mate = alive.find((o) => o !== q);
         this.tryEmitPrivateVoice(q, this.scareModeOf(q), nowMs, this.inBlockedWindow(q), this.voiceSeed(q), mate?.name);
+        this.tryFalseExit(q);
       }
     }
   }

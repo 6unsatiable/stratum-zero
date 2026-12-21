@@ -189,6 +189,14 @@ async function main() {
   ok(A3.p!.hp === 25 && A3.p!.state === "alive", "dead player revives at 25 hp on resume");
   room3.dispose();
 
+  // daily descent board: deepest floor per account, only for that day, public names and depth only
+  svc.recordDaily(A3.p!, "2026-12-21", 4);
+  svc.recordDaily(A3.p!, "2026-12-21", 2);
+  ok((A3.p!.meta.dailyBest as { floor?: number } | undefined)?.floor === 4, "daily best keeps the deepest floor");
+  ok(svc.dailyBoard("2026-12-21")[0]?.floor === 4 && svc.dailyBoard("2026-12-22").length === 0, "daily board lists today only");
+  svc.recordDaily(A3.p!, "2026-12-22", 1);
+  ok((A3.p!.meta.dailyBest as { id?: string } | undefined)?.id === "2026-12-22", "a new day replaces the old entry");
+
   store.close();
   rmSync(dir, { recursive: true, force: true });
   if (failures) { console.error(`\n${failures} FAILED`); process.exit(1); }

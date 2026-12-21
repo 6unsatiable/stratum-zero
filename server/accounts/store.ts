@@ -20,6 +20,8 @@ export interface AccountMeta {
   loadout?: LoadoutView;
   /** SOUL B1: Recent deaths for the Hub Memorial Wall (14-day TTL, value capped at 180, max 24). */
   echoes?: EchoRecord[];
+  /** P2 daily descent: deepest floor reached on one UTC day's shared mine (only today's entry is ever shown). */
+  dailyBest?: { id: string; floor: number };
 }
 
 export interface RunSave {
@@ -133,6 +135,10 @@ function repairAccount(a: Account | null | undefined): Account {
   if (!m.journal || typeof m.journal !== "object") m.journal = emptyJournal();
   else m.journal = { ...emptyJournal(), ...m.journal };
   m.echoes = sanitizeEchoes(m.echoes);
+  const db = m.dailyBest as unknown;
+  if (db && typeof db === "object" && typeof (db as { id?: unknown }).id === "string" && /^[\w-]{1,20}$/.test((db as { id: string }).id) && Number.isFinite((db as { floor?: unknown }).floor)) {
+    m.dailyBest = { id: (db as { id: string }).id, floor: Math.max(1, Math.min(99, Math.round((db as { floor: number }).floor))) };
+  } else delete m.dailyBest;
   if (a.run && (typeof a.run !== "object" || !Array.isArray(a.run.hotbar) || !Array.isArray(a.run.pack))) delete a.run; // an unreadable checkpoint is dropped, never allowed to break join/resume
   return a;
 }
@@ -202,6 +208,13 @@ export class AccountStore {
     this.index(a);
     this.touch();
     return a;
+  }
+
+  /** Today's shared-mine board: public names and depth only, deepest first (max `n`). */
+  dailyBoard(dayId: string, n = 10): Array<{ name: string; floor: number }> {
+    const rows: Array<{ name: string; floor: number }> = [];
+    for (const a of this.accounts.values()) if (a.meta.dailyBest?.id === dayId) rows.push({ name: a.username, floor: a.meta.dailyBest.floor });
+    return rows.sort((x, y) => y.floor - x.floor || x.name.localeCompare(y.name)).slice(0, n);
   }
 
   /** Remove throwaway accounts created by deploy/smoke-test.sh (name prefix "smoke_") once they are older than maxAgeMs. */
