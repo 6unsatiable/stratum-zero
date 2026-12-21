@@ -138,6 +138,8 @@ export const JOLT = {
 
 /** Lamp Eater tuning (plan v3 wave 1). */
 export const LAMP_EATER = {
+  /** spawns it and lists it in the journal */
+  released: true as boolean,
   lightSpeed: 1.2, auraM: 10, senseM: 26, tellMs: 1500, snuffMs: 4000, cdMs: 5500, bite: 18, startFloor: 3, twoFromFloor: 8,
 } as const;
 /** Hollow Miner tuning (plan v3 wave 1). */

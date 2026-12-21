@@ -1318,7 +1318,7 @@ export class LampEater extends Walker {
       if (this.modeMs > 0) return;
       // Snuff: the lamp goes out for snuffMs and it bites in the dark.
       t.snuffUntilTick = room.tick + Math.ceil(LAMP_EATER.snuffMs / TICK_MS); t.headlamp = false;
-      this.hungerMs = 0; this.anim = "snuff"; this.holdAnim("snuff", 300); this.atkCd = LAMP_EATER.cdMs;
+      this.hungerMs = 0; this.anim = "snuff"; this.holdAnim("snuff", 400); this.atkCd = LAMP_EATER.cdMs;
       const dd = Math.hypot(t.x - this.x, t.z - this.z);
       if (dd <= this.radius + 1.8 && room.lineClear(this.x, this.z, t.x, t.z, false)) {
         room.damagePlayer(t, LAMP_EATER.bite * this.dmgScale * (room.director.graceDamageScale?.() ?? 1), this.x, this.z, 1.2);
@@ -1374,6 +1374,11 @@ export class HollowMiner extends Walker {
     this.stalkMs = HOLLOW_MINER.firstStrikeMs[0] + Math.random() * (HOLLOW_MINER.firstStrikeMs[1] - HOLLOW_MINER.firstStrikeMs[0]);
   }
   get disguised(): boolean { return this.state === "walk_with" || this.state === "rest"; }
+  /** A hit on the disguise breaks it: it is unmasked on the spot and runs. */
+  override takeDamage(amount: number, fromX: number, fromZ: number, knockback: number, room: GameRoom): boolean {
+    if (this.disguised) { this.state = "flee"; this.stateMs = HOLLOW_MINER.fleeMs; this.resetPath(); }
+    return super.takeDamage(amount, fromX, fromZ, knockback, room);
+  }
 
   private pickDisguise(alive: Player[]): void {
     const others = alive.filter((p) => p.id !== this.disguise);
@@ -2056,7 +2061,7 @@ export class EnemyManager {
     const hpScale = t.hpMult * squadHpMult(playerCount), dmgScale = t.dmgMult; // a bigger squad brings more guns: creatures soak a little more per extra miner
     // waves 1 and 2 reserve their slots under the shared cap so the deepest floors never squeeze them out
     const wave: Array<"lamp_eater" | "hollow_miner"> = [];
-    if (floor >= LAMP_EATER.startFloor) { wave.push("lamp_eater"); if (floor >= LAMP_EATER.twoFromFloor) wave.push("lamp_eater"); }
+    if (LAMP_EATER.released && floor >= LAMP_EATER.startFloor) { wave.push("lamp_eater"); if (floor >= LAMP_EATER.twoFromFloor) wave.push("lamp_eater"); }
     if (floor >= HOLLOW_MINER.startFloor && playerCount >= HOLLOW_MINER.minPlayers) wave.push("hollow_miner");
     const w2 = wave2Counts(floor), w3 = wave3Picks(floor, level.seed), reserve = wave.length + w2.scrivener + w2.tessellate + w3.length + 1; // +1: the floor boss slot
     for (const { arch, count } of spawnPlan(floor, playerCount, t)) {

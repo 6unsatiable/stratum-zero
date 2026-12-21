@@ -116,7 +116,7 @@ export function mutationLook(mu: number | undefined, el: number | undefined): Mu
 const ALIAS: Record<string, AnimKind> = {
   idle: "idle", walk: "walk", mimic_walk: "walk", spider: "walk", skitter: "walk", broken: "walk",
   stalk: "stalk", lurk: "lurk", peek: "peek",
-  tell: "tell", attack_tell: "tell",
+  tell: "tell", attack_tell: "tell", inhale: "tell", unmask: "tell", snuff: "strike", recoil_light: "stagger", walk_with: "walk",
   strike: "strike", attack: "strike", lunge: "strike",
   stagger: "stagger", recoil: "stagger",
   howl: "howl", roar: "howl",
@@ -124,7 +124,7 @@ const ALIAS: Record<string, AnimKind> = {
   flee: "flee", rush: "rush", stare: "stare", grin: "grin", sniff: "sniff",
   folded: "folded", unfold: "unfold", mirror_step_L: "mirror_L", mirror_step_R: "mirror_R",
   write_wall: "write_wall", write_floor: "tell", flinch_light: "flinch_light",
-  inhale: "tell", unmask: "tell", aim: "tell", snuff: "snuff", recoil_light: "recoil_light", walk_with: "walk_with",
+  aim: "tell",
   seethe: "seethe", leap: "leap", latched: "latched", ceiling_sag: "ceiling_sag", pin: "pin", roll_off: "roll_off", crawl: "crawl", project: "project", lens_break: "lens_break", align: "align", plumb_swing: "plumb_swing",
 };
 export function canonAnim(anim: string | undefined, staggered?: boolean): AnimKind {

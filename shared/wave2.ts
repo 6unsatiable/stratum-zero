@@ -4,7 +4,7 @@
  */
 
 /** Held back from spawning until its replacement model lands (the first one read as a flower). Flip to true to release. */
-export const TESSELLATE_LIVE: boolean = false;
+export const TESSELLATE_LIVE: boolean = true;
 
 /** Extra shared enemies per floor, placed on top of the classic spawn table. Counts at 1 player; see wave2Counts. */
 export function wave2Counts(floor: number): { tessellate: number; scrivener: number } {
