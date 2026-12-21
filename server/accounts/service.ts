@@ -21,11 +21,49 @@ export type AuthFail = { ok: false; status: number; error: string };
 
 const GENERIC = "Invalid credentials";
 
+/** Guest metas are throwaway, but a reconnect with the same join token should keep its cash/upgrades. */
+const GUEST_META_MAX = 500;
+const GUEST_META_TTL_MS = 24 * 60 * 60 * 1000;
+
 export class AccountService {
   private readonly src: AccountStore | (() => AccountStore);
   /** Accepts a store or a lazy getter: guest-only servers (and tests) never touch the data directory. */
   constructor(store: AccountStore | (() => AccountStore)) { this.src = store; }
   get store(): AccountStore { return typeof this.src === "function" ? this.src() : this.src; }
+
+  /** Bounded, TTL'd in-memory guest profiles keyed by join token (insertion order == recency order). */
+  private readonly guestMetas = new Map<string, { meta: AccountMeta; at: number }>();
+
+  private pruneGuests(now = Date.now()) {
+    for (const [k, v] of this.guestMetas) {
+      if (now - v.at > GUEST_META_TTL_MS) this.guestMetas.delete(k);
+    }
+  }
+
+  /** Look up (and touch) the guest meta remembered for a join token, if any. */
+  guestMeta(token?: string): AccountMeta | undefined {
+    if (!token) return undefined;
+    const now = Date.now();
+    this.pruneGuests(now);
+    const e = this.guestMetas.get(token);
+    if (!e) return undefined;
+    this.guestMetas.delete(token); // re-insert to mark as most-recently-used
+    e.at = now;
+    this.guestMetas.set(token, e);
+    return e.meta;
+  }
+
+  private rememberGuest(token: string, meta: AccountMeta) {
+    const now = Date.now();
+    this.pruneGuests(now);
+    this.guestMetas.delete(token);
+    this.guestMetas.set(token, { meta, at: now });
+    while (this.guestMetas.size > GUEST_META_MAX) {
+      const oldest = this.guestMetas.keys().next();
+      if (oldest.done) break;
+      this.guestMetas.delete(oldest.value);
+    }
+  }
 
   profileOf(meta: AccountMeta, run: RunSave | undefined, username?: string): ProfileMsg {
     const m: ProfileMsg = { t: "profile", cash: meta.cash, upgrades: { ...meta.upgrades }, character: meta.character, hasRunSave: !!run };
@@ -83,11 +121,17 @@ export class AccountService {
   }
 
   // ───── room integration ─────
-  /** Bind an in-room player to an account (or a throwaway guest profile). */
-  bind(p: Player, a: Account | undefined) {
+  /** Bind an in-room player to an account (or a throwaway guest profile, remembered per join token). */
+  bind(p: Player, a: Account | undefined, token?: string) {
     if (a && !a.meta.character) a.meta.character = p.character;
     if (a) { p.accountId = a.id; p.meta = a.meta; p.upgrades = a.meta.upgrades; if (a.meta.character) p.character = sanitizeCharacter(a.meta.character, a.meta.upgrades); }
-    else { p.accountId = ""; p.meta = emptyMeta(); p.upgrades = p.meta.upgrades; }
+    else {
+      p.accountId = "";
+      const stored = this.guestMeta(token);
+      p.meta = stored ?? emptyMeta();
+      p.upgrades = p.meta.upgrades;
+      if (token && !stored) this.rememberGuest(token, p.meta);
+    }
     for (const u of UPGRADES) p.meta.upgrades[u.id] ??= 0;
     // the character in a `join` is only shape-checked: apply the same server-side trait + cosmetic unlock gates `set_character` uses
     if (!traitAllowed(p.meta.profile, p.character.trait)) p.character = { ...p.character, trait: "skeptic" };
