@@ -1121,7 +1121,7 @@ export class GameRoom {
     p.moveBudget = Math.min(0.4, p.moveBudget + TICK_S * 1.3);
     let processed = false, moved = false;
     const greed = greedFor(carriedValue(p), this.floor);
-    const mult = (p.channel ? 0.35 : 1) * (this.tick < p.slowUntilTick ? 1 - p.slowK : 1) * greed.speedMult; // slow: server-only (Occupant jolt); the client reconciles
+    const mult = (this.tick < (p.pinnedUntilTick ?? 0) ? 0 : 1) * (p.channel ? 0.35 : 1) * (this.tick < p.slowUntilTick ? 1 - p.slowK : 1) * greed.speedMult; // slow: server-only (Occupant jolt); the client reconciles
     while (p.inputQueue.length) {
       const inp = p.inputQueue.shift()!;
       processed = true;
@@ -1232,6 +1232,8 @@ export class GameRoom {
     self.noise = round2(Math.min(1, p.noiseNow / 14)); self.lamp = round2(p.lamp);
     if (p.lampDim > 0.02) self.lampDim = round2(p.lampDim);
     if (this.tick < p.snuffUntilTick) self.lampOut = 1;
+    if (this.tick < (p.pinnedUntilTick ?? 0)) self.pinned = 1;
+    if (this.tick < (p.exposedUntilTick ?? 0) && (p.exposure ?? 0) > 0) self.exposure = round2(p.exposure!);
     if (edgeStatusForLucidity(p.lucidity) === "edge") self.edge = "edge";
     const others: SnapshotMsg["players"] = [];
     for (const o of this.players.values()) {

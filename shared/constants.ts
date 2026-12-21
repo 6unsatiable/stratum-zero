@@ -38,8 +38,13 @@ export const ENEMY_STATS = {
   spiral_hound: { hp: 45, dmg: 14, speed: 5.4 },
   foreman: { hp: Infinity, dmg: 45, speed: 3.1 },
   /** Wave 2 (spec values from REFINEMENT_PLAN_v3). Tessellate matches its target up to speed; Scrivener never chases. */
-  tessellate: { hp: 120, dmg: 30, speed: 3.2 },
-  scrivener: { hp: 60, dmg: 20, speed: 1.4 },
+  tessellate: { hp: 100, dmg: 24, speed: 3.2 },
+  scrivener: { hp: 60, dmg: 14, speed: 1.4 },
+  /** Wave 3. tick_heap dmg = per second once it bites; weight dmg = per second after the breath meter; speeds are the calm speeds. */
+  tick_heap: { hp: 50, dmg: 3, speed: 2.2 },
+  weight: { hp: 120, dmg: 8, speed: 1.0 },
+  shadowcaster: { hp: 85, dmg: 24, speed: 2.0 },
+  surveyor: { hp: 100, dmg: 24, speed: 3.6 },
   /** speed is the DARK speed; in light it drops to 1.2 (LAMP_EATER.lightSpeed) */
   lamp_eater: { hp: 80, dmg: 18, speed: 3.0 },
   /** player walk speed; multiplayer only */
