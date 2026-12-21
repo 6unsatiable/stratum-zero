@@ -33,6 +33,7 @@ export { EPITAPHS } from "./epitaphs";
 export { TIPS } from "./tips";
 export { MICROCOPY } from "./microcopy";
 export * from "./echoes";
+export * from "./dreadLog";
 export * from "./greed";
 export * from "./rollCall";
 export * from "./edge";

@@ -13,5 +13,12 @@ for (let seed = 1; seed <= 50; seed++) {
     if (show && seed <= 2 && floor <= 2) console.log(`seed ${seed} floor ${floor}\n${renderAscii(a)}\n`);
   }
 }
+// breaker panel stays near the lift on low-fuse floors
+for (let seed = 1; seed <= 60; seed++) for (const floor of [2, 3, 6, 8]) {
+  const l = generateLevel(seed, floor), p = l.features!.panel!;
+  const d = Math.hypot((p.cx + 0.5) * 4 - (l.exit.x + 0.5) * 4, (p.cy + 0.5) * 4 - (l.exit.y + 0.5) * 4);
+  const cap = floor === 2 ? 30 : floor === 8 ? 52 : 40;
+  if (d > cap + 0.01) { fails++; console.error(`panel ${d.toFixed(0)} m from lift (seed ${seed} floor ${floor})`); }
+}
 if (fails) { console.error(`${fails} failures`); process.exit(1); }
 console.log("levelGen OK: 50 seeds x 5 floors connected + deterministic");

@@ -944,8 +944,10 @@ export class Game {
   private wallAhead(): number {
     const lv = this.level; if (!lv || this.mode !== "run") return 99;
     const c = this.camera, d = c.getWorldDirection(this.fwdTmp); const hl = Math.hypot(d.x, d.z) || 1;
-    for (let m = 0.25; m <= 4; m += 0.25) { const [cx, cy] = worldToCell(c.position.x + (d.x / hl) * m, c.position.z + (d.z / hl) * m); if (!isWalkable(lv, cx, cy)) return m; }
-    return 99;
+    let mate = 99; // a teammate standing in the beam is blown flat yellow by decay 1.5 just like a wall
+    for (const a of this.avatars.values()) { const dx = a.group.position.x - c.position.x, dz = a.group.position.z - c.position.z, dist = Math.hypot(dx, dz); if (dist < 4 && (dx * d.x + dz * d.z) / (dist * hl || 1) > 0.8) mate = Math.min(mate, dist); }
+    for (let m = 0.25; m <= 4; m += 0.25) { const [cx, cy] = worldToCell(c.position.x + (d.x / hl) * m, c.position.z + (d.z / hl) * m); if (!isWalkable(lv, cx, cy)) return Math.min(m, mate); }
+    return mate;
   }
   /** Rock walls (runs of solid cells) between the listener and a world point: 0 open, 1, 2+. Grid line walk, cached per source cell until the listener moves a cell. */
   private wallsTo(x: number, z: number): number {

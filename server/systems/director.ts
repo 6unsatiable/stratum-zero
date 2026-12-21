@@ -1,4 +1,4 @@
-import { MAX_SHARED_ENEMIES, TICK_MS, bfs, epochFor, hasFreightElevator, isWalkable, mulberry32, mutatorExtras, worldToCell, type Ambush, type EnemyId } from "@stratum/shared";
+import { DreadLog, type DreadKind, MAX_SHARED_ENEMIES, TICK_MS, bfs, epochFor, hasFreightElevator, isWalkable, mulberry32, mutatorExtras, worldToCell, type Ambush, type EnemyId } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { cellCenter } from "./pathing";
 import { Pacing, beatFor, foremanDue, type Beat } from "./pacing";
@@ -71,6 +71,9 @@ export class Director {
   graceHit = false;
   /** the first Husk of a grace floor sleeps until a player is within GRACE_HUSK_WAKE_M */
   graceHuskId = "";
+  /** Structured timeline of scripted scares and reliefs (shared/dreadLog.ts), for the recap and tuning. */
+  readonly dread = new DreadLog();
+  private noteDread(kind: DreadKind) { this.dread.record(this.room.tick * TICK_MS, this.room.floor, kind); }
   constructor(private readonly room: GameRoom) { this.pacing = new Pacing(room); }
 
   get blackoutActive(): boolean { return this.room.tick < this.blackoutUntil; }
@@ -175,6 +178,7 @@ export class Director {
       room.soul?.radio("floor_open"); // soul hook: honest, public (see systems/soulHook.ts)
       if (this.beat.restStopMs > 0) {
         this.pacing.relax(this.beat.restStopMs);
+        this.noteDread("rest_stop");
         room.broadcastNotice("A rest stop. The mine is quiet. Use the time.");
       }
     }
@@ -216,6 +220,7 @@ export class Director {
     if (this.flickerUntil > 0 && tick >= this.flickerUntil) {
       this.flickerUntil = 0;
       room.world.dirty = true;
+      this.noteDread("relief");
       room.broadcastNotice("Power stable. The elevator is ready.");
       room.broadcast({ t: "event", kind: "power_flicker", ms: 0, text: "Power stable." });
     }
@@ -253,6 +258,7 @@ export class Director {
   /** Scripted tremor: the ceiling shudders. Harmless (no damage, no noise): dread plus a tell that things are loosening. */
   startTremor(): void {
     const room = this.room;
+    this.noteDread("tremor");
     room.broadcast({ t: "event", kind: "tremor", ms: 2500, text: "The ceiling shudders. Dust sifts down." });
     for (const p of room.enemies.alive) room.fx(p, "flash", [p.x, 2.4, p.z], 2500, "feat:tremor");
     for (const p of room.enemies.alive) p.stats.eventsSurvived++;
@@ -262,6 +268,7 @@ export class Director {
     const ms = Math.round(rnd(7000, 10_000));
     this.blackoutUntil = this.room.tick + ticks(ms);
     this.blackoutLive = true;
+    this.noteDread("blackout");
     this.room.broadcast({ t: "event", kind: "blackout", ms, text: "The lights die. Stay close. Do not wander." });
     this.room.soul?.radio("blackout");
   }
@@ -271,6 +278,7 @@ export class Director {
     this.stormUntil = this.room.tick + ticks(ms);
     this.stormNext = this.room.tick;
     this.stormLive = true;
+    this.noteDread("whisper_storm");
     this.room.broadcast({ t: "event", kind: "whisper_storm", ms, text: "The walls are whispering. Keep moving. Together." });
   }
 
@@ -281,6 +289,7 @@ export class Director {
     w.powerReadyTick = room.tick + ticks(ms);
     this.flickerUntil = w.powerReadyTick;
     w.dirty = true;
+    this.noteDread("power_flicker");
     room.broadcast({ t: "event", kind: "power_flicker", ms, text: hasFreightElevator(room.floor) ? "Power surging! Hold the line while the elevator stabilises." : "Power surging! Something heard that. Get to the lift." });
     const ex = room.level.exit;
     const [exx, exz] = cellCenter(ex.x, ex.y);
@@ -304,6 +313,7 @@ export class Director {
     const [tx, tz] = cellCenter(a.tx, a.ty);
     room.emitNoise(tx, tz, 40, "", "ambush");
     room.fxAll("flash", [tx, 1.2, tz], 0, "feat:slam");
+    this.noteDread("ambush");
     room.broadcast({ t: "event", kind: "ambush", ms: 0, text: "The hall is not empty. Something at each end.", pos: [tx, 1, tz] });
     if (this.beat.ambushes >= 2) { this.ambush2At = room.tick + ticks(rnd(24_000, 32_000)); this.ambush2Pos = { x: tx, z: tz }; } // "The Long Hall": it was not alone
   }
@@ -393,6 +403,7 @@ export class Director {
         if (Math.hypot(p.x - e.x, p.z - e.z) < 18 && room.lineClear(p.x, p.z, e.x, e.z, false)) {
           this.bossAnnounced = true;
           const name = (e.archetype as EnemyId) === "static_husk" ? "The Bloated Husk" : "The Grin Warden";
+          this.noteDread("mini_boss");
           room.broadcast({ t: "event", kind: "mini_boss", ms: 0, text: `${name} turns toward you.`, pos: [e.x, 1, e.z] });
           return;
         }
