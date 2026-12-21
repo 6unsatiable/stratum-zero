@@ -75,10 +75,16 @@ async function scenarioSolo(S, browser) {
     } return best;
   });
   await face(page, open.yaw);
-  const p0 = await G(page, "[g.pred.x,g.pred.z]");
+  // time the walk from the page's own key events: a slow (software GL) browser delivers them late, so the sleep length is not the hold length
+  await page.evaluate(() => {
+    const at = () => { const g = window.__game; return [g.pred.x, g.pred.z, performance.now()]; };
+    addEventListener("keydown", (e) => { if (e.code === "KeyW") window.__w0 ??= at(); }, true);
+    addEventListener("keyup", (e) => { if (e.code === "KeyW") window.__w1 ??= at(); }, true);
+  });
+  await waitFor(page, "g.fps > 5", 20000, "frame rate settled after loading"); // the client catches up at most 0.25 s of movement per frame (4 fps)
   await hold(page, "KeyW", 1500);
-  const p1 = await G(page, "[g.pred.x,g.pred.z]");
-  const walkSpeed = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / 1.5;
+  const [p0, p1] = await page.evaluate(() => [window.__w0, window.__w1]);
+  const walkSpeed = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / ((p1[2] - p0[2]) / 1000);
   check("walking moves forward at ~walk speed", walkSpeed > 1.5 && walkSpeed <= 4.2, `${num(walkSpeed)} m/s`);
   const sy = await G(page, "g.eyeY");
   await page.keyboard.down("KeyC"); await page.keyboard.up("KeyC"); await sleep(900);
@@ -759,7 +765,7 @@ async function scenarioMenu(S, browser) {
   const afterL = await G(page, "g.lastInput && g.lastInput.headlamp");
   check("rebound headlamp key (L) works and the old key (F) is free", lamp0 === true && afterF === true && afterL === false, `${lamp0} ${afterF} ${afterL}`);
   // quick chat wheel
-  await page.keyboard.down("KeyG"); await sleep(250);
+  await page.keyboard.down("KeyG"); await waitFor(page, "!!document.querySelector('.cwheel:not(.hidden)')", 3000, "chat wheel").catch(() => {});
   check("holding the chat key opens the quick-chat wheel", (await page.locator(".cwheel:not(.hidden)").count()) === 1 && (await page.locator(".cbtn").count()) === 9);
   await page.evaluate(() => window.dispatchEvent(new MouseEvent("mousemove", { movementX: 0, movementY: -40 })));
   await sleep(150); await shot(page, "65-chat-wheel");
