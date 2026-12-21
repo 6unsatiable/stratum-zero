@@ -3,6 +3,25 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.26",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "**Fog culling** (client/src/fx/fogCull.ts): far fewer draw calls with no visible change.",
+          "**Six remade monsters** (Husk, Matron, Grinning Man, Mimic, Spiral Hound, Alpha); the spider Mimic now plays its wind-up, strike and ceiling form."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "**Connection lost card** (client/src/net/wsClient.ts): no longer shows an old in-game notice as the reason."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.25",
     "date": "2026-12-21",
     "sections": [
