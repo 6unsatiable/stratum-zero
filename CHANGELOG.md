@@ -5,6 +5,19 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.6] - 2026-12-21
+
+### Fixed
+- **Rivet gun** (`server/systems/combat.ts`): `rivet_gun_plus` now handled in the shoot logic.
+- **Breaker panel** (`shared/features.ts`): placed in the alcove nearest the exit instead of far across the floor.
+- **Barricades** (`server/systems/loot.ts`): planks no longer spawn inside exit or spawn rooms (fixes planks stacked in the freight-elevator shaft).
+
+### Added
+- **Cave-in damage** (`server/systems/collapseChase.ts`, `server/systems/director.ts`): the Last Lamp `cave_arm` tell now hurts if you ignore it.
+
+### Changed
+- **Enemy murk** (`client/src/world/entityVisuals.ts`): monsters sink into murk beyond 18 m and read clearly up close.
+
 ## [0.12.5] - 2026-12-21
 
 ### Added

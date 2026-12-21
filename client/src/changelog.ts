@@ -3,6 +3,32 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.6",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "**Rivet gun** (server/systems/combat.ts): rivet_gun_plus now handled in the shoot logic.",
+          "**Breaker panel** (shared/features.ts): placed in the alcove nearest the exit instead of far across the floor.",
+          "**Barricades** (server/systems/loot.ts): planks no longer spawn inside exit or spawn rooms (fixes planks stacked in the freight-elevator shaft)."
+        ]
+      },
+      {
+        "title": "Added",
+        "items": [
+          "**Cave-in damage** (server/systems/collapseChase.ts, server/systems/director.ts): the Last Lamp cave_arm tell now hurts if you ignore it."
+        ]
+      },
+      {
+        "title": "Changed",
+        "items": [
+          "**Enemy murk** (client/src/world/entityVisuals.ts): monsters sink into murk beyond 18 m and read clearly up close."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.5",
     "date": "2026-12-21",
     "sections": [
