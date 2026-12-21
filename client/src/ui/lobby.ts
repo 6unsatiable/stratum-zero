@@ -233,11 +233,17 @@ export class Lobby {
     this.body.scrollTop = keepScroll;
   }
 
+  /** Collapsed "More" drawer: secondary hub panels (rank, orders, mutators, camp wings, memorial wall). */
+  private moreDrawer(...children: (HTMLElement | null)[]): HTMLElement {
+    return h("details", { class: "more" },
+      h("summary", null, "More"),
+      ...children.filter((c): c is HTMLElement => !!c));
+  }
+
   private renderOffline() {
     const s = meta.runStats();
     const busy = this.busy;
     return h("div", { class: "play" },
-      rankChip(account.loggedIn),
       h("div", { class: "blurb" }, "Nine minutes of rock above your head. Something wrong in the dark beside you. Bank what you can carry and trust your squad - not your eyes."),
       // Solo starts honour the same run setup as a room host (mode, Dread tier, mutators); without this the solo button could only ever start a plain campaign
       h("details", { class: "runsetup", open: runSetupOpen, on: { toggle: (e: Event) => { runSetupOpen = (e.target as HTMLDetailsElement).open; } } },
@@ -254,9 +260,12 @@ export class Lobby {
         h("div", null, h("b", null, String(s.runs)), "runs"), h("div", null, h("b", null, String(s.extracts)), "extracted"),
         h("div", null, h("b", null, String(s.deepest)), "deepest floor"), h("div", null, h("b", null, money(s.totalEarned)), "lifetime")),
       h("div", { class: "kit" }, h("span", { class: "k" }, "STARTING KIT"), ...this.kitIcons()),
-      account.loggedIn ? ordersPanel() : null,
-      campWingsPanel(),
-      account.loggedIn ? memorialWallPanel(meta.echoes) : null,
+      this.moreDrawer(
+        rankChip(account.loggedIn),
+        account.loggedIn ? ordersPanel() : null,
+        campWingsPanel(),
+        account.loggedIn ? memorialWallPanel(meta.echoes) : null,
+      ),
     );
   }
 
@@ -280,7 +289,6 @@ export class Lobby {
     };
     let cb1!: HTMLButtonElement, cb2!: HTMLButtonElement;
     return h("div", { class: "play room" },
-      rankChip(account.loggedIn),
       h("div", { class: "roomcode" },
         h("span", { class: "k" }, "ROOM CODE"), h("div", { class: "code-big", id: "room-code" }, r.code),
         h("div", { class: "row" },
@@ -293,7 +301,6 @@ export class Lobby {
         h("div", { class: "pn" }, h("b", null, p.name || "Miner"), h("span", null, `${p.id === r.selfId ? "you" : p.connected ? "here" : "reconnecting..."}`)),
         p.id === r.hostId ? h("span", { class: "host" }, "HOST") : h("span", { class: `rdy${p.ready ? "" : " no"}` }, p.ready ? "READY" : "not ready"),
         isHost && p.id !== r.selfId ? h("button", { class: "btn small kickb", type: "button", title: "Remove from room", on: { click: () => this.cb.kick(p.id) } }, "Kick") : null))),
-      isHost ? modeSelectEl() : mutatorChips(r.mutators),
       isHost ? h("label", { class: "soc-pub" }, h("input", { type: "checkbox", checked: !!r.public, on: { change: (e) => this.cb.setPublic((e.target as HTMLInputElement).checked) } }), "List room in the public browser") : null,
       !isHost && me ? h("button", { class: `btn ${me.ready ? "" : "primary"}`, id: "ready-btn", type: "button", on: { click: () => this.cb.ready(!me.ready) } }, me.ready ? "Not Ready" : "Ready Up") : null,
       isHost && meta.resume
@@ -304,6 +311,8 @@ export class Lobby {
         : h("div", { class: "waiting" }, h("span", { class: "spin" }), "Waiting for the host to start..."),
       this.cb.social.chatPanel(),
       h("button", { class: "btn small ghost", type: "button", on: { click: () => this.cb.leave() } }, "Leave Room"),
+      isHost ? modeSelectEl() : mutatorChips(r.mutators),
+      this.moreDrawer(rankChip(account.loggedIn)),
     );
   }
 

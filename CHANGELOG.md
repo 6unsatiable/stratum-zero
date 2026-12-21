@@ -5,7 +5,17 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## [0.12.17] - 2026-12-21
+## [0.12.19] - 2026-12-21
+
+### Added
+- **Depth modules** (`shared/`): shaft choice, weapon mods, shortcuts, Dark Run dial, set pieces and survey log data with tests. Not wired into play yet.
+
+### Changed
+- **Lobby declutter** (`client/src/ui/lobby.ts`): rank, orders, camp wings and memorial wall moved into a closed "More" drawer.
+
+## [0.12.18] - 2026-12-21
+
+
 
 ### Added
 - **Dead-miner view** (`server/systems/splitReality.ts`, `shared/protocol.ts`, `client/src/world/entityVisuals.ts`, `client/src/game/shell.ts`, `server/test/deadView.ts`): a downed or dead player now sees the living players' hallucinations and fake crates, drawn pale green and flagged `unreal`. This is the one exception to the private-hallucination rule; living players still never receive them. `npm run test:leak` now also runs `deadView.ts`, which pins the exception to downed/dead viewers.
@@ -31,6 +41,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - **Build** (`shared/meta.test.ts`): the shotgun-name assertion failed `tsc` under strict indexing (0.12.13 build was red); optional-chained.
 - **Freight elevator clutter** (`server/systems/loot.ts`, `client/src/world/meshBuilder.ts`): barricades now keep a 2-cell margin from the exit and spawn lifts (a sweep of 300 seeds x 5 floors found 106 planks hugging the shaft, now 0), and timber support beams are never raised in or against a lift room.
+- **Breaker panel distance** (`shared/features.ts`, `shared/levelGen.test.ts`): the panel stays within 30 m (1 fuse) / 40 m (2) / 52 m (3) of the lift; it used to reach 58-91 m. e2e/guestSave.mjs covers the guest Save progress flow.
 - **Hub Save progress** (`client/src/ui/lobby.ts`, `client/src/game/game.ts`): guests with unsaved progress get a Save progress button on the hub, same flow as the recap button.
 
 ### Added
@@ -41,7 +52,9 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - **Horror pass: enemies obey the dark** (`client/src/fx/enemyVisibility.ts`, `client/src/world/entityVisuals.ts`): monsters now follow a distance curve. Within about 8 m they are fully clear; they fade to a near-invisible silhouette by about 18 m, and the pale rim and glow are gone by mid range. The lamp sets the ranges (upgrades push them out; a dim or off lamp pulls them in). Hallucinations use the same curve. Accessibility: `localStorage sz_highvis_enemies=1` restores the readable look.
 - **Hear before you see** (`client/src/audio/enemies.ts`): enemy signature sounds now carry to 36 m (was 30) and repeat faster once the enemy is beyond about 14 m.
-- **Lamp no longer blows out close walls** (`engine/renderer.ts`, `game/game.ts`): the beam eases off when a wall is within about 3 m ahead (decay 1.5 made close walls flat beige).
+- **Lamp no longer blows out close walls** (`engine/renderer.ts`, `game/game.ts`): the beam eases off when a wall or teammate is within about 3 m ahead (decay 1.5 made them flat beige or yellow).
+- **Dread log** (`shared/dreadLog.ts`, `server/systems/director.ts`): the director now records blackouts, whisper storms, flickers, tremors, ambushes, mini-bosses, rest stops and the elevator relief in one structured timeline with a calm/build/release phase (`director.dread`), for the recap and tuning.
+- `e2e/enemy-visibility.mjs`: regression that enemy brightness falls with range (5/12/25 m) and saves screenshots.
 - Fixed a stale typecheck error in `shared/meta.test.ts`.
 - **Quick-chat tip toast** (`client/src/ui/screens.css`): no longer overlaps the objective strip on desktop.
 
