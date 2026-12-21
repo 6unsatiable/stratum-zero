@@ -5,28 +5,31 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## [0.12.19] - 2026-12-21
+## [0.12.21] - 2026-12-21
+
+### Added
+- **Proximity voice chat (beta)**: turn it on in Settings > Audio (off by default, uses the microphone). H mutes your mic, a button per teammate mutes them, voices fade with distance and muffle at low lucidity, and talking is noise enemies hear (quiet speech about 6 m, shouting about 24 m; the dead make none). The server relay is now on unless `STRATUM_VOICE=0`. `npm run test:e2e:voice` checks it with two fake-mic browsers. STUN only, so some strict networks cannot connect.
+
+## [0.12.20] - 2026-12-21
+
+### Fixed
+- **Invite links** (`client/src/game/shell.ts`, `client/src/game/game.ts`): the title menu no longer covers the lobby after the photosensitivity warning.
 
 ### Changed
-<<<<<<< HEAD
 - **Darker dark** (`client/src/fx/lightTuning.ts`): biome ambient lowered so the headlamp is the main light source.
 - **Synth dread stings** (`client/src/audio/dread.ts`): blackouts, flickers, tremors, whisper storms, ambushes and mini-bosses now have their own synthesized cue.
 - **Fair ambushes** (`server/systems/enemyAI.ts`, `director.ts`): enemies spawned by a director wave cannot land a hit until they have existed for 1.5 s.
 
-## [0.12.17] - 2026-12-21
+## [0.12.19] - 2026-12-21
 
 ### Added
 - **Depth modules** (`shared/`): shaft choice, weapon mods, shortcuts, Dark Run dial, set pieces and survey log data with tests. Not wired into play yet.
 
 ### Changed
 - **Lobby declutter** (`client/src/ui/lobby.ts`): rank, orders, camp wings and memorial wall moved into a closed "More" drawer.
-=======
 - **Voice prototype** (still flagged off): press H to start voice and to mute your mic; per-player mute buttons; talking is noise enemies hear (quiet speech about 6 m, shouting about 24 m; the dead make none); offers lost because the other side had not started yet are re-sent. `npm run test:e2e:voice` runs two fake-mic browsers and checks sound arrival, distance falloff and mute.
->>>>>>> origin/claude/project-thread-8t7ha3
 
 ## [0.12.18] - 2026-12-21
-
-
 
 ### Added
 - **Dead-miner view** (`server/systems/splitReality.ts`, `shared/protocol.ts`, `client/src/world/entityVisuals.ts`, `client/src/game/shell.ts`, `server/test/deadView.ts`): a downed or dead player now sees the living players' hallucinations and fake crates, drawn pale green and flagged `unreal`. This is the one exception to the private-hallucination rule; living players still never receive them. `npm run test:leak` now also runs `deadView.ts`, which pins the exception to downed/dead viewers.

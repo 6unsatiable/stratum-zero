@@ -3,9 +3,27 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
-    "version": "0.12.19",
+    "version": "0.12.21",
     "date": "2026-12-21",
     "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Proximity voice chat (beta)**: turn it on in Settings > Audio (off by default, uses the microphone). H mutes your mic, a button per teammate mutes them, voices fade with distance and muffle at low lucidity, and talking is noise enemies hear (quiet speech about 6 m, shouting about 24 m; the dead make none). The server relay is now on unless STRATUM_VOICE=0. npm run test:e2e:voice checks it with two fake-mic browsers. STUN only, so some strict networks cannot connect."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.20",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "**Invite links** (client/src/game/shell.ts, client/src/game/game.ts): the title menu no longer covers the lobby after the photosensitivity warning."
+        ]
+      },
       {
         "title": "Changed",
         "items": [
@@ -17,7 +35,7 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
-    "version": "0.12.17",
+    "version": "0.12.19",
     "date": "2026-12-21",
     "sections": [
       {
