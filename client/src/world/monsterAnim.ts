@@ -14,7 +14,9 @@ export type AnimKind =
   | "idle" | "walk" | "stalk" | "peek" | "tell" | "strike" | "stagger" | "howl" | "emerge" | "ceiling" | "drop" | "retreat" | "jolt"
   | "flee" | "rush" | "stare" | "grin" | "sniff" | "lurk"
   // wave 2 (Tessellate / Scrivener model clips; sprites treat them as idle/walk)
-  | "folded" | "unfold" | "mirror_L" | "mirror_R" | "write_wall" | "flinch_light";
+  | "folded" | "unfold" | "mirror_L" | "mirror_R" | "write_wall" | "flinch_light"
+  // wave 1 and 3 special clips
+  | "snuff" | "recoil_light" | "walk_with" | "seethe" | "leap" | "latched" | "ceiling_sag" | "pin" | "roll_off" | "crawl" | "project" | "lens_break" | "align" | "plumb_swing";
 
 /** Pose canvas families. `base` = normal frames. `death` is only shown on ghost sprites. */
 export type FrameSet = "base" | "tell" | "strike" | "stagger" | "death";
@@ -122,6 +124,8 @@ const ALIAS: Record<string, AnimKind> = {
   flee: "flee", rush: "rush", stare: "stare", grin: "grin", sniff: "sniff",
   folded: "folded", unfold: "unfold", mirror_step_L: "mirror_L", mirror_step_R: "mirror_R",
   write_wall: "write_wall", write_floor: "tell", flinch_light: "flinch_light",
+  aim: "tell",
+  seethe: "seethe", leap: "leap", latched: "latched", ceiling_sag: "ceiling_sag", pin: "pin", roll_off: "roll_off", crawl: "crawl", project: "project", lens_break: "lens_break", align: "align", plumb_swing: "plumb_swing",
 };
 export function canonAnim(anim: string | undefined, staggered?: boolean): AnimKind {
   if (!anim) return staggered ? "stagger" : "walk";
@@ -136,6 +140,13 @@ export function defaultDurMs(k: AnimKind, arch?: EnemyId): number {
     case "howl": return 1200;
     case "emerge": return 900;
     case "drop": return 350;
+    case "unfold": return 900;
+    case "snuff": return 400;
+    case "recoil_light": case "flinch_light": return 600;
+    case "leap": return 500;
+    case "roll_off": return 900;
+    case "lens_break": return 700;
+    case "align": return 1000;
     case "retreat": return 1400;
     case "jolt": return 350;
     case "peek": return 1800;
