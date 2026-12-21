@@ -1,0 +1,10 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as THREE from "three";
+import { clampLampDistance, LAMP_MIN_M } from "./closeLight";
+
+test("the lamp clamp applies to this three.js version, once", () => {
+  assert.equal(clampLampDistance(), true);
+  assert.equal(clampLampDistance(), true);
+  assert.equal(THREE.ShaderChunk.lights_pars_begin.split(`max( lightDistance, ${LAMP_MIN_M.toFixed(1)} )`).length, 2);
+});

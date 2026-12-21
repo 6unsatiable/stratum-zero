@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { AnimKind } from "./monsterAnim";
+import { DIM_ENEMY_GLSL } from "../fx/closeLight";
 import { clipFor, isLoopClip, WHISPER_MARKS, type ModelId } from "./monsterModelPlan";
 
 /**
@@ -43,7 +44,7 @@ function makeMaterial(doubleSided: boolean): { mat: THREE.MeshLambertMaterial; u
       // stipple fade (no blending, matches the dithered look and the sprite material)
       .replace("#include <alphatest_fragment>", "#include <alphatest_fragment>\nif (uFade < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > uFade) discard;")
       // masks: _glow = self-lit (the lamp must not shade it), _ember = slag seams, _eye = recolourable eyes (elite / apex red)
-      .replace("#include <opaque_fragment>", "float fl = 0.78 + 0.22 * sin(uTime * 13.0) * sin(uTime * 5.3);\noutgoingLight = mix(outgoingLight, diffuseColor.rgb * 1.15, clamp(vMask.z * uGlowK, 0.0, 1.0));\noutgoingLight = mix(outgoingLight, vec3(1.0, 0.46, 0.16) * fl * 1.1, clamp(vMask.y * uEmberK, 0.0, 1.0));\noutgoingLight = mix(outgoingLight, uEyeCol, clamp(vMask.x * uEyeMix, 0.0, 1.0));\n#include <opaque_fragment>");
+      .replace("#include <opaque_fragment>", DIM_ENEMY_GLSL + "\nfloat fl = 0.78 + 0.22 * sin(uTime * 13.0) * sin(uTime * 5.3);\noutgoingLight = mix(outgoingLight, diffuseColor.rgb * 1.15, clamp(vMask.z * uGlowK, 0.0, 1.0));\noutgoingLight = mix(outgoingLight, vec3(1.0, 0.46, 0.16) * fl * 1.1, clamp(vMask.y * uEmberK, 0.0, 1.0));\noutgoingLight += diffuseColor.rgb * 0.35 * clamp(vMask.x, 0.0, 1.0);\noutgoingLight = mix(outgoingLight, uEyeCol, clamp(vMask.x * uEyeMix, 0.0, 1.0));\n#include <opaque_fragment>");
   };
   mat.customProgramCacheKey = () => (doubleSided ? "monster2" : "monster");
   return { mat, u };

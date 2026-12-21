@@ -223,11 +223,14 @@ export class GameRoom {
       if (existing) {
         if (existing.ws && existing.ws !== ws) { try { existing.ws.close(4000, "replaced"); } catch { /* ignore */ } }
         existing.ws = ws; existing.connected = true; existing.disconnectedAt = 0; existing.lastMsgAt = Date.now();
+        if (req.scare !== undefined) existing.scarePref = req.scare;
         this.send(existing, { t: "joined", id: existing.id, token: existing.token, roomCode: this.code, hostId: this.hostId });
         sendProfile(this, existing);
         this.broadcastLobby();
         if (this.phase === "run") {
           this.sendFloorInit(existing);
+          this.sendChalk(existing); // floor_init starts the client with an empty wall
+          if (this.draft) this.sendOffer(undefined, existing);
           if (this.pause.on) { this.pause.sendTo(existing); this.send(existing, this.buildSnapshot(existing)); } // no snapshot is coming while frozen: hand over the frozen world
         }
         return existing;
@@ -673,13 +676,14 @@ export class GameRoom {
     this.sendOffer();
   }
 
-  private sendOffer(picked?: string) {
+  private sendOffer(picked?: string, only?: Player) {
     const d = this.draft;
     const views = (d?.offers ?? []).map((id) => { const c = CARD_BY_ID.get(id)!; return { id, name: c.name, desc: c.desc, boon: c.boon }; });
     const votes: Record<string, string> = {};
     if (d) for (const [k, v] of d.votes) votes[k] = v;
     const left = d ? Math.max(0, (d.deadlineTick - this.tick) * TICK_MS) : 0;
-    this.broadcast({ t: "cards_offer", floor: this.floor, offers: views, deadlineMs: left, votes, picked });
+    const msg: ServerMsg = { t: "cards_offer", floor: this.floor, offers: views, deadlineMs: left, votes, picked };
+    if (only) this.send(only, msg); else this.broadcast(msg);
   }
 
   private handleCardVote(p: Player, id: string) {
@@ -883,7 +887,7 @@ export class GameRoom {
       this.notice(p, `LAST STAND: ${lootCost}, noise ${LAST_STAND_NOISE_RADIUS_M}m, lamp ${Math.round(LAST_STAND_LAMP_CAP * 100)}%, ${lastStandLabel(nextScars)}`);
       return;
     }
-    p.hp = 0; p.state = "down"; p.bleedMs = BLEED_OUT_MS; p.channel = null; p.pillsMs = 0;
+    p.hp = 0; p.state = "down"; p.bleedMs = BLEED_OUT_MS; p.channel = null; p.pillsMs = 0; p.bleedDotMs = 0;
     p.stats.downs++;
     p.inputQueue = [];
     this.fxAll("down", [p.x, 0.5, p.z]);
