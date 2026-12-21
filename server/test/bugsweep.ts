@@ -4,11 +4,18 @@
  */
 import { testEnv } from "./seed.js";
 import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { WebSocket } from "ws";
 import { DEFAULT_CHARACTER, type ClientMsg, type ServerMsg } from "@stratum/shared";
 import { GameRoom } from "../rooms/GameRoom";
 import { createPlayer } from "../rooms/state";
+import { accounts } from "../accounts/service";
+import { checkpointOne } from "../accounts/roomHooks";
+
+process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "sz-sweep-"));
 
 const PORT = 18000 + Math.floor(Math.random() * 900);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -51,6 +58,66 @@ function roomChecks() {
   room.dispose();
 }
 
+/** Loot lives in exactly one place: the team's floor (deliberate leave) or the leaver's run save (lost connection). */
+async function lootChecks() {
+  let n = 0;
+  const run = async (mates: number) => {
+    const room = new GameRoom(`TLOOT${++n}`) as any;
+    room.send = () => {}; room.broadcast = () => {};
+    const made: any[] = [];
+    for (let i = 0; i <= mates; i++) {
+      const p = createPlayer({ name: `L${n}_${i}`, character: DEFAULT_CHARACTER, token: `l${n}_${i}`, ws: null as never, upgrades: {} });
+      const r = await accounts().register(`loot${n}_${i}`, "");
+      assert.ok(r.ok);
+      const acct = accounts().store.findByName(`loot${n}_${i}`)!;
+      p.accountId = acct.id; p.meta = acct.meta; p.connected = true; room.players.set(p.id, p); made.push(p);
+    }
+    room.hostId = made[0].id;
+    room.handleMessage(made[0], { t: "start" });
+    const who = made[0];
+    who.pack = [{ itemId: "gem_geode", count: 1, value: 100 }];
+    checkpointOne(room, who);
+    const crates = () => [...room.items.values()].filter((i: any) => i.kind === "crate" && i.ownerHint === who.name);
+    const saved = () => (accounts().runOf(who)?.pack ?? []).reduce((a, s) => a + (s.value ?? 0), 0);
+    const echoes = () => (who.meta.echoes ?? []).length;
+    return { room, who, crates, saved, echoes };
+  };
+
+  let t = await run(1); // chooses to leave a team
+  t.room.handleLeave(t.who, null);
+  assert.equal(t.crates().length, 1, "leave: the team keeps the pack");
+  assert.equal(t.saved(), 0, "leave: it goes from the leaver's save");
+  assert.equal(t.echoes(), 0, "leave: no memorial copy either");
+  t.room.dispose();
+
+  t = await run(1); // loses connection and the grace runs out
+  t.room.handleDisconnect(t.who, null);
+  t.room.removePlayer(t.who);
+  assert.equal(t.crates().length, 0, "lost: nothing drops for the team");
+  assert.equal(t.saved(), 100, "lost: the save keeps the loot");
+  assert.equal(t.echoes(), 0, "lost: no memorial copy either");
+  t.room.dispose();
+
+  t = await run(0); // solo abandon: there is no team to receive it
+  t.room.handleLeave(t.who, null);
+  assert.equal(t.saved(), 100, "solo leave: the save keeps the loot");
+  assert.equal(t.echoes(), 0, "solo leave: no memorial copy");
+  t.room.dispose();
+
+  t = await run(1); // dying is saved at once, so a restart cannot bring the pack back
+  t.room.killPlayer(t.who);
+  assert.equal(t.saved(), 0, "death: the save no longer holds the dropped pack");
+  t.room.dispose();
+
+  t = await run(1); // pulling the plug while down does not dodge the death
+  t.room.damagePlayer(t.who, 999, t.who.x + 1, t.who.z);
+  t.room.handleDisconnect(t.who, null);
+  t.room.removePlayer(t.who);
+  assert.equal(t.crates().length, 1, "down then gone: the pack drops");
+  assert.equal(t.saved(), 0, "down then gone: and leaves the save");
+  t.room.dispose();
+}
+
 class Bot {
   ws!: WebSocket; id = ""; token = ""; closed = 0; lobby: Extract<ServerMsg, { t: "lobby" }> | null = null;
   async join(extra: Partial<Extract<ClientMsg, { t: "join" }>> = {}) {
@@ -85,6 +152,7 @@ async function serverChecks() {
 }
 
 roomChecks();
+await lootChecks();
 await serverChecks();
 console.log("bugsweep regressions ok");
 process.exit(0);

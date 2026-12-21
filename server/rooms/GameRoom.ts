@@ -267,14 +267,23 @@ export class GameRoom {
   handleLeave(p: Player, ws: WebSocket) {
     if (p.ws !== ws) return;
     p.ws = null; p.connected = false;
-    this.removePlayer(p);
+    this.removePlayer(p, true);
   }
 
-  /** Free a slot permanently (grace expired). */
-  removePlayer(p: Player) {
+  /**
+   * Free a slot permanently (grace expired, or `left` = a deliberate leave). Loot must end up in exactly one place: a miner who
+   * chooses to leave a team drops their pack for it; one who only lost connection (or leaves nobody behind) keeps it in their run save.
+   * Already down = already dying, so dropping the connection does not dodge it.
+   */
+  removePlayer(p: Player, left = false) {
     this.pause.onGone(p);
-    checkpointOne(this, p);
-    if (this.phase === "run" && p.state !== "dead") this.killPlayer(p, "the dark"); // records the memorial echo + drops the crate
+    if (this.phase === "run" && p.state === "down") this.killPlayer(p, "the dark"); // records the memorial echo + drops the crate
+    else if (this.phase === "run" && p.state === "alive" && left && [...this.players.values()].some((q) => q !== p && q.state !== "dead")) {
+      const had = p.pack.length > 0;
+      dropCrate(this, p);
+      if (had) this.broadcastNotice(`${p.name} left. Their pack is on the ground.`);
+    }
+    checkpointOne(this, p); // after any drop, so the save never holds what is on the floor
     this.players.delete(p.id);
     releaseSeat(p);
     if (this.hostId === p.id) this.reassignHost();
@@ -890,6 +899,7 @@ export class GameRoom {
       ts: Date.now(), ...(topItem ? { topItem } : {}), value: val,
     });
     dropCrate(this, p);
+    checkpointOne(this, p); // saved at once: a restart before the next floor must not hand the dropped pack back
     this.fxAll("down", [p.x, 0.5, p.z], 1);
     this.broadcastNotice(`${p.name} has died.`);
   }
