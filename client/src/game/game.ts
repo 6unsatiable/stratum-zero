@@ -108,7 +108,7 @@ const shortPrompt = (raw: string): string | null => {
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 /** Client-side action cooldowns (ms) mirroring the server so we don't spam animations the server will drop. */
-const COOLDOWN: Record<string, number> = { pickaxe: 600, shovel: 450, flare_gun: 800, rivet_gun: 550, rusty_revolver: 900, road_flare: 800, rx_pills: 1000, med_kit: 400, pocket_watch: 300 };
+const COOLDOWN: Record<string, number> = { pickaxe: 600, shovel: 450, flare_gun: 800, rivet_gun: 550, rusty_revolver: 900, road_flare: 800, rx_pills: 1000, med_kit: 400, pocket_watch: 300, nail_gun: 350, rebar_crossbow: 2000, dynamite: 900, arc_prod: 1500, pipe_wrench: 320 };
 
 interface Ping { id: string; label: string; pos: Vec3; until: number; kind: "ping" | "reality" }
 

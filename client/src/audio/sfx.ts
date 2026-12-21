@@ -146,8 +146,10 @@ export function breath(a: AudioEngine, intensity: number) {
 export function weapon(a: AudioEngine, id: string, kind: string, pos?: XYZ): boolean {
   const c = a.ctx!, t = c.currentTime, o = a.out({ pos, rev: 0.4 });
   switch (id) {
-    case "pickaxe": case "shovel": case "sledgehammer": {
+    case "pickaxe": case "shovel": case "sledgehammer": case "pipe_wrench": {
       const heavy = id === "sledgehammer";
+      // the wrench ratchets as it swings
+      if (id === "pipe_wrench" && kind === "swing") for (let i = 0; i < 3; i++) a.burst(t + i * 0.035, 0.015, o, { type: "highpass", f0: 2600, gain: 0.2, attack: 0.001 });
       if (kind === "swing" || kind === "charge") a.burst(t, kind === "charge" || heavy ? 0.34 : 0.22, o, { f0: heavy ? 170 : 250, f1: heavy ? 1100 : 1800, q: 0.9, gain: kind === "charge" ? 0.38 : 0.27, attack: 0.08 });
       else if (kind === "hit") {
         impact(a, id === "shovel" ? "dust" : "stone", pos, id);
@@ -189,6 +191,26 @@ export function weapon(a: AudioEngine, id: string, kind: string, pos?: XYZ): boo
       a.burst(t, 0.14, o, { type: "lowpass", f0: 6400, f1: 680, gain: 0.8, attack: 0.001 });
       a.tone(145, "square", t, 0.12, 0.48, o, 58); ring(a, t + 0.01, 2100, 0.45, 0.18, o); a.tone(58, "sine", t, 0.28, 0.82, o, 28);
       a.burst(t + 0.12, 1.0, a.out({ pos, rev: 1.3, gain: 0.4 }), { f0: 820, f1: 240, q: 0.5, gain: 0.35 });
+      return true;
+    case "nail_gun":
+      if (kind !== "fire") return false;
+      for (let i = 0; i < 4; i++) { a.burst(t + i * 0.035, 0.03, o, { type: "highpass", f0: 2600, gain: 0.55, attack: 0.001 }); a.tone(230, "square", t + i * 0.035, 0.03, 0.22, o, 90); }
+      return true;
+    case "rebar_crossbow":
+      if (kind !== "fire") return false;
+      a.tone(310, "triangle", t, 0.22, 0.45, o, 120); a.burst(t, 0.05, o, { type: "bandpass", f0: 1400, q: 2, gain: 0.45, attack: 0.001 }); ring(a, t + 0.02, 900, 0.2, 0.06, o);
+      return true;
+    case "arc_prod":
+      if (kind !== "fire") return false;
+      a.tone(1200, "sawtooth", t, 1.2, 0.08, o, 2400);
+      for (let i = 0; i < 24; i++) a.burst(t + rr(0, 1.15), 0.02, o, { type: "highpass", f0: rr(3000, 8000), gain: rr(0.15, 0.45), attack: 0.001 });
+      return true;
+    case "dynamite": // the concussion shares the shotgun's low end, longer
+      if (kind !== "fire" && kind !== "use") return false;
+      a.duck(0.9, 0.9);
+      a.tone(70, "sine", t, 1.1, 1, o, 18);
+      a.burst(t, 1.2, o, { type: "lowpass", f0: 2600, f1: 90, q: 0.5, gain: 1, attack: 0.002 });
+      for (let i = 0; i < 9; i++) a.burst(t + 0.2 + rr(0, 0.9), 0.05, o, { f0: rr(600, 2600), q: 2, gain: rr(0.12, 0.26) });
       return true;
     case "blast_charge":
       if (kind !== "fire" && kind !== "use") return false;
