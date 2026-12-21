@@ -389,7 +389,6 @@ export class Director {
         // keep a wave from stacking on one cell
         band = band.filter(([x, y]) => Math.abs(x - cx) + Math.abs(y - cy) >= 3);
         this.place(arch, cx, cy); budget--; spawned++;
-        const fresh = room.enemies.enemies[room.enemies.enemies.length - 1]; if (fresh) fresh.ageMs = 0; // fairness: heard or seen before it can hit
       }
     }
     if (spawned > 0) room.emitNoise(pos.x, pos.z, 45, "", "wave");

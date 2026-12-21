@@ -1372,7 +1372,7 @@ export class Game {
     for (const k of this.feat.floorState?.keys ?? []) this.guideKeys.add(k);
     if (this.objective.crumbVer !== this.crumbVer) { this.crumbVer = this.objective.crumbVer; this.crumbs.set(this.objective.crumbs); }
     this.objective.update(rawDt, this.level && this.snap ? {
-      level: this.level, floorState: this.feat.floorState, needsBreaker: this.needsBreaker, hasElevator: this.hasElevator, px, pz, yaw: this.yaw, elevOpen: this.elevatorOpen, floorTime: this.floorT, alive,
+      level: this.level, floorState: this.snap.hudOverride?.fakeFuses !== undefined && this.feat.floorState ? { ...this.feat.floorState, fuses: this.snap.hudOverride.fakeFuses } : this.feat.floorState, needsBreaker: this.needsBreaker, hasElevator: this.hasElevator, px, pz, yaw: this.yaw, elevOpen: this.elevatorOpen, floorTime: this.floorT, alive,
       keys: this.guideKeys, blockers: this.barricades, fuseGone: this.fuseGone, hasPickaxe: !!self && (self.hotbar.some((sl) => sl.itemId === "pickaxe") || self.pack.some((p) => p.itemId === "pickaxe")),
       panelOpen: this.tradeOpen || this.modal.isOpen || this.hud.packOpen, newPlayer: this.floor === 1 && meta.runStats().runs < 3,
     } : null);
@@ -1744,6 +1744,11 @@ export class Game {
     for (const p of this.pings) {
       const [x, y, on] = this.project(p.pos);
       markers.push({ id: p.id, label: p.label, x: clamp(x, 20, this.renderer.width - 20), y: clamp(y, 20, this.renderer.height - 20), onScreen: on, kind: p.kind });
+    }
+    const dot = snap.hudOverride?.fakeTeammateDot;
+    if (dot && Math.sin(nowMs / 90) > -0.6) { // the tell: a real teammate's marker never stutters
+      const [x, y, on] = this.project([dot.x, 1.7, dot.z]);
+      markers.push({ id: "lie-mate", label: dot.name, x: clamp(x, 20, this.renderer.width - 20), y: clamp(y, 20, this.renderer.height - 20), onScreen: on, kind: "mate" });
     }
     const hs: HudState = {
       hp: self.hp, maxHp: self.maxHp, stamina: self.stamina, lucidity: self.lucidity, state, bleedMs: self.bleedMs ?? 0,
