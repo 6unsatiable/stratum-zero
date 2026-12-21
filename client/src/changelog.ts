@@ -3,6 +3,25 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.27",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "**Menu and lobby cleanup**: a simpler title screen and lobby."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "**Walk speed**, plus a server test for weapon affinities and a work-queue doc refresh.",
+          "**Voice**: the per-teammate button no longer covers the HUD or joystick; friends joining by invite link can now hear others."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.26",
     "date": "2026-12-21",
     "sections": [

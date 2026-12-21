@@ -5,6 +5,15 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.27] - 2026-12-21
+
+### Changed
+- **Menu and lobby cleanup**: a simpler title screen and lobby.
+
+### Fixed
+- **Walk speed**, plus a server test for weapon affinities and a work-queue doc refresh.
+- **Voice**: the per-teammate button no longer covers the HUD or joystick; friends joining by invite link can now hear others.
+
 ## [0.12.26] - 2026-12-21
 
 ### Changed
