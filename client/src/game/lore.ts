@@ -113,6 +113,28 @@ export const BEASTS: BeastEntry[] = [
     hint: "The Foreman cannot be killed. Run for the lift.", danger: 5,
     tell: "An amber searchlight where a face should be, and a chain dragging on stone. The ground shakes.",
   },
+  {
+    id: "lamp_eater", name: "Lamp Eater", alias: "The Wick", reality: "Shared",
+    motif: "Squat and round-backed, with a swollen throat that holds every light it has swallowed. The throat is the only lit thing on it. It dims when it is hungry.",
+    lore: [
+      "It keeps to the unlit drifts and follows the smell of carbide. Your lamp dims a few seconds before you see it.",
+      "It will not step into a bright beam or a flare's circle. Nobody knows why, and nobody who has tried to ask has stayed to hear.",
+    ],
+    counter: ["Keep your lamp bright and pointed at it. It backs away, slowly.", "A flare makes a safe circle. A teammate's light covers you too.", "Pierce weapons find the throat fast. Fire does very little."],
+    hint: "Your lamp is dimming. Something is feeding on the light. Turn the lamp up and face it.", danger: 3,
+    tell: "Lamps near it dim, then gutter for a second and a half. A wet inhale. Then the lamp goes out for four seconds.",
+  },
+  {
+    id: "hollow_miner", name: "Hollow Miner", alias: "The Headcount", reality: "Shared (disguised)",
+    motif: "It wears a squad-mate's face and walks with the squad. The head never turns. The feet make no sound. Underneath it is a plain, rigid, upright figure.",
+    lore: [
+      "It is always in the count. It is never on the squad cards.",
+      "When it stops pretending, the face goes slack for a second, and then it swings once. It leaves afterwards and comes back wearing someone else.",
+    ],
+    counter: ["Roll Call exposes it.", "Watch the head and listen for footsteps. A real miner turns to look at things.", "Strike first if you are sure. There is no friendly fire, so a wrong guess never hurts a real teammate."],
+    hint: "Someone beside you makes no sound when they walk. Count heads.", danger: 3,
+    tell: "No footsteps, a head that never turns, missing from the squad cards. Roll Call counts it.",
+  },
 ];
 
 export const BEAST_BY_ID = new Map(BEASTS.map((b) => [b.id, b]));

@@ -38,6 +38,8 @@ export const WEAPON_AFFINITY: Partial<Record<EnemyId, Record<WeaponClass, Affini
   mimic: { blunt: SLOW, pierce: NORMAL, fire: FAST, blast: NORMAL },
   static_husk: { blunt: FAST, pierce: SLOW, fire: NORMAL, blast: NORMAL },
   grinning_man: { blunt: SLOW, pierce: FAST, fire: NORMAL, blast: NORMAL },
+  // wave 1 (plan v3). Hollow Miner has no affinity on purpose, so damage numbers cannot expose it.
+  lamp_eater: { blunt: NORMAL, pierce: FAST, fire: SLOW, blast: NORMAL },
 };
 
 /** Damage multiplier for `itemId` against `enemyId`. Unknown weapon or unknown enemy => 1. */

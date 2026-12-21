@@ -12,6 +12,7 @@ export * from "./daily";
 export * from "./chatPresets";
 export * from "./contracts";
 export * from "./horror";
+export * from "./lightModel";
 export * from "./cosmetics";
 export * from "./evolution";
 export * from "./dens";

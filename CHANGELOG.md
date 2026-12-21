@@ -5,6 +5,17 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.14] - 2026-12-21
+
+### Added
+- **Light model v1** (`shared/lightModel.ts`, input `lampLow`, key B): the headlamp is BRIGHT (sees far, noticed from 20% farther) or LOW (45% reach, half brightness, noticed from 20% less). No fuel meter.
+- **Lamp Eater** (floor 3+, two from floor 8): lives in the dark, dims lamps within 10 m, will not enter a bright lamp cone or a flare bubble (1.2 m/s in light, 3.0 in dark). Snuff: your lamp gutters for 1.5 s, goes out for 4 s, and it bites for 18. Pierce kills it fast, fire slowly. Stand-in sprite until `monster_lamp_eater.glb` lands.
+- **Hollow Miner** (floor 4+, squads of 2+ only): wears a squad-mate's face, walks with the squad on a locked head with no footsteps, drifts toward wrong turns, counts in Roll Call. Unmask: 1.2 s slack, one strike for 26, then it flees and returns as someone else. No weapon affinity. Stand-in sprite and avatar until `monster_hollow_miner.glb` lands.
+- Journal entries, sounds and `server/test/wave1.ts` for both.
+
+### Fixed
+- `shared/meta.test.ts` typecheck (`ITEMS.blast_charge` possibly undefined).
+
 ## [0.12.13] - 2026-12-21
 
 ### Changed

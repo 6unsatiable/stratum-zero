@@ -1,6 +1,8 @@
 export type EnemyId =
   | "shadow_tall" | "eye_cluster" | "static_husk" | "mimic"
   | "whisperer" | "grinning_man" | "spiral_hound" | "foreman"
+  /** Wave 1 (REFINEMENT_PLAN_v3): eats light; a squad-mate that is not */
+  | "lamp_eater" | "hollow_miner"
   /** The Occupant: rare shared-reality jump-scare figure that lives in dens (lockers/vents). Invulnerable, never lethal. */
   | "occupant";
 

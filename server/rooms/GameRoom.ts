@@ -359,7 +359,7 @@ export class GameRoom {
     if (p.inputQueue.length >= 40) p.inputQueue.shift();
     p.inputQueue.push({
       seq: msg.seq, dt: msg.dt, move: msg.move, yaw: msg.yaw, pitch: msg.pitch,
-      headlamp: msg.headlamp, crouch: msg.crouch, sprint: msg.sprint,
+      headlamp: msg.headlamp, crouch: msg.crouch, sprint: msg.sprint, lampLow: msg.lampLow === true,
     });
   }
 
@@ -941,7 +941,7 @@ export class GameRoom {
     }
     this.leaveReq = { kind, byId: p.id, armedTick: this.tick, untilTick: this.tick + Math.ceil(LEAVE_CONFIRM_MS / TICK_MS) };
     const away = others.filter((q) => !this.inExit(q) || q.state !== "alive").map((q) => q.name);
-    const hasPhantom = this.enemies.enemies.some((e) => e.archetype === "mimic" && e.scope === "shared" && !e.removed && e.hp > 0);
+    const hasPhantom = this.enemies.enemies.some((e) => (e.archetype === "mimic" || e.archetype === "hollow_miner") && e.scope === "shared" && !e.removed && e.hp > 0);
     const rcPlayers = [...this.players.values()].map((q) => ({ id: q.id, name: q.name, alive: q.state !== "dead" }));
     const rc = buildRollCall(rcPlayers, hasPhantom, (this.floor * 7919) ^ this.tick);
     this.broadcast({
@@ -1066,7 +1066,8 @@ export class GameRoom {
       const inp = p.inputQueue.shift()!;
       processed = true;
       p.ackSeq = inp.seq;
-      p.yaw = inp.yaw; p.pitch = inp.pitch; p.headlamp = inp.headlamp;
+      p.yaw = inp.yaw; p.pitch = inp.pitch; p.lampLow = inp.lampLow === true;
+      p.headlamp = inp.headlamp && this.tick >= p.snuffUntilTick; // Lamp Eater: a snuffed lamp stays out
       if (p.state !== "alive") continue;
       p.crouch = inp.crouch;
       const dt = Math.min(inp.dt, p.moveBudget);
@@ -1169,6 +1170,8 @@ export class GameRoom {
     if (p.blurMs > 0) self.blurMs = Math.round(p.blurMs);
     if (p.status.length) self.status = p.status;
     self.noise = round2(Math.min(1, p.noiseNow / 14)); self.lamp = round2(p.lamp);
+    if (p.lampDim > 0.02) self.lampDim = round2(p.lampDim);
+    if (this.tick < p.snuffUntilTick) self.lampOut = 1;
     if (edgeStatusForLucidity(p.lucidity) === "edge") self.edge = "edge";
     const others: SnapshotMsg["players"] = [];
     for (const o of this.players.values()) {

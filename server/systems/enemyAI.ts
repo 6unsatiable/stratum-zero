@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import {
   CELL_SIZE, TICK_MS, ENEMY_STATS, FLINCH, FOREMAN, STRIKE_CONE_DEG, WINDUP_MS, flinchMs, foremanSpeed, ITEMS, LOOT_WEIGHTS, MAX_SHARED_ENEMIES, bfs, isWalkable, mulberry32, resolveCollision, rngShuffle, scaledCount, squadHpMult, tuningFor, type FloorTuning,
-  SPRINT_SPEED, APEX_DEFS, apexForFloor, worldToCell, type EnemyId, type Level, type SpawnArch, type Vec3,
+  SPRINT_SPEED, LAMP_EATER, HOLLOW_MINER, lampShieldM, lampIsBright, APEX_DEFS, apexForFloor, worldToCell, type EnemyId, type Level, type SpawnArch, type Vec3,
 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { applyApex, applyEvolution, memoryOf, takeSpawnCtx, type SpawnCtx } from "./evolution";
@@ -1268,6 +1268,177 @@ export class Foreman extends Enemy {
   }
 }
 
+// ───────────────────────────── Wave 1: Lamp Eater and Hollow Miner (plan v3) ─────────────────────────────
+/** Lamp Eater: lives in the dark, dims lamps near it, will not enter a bright lamp cone or flare bubble. "Snuff": your lamp gutters for 1.5 s, goes out for 4 s, and it bites in the dark. */
+export class LampEater extends Walker {
+  private mode: "prowl" | "tell" | "recoil" = "prowl";
+  private modeMs = 0;
+  private target = "";
+  private hungerMs = 0;
+  private shielded = false;
+  constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "lamp_eater", hpScale); this.radius = 0.55; this.dmgScale = dmgScale; this.checkRadius = 0.9; }
+
+  /** Source of light that keeps it out: a flare bubble, or a bright lamp shining on it. Returns the light's position or null. */
+  private lightSource(room: GameRoom): [number, number] | null {
+    const z = litBy(room, this.x, this.z, 1.5);
+    if (z) return [z.x, z.z];
+    for (const p of this.alive_(room)) {
+      const shield = lampShieldM(p);
+      if (shield > 0 && isLookingAt(room, p, this.x, this.z, 30, shield)) return [p.x, p.z];
+    }
+    return null;
+  }
+  private alive_(room: GameRoom): Player[] { return room.enemies.alive; }
+
+  override update(room: GameRoom, dt: number): void {
+    const dtMs = dt * 1000;
+    const alive = room.enemies.alive;
+    this.hungerMs += dtMs;
+    // The aura: lamps within auraM dim as it nears (read by GameRoom snapshot as self.lampDim; the manager zeroes it each tick).
+    for (const p of alive) {
+      const d = Math.hypot(p.x - this.x, p.z - this.z);
+      if (d < LAMP_EATER.auraM) p.lampDim = Math.max(p.lampDim, ((LAMP_EATER.auraM - d) / LAMP_EATER.auraM) * 0.7);
+    }
+    if (this.stunned()) { if (this.mode === "tell") { this.mode = "prowl"; this.atkWind = 0; this.softTellMs = 0; } return; }
+    if (alive.length === 0) { this.anim = "idle"; return; }
+
+    if (this.mode === "tell") {
+      const t = room.players.get(this.target);
+      this.modeMs -= dtMs; this.softTellMs = Math.max(0, this.modeMs); this.anim = "inhale";
+      if (!t || t.state !== "alive") { this.mode = "prowl"; this.softTellMs = 0; return; }
+      this.yaw = Math.atan2(-(t.x - this.x), -(t.z - this.z));
+      const ramp = 1 - Math.max(0, this.modeMs) / LAMP_EATER.tellMs;
+      t.lampDim = Math.max(t.lampDim, 0.7 + 0.3 * ramp); // your lamp gutters
+      if (this.modeMs > 0) return;
+      // Snuff: the lamp goes out for snuffMs and it bites in the dark.
+      t.snuffUntilTick = room.tick + Math.ceil(LAMP_EATER.snuffMs / TICK_MS); t.headlamp = false;
+      this.hungerMs = 0; this.anim = "snuff"; this.holdAnim("snuff", 300); this.atkCd = LAMP_EATER.cdMs;
+      const dd = Math.hypot(t.x - this.x, t.z - this.z);
+      if (dd <= this.radius + 1.8 && room.lineClear(this.x, this.z, t.x, t.z, false)) {
+        room.damagePlayer(t, LAMP_EATER.bite * this.dmgScale * (room.director.graceDamageScale?.() ?? 1), this.x, this.z, 1.2);
+        room.lucidity.drain(t, 5);
+      }
+      room.fx(t, "lamp_pop", [round2(t.x), 1.6, round2(t.z)], 0, "snuff");
+      this.mode = "prowl"; this.softTellMs = 0;
+      return;
+    }
+
+    this.atkCd = Math.max(0, this.atkCd - dtMs);
+    // It will not stand in light: back off from the source, slowly.
+    const src = this.lightSource(room);
+    this.shielded = !!src;
+    if (src) {
+      const dx = this.x - src[0], dz = this.z - src[1], l = Math.hypot(dx, dz) || 1;
+      this.anim = "recoil_light"; this.resetPath();
+      this.walkTo(room, this.x + (dx / l) * 5, this.z + (dz / l) * 5, LAMP_EATER.lightSpeed, dt);
+      return;
+    }
+    // Prey: whoever it can sense, preferring the dark (a low or dead lamp, or a lamp-less miner).
+    let prey: Player | null = null, best = Infinity;
+    for (const p of alive) {
+      const d = Math.hypot(p.x - this.x, p.z - this.z);
+      if (d > senseRange(LAMP_EATER.senseM, p)) continue;
+      const score = d + (lampIsBright(p) ? 6 : 0) + (p.headlamp ? 0 : -3);
+      if (score < best) { best = score; prey = p; }
+    }
+    if (!prey) { this.wander(room, this.spd(room, 1.6), dt, 7); return; }
+    const d = Math.hypot(prey.x - this.x, prey.z - this.z);
+    if (d < 2.2 && this.atkCd <= 0 && room.lineClear(this.x, this.z, prey.x, prey.z, false)) {
+      this.mode = "tell"; this.modeMs = LAMP_EATER.tellMs; this.target = prey.id; this.softTellMs = this.modeMs; this.anim = "inhale"; this.resetPath();
+      return;
+    }
+    this.anim = "walk";
+    this.walkTo(room, prey.x, prey.z, this.spd(room, ENEMY_STATS.lamp_eater.speed), dt);
+  }
+  /** alert = how fed it is (1 = glowing sac, 0 = hungry and dim) */
+  protected override decorate(e: SnapshotEntity): void { e.alert = round2(Math.max(0, 1 - this.hungerMs / 40_000)); }
+}
+
+/** Hollow Miner (multiplayer only): wears a teammate's face, walks with the squad, drifts toward wrong turns. Unmask: 1.2 s slack, one heavy strike, then it flees and returns as someone else. */
+export class HollowMiner extends Walker {
+  disguise: string | null = null;
+  private state: "walk_with" | "unmask" | "flee" | "rest" = "walk_with";
+  private stateMs = 0;
+  private stalkMs = 0;
+  private detour: [number, number] | null = null;
+  private detourMs = 0;
+  private victim = "";
+  constructor(id: string, hpScale = 1, dmgScale = 1) {
+    super(id, "hollow_miner", hpScale); this.radius = 0.4; this.dmgScale = dmgScale;
+    this.stalkMs = HOLLOW_MINER.firstStrikeMs[0] + Math.random() * (HOLLOW_MINER.firstStrikeMs[1] - HOLLOW_MINER.firstStrikeMs[0]);
+  }
+  get disguised(): boolean { return this.state === "walk_with" || this.state === "rest"; }
+
+  private pickDisguise(alive: Player[]): void {
+    const others = alive.filter((p) => p.id !== this.disguise);
+    const pick = others[Math.floor(Math.random() * others.length)] ?? alive[0];
+    this.disguise = pick ? pick.id : null;
+  }
+
+  override update(room: GameRoom, dt: number): void {
+    const dtMs = dt * 1000;
+    const alive = room.enemies.alive;
+    if (alive.length < HOLLOW_MINER.minPlayers) { this.removed = true; return; } // a lone miner has no squad to hide in
+    if (!this.disguise || !alive.some((p) => p.id === this.disguise)) this.pickDisguise(alive);
+    if (this.stunned()) { if (this.state === "unmask") { this.state = "flee"; this.stateMs = HOLLOW_MINER.fleeMs; this.atkWind = 0; this.softTellMs = 0; } return; }
+    const cx = alive.reduce((a, p) => a + p.x, 0) / alive.length, cz = alive.reduce((a, p) => a + p.z, 0) / alive.length;
+    const near = nearestOf(alive, this.x, this.z)!;
+    const nd = Math.hypot(near.x - this.x, near.z - this.z);
+
+    if (this.state === "unmask") {
+      const t = room.players.get(this.victim);
+      this.stateMs -= dtMs; this.atkWind = Math.max(0, this.stateMs); this.softTellMs = this.atkWind; this.anim = "unmask";
+      if (t && t.state === "alive") this.yaw = Math.atan2(-(t.x - this.x), -(t.z - this.z));
+      if (this.stateMs > 0) return;
+      this.atkWind = 0; this.softTellMs = 0;
+      if (t && t.state === "alive") {
+        const dd = Math.hypot(t.x - this.x, t.z - this.z);
+        this.anim = "attack"; this.holdAnim("attack", HOLD_STRIKE_MS);
+        if (dd <= this.radius + 1.9 && room.lineClear(this.x, this.z, t.x, t.z, false)) {
+          room.damagePlayer(t, HOLLOW_MINER.dmg * this.dmgScale * (room.director.graceDamageScale?.() ?? 1), this.x, this.z, 2);
+          room.lucidity.drain(t, 8);
+        }
+      }
+      this.state = "flee"; this.stateMs = HOLLOW_MINER.fleeMs; this.resetPath();
+      return;
+    }
+    if (this.state === "flee") {
+      this.stateMs -= dtMs; this.anim = "flee";
+      const dx = this.x - near.x, dz = this.z - near.z, l = Math.hypot(dx, dz) || 1;
+      this.walkTo(room, this.x + (dx / l) * 8, this.z + (dz / l) * 8, ENEMY_STATS.hollow_miner.speed * 1.15, dt);
+      if (this.stateMs <= 0) { this.state = "rest"; this.stateMs = HOLLOW_MINER.restMs; this.disguise = null; this.pickDisguise(alive); } // back as someone else
+      return;
+    }
+    // disguised: walks with the squad. No footsteps (the client plays none), a locked head, wrong turns.
+    if (this.state === "rest") { this.stateMs -= dtMs; if (this.stateMs <= 0) { this.state = "walk_with"; this.stalkMs = HOLLOW_MINER.firstStrikeMs[0] * 0.6 + Math.random() * 30_000; } }
+    else this.stalkMs -= dtMs;
+    this.detourMs -= dtMs;
+    if (this.detourMs <= 0) {
+      this.detourMs = 7000 + Math.random() * 6000; this.detour = null;
+      if (Math.random() < 0.4) { // a wrong turn: a walkable cell off to one side of the squad
+        const [ccx, ccy] = worldToCell(cx, cz);
+        for (let i = 0; i < 10 && !this.detour; i++) {
+          const nx = ccx + Math.round((Math.random() * 2 - 1) * 9), ny = ccy + Math.round((Math.random() * 2 - 1) * 9);
+          if (isWalkable(room.level, nx, ny) && !room.blockFn(nx, ny)) this.detour = cellCenter(nx, ny);
+        }
+      }
+    }
+    if (this.state === "walk_with" && this.stalkMs <= 0 && nd < 2.2 && room.lineClear(this.x, this.z, near.x, near.z, false)) {
+      this.state = "unmask"; this.stateMs = HOLLOW_MINER.unmaskMs; this.victim = near.id; this.atkWind = this.stateMs; this.softTellMs = this.stateMs; this.anim = "unmask"; this.resetPath();
+      return;
+    }
+    const ready = this.state === "walk_with" && this.stalkMs <= 0; // closes on the nearest miner to arm's length
+    const gx = ready ? near.x : this.detour ? this.detour[0] : cx, gz = ready ? near.z : this.detour ? this.detour[1] : cz;
+    const dGoal = Math.hypot(gx - this.x, gz - this.z);
+    if (dGoal < 3 && !this.detour && !ready) { this.anim = "idle"; return; }
+    this.anim = "walk_with";
+    this.walkTo(room, gx, gz, dGoal > 12 ? 4.4 : 3.3, dt);
+  }
+  protected override decorate(e: SnapshotEntity): void {
+    if (this.disguised && this.disguise) e.disguise = this.disguise;
+  }
+}
+
 // ───────────────────────────── Manager / spawn tables ─────────────────────────────
 interface SpawnPlan { arch: SpawnArch; count: number }
 
@@ -1342,6 +1513,19 @@ export class EnemyManager {
         this.enemies.push(e);
       }
     }
+    // Wave 1 (plan v3): placed after the table with their own rng so existing floors keep their layout.
+    const wave: Array<"lamp_eater" | "hollow_miner"> = [];
+    if (floor >= LAMP_EATER.startFloor) { wave.push("lamp_eater"); if (floor >= LAMP_EATER.twoFromFloor) wave.push("lamp_eater"); }
+    if (floor >= HOLLOW_MINER.startFloor && playerCount >= HOLLOW_MINER.minPlayers) wave.push("hollow_miner");
+    for (const arch of wave) {
+      if (this.enemies.length >= MAX_SHARED_ENEMIES) break;
+      const c = cells.find(([x, y]) => taken.every(([tx, ty]) => Math.abs(tx - x) + Math.abs(ty - y) >= 5));
+      if (!c) break;
+      taken.push(c);
+      const e = this.make(arch, hpScale, dmgScale);
+      [e.x, e.z] = cellCenter(c[0], c[1]);
+      this.enemies.push(e);
+    }
     this.populated = true;
   }
 
@@ -1372,13 +1556,15 @@ export class EnemyManager {
     return e;
   }
 
-  make(arch: SpawnPlan["arch"], hpScale: number, dmgScale: number): Enemy {
+  make(arch: SpawnPlan["arch"] | "lamp_eater" | "hollow_miner", hpScale: number, dmgScale: number): Enemy {
     const id = newId();
     switch (arch) {
       case "static_husk": return new StaticHusk(id, hpScale, dmgScale);
       case "spiral_hound": return new SpiralHound(id, hpScale, dmgScale);
       case "mimic": return new Mimic(id, hpScale, dmgScale);
       case "grinning_man": return new GrinningMan(id, hpScale, dmgScale);
+      case "lamp_eater": return new LampEater(id, hpScale, dmgScale);
+      case "hollow_miner": return new HollowMiner(id, hpScale, dmgScale);
       default: { const s = new ShadowTall(id, "shared", "", hpScale); s.dmgScale = dmgScale; return s; }
     }
   }
@@ -1422,7 +1608,7 @@ export class EnemyManager {
 
   update(room: GameRoom, dt: number): void {
     this.alive = [];
-    for (const p of room.players.values()) if (p.state === "alive") this.alive.push(p);
+    for (const p of room.players.values()) { p.lampDim = 0; if (p.state === "alive") this.alive.push(p); } // Lamp Eaters raise it again below
     const dtMs = dt * 1000;
     for (const e of this.enemies) {
       if (e.removed || e.inert) continue;
@@ -1506,6 +1692,8 @@ export class EnemyManager {
       case "grinning_man": drop(lootRoll(), "loot"); if (Math.random() < 0.35) drop("med_kit", "tool"); break;
       case "mimic": if (Math.random() < 0.5) drop(lootRoll(), "loot"); break;
       case "shadow_tall": if (Math.random() < 0.25) drop("rx_pills", "tool"); break;
+      case "lamp_eater": if (Math.random() < 0.5) drop("battery", "tool"); else if (Math.random() < 0.4) drop("road_flare", "tool"); break;
+      case "hollow_miner": if (Math.random() < 0.3) drop(lootRoll(), "loot"); break;
       default: break;
     }
     room.fxAll("dust_pop", [round2(e.x), 1, round2(e.z)]);
