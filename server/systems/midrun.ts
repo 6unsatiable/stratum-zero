@@ -1,3 +1,5 @@
+import { MODS } from "@stratum/shared";
+import { modLines, parseMod } from "./mods";
 /**
  * P17: mid-run depth. The Lamplighter trader, the repair bench, the Idol Altar and wall notes.
  * Everything here is server authoritative: positions come from the pure `placeMidrun(level)` (same cells on the client),
@@ -242,6 +244,7 @@ export class MidrunRuntime {
         const miss = r.inputs.filter((i) => this.count(p, i.itemId) < i.n).map((i) => `${i.n - this.count(p, i.itemId)} more ${itemName(i.itemId)}`);
         out.push({ id: r.id, op: "craft", itemId: r.out.itemId, label: r.name, price: 0, soldOut: miss.length > 0, desc: `${r.inputs.map((i) => `${i.n} ${itemName(i.itemId)}`).join(" + ")}. ${miss.length ? "Missing: " + miss.join(", ") : r.desc}` });
       }
+      out.push(...modLines(p, this.cash(p)));
       const price = lampRefillPrice(room.floor);
       out.push({ id: "lamp", op: "repair", label: "Refill headlamp cell", price, soldOut: p.lamp > 0.85, desc: p.lamp > 0.85 ? "Your lamp is already bright." : `Lamp at ${Math.round(p.lamp * 100)}%. Back to full.` });
     } else {
@@ -346,6 +349,16 @@ export class MidrunRuntime {
       return "Lamp cell swapped. The beam is full again.";
     }
     if (msg.op !== "craft") return undefined;
+    if (msg.id.startsWith("mod:")) {
+      const mod = parseMod(p, msg.id);
+      if (!mod) return "That will not fit.";
+      if (!this.pay(p, mod.price)) return `Not enough cash ($${mod.price}).`;
+      p.mods[mod.itemId] = mod.modId;
+      p.stats.crafted++;
+      noteNoise(room, p, 8, "craft");
+      room.fx(p, "pickup", [st.x, 1.1, st.z], 1, MODS[mod.modId].name);
+      return `Fitted ${MODS[mod.modId].name} to the ${itemName(mod.itemId)}.`;
+    }
     const r = RECIPES.find((x) => x.id === msg.id);
     if (!r) return undefined;
     for (const i of r.inputs) if (this.count(p, i.itemId) < i.n) return `Missing ${itemName(i.itemId)}.`;

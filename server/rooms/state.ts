@@ -99,6 +99,8 @@ export interface Player {
   hotbar: InventorySlot[];
   sel: number;
   pack: InventorySlot[];
+  /** Depth C3: workbench mod per weapon itemId, this run */
+  mods: Record<string, import("@stratum/shared").ModId>;
   banked: number;
 
   headlamp: boolean; crouch: boolean; sprint: boolean; moving: boolean;
@@ -234,6 +236,7 @@ export function resetPlayerForRun(p: Player): void {
   p.sel = 0;
   p.pack = [];
   p.banked = 0;
+  p.mods = {};
   p.channel = null; p.pillsMs = 0; p.blurMs = 0; p.watchUntilTick = 0; p.bleedDotMs = 0; p.bleedAcc = 0;
   p.inputQueue = []; p.moveBudget = 0.1;
   p.inElevator = false; p.prompt = "";
@@ -260,7 +263,7 @@ export function createPlayer(init: {
     x: 0, z: 0, yaw: 0, pitch: 0, hp: 100, maxHp: 100,
     stamina: 100, staminaDelayMs: 0, exhausted: false,
     lucidity: MAX_LUCIDITY, state: "alive", bleedMs: 0,
-    hotbar: [], sel: 0, pack: [], banked: 0,
+    hotbar: [], sel: 0, pack: [], banked: 0, mods: {},
     headlamp: true, crouch: false, sprint: false, moving: false, lampLow: false, lampDim: 0, snuffUntilTick: 0,
     ackSeq: 0, lastQueuedSeq: 0, inputQueue: [], moveBudget: 0.1,
     nextActionTick: 0, nextDropTick: 0, channel: null, pillsMs: 0, blurMs: 0, watchUntilTick: 0, bleedDotMs: 0, bleedAcc: 0,
