@@ -366,6 +366,8 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
     for (let cy = 0; cy < level.h; cy++) for (let cx = 0; cx < level.w; cx++) {
       const ew = isCorridorEW(cx, cy), ns = isCorridorNS(cx, cy);
       if (!ew && !ns) continue;
+      // never raise a support beam inside or hugging a lift room (reads as a pillar through the platform)
+      if (level.rooms.some((q) => (q.kind === "exit" || q.kind === "spawn") && cx >= q.x - 1 && cx < q.x + q.w + 1 && cy >= q.y - 1 && cy < q.y + q.h + 1)) continue;
       const r = cellRng(cx, cy, 1);
       if (!(((ew ? cx : cy) % 2 === 0) && r() < 0.8)) continue;
       const x = cx * C + C / 2, z = cy * C + C / 2;

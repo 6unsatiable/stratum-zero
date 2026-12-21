@@ -63,7 +63,8 @@ function placeBarricades(level: Level, rng: Rng, floor: number): Barricade[] {
   // barricade planks must never be stacked in the elevator shaft (exit) or the spawn room
   const exitSpawnRooms = level.rooms.filter((r) => r.kind === "exit" || r.kind === "spawn");
   const inExitOrSpawn = (x: number, y: number) =>
-    exitSpawnRooms.some((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
+    // 2-cell margin: planks right at the lift edge read as stacked in the shaft
+    exitSpawnRooms.some((r) => x >= r.x - 2 && x < r.x + r.w + 2 && y >= r.y - 2 && y < r.y + r.h + 2);
   for (const { r, i } of rngShuffle(rng, lootRooms)) {
     if (sealedBarricades.length >= want) break;
     const cells = entranceCells(level, r).filter(([x, y]) => !blockedCells.has(y * level.w + x));

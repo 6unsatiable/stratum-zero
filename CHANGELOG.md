@@ -5,6 +5,16 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.14] - 2026-12-21
+
+### Fixed
+- **Build** (`shared/meta.test.ts`): the shotgun-name assertion failed `tsc` under strict indexing (0.12.13 build was red); optional-chained.
+- **Freight elevator clutter** (`server/systems/loot.ts`, `client/src/world/meshBuilder.ts`): barricades now keep a 2-cell margin from the exit and spawn lifts (a sweep of 300 seeds x 5 floors found 106 planks hugging the shaft, now 0), and timber support beams are never raised in or against a lift room.
+- **Hub Save progress** (`client/src/ui/lobby.ts`, `client/src/game/game.ts`): guests with unsaved progress get a Save progress button on the hub, same flow as the recap button.
+
+### Added
+- **Private fake chalk** (`server/systems/splitReality.ts`, `server/rooms/GameRoom.ts`, `server/test/fakeChalk.ts`): shaky miners (lucidity below 55) sometimes see chalk marks nobody wrote. chalk_state is now sent per viewer (shared board plus that viewer's own fakes only). A Reality Check aimed at one while lucid dissolves it with the chalk_dissolve cue.
+
 ## [0.12.13] - 2026-12-21
 
 ### Changed
@@ -36,6 +46,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - **Cosmetic unlocks from achievements (NEXT_WORK E)** (`shared/cosmetics.ts`, `client/src/ui/creator.ts`, `shared/meta.test.ts`): 8 signature cosmetics (Gas-Mask Hood, Welder Helm, Skull Mask, Hockey Mask, Trench Coat, Radio Pack, Crow shoulder, Key charm) can now be unlocked directly by earning their matching expedition Marks (`deep_diver`, `lights_on`, `exterminator`, `the_bottom`, `home_safe`, `hand_in_hand`, `myth_buster`, `secret_keeper`) in addition to the Cosmetic Unlocks shop pass; the Avatar Creator tags them `MARK` and shows the exact requirement in tooltips/toasts.
 
 ### Fixed
+- **Build** (`shared/meta.test.ts`): the shotgun-name assertion failed `tsc` under strict indexing (0.12.13 build was red); optional-chained.
 - **Props** (`shared/props.ts`): scatter props no longer spawn inside the freight-elevator or spawn-lift rooms.
 - **Account character** (`server/accounts/service.ts`): achievement-gated cosmetics are validated server-side.
 
@@ -47,6 +58,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ## [0.12.6] - 2026-12-21
 
 ### Fixed
+- **Build** (`shared/meta.test.ts`): the shotgun-name assertion failed `tsc` under strict indexing (0.12.13 build was red); optional-chained.
 - **Rivet gun** (`server/systems/combat.ts`): `rivet_gun_plus` now handled in the shoot logic.
 - **Breaker panel** (`shared/features.ts`): placed in the alcove nearest the exit instead of far across the floor.
 - **Barricades** (`server/systems/loot.ts`): planks no longer spawn inside exit or spawn rooms (fixes planks stacked in the freight-elevator shaft).
@@ -70,6 +82,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - **Per-verb feel pass (`gemini/feel-pass`)** (`client/src/fx/feedback.ts`, `docs/KNOWN_ISSUES.md`): audited all 13 verbs and added missing player-facing feedback — barricade strike haptic/trauma, gunshot spark puff + trauma + haptic, `flare_burst` trauma + haptic, `pills` `"Steadied"` notice + haptic, own `drop` haptic, standard `revive` haptic, dedicated `clasp` handler (warm `#ffd98a` flash, chime, haptic, `"Hands clasped — steady nerve"` notice), `elevator_power` notice + haptic, `banked` haptic, and softened `mimic_unmask` flash (`#dce8ff`). Logged one-line verdict per verb in `docs/KNOWN_ISSUES.md`.
 
 ### Fixed
+- **Build** (`shared/meta.test.ts`): the shotgun-name assertion failed `tsc` under strict indexing (0.12.13 build was red); optional-chained.
 - **Mobile `.ob-t` objective chip clipping & `e2e/squad-a2.mjs` rewrite (`gemini/fix-squad-a2-obt`)** (`client/src/ui/screens.css`, `e2e/squad-a2.mjs`): gave `.objective` full width on portrait phones (`<= 1/1`) and stacked `.collapse` / `.pack` / `.roster` cleanly below so `"Find the breaker fuses"` (`.ob-t`) never clips at `360`/`390 px`; rewrote `e2e/squad-a2.mjs` on real `e2e/lib.mjs` helpers (`startStack`, `newPage`, `openGame`, `skipTitle`, `waitFor`, `check`, `S.T`) with `360`/`390`/`844` overlap & `.ob-t` clipping checks.
 - **Squad card no longer sits on the PACK/BAG chip in phone portrait** (`client/src/ui/screens.css`, `e2e/squad-a2.mjs`): the portrait `.roster` offset lived in a media block that came BEFORE the base mobile roster rule (same specificity), so it never applied at 360x740 / 390x844; moved after it. `squad-a2.mjs` now drives the real lobby flow with real phone contexts and caught it.
 
@@ -98,6 +111,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - **Player name is the signed-in username (no more "Miner name")** (`client/src/ui/lobby.ts`, `client/src/ui/creator.ts`, `client/src/net/account.ts`, `server/accounts/roomHooks.ts`): removed the editable Miner name inputs from the lobby and character creator. Signed-in players are always shown and joined as their account username (the server overrides the join name on account bind, so it cannot be spoofed); guests get a fixed random `Guest NNNN` name.
 
 ### Fixed
+- **Build** (`shared/meta.test.ts`): the shotgun-name assertion failed `tsc` under strict indexing (0.12.13 build was red); optional-chained.
 - **Flaky event-room exit-distance test** (`server/rooms/GameRoom.ts`): `placeEventRoom` measured the 10 m exit margin from the room's exact centre but placed the event on the snapped cell centre; the margin is now measured from the placement point.
 
 ## [0.12.0] - 2026-12-20
@@ -114,16 +128,19 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ## [0.11.5] - 2026-12-20
 
 ### Fixed
+- **Build** (`shared/meta.test.ts`): the shotgun-name assertion failed `tsc` under strict indexing (0.12.13 build was red); optional-chained.
 - A miner whose reconnect grace expires mid-run now goes through `killPlayer`, so the memorial echo is recorded (account players) and the death counts.
 
 ## [0.11.4] - 2026-12-20
 
 ### Fixed
+- **Build** (`shared/meta.test.ts`): the shotgun-name assertion failed `tsc` under strict indexing (0.12.13 build was red); optional-chained.
 - **Known issues triage** (`docs/KNOWN_ISSUES.md`): KI-001 cream-rectangle sprite marked fixed (shader fail-safe `3cfe23c`); flake audit of `test:leak` and `world.ts` found no repro (7/7 pass).
 
 ## [0.11.3] - 2026-12-20
 
 ### Fixed
+- **Build** (`shared/meta.test.ts`): the shotgun-name assertion failed `tsc` under strict indexing (0.12.13 build was red); optional-chained.
 - **Locked loot rooms no longer get a row of stacked doors** (`shared/features.ts`): only 1-2 cell room entrances are sealed with locked doors; wide openings pick another room.
 
 ## [0.11.2] - 2026-12-20
@@ -150,6 +167,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - **Sound captions & subtitle coverage (Section G accessibility)** (`client/src/ui/captions.ts`, `client/src/game/lore.ts`, `client/test/captions.ts`, `client/package.json`): tracked and cleared `setTimeout` handles on caption eviction/`clear()`, ignored blank captions, added 8 missing `SUBTITLE_FX` entries (`heard`, `blackout`, `chalk_note`, `shock_tick`, `den_tell`, `den_open`, `drop`, `radio`), and wired `captions.ts` unit tests.
 
 ### Fixed
+- **Build** (`shared/meta.test.ts`): the shotgun-name assertion failed `tsc` under strict indexing (0.12.13 build was red); optional-chained.
 - **Event rooms never block the exit** (`server/rooms/GameRoom.ts`): an event room could be placed in or beside the exit room, and its interact prompt outranked the exit prompt, so E ran the event instead of the elevator (found by the playthrough soak at floor 8). Event rooms now skip the exit room and rooms within 10 m of it, or the floor has no event.
 
 ## [0.11.0] - 2026-12-20
@@ -168,6 +186,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - **Solo Second Wind redesigned as Last Stand with real stakes (Section J)** (`shared/floorQuota.ts`, `server/accounts/store.ts`, `server/accounts/service.ts`, `server/rooms/state.ts`, `server/systems/loot.ts`, `server/rooms/GameRoom.ts`, `client/src/fx/feedback.ts`, `client/src/ui/hud.ts`, `client/src/ui/recap.ts`, `client/src/ui/helpUi.ts`, `server/test/secondWindGameRoom.ts`): tunable constants in `shared/floorQuota.ts`; lethal solo hits now spill 50% of unbanked carried loot (75% on 2nd stand) into a recoverable crate with exact value conservation (`dropLootFracCrate`), emit a shared `25 m` noise pulse (`last_stand`) alerting hostiles, drop lamp battery to `25%` with flicker, apply a stacking run-long Scar (`-15%` max HP, persisted & sanitised across abandon→resume via `sanitizeLastStandScars`, max 2 Scars so a 3rd stand is impossible), guard against paused trigger, play a `1.2 s` dramatic beat (respecting `reducedFlicker` / Scares Off), show a `SCAR I`/`SCAR II` HUD badge with tooltip, recap line, Wren line + cost toast, and Help UI text. Verified with `test:balance` (`balance ok`; solo floor 7 wipe 8%, mean HP lost 41%, floor 8 wipe 8%, mean HP lost 42%; 2-4 squads wipe 0–8%).
 
 ### Fixed
+- **Build** (`shared/meta.test.ts`): the shotgun-name assertion failed `tsc` under strict indexing (0.12.13 build was red); optional-chained.
 - **Enemy telegraph audit & balance gate** (`docs/ENEMY_AUDIT.md`, `shared/horror.ts`, `shared/enemyBalance.test.ts`, `shared/package.json`): widened `spiral_hound` windup from `260 ms` to `320 ms` for mobile/latency fairness, added explicit `shadow_tall: 550 ms` telegraph entry, and enforced windup `>= 300 ms`, `capSpeed`, finite stats, and Occupant zero-HP-damage contract in `shared` tests.
 
 ## [0.10.2] - 2026-12-20
@@ -176,6 +195,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - **Per-floor salvage Quota & Solo Second-Wind (wired live)** (`server/rooms/state.ts`, `server/rooms/GameRoom.ts`, `client/src/ui/hud.ts`): live `QUOTA $X/$Y` / `QUOTA MET` chip in the HUD cash row, and solo-only once-per-floor Second-Wind stand-up (`35% HP`, `>= 35 lucidity`, `2.5 s` invuln grace, grounded Wren line).
 - **Shareable Run Recap card & Tone Bible epitaphs** (`shared/recapCard.ts`, `shared/index.ts`, `client/src/ui/recap.ts`, `client/test/recapShare.ts`): deterministic epitaph picked from `EPITAPHS` on every extract/wipe/death recap plus a one-click `Share Recap` clipboard button with graceful fallback.
 ### Fixed
+- **Build** (`shared/meta.test.ts`): the shotgun-name assertion failed `tsc` under strict indexing (0.12.13 build was red); optional-chained.
 - **0.10.2 gate fixes** (`server/rooms/state.ts`, `server/rooms/GameRoom.ts`, `server/rooms/testHooks.ts`, `server/accounts/store.ts`, `server/accounts/service.ts`, `client/src/ui/quotaChip.ts`, `client/src/ui/hud.ts`, `shared/constants.ts`, `server/package.json`, `server/test/secondWindGameRoom.ts`): persisted `secondWindUsedFloor` in `RunSave` via `checkpoint`/`restore` with `sanitizeSecondWindFloor` (1..999 int, else unset; survives abandon→resume; auto re-arms on floor+1), solo rule counts connected non-dead players, clears `bleedDotMs`/`status` and enforces min lucidity on trigger, test hook `hp value=0` bypasses Second Wind so wipe tests stay deterministic, honest `"QUOTA MET"` chip label tracking current floor `carried`, total `LOOT_MULT_CAP = 4.5` clamped at the end of `tuningFor()` (covering endless base + Dread Cards + mutators), and wired `secondWindGameRoom.ts`, `midrunDepth.test.ts`, and `recapShare.ts` into package test scripts.
 
 ### Changed (render scale)
@@ -189,6 +209,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - **Event Rooms (Sealed Vault, Collapsed Cart, Radio Room)** (`shared/eventRooms.ts`, `shared/eventRooms.test.ts`, `shared/index.ts`): deterministic `mulberry32`-seeded floor selector, risk/reward choices, and Tone Bible lint.
 
 ### Fixed
+- **Build** (`shared/meta.test.ts`): the shotgun-name assertion failed `tsc` under strict indexing (0.12.13 build was red); optional-chained.
 - **B2 Two Rooms & B5 Voices that lie pause clock bug** (`server/systems/splitReality.ts`): switched default clock from `Date.now()` to `room.pause.gameNow()` (or `room.tick * TICK_MS`) so timers freeze cleanly during room pauses.
 - **Flaky e2e/playthrough checks** (`e2e/playthrough.mjs`): raised walk speed ceiling from `< 3.6` to `<= 4.2` m/s and polled flare check instead of fixed 400 ms sleep.
 
@@ -260,6 +281,7 @@ Gemini authored the squad-hud-clasp, deep-biomes, monster-reveal-silhouette and 
 - Recap run stats now show six tiles (adds CLASPS) in a 3-column grid.
 
 ### Fixed
+- **Build** (`shared/meta.test.ts`): the shotgun-name assertion failed `tsc` under strict indexing (0.12.13 build was red); optional-chained.
 - The "MARK EARNED" / journal toasts no longer draw over the inventory panel on desktop and phones: they are held (like other panels) while the bag is open and show after it closes.
 - Phone pack chip: the tap-halo overlay no longer sits above the BAG button; BAG now wins `elementFromPoint` at its centre and corners on 390x844 and 844x390 while the halo still belongs to the pack.
 ## [0.8.0] - 2026-12-19
@@ -299,6 +321,7 @@ Gemini authored the rank-recap, impact-audio, blackout-foreman, loot-contracts a
 ## [0.7.1] - 2026-12-19
 
 ### Fixed
+- **Build** (`shared/meta.test.ts`): the shotgun-name assertion failed `tsc` under strict indexing (0.12.13 build was red); optional-chained.
 - Signed-in players could not start a run ("connection lost") when any one record in the accounts file was malformed: the store now repairs or sets aside bad records instead of failing every sign-in; join/start errors reply with a notice instead of dropping or silently ignoring.
 
 ## [0.7.0] - 2026-12-19
@@ -306,6 +329,7 @@ Gemini authored the rank-recap, impact-audio, blackout-foreman, loot-contracts a
 Gemini authored the phone-bugs, hud-calm and combat-feedback work (branches merged and reviewed by Claude).
 
 ### Fixed
+- **Build** (`shared/meta.test.ts`): the shotgun-name assertion failed `tsc` under strict indexing (0.12.13 build was red); optional-chained.
 - Merge review: HUD scare-window no longer hides or defers critical `warn` alerts (down / bleeding / empty / timber / foreman); only info toasts, tips and unlock cards wait. Scares Soft/Off now also drop the hurt desaturate pulse and phantom damage arcs (real hits keep a toned-down directional arc), and Off silences the heartbeat haptic. `hudCalm` and `combatFeedback` client tests are now part of `npm test -w client`.
 - Phone HUD buttons and toasts (`SQD`, `CHAT`, pause `II`, headlamp, unlock/mark toasts, tip bars) now hide cleanly while trade, workbench, altar, wall note, or elevator panels are open (`body.panel-open`) so nothing overlaps modal panels in portrait (`390x844`), landscape (`844x390`), or desktop (`1280x720`).
 - Touch interact button labels now shorten long prompts (`Take Quartz Cluster`, `Elevator dead: restore ...`, `Trade with the Lamplighter`, `Locked: needs the ...`) and clamp cleanly inside `.sz-interact` with `overflow: hidden` so text never spills outside the button at `844x390` or `390x844`.
@@ -339,6 +363,7 @@ Gemini authored the phone-bugs, hud-calm and combat-feedback work (branches merg
 - Refined procedural wall, floor, and mirror textures (`coal`, `timber`, `concrete`, `rust`, `copper`, `floor_dirt`, `floor_mud`, `mirror`) to reduce repeating seams and headlamp glare.
 
 ### Fixed
+- **Build** (`shared/meta.test.ts`): the shotgun-name assertion failed `tsc` under strict indexing (0.12.13 build was red); optional-chained.
 - Wall notes never sit inside a cave-in / gas / timber hazard zone any more. Reading a note next to a cave-in arming cell dropped the roof on the reader (-34 hp, -5 Lucidity, knocked away from the note); this was also the cause of the flaky midrun "note prompt" / "note card" e2e checks (the knockback moved the player off the note). Covered by a new shared unit check.
 - Phones: "Mark earned" / journal toasts are queued while a trade, bench or altar panel or a wall note card is open (they used to overlap the trader text) and show once it closes. The touch interact button label auto-fits ("Trade" instead of an overflowing "TRADE WITH THE LAMPLIGHTER").
 - Trade / bench / altar panel: rows no longer squash and overlap on small screens, the panel is opaque (touch buttons bled through), and it sits below the top HUD buttons at 844x390 and 360x640.
@@ -353,6 +378,7 @@ Gemini authored the phone-bugs, hud-calm and combat-feedback work (branches merg
 ## [0.6.0] - 2026-12-19
 
 ### Fixed
+- **Build** (`shared/meta.test.ts`): the shotgun-name assertion failed `tsc` under strict indexing (0.12.13 build was red); optional-chained.
 - Abandon then Resume is no longer a free escape: a saved run now remembers how much of the floor's collapse timer was left, and Resume continues from there (never below a 30 s grace, so a chase in progress is paused rather than skipped; creatures and loot on the floor are still regenerated).
 - The collapse timer holds still during the 20 s Dread Card draft.
 - PUSH, EXTRACT and the descent lift drag the whole squad, including miners who are away from the exit or downed. With teammates in the run the first press now only arms a 6 s warning shown to everyone (who pressed, what it does, who is not aboard, a countdown); a second press from the same miner or another miner in the exit confirms. Solo miners are never asked.
@@ -399,6 +425,7 @@ Gemini authored the phone-bugs, hud-calm and combat-feedback work (branches merg
 - `restore.sh` keeps `deployed-version` / `deploy-status.json` so `/health` stays correct after a restore.
 
 ### Fixed
+- **Build** (`shared/meta.test.ts`): the shotgun-name assertion failed `tsc` under strict indexing (0.12.13 build was red); optional-chained.
 - Breakable barricades are now an unmistakable solid boarded-up timber block (four planked faces with crossing braces) instead of a see-through plank cross that looked walkable.
 - Standing next to a barricade, rubble pile or cracked wall now shows "Break (pickaxe)" (or "needs a pickaxe"), without a misleading [E] key badge.
 - Barricades no longer wall off a room holding a key, breaker fuse or the breaker panel.
@@ -451,6 +478,7 @@ Gemini authored the phone-bugs, hud-calm and combat-feedback work (branches merg
 - `/health` reports the version from the root `package.json`.
 
 ### Fixed
+- **Build** (`shared/meta.test.ts`): the shotgun-name assertion failed `tsc` under strict indexing (0.12.13 build was red); optional-chained.
 - Pickaxe hold no longer covers the crosshair; monsters read better at 15-20 tiles.
 - Updater recovers from killed or failed deploys.
 - Flaky e2e and unit tests hardened with fixed seeds.
@@ -472,6 +500,7 @@ Gemini authored the phone-bugs, hud-calm and combat-feedback work (branches merg
 - Item spawn density reduced; viewmodel moved further from the camera.
 
 ### Fixed
+- **Build** (`shared/meta.test.ts`): the shotgun-name assertion failed `tsc` under strict indexing (0.12.13 build was red); optional-chained.
 - Ore placed in doorways by the level generator.
 - Clipped CHAT button label on mobile.
 

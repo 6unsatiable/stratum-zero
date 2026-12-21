@@ -276,6 +276,8 @@ export class Game {
       solo: () => this.startRoom(randCode(6, "S"), true),
       resume: () => { if (this.roomCode) this.net.send({ t: "start", resume: true }); else this.startRoom(randCode(6, "S"), true, false, true); },
       logout: () => void this.logout(),
+      saveProgress: () => void this.saveGuestProgress(),
+      canSaveProgress: () => !account.loggedIn && this.net.guestKey !== "",
       create: () => this.startRoom(randCode(5), false, this.social.createPublic),
       join: (code) => this.startRoom(code, false),
       start: () => this.net.startRun({ mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators() }),
