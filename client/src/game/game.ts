@@ -257,11 +257,11 @@ export class Game {
     this.plock = new PointerLock(canvas, this.input, () => this.wantsLock(), (show) => this.lockHint.classList.toggle("hidden", !show), !isMobileDevice);
     (window as unknown as { __plock?: PointerLock }).__plock = this.plock;
     this.audio.attachUnlock();
-    if (voiceFlagOn()) { // proximity voice prototype: V starts it (needs the mic prompt, so a key press), then toggles mute
+    if (voiceFlagOn()) { // proximity voice prototype: H starts it (needs the mic prompt, so a key press), then toggles mute
       this.voice = new ProximityVoice((m) => this.net.send(m), () => this.audio.ctx);
       window.addEventListener("keydown", (e) => {
-        if (e.code !== "KeyV" || e.repeat || !this.voice || (e.target as HTMLElement | null)?.closest?.("input,textarea")) return;
-        if (!this.voice.active) void this.voice.start(this.selfId, this.lobbyPlayers.map((p) => p.id)).then((ok) => this.hud.notice(ok ? "Voice on. V mutes." : "Microphone unavailable", ok ? "good" : "warn"));
+        if (e.code !== "KeyH" || e.repeat || !this.voice || (e.target as HTMLElement | null)?.closest?.("input,textarea")) return;
+        if (!this.voice.active) void this.startVoice();
         else { this.voice.setMuted(!this.voice.muted); this.hud.notice(this.voice.muted ? "Mic muted" : "Mic live", "info"); }
       });
     }
@@ -742,7 +742,7 @@ export class Game {
   private dropRoomPause() { this.roomPause = null; this.pausedSince = 0; this.pauseReq = false; this.pause.setRoom(null); }
 
   private onLobby(m: Extract<ServerMsg, { t: "lobby" }>) {
-    this.voice?.syncPeers(m.players.map((p) => p.id));
+    this.voice?.syncPeers(m.players.map((p) => p.id)); this.refreshVoicePanel();
     this.hostId = m.hostId; this.lobbyPlayers = m.players; this.lobbyPhase = m.phase; this.roomPublic = !!m.public; this.lobbyMutators = m.mutators;
     this.tracker.setNames(new Map(m.players.map((p) => [p.id, p.name] as [string, string])));
     this.shell.screens.setProgress(0.8);
@@ -1471,6 +1471,7 @@ export class Game {
       this.runEnd.show({ kind: "died", floor: this.floor, earned: 0, banked: self.banked, carried: self.carried, stash: meta.data.cash, summary: this.tracker.summary("dead") }, false);
       this.updateBlocking();
     }
+    if (this.voice?.active) this.voice.pollLevel(performance.now(), (level) => { if (state === "alive") this.net.send({ t: "voice_level", level }); });
     if (this.voice?.active && self) this.voice.update({ x: px, z: pz, yaw: this.yaw, lucidity: self.lucidity }, this.interpP.sample().map((p) => ({ id: p.id, x: p.pos[0], z: p.pos[2] })));
     this.shell.frame(dt, { self, state, rtt: this.net.rtt, status: this.net.status, stale: this.roomPause ? 0 : this.tracker.snapAge(), tracker: this.tracker, floor: this.floor, spectatorName: this.spectateName, mode: this.mode });
   }
@@ -1586,6 +1587,32 @@ export class Game {
     void s;
   }
   private voice: ProximityVoice | null = null;
+  private voicePanel: HTMLDivElement | null = null;
+  /** Voice prototype entry point (key H; also called by e2e/voice.mjs): mic prompt, connections to the room, mute panel. */
+  async startVoice(): Promise<boolean> {
+    if (!this.voice) return false;
+    const ok = await this.voice.start(this.selfId, this.lobbyPlayers.map((p) => p.id));
+    this.hud.notice(ok ? "Voice on. H mutes your mic." : "Microphone unavailable", ok ? "good" : "warn");
+    if (ok) this.refreshVoicePanel();
+    return ok;
+  }
+  /** Voice prototype: one button per other player to silence just them (local only). */
+  private refreshVoicePanel() {
+    const v = this.voice; if (!v?.active) return;
+    if (!this.voicePanel) {
+      const d = document.createElement("div"); d.id = "voice-panel";
+      d.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:9999;display:flex;gap:6px;flex-wrap:wrap;font:12px monospace;pointer-events:auto";
+      (document.getElementById("ui") ?? document.body).appendChild(d); this.voicePanel = d;
+    }
+    const d = this.voicePanel; d.textContent = "";
+    for (const p of this.lobbyPlayers) {
+      if (p.id === this.selfId) continue;
+      const b = document.createElement("button"); b.className = "btn small"; b.dataset.peer = p.id;
+      const paint = () => { b.textContent = `${p.name}: ${v.isPeerMuted(p.id) ? "muted" : "voice"}`; };
+      b.addEventListener("click", () => { v.setPeerMuted(p.id, !v.isPeerMuted(p.id)); paint(); });
+      paint(); d.appendChild(b);
+    }
+  }
   private spectateName: string | undefined;
   private spectateId: string | undefined;
   private snapIds = new Set<string>();

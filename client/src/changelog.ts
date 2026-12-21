@@ -29,7 +29,8 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Changed",
         "items": [
-          "**Lobby declutter** (client/src/ui/lobby.ts): rank, orders, camp wings and memorial wall moved into a closed \"More\" drawer."
+          "**Lobby declutter** (client/src/ui/lobby.ts): rank, orders, camp wings and memorial wall moved into a closed \"More\" drawer.",
+          "**Voice prototype** (still flagged off): press H to start voice and to mute your mic; per-player mute buttons; talking is noise enemies hear (quiet speech about 6 m, shouting about 24 m; the dead make none); offers lost because the other side had not started yet are re-sent. npm run test:e2e:voice runs two fake-mic browsers and checks sound arrival, distance falloff and mute."
         ]
       }
     ]

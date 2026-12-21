@@ -27,7 +27,7 @@ import { EnemyManager } from "../systems/enemyAI";
 import { handleInventoryMsg } from "../systems/inventory";
 import { placeMemorialEchoes } from "../systems/echoes";
 import { bankCarried, dropCrate, dropItem, dropLootFracCrate, pickupLocked, extractPayout, populateFloor, promptForItem, tryPickup, PICKUP_RANGE } from "../systems/loot";
-import { cancelChannel, handleAction, startHandRevive, updateStatus } from "../systems/combat";
+import { cancelChannel, handleAction, noteNoise, startHandRevive, updateStatus } from "../systems/combat";
 import { LucidityManager } from "../systems/lucidity";
 import { SplitReality } from "../systems/splitReality";
 import { FloorState, type FeatureInteract } from "../systems/floorState";
@@ -48,7 +48,7 @@ export const MAX_PLAYERS = 4;
 /** Minimum ticks (50 ms each) between messages of a kind, per player. Not listed = only the per-socket cap applies. */
 export const MSG_GAP_TICKS: Readonly<Record<string, number>> = {
   ping: 6, set_character: 4, journal_sync: 20, buy_upgrade: 2, ready: 4, room_opts: 4, kick: 10, mute: 4,
-  card_vote: 2, return_hub: 10, start: 10, elevator: 4, set_loadout: 2,
+  card_vote: 2, return_hub: 10, voice_level: 4, start: 10, elevator: 4, set_loadout: 2,
   inv_move: 2, inv_split: 2, inv_sort: 6, // inventory screen: 10 moves/s, 3 sorts/s per player
 
 };
@@ -325,6 +325,11 @@ export class GameRoom {
         if (process.env.STRATUM_VOICE !== "1") return;
         const t = this.players.get(msg.to);
         if (t && t !== p && t.connected) this.send(t, { t: "voice_signal", from: p.id, data: msg.data });
+        return;
+      }
+      case "voice_level": { // talking is noise: quiet speech ~6 m, shouting ~24 m (the dead make none)
+        if (process.env.STRATUM_VOICE !== "1" || this.phase !== "run" || p.state !== "alive" || msg.level < 0.12) return;
+        noteNoise(this, p, 6 + msg.level * 18, "voice");
         return;
       }
       case "haunt": this.handleHaunt(p, msg.kind, msg.targetId); return;

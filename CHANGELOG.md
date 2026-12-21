@@ -8,6 +8,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ## [0.12.19] - 2026-12-21
 
 ### Changed
+<<<<<<< HEAD
 - **Darker dark** (`client/src/fx/lightTuning.ts`): biome ambient lowered so the headlamp is the main light source.
 - **Synth dread stings** (`client/src/audio/dread.ts`): blackouts, flickers, tremors, whisper storms, ambushes and mini-bosses now have their own synthesized cue.
 - **Fair ambushes** (`server/systems/enemyAI.ts`, `director.ts`): enemies spawned by a director wave cannot land a hit until they have existed for 1.5 s.
@@ -19,6 +20,9 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
 ### Changed
 - **Lobby declutter** (`client/src/ui/lobby.ts`): rank, orders, camp wings and memorial wall moved into a closed "More" drawer.
+=======
+- **Voice prototype** (still flagged off): press H to start voice and to mute your mic; per-player mute buttons; talking is noise enemies hear (quiet speech about 6 m, shouting about 24 m; the dead make none); offers lost because the other side had not started yet are re-sent. `npm run test:e2e:voice` runs two fake-mic browsers and checks sound arrival, distance falloff and mute.
+>>>>>>> origin/claude/project-thread-8t7ha3
 
 ## [0.12.18] - 2026-12-21
 
