@@ -50,7 +50,7 @@ Tell lengths follow the live `WINDUP_MS` in `shared/horror.ts`, not the brief: t
 
 ## Second versions
 
-The first 11 are being redrawn in `tools/monsters_v2.py`. Ids, clip names, clip lengths and hit sizes stay the same; the bones differ. `tools/build.py` builds the second version of a monster when there is one, else the original from `tools/monsters.py`. The original .glb files are in this folder's git history before the second versions.
+The first 11 were redrawn in `tools/monsters_v2.py`. Ids, clip names, clip lengths and hit sizes stay the same; the bones differ. `tools/build.py` builds the second version of a monster when there is one, else the original from `tools/monsters.py`. The original .glb files are in git at commit 6145270.
 
 ## Clips per monster
 
@@ -62,11 +62,11 @@ The first 11 are being redrawn in `tools/monsters_v2.py`. Ids, clip names, clip 
 | grinning_man | 2140 | 22 | idle, walk, run, tell 750, strike, stagger, death, freeze (1 frame), peek 1800, retreat |
 | spiral_hound | 1198 | 19 | idle, walk, run, tell 320, strike, stagger, death, emerge, howl |
 | alpha_spiral | 1878 | 19 | Hound set, but death is 2000 ms |
-| shadow_tall | 752 | 18 | idle, walk, tell 550, strike, stagger, death, emerge, peek 1800, retreat 1400 |
-| eye_cluster | 746 | 6 | idle, stare (same as idle), emerge 900, death 900 |
-| whisperer | 32 | none | No clips. Three mesh nodes: `mark_tally`, `mark_x`, `mark_scatter`. |
-| foreman | 1178 | 19 | idle, walk, run, tell 700, strike, stagger, roar 1200, chain 1500 |
-| occupant | 900 | 20 | idle, folded 1000, jolt 350, retreat 1400, stagger 400, emerge 900 |
+| shadow_tall | 1152 | 23 | idle, walk, tell 550, strike, stagger, death, emerge, peek 1800, retreat 1400 |
+| eye_cluster | 760 | 6 | idle, stare (same as idle), emerge 900, death 900 |
+| whisperer | 46 | none | No clips. Three mesh nodes: `mark_tally`, `mark_x`, `mark_scatter`. |
+| foreman | 2386 | 22 | idle, walk, run, tell 700, strike, stagger, roar 1200, chain 1500 |
+| occupant | 1736 | 22 | idle, folded 1000, jolt 350, retreat 1400, stagger 400, emerge 900 |
 
 ## Choices and deviations to review
 

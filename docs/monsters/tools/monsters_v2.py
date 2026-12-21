@@ -6,9 +6,9 @@ Blender coordinates: +Z up, monsters face +Y (exports as glTF -Z), right side (_
 import math
 from mathutils import Vector, Matrix, Quaternion
 from sz_lib import (Model, Pose, sm, hrand, step, lunge, decay_shake, cyc,
-                    INK, CHAR, GREY, LGREY, CHALK, WHITE, BLACK, AMBER2)
+                    INK, CHAR, GREY, LGREY, CHALK, WHITE, BLACK, AMBER, AMBER2, mix, build_static)
 from monsters import flick
-from monsters_roster import ground, ik2, plant, prism, world
+from monsters_roster import ground, ik2, plant, prism, set_rot, world
 
 REGISTRY = {}
 
@@ -906,3 +906,582 @@ def spiral_hound():
 @monster('alpha_spiral')
 def alpha_spiral():
     return _hound(Model('alpha_spiral', S=1.4), True, 2000)
+
+
+def biped(m, foot, pole=(0.3, 1, 0.1)):
+    """Planted feet for a model with thigh/shin/foot bones: feet(p, right offset, left offset, right pitch, left pitch)."""
+    F = Vector(foot)
+
+    def feet(p, r=(0, 0, 0), l=(0, 0, 0), pr=0, pl=0):
+        for sd, s, o, pt in (('_R', 1, r, pr), ('_L', -1, l, pl)):
+            w = Vector((s * F.x, F.y, F.z))
+            plant(p, m, 'thigh' + sd, 'shin' + sd, 'foot' + sd, w * m.S, (w + Vector((s * o[0], o[1], o[2]))) * m.S, (s * pole[0], pole[1], pole[2]), tilt(pt))
+        return p
+    return feet
+
+
+# =================================================================== SHADOW
+@monster('shadow_tall')
+def shadow_tall():
+    """A person-shaped hole. Nothing on it but two eyes, and they stay where they are while the rest moves."""
+    m = Model('shadow_tall')
+    m.bone('hips', (0, -0.02, 1.26))
+    m.bone('spine', (0, -0.04, 1.5), 'hips')
+    m.bone('chest', (0, -0.06, 1.8), 'spine')
+    m.bone('neck', (0, -0.02, 2.16), 'chest')
+    m.bone('head', (0, 0.08, 2.4), 'neck')
+    m.bone('eye_L', (-0.036, 0.17, 2.55), 'head')
+    m.bone('eye_R', (0.036, 0.17, 2.55), 'head')
+    m.bone('fray', (0, -0.1, 2.0), 'chest')
+    m.bones_m('upperarm', (0.2, -0.04, 2.08), 'chest')
+    m.bones_m('forearm', (0.33, -0.12, 1.36), 'upperarm')
+    m.bones_m('hand', (0.38, 0.02, 0.68), 'forearm')
+    m.bones_m('fingers', (0.4, 0.05, 0.5), 'hand')
+    m.bones_m('thigh', (0.08, -0.02, 1.24), 'hips')
+    m.bones_m('shin', (0.11, 0.12, 0.66), 'thigh')
+    m.bones_m('foot', (0.1, -0.04, 0.07), 'shin')
+
+    def tb(p):
+        return 'hips' if p.z < 1.36 else ('spine' if p.z < 1.62 else 'chest')
+    m.loft([((0, -0.02, 1.16), 0.1, 0.07), ((0, -0.02, 1.3), 0.115, 0.08), ((0, -0.05, 1.5), 0.085, 0.07), ((0, -0.07, 1.8), 0.14, 0.095),
+            ((0, -0.06, 2.0), 0.2, 0.1), ((0, -0.05, 2.1), 0.2, 0.085), ((0, -0.03, 2.17), 0.07, 0.055)], INK, tb, sides=10)
+    m.tube([(0, -0.03, 2.12), (0, 0.0, 2.28), (0, 0.07, 2.42)], [0.048, 0.034, 0.036], INK, ['neck', 'neck', 'head'], sides=6)
+    m.loft([((0, 0.09, 2.33), 0.03, 0.035), ((0, 0.09, 2.39), 0.062, 0.07), ((0, 0.08, 2.5), 0.088, 0.1), ((0, 0.07, 2.6), 0.09, 0.105), ((0, 0.06, 2.67), 0.06, 0.07), ((0, 0.06, 2.7), 0.02, 0.025)],
+           INK, 'head', sides=10, phase=math.pi / 2)
+    for s, sd in ((1, '_R'), (-1, '_L')):
+        m.ell((s * 0.036, 0.176, 2.545), (0.0175, 0.012, 0.0135), WHITE, 'eye' + sd, seg=6, rings=3, eye=1.0)
+        m.tube([(s * 0.17, -0.05, 2.09), (s * 0.24, -0.06, 1.95), (s * 0.33, -0.12, 1.36)], [0.05, 0.038, 0.026], INK, 'upperarm' + sd, sides=6)
+        m.spike((s * 0.33, -0.11, 1.37), (s * 0.35, -0.24, 1.42), 0.026, INK, 'forearm' + sd, sides=4)
+        m.tube([(s * 0.33, -0.12, 1.36), (s * 0.36, -0.06, 1.05), (s * 0.38, 0.02, 0.68)], [0.028, 0.03, 0.02], INK, 'forearm' + sd, sides=6)
+        m.ell((s * 0.39, 0.035, 0.6), (0.026, 0.045, 0.1), INK, 'hand' + sd, seg=6, rings=3)
+        for f in range(5):                                # five fingers, the last joint longer than the rest of the hand
+            o = (f - 2) * 0.034
+            a = Vector((s * 0.395, 0.04 + o * 0.7, 0.53))
+            b = a + Vector((s * 0.02, o * 0.9 + 0.01, -0.13 - 0.01 * (2 - abs(f - 2))))
+            m.tube([a, b], [0.013, 0.012], INK, 'hand' + sd, sides=3)
+            m.tube([b, b + Vector((-s * 0.005, o * 0.5 + 0.03, -0.12)), b + Vector((-s * 0.05, o * 0.4 + 0.07, -0.25 - 0.02 * hrand(f, 3)))], [0.012, 0.009, 0.002], INK, 'fingers' + sd, sides=3)
+        m.tube([(s * 0.07, -0.02, 1.26), (s * 0.095, 0.03, 0.98), (s * 0.11, 0.12, 0.66)], [0.055, 0.044, 0.03], INK, 'thigh' + sd, sides=6)
+        m.tube([(s * 0.11, 0.12, 0.66), (s * 0.11, 0.03, 0.4), (s * 0.1, -0.04, 0.07)], [0.031, 0.034, 0.02], INK, 'shin' + sd, sides=6)
+        m.tube([(s * 0.1, -0.08, 0.05), (s * 0.1, 0.04, 0.045), (s * 0.115, 0.19, 0.012)], [0.025, 0.03, 0.01], INK, 'foot' + sd, sides=4)
+    # a thin lit edge down one side only, so the outline shows against the dark
+    for pts, bn in (([(-0.2, -0.05, 2.12), (-0.262, -0.07, 1.95), (-0.35, -0.13, 1.4)], 'upperarm_L'), ([(-0.36, -0.12, 1.32), (-0.392, -0.06, 1.05), (-0.402, 0.02, 0.7)], 'forearm_L'),
+                    ([(-0.05, 0.08, 2.67), (-0.09, 0.08, 2.58), (-0.088, 0.09, 2.48), (-0.05, 0.1, 2.36)], 'head'), ([(-0.12, -0.02, 1.26), (-0.142, 0.03, 0.98), (-0.142, 0.12, 0.68)], 'thigh_L'),
+                    ([(-0.142, 0.12, 0.64), (-0.146, 0.03, 0.4), (-0.12, -0.04, 0.1)], 'shin_L')):
+        m.tube(pts, [0.003] + [0.006] * (len(pts) - 2) + [0.002], GREY, bn, sides=3)
+    for k in range(12):                                   # the outline comes away in threads
+        s = 1 if k % 2 else -1
+        z = 1.72 + 0.07 * (k // 2)
+        b = Vector((s * (0.1 + 0.018 * (k // 2)), -0.12, z))
+        m.tube([b, b + Vector((s * 0.05, -0.1, 0.05 * hrand(k, 2))), b + Vector((s * (0.09 + 0.05 * hrand(k, 4)), -0.22, 0.12 + 0.1 * hrand(k, 5)))], [0.016, 0.01, 0.002], INK if k % 3 else CHAR, 'fray', sides=3)
+    feet = biped(m, (0.1, -0.04, 0.07))
+
+    def static(p, u, ms, amp=5):
+        k = step(u, ms, 15) if u < 1 else 0
+        return p.r('fray', x=amp * hrand(k, 2), y=amp * hrand(k, 3), z=amp * hrand(k, 4)) if k else p
+
+    def idle(u):
+        """Stands. The head leans over a beat late, too far, and is upright again between two frames."""
+        e = sm((u - 0.2) / 0.45) if u < 0.8 else 0.0
+        p = static(Pose(), u, 1800).l('hips', z=-0.02).r('spine', x=-3).r('chest', x=-4 + 0.8 * cyc(u)).r('neck', y=10 * e).r('head', x=6, y=27 * e)
+        for i, sd in enumerate(('_R', '_L')):
+            p.r('fingers' + sd, x=14 * max(0.0, cyc(u, 1, 0.1 + 0.35 * i)))
+        return feet(p)
+
+    def walk(u):
+        """Long slow steps with nothing above the hips moving at all."""
+        s = cyc(u)
+        p = static(Pose(), u, 1200).l('hips', z=-0.09).r('hips', z=-5 * s).r('spine', x=-6, z=5 * s).r('chest', x=-6).r('neck', x=-6).r('head', x=16)
+        p.rm('upperarm', x=6).rm('forearm', x=4).rm('fingers', x=10)
+
+        def st(ph):
+            y, z = swing(u, ph, 0.6, 0.72, 0.1)
+            return (-0.03, y + 0.03, z), -26 * z / 0.1
+        (r, pr), (l, pl) = st(0.0), st(0.5)
+        return feet(p, r, l, pr, pl)
+
+    def stretched(p, e, u=1.0):
+        """Wind-up pose: taller, narrower, hands folding up in front with the fingers open."""
+        f = (1 if int(u * 11) % 2 else -1) * (u < 1)
+        p.l('hips', z=0.02 * e).l('spine', z=0.05 * e).l('chest', z=0.06 * e).l('neck', z=0.05 * e).l('head', z=0.12 * e).r('chest', x=5 * e, y=1.2 * f * e)
+        p.r('head', x=-10 * e, y=(16 + 2 * f) * e)
+        p.rm('upperarm', x=30 * e, y=9 * e).rm('forearm', x=128 * e).rm('hand', x=-6 * e + 5 * f * e).rm('fingers', x=-34 * e)
+        return p
+
+    def tell(u):
+        return feet(static(stretched(Pose(), sm(u / 0.7), u), u, 550, 14))
+
+    def strike(u):
+        """Folds over you from above, both hands at once."""
+        hit, back = sm(u / 0.4), sm((u - 0.5) / 0.5)
+        k = hit * (1 - back)
+        p = stretched(Pose(), 1 - hit)
+        p.l('hips', y=0.4 * k, z=-0.12 * k).r('spine', x=-26 * k).r('chest', x=-20 * k).l('neck', z=0.06 * k).l('head', z=0.08 * k).r('head', x=38 * k)
+        p.rm('upperarm', x=104 * k, y=-4 * k).rm('forearm', x=14 * k).rm('hand', x=-8 * k).rm('fingers', x=-22 * k)
+        return feet(p, (0, 0.5 * k, 0), (0, -0.1 * k, 0), 0, -24 * k)
+
+    def stagger(u):
+        d, e = decay_shake(u), (1 - u) ** 1.4 * sm(u / 0.12)
+        p = static(Pose(), u, 450, 16).l('hips', y=-0.14 * e, z=-0.1 * e).r('hips', y=8 * d).r('spine', x=18 * e, y=-12 * d).r('chest', x=14 * e, y=-14 * d)
+        p.r('neck', y=30 * d).r('head', y=34 * d, x=14 * e).rm('upperarm', x=26 * e, y=-20 * e).rm('forearm', x=30 * e)
+        return feet(p, (0, -0.2 * e, 0.04 * e))
+
+    def death(u):
+        """Goes straight down into the floor of its own shadow, knees, hands, then the eyes."""
+        a, b = sm(u / 0.55), sm((u - 0.4) / 0.6)
+        p = static(Pose(), u, 900, 16 * (1 - b)).l('hips', z=-0.84 * a - 0.18 * b, y=-0.1 * a).r('spine', x=-26 * a - 34 * b).r('chest', x=-20 * a - 22 * b)
+        p.r('neck', x=-10 * a).r('head', x=34 * a + 14 * b, y=40 * b).rm('upperarm', x=40 * a).rm('forearm', x=30 * a)
+        for sd, s in (('_R', 1), ('_L', -1)):              # palms flat, elbows left standing higher than the back
+            q = plant(Pose(p), m, 'upperarm' + sd, 'forearm' + sd, 'hand' + sd, Vector((s * 0.38, 0.02, 0.68)), Vector((s * 0.5, 0.5 + 0.12 * s, 0.07)), (s, -0.4, 1), tilt(84))
+            for n in ('upperarm', 'forearm', 'hand'):
+                p[n + sd] = [lerp(v, w, b) for v, w in zip(p.get(n + sd, (0,) * 6), q[n + sd])]
+        return feet(p, (0.24 * a, 0.0, 0), (0.24 * a, 0.0, 0))
+
+    def emerge(u):
+        """The eyes come up first and wait. Then all of it."""
+        e = 0.13 * sm(u / 0.22) + 0.87 * sm((u - 0.42) / 0.5)
+        w = 1 - e
+        p = static(Pose(), u, 900, 10).l('hips', z=-2.78 * w).r('head', x=14 * w, y=-22 * math.sin(math.pi * e)).rm('upperarm', y=8 * w)
+        return p
+
+    def peek(u):
+        """Leans out from the waist, much further than it should, and the head comes level."""
+        e = sm(u / 0.35) * (1 - sm((u - 0.8) / 0.12))
+        p = static(Pose(), u, 1800).l('hips', x=-0.12 * e, z=-0.03).r('hips', y=-9 * e).r('spine', y=-17 * e).r('chest', y=-15 * e).r('neck', y=-6 * e)
+        p.r('head', y=(24 + 40 * sm((u - 0.42) / 0.2) * (1 - sm((u - 0.72) / 0.08))) * e)
+        p.r('upperarm_L', y=36 * e, x=8 * e).r('forearm_L', x=70 * e).r('fingers_L', x=26 * e)
+        return feet(p)
+
+    def retreat(u):
+        """Backs away sinking, still facing you, arms trailing in front."""
+        e = sm(u)
+        p = static(Pose(), u, 1400, 9).l('hips', y=-0.3 * e, z=-0.62 * e).r('spine', x=-16 * e).r('chest', x=-14 * e).r('head', x=30 * e).rm('upperarm', x=44 * e).rm('forearm', x=12 * e)
+        return feet(p, (0.1 * e, -0.26 * e, 0), (0.1 * e, -0.34 * e, 0))
+
+    m.clip('idle', 1800, ground(m, idle))
+    m.clip('walk', 1200, ground(m, walk))
+    m.clip('tell', 550, ground(m, tell))
+    m.clip('strike', 200, ground(m, strike))
+    m.clip('stagger', 450, ground(m, stagger))
+    m.clip('death', 900, ground(m, death))
+    m.clip('emerge', 900, emerge)
+    m.clip('peek', 1800, ground(m, peek))
+    m.clip('retreat', 1400, ground(m, retreat))
+    return m
+
+
+# =================================================================== EYE CLUSTER
+@monster('eye_cluster')
+def eye_cluster():
+    """Fifteen eyes in a wall. From across the room they are arranged like one very large face."""
+    m = Model('eye_cluster')
+    m.bone('mass', (0, 0.15, 1.0))
+    m.bone('eyes', (0, 0.3, 1.0), 'mass')
+    m.bone('blink_a', (0, 0.3, 1.0), 'eyes')
+    m.bone('blink_b', (0, 0.3, 1.0), 'eyes')
+    m.bone('pupils', (0, 0.34, 1.0), 'eyes')
+    for x, z, rx, rz, d in ((0.04, 1.5, 0.5, 0.42, 0.2), (-0.36, 1.18, 0.38, 0.4, 0.2), (0.38, 1.22, 0.36, 0.42, 0.2), (0, 1.1, 0.16, 0.4, 0.27),     # brow, sockets, bridge
+                            (0.02, 0.3, 0.3, 0.26, 0.22), (-0.3, 0.7, 0.2, 0.42, 0.21), (0.32, 0.68, 0.2, 0.42, 0.21), (-0.74, 0.92, 0.2, 0.3, 0.08), (0.74, 1.56, 0.26, 0.2, 0.08)):
+        m.ell((x, 0.0, z), (rx, d, rz), INK, 'mass', seg=6, rings=3)
+    m.ell((0.01, 0.07, 0.62), (0.17, 0.17, 0.33), BLACK, 'mass', seg=6, rings=3)     # the mouth, pulled far too long
+    # 8 strands of wire drawn over it: hollows under the eyes, cheeks, lips, and splits running off up the wall
+    for pts, c in (([(-0.1, 0.27, 1.24), (-0.2, 0.24, 1.0), (-0.42, 0.2, 0.96), (-0.62, 0.12, 1.12)], LGREY), ([(0.1, 0.27, 1.26), (0.18, 0.24, 1.03), (0.4, 0.2, 0.97), (0.66, 0.1, 1.16)], LGREY),
+                   ([(-0.42, 0.2, 0.9), (-0.4, 0.2, 0.66), (-0.33, 0.19, 0.4), (-0.12, 0.14, 0.1)], GREY), ([(0.43, 0.2, 0.91), (0.44, 0.2, 0.66), (0.35, 0.19, 0.38), (0.16, 0.14, 0.12)], GREY),
+                   ([(-0.02, 0.24, 0.98), (-0.13, 0.24, 0.82), (-0.18, 0.24, 0.5), (-0.07, 0.23, 0.26)], LGREY), ([(-0.02, 0.24, 0.98), (0.12, 0.24, 0.84), (0.2, 0.24, 0.52), (0.09, 0.23, 0.27)], LGREY),
+                   ([(-0.05, 0.22, 1.42), (0.03, 0.18, 1.6), (-0.06, 0.1, 1.78), (0.02, 0.03, 1.99)], GREY), ([(-0.55, 0.14, 1.4), (-0.72, 0.06, 1.52), (-0.74, 0.03, 1.7), (-0.94, 0.01, 1.84)], GREY)):
+        m.tube(pts, [0.004, 0.014, 0.013, 0.004], c, 'mass', sides=3)
+
+    def lens(x, y, z, w, h, t, d, col, bone, n=6, **a):
+        """Almond or disc facing the room: an outline, a point in front and a point behind."""
+        ca, sa = math.cos(math.radians(t)), math.sin(math.radians(t))
+        o = [(-1, 0), (-0.45, 0.8), (0.35, 1), (1, 0.1), (0.4, -0.75), (-0.4, -0.8)] if n == 6 else [(-1, 0), (0, 1), (1, 0), (0, -1)]
+        r = [m._V((x + (u * w * ca - v * h * sa), y, z + (u * w * sa + v * h * ca)), col, bone, a) for u, v in o]
+        f, b = m._V((x, y + d, z), col, bone, a), m._V((x, y - d, z), col, bone, a)
+        for q in range(n):
+            m._F([r[q], r[(q + 1) % n], f])
+            m._F([r[(q + 1) % n], r[q], b])
+    #      x      z     half-width tilt   y (front of the mass there)
+    E = [(-0.36, 1.17, 0.15, -10, 0.25), (0.37, 1.2, 0.115, 12, 0.25),                      # where a face has them; one is much too large
+         (-0.6, 1.2, 0.07, 28, 0.17), (0.6, 1.24, 0.085, -20, 0.17), (-0.14, 1.52, 0.06, 40, 0.21), (0.2, 1.58, 0.08, -8, 0.2), (-0.42, 1.55, 0.085, 14, 0.17), (0.46, 1.62, 0.05, 30, 0.13),
+         (-0.45, 0.74, 0.07, -36, 0.2), (0.44, 0.76, 0.075, 30, 0.2), (0.4, 0.5, 0.05, 12, 0.18), (-0.4, 0.45, 0.06, -16, 0.18), (0.02, 0.27, 0.07, 6, 0.245),
+         (0.03, 0.72, 0.085, 84, 0.225), (0.0, 1.06, 0.045, 80, 0.285)]                       # one looks out of the mouth
+    for k, (x, z, w, t, y) in enumerate(E):
+        g = 'eyes' if k in (0, 1, 13) else ('blink_a' if k % 2 else 'blink_b')
+        if k < 4 or k == 13:
+            lens(x, y - 0.005, z, w * 1.25, w * 0.72, t, 0.03, BLACK, 'mass')                  # socket
+        lens(x, y + 0.02, z, w, w * 0.46, t, 0.014, CHALK, g, eye=1.0)
+        r = w * (0.19 if k == 0 else 0.25)                                                     # pupils shrunk to points
+        lens(x, y + 0.036, z, r, r, 0, 0.004, BLACK, 'pupils' if g == 'eyes' else g, n=4, eye=1.0)
+
+    def idle(u):
+        """All of it holds still except the three that follow you; those jump, never glide."""
+        k = flick(u, 2000, 3)
+        p = Pose().l('mass', y=0.02 * cyc(u)).l('pupils', x=0.028 * hrand(k, 3) if k else 0, z=0.01 * hrand(k, 4) if k else 0)
+        for n, ts in (('blink_a', (0.28, 0.36)), ('blink_b', (0.7,))):
+            if any(t <= u < t + 0.04 for t in ts):
+                p.l(n, y=-0.14)
+        return p
+
+    def emerge(u):
+        """The wall swells, the large one opens, then the rest in two waves."""
+        p = Pose().l('mass', y=-0.2 * (1 - sm(u / 0.35)))
+        p.l('eyes', y=-0.2 * (1 - sm((u - 0.2) / 0.1))).l('blink_a', y=-0.2 * (1 - sm((u - 0.5) / 0.08)))
+        return p.l('blink_b', y=-0.2 * (1 - sm((u - 0.72) / 0.08))).l('pupils', x=-0.03 * (1 - sm((u - 0.86) / 0.06)))
+
+    def death(u):
+        """They shut one group after another; the large one last."""
+        p = Pose().l('blink_a', y=-0.2 * sm(u / 0.1)).l('blink_b', y=-0.2 * sm((u - 0.2) / 0.1)).l('eyes', y=-0.2 * sm((u - 0.55) / 0.12))
+        return p.l('mass', y=-0.5 * sm((u - 0.4) / 0.6))
+
+    m.clip('idle', 2000, idle)
+    m.clip('stare', 2000, idle)
+    m.clip('emerge', 900, emerge)
+    m.clip('death', 900, death)
+    return m
+
+
+# =================================================================== WHISPERER
+@monster('whisperer')
+def whisperer():
+    """Three chalk marks, scratched in by something pressing too hard. The loose one nearly makes a face."""
+    parts = []
+
+    def mark(name, strokes):
+        k = Model(name)
+        for (x0, z0), (x1, z1), w in strokes:
+            k.stroke((x0, 0.004, z0), (x1, 0.004, z1), w, CHALK, 'root', normal=(0, 1, 0))
+        parts.append((name, k))
+    t = []
+    for i in range(4):                                    # four finger-gouges, each dragged off at the bottom
+        x = -0.165 + 0.1 * i
+        t += [((x + 0.02 * hrand(i, 1), 0.47 - 0.03 * (i % 2)), (x + 0.012, 0.2), 0.026), ((x + 0.012, 0.21), (x - 0.03 - 0.012 * i, 0.03 + 0.03 * hrand(i, 2)), 0.014)]
+    mark('mark_tally', t + [((-0.25, 0.13), (0.02, 0.27), 0.03), ((0.0, 0.255), (0.25, 0.41), 0.016)])
+    mark('mark_x', [((-0.22, 0.03), (0.01, 0.26), 0.036), ((0.0, 0.25), (0.23, 0.47), 0.018), ((-0.2, 0.46), (0.02, 0.24), 0.034), ((0.01, 0.25), (0.22, 0.02), 0.016),
+                    ((-0.16, 0.02), (0.05, 0.22), 0.012), ((-0.24, 0.41), (-0.04, 0.23), 0.012)])
+    mark('mark_scatter', [((-0.12, 0.44), (-0.09, 0.27), 0.034), ((0.085, 0.42), (0.115, 0.29), 0.03),                      # eyes, dragged downward
+                          ((-0.035, 0.24), (-0.05, 0.03), 0.02), ((0.045, 0.235), (0.025, 0.0), 0.016), ((-0.045, 0.225), (0.05, 0.245), 0.014),    # a mouth open too long
+                          ((-0.24, 0.47), (-0.17, 0.12), 0.012), ((0.17, 0.48), (0.235, 0.2), 0.01)])
+
+    class R:
+        pass
+    r = R()
+    r.tris, r.bones, r.clips = build_static('monster_whisperer', parts), [], []
+    return r
+
+
+# =================================================================== FOREMAN
+@monster('foreman')
+def foreman():
+    """The mine's own weight walking: broken props through its back, arms that reach the floor, and a lamp where a face was."""
+    m = Model('foreman')
+    m.bone('hips', (0, -0.1, 1.34))
+    m.bone('spine', (0, -0.12, 1.7), 'hips')
+    m.bone('chest', (0, -0.06, 2.15), 'spine')
+    m.bone('neck', (0, 0.3, 2.62), 'chest')
+    m.bone('head', (0, 0.52, 2.62), 'neck')
+    m.bone('eyes', (0, 0.84, 2.66), 'head')
+    m.bone('jaw', (0, 0.58, 2.52), 'head')
+    m.bones_m('upperarm', (0.6, 0.08, 2.72), 'chest')
+    m.bones_m('forearm', (0.84, -0.14, 1.78), 'upperarm')
+    m.bones_m('hand', (0.78, 0.26, 0.92), 'forearm')
+    m.bone('chain_a', (0.8, 0.34, 0.72), 'hand_R')
+    m.bone('chain_b', (0.86, 0.3, 0.06), 'chain_a')
+    m.bones_m('thigh', (0.26, -0.08, 1.34), 'hips')
+    m.bones_m('shin', (0.36, 0.16, 0.76), 'thigh')
+    m.bones_m('foot', (0.34, -0.06, 0.16), 'shin')
+
+    def tb(p):
+        return 'hips' if p.z < 1.5 else ('spine' if p.z < 1.95 else 'chest')
+    m.loft([((0, -0.08, 1.2), 0.3, 0.2), ((0, -0.1, 1.4), 0.32, 0.22), ((0, -0.12, 1.7), 0.27, 0.2), ((0, -0.06, 2.1), 0.5, 0.36), ((0, 0.02, 2.5), 0.66, 0.44),
+            ((0, 0.0, 2.8), 0.6, 0.4), ((0, -0.08, 3.02), 0.34, 0.26), ((0, -0.1, 3.08), 0.12, 0.1)], INK, tb, sides=10, phase=math.pi / 2)
+    for s, sd in ((1, '_R'), (-1, '_L')):
+        for i in range(5):                                # ribs like bent rails, open at the front
+            z, w = 2.5 - 0.15 * i, (0.6, 0.58, 0.5, 0.41, 0.31)[i]
+            y = (0.47, 0.42, 0.33, 0.22, 0.12)[i]
+            m.tube([(s * w * 0.98, y - 0.38, z + 0.1), (s * w * 0.88, y - 0.12, z + 0.02), (s * w * 0.55, y + 0.03, z - 0.05), (s * 0.09, y + 0.05, z - 0.13 - 0.02 * hrand(i, s + 2))],
+                   [0.02, 0.034, 0.03, 0.012], GREY, tb, sides=4)
+        # arms: longer than the legs, ending in hands like buckets of nails
+        m.ell((s * 0.62, 0.06, 2.72), (0.2, 0.2, 0.17), CHAR, 'upperarm' + sd, seg=7, rings=4)
+        m.tube([(s * 0.62, 0.06, 2.68), (s * 0.76, -0.02, 2.2), (s * 0.84, -0.14, 1.78)], [0.13, 0.115, 0.085], INK, 'upperarm' + sd, sides=6)
+        m.spike((s * 0.84, -0.1, 1.8), (s * 0.9, -0.36, 1.9), 0.09, CHAR, 'forearm' + sd, sides=4)
+        m.tube([(s * 0.84, -0.14, 1.78), (s * 0.84, 0.0, 1.42), (s * 0.78, 0.26, 0.92)], [0.09, 0.125, 0.08], INK, 'forearm' + sd, sides=6)
+        m.tube([(s * 0.89, -0.09, 1.66), (s * 0.95, 0.03, 1.38), (s * 0.86, 0.25, 0.98)], [0.004, 0.02, 0.004], GREY, 'forearm' + sd, sides=3)
+        m.ell((s * 0.78, 0.31, 0.78), (0.1, 0.13, 0.16), CHAR, 'hand' + sd, seg=6, rings=4)
+        for f in range(4):
+            b = Vector((s * (0.8 - 0.012 * f), 0.2 + 0.075 * f, 0.68))
+            c = b + Vector((s * 0.05, 0.03, -0.17))
+            m.tube([b, c], [0.042, 0.034], CHAR, 'hand' + sd, sides=4)
+            m.tube([c, c + Vector((-s * 0.05, 0.04, -0.15)), c + Vector((-s * 0.14, 0.06, -0.22))], [0.034, 0.024, 0.006], LGREY if s < 0 else GREY, 'hand' + sd, sides=4)
+        m.tube([(s * 0.24, -0.08, 1.36), (s * 0.36, 0.16, 0.76)], [0.17, 0.11], INK, 'thigh' + sd, sides=6)
+        m.spike((s * 0.36, 0.12, 0.76), (s * 0.4, 0.34, 0.84), 0.08, GREY, 'shin' + sd, sides=4)
+        m.tube([(s * 0.36, 0.16, 0.76), (s * 0.34, -0.06, 0.16)], [0.115, 0.085], INK, 'shin' + sd, sides=6)
+        m.box((s * 0.35, 0.04, 0.07), (0.23, 0.46, 0.14), CHAR, 'foot' + sd)
+        for k in range(3):                                # what is left of a coat
+            a = Vector((s * (0.12 + 0.1 * k), 0.1 - 0.12 * k, 1.36))
+            m.spike(a, a + Vector((s * 0.05, 0.04 - 0.03 * k, -0.5 + 0.16 * hrand(k, s + 5))), 0.08, CHAR, 'hips', sides=3)
+    for k, (x, z, lx, lz, r) in enumerate(((-0.42, 2.7, -0.2, 0.56, 0.055), (-0.14, 2.86, -0.05, 0.54, 0.065), (0.2, 2.8, 0.1, 0.46, 0.05), (0.44, 2.66, 0.26, 0.6, 0.06), (0.02, 2.4, 0.06, 0.34, 0.045))):
+        b, e = Vector((x, -0.2, z)), Vector((x + lx, -0.68, z + lz))        # snapped pit props driven through the back
+        m.tube([b, e], [r, r * 0.9], GREY, 'chest', sides=4)
+        for q in range(2):
+            m.spike(e, e + (e - b).normalized() * (0.12 + 0.05 * hrand(k, q)) + Vector((0.03 * (q * 2 - 1), 0, 0)), r * 0.6, LGREY, 'chest', sides=3)
+    # head: slung low between the shoulders, a split helmet, the lamp sunk in it, and a jaw under the lamp
+    m.tube([(0, 0.2, 2.66), (0, 0.5, 2.64)], [0.17, 0.13], INK, 'neck', sides=6)
+    m.loft([((0, 0.6, 2.66), 0.24, 0.25), ((0, 0.59, 2.76), 0.245, 0.255), ((0, 0.57, 2.88), 0.2, 0.21), ((0, 0.55, 2.96), 0.09, 0.1)], CHAR, 'head', sides=9, phase=math.pi / 2)
+    m.ring((0, 0.61, 2.735), 0.28, 0.3, LGREY, 'head', r=0.024, n=11, sides=4, wob=0.03, seed=2)
+    m.ell((0, 0.62, 2.62), (0.2, 0.2, 0.12), BLACK, 'head', seg=8, rings=3)
+    m.ell((0, 0.83, 2.65), (0.145, 0.045, 0.125), AMBER, 'eyes', seg=12, rings=4, glow=1.0, eye=1.0)
+    m.ring((0, 0.83, 2.65), 0.158, 0.138, LGREY, 'head', r=0.018, n=12, sides=3, axis='y')
+    for x in (-0.055, 0.06):                              # cage bars, one bent
+        m.tube([(x, 0.86, 2.79), (x * 1.3, 0.905, 2.66), (x * 0.8, 0.87, 2.52)], 0.011, BLACK, 'head', sides=3)
+    for k in range(10):                                   # 10 strokes of light, ragged
+        a = 2 * math.pi * k / 10 + 0.31
+        b = Vector((0.165 * math.cos(a), 0.86, 2.65 + 0.145 * math.sin(a)))
+        L = 0.09 + 0.12 * abs(hrand(k, 2))
+        m.spike(b, b + Vector((L * math.cos(a), 0.02, L * math.sin(a))), 0.017, AMBER2, 'eyes', sides=3, glow=1.0)
+    for pts in ([(0.05, 0.83, 2.8), (0.09, 0.76, 2.86), (0.05, 0.66, 2.94)], [(-0.14, 0.79, 2.78), (-0.19, 0.68, 2.84), (-0.15, 0.6, 2.92)], [(0.09, 0.765, 2.86), (0.17, 0.69, 2.86), (0.2, 0.61, 2.82)]):
+        m.tube(pts, [0.006, 0.013, 0.003], AMBER2, 'head', sides=3, glow=1.0)
+    m.tube([(-0.17, 0.56, 2.53), (-0.13, 0.76, 2.44), (0.0, 0.84, 2.42), (0.13, 0.76, 2.44), (0.17, 0.56, 2.53)], [0.03, 0.034, 0.036, 0.034, 0.03], GREY, 'jaw', sides=4)
+    m.ell((0, 0.66, 2.47), (0.11, 0.13, 0.035), AMBER2, 'jaw', seg=7, rings=3, glow=1.0)
+    for k in range(7):
+        a = math.radians(-72 + 24 * k)
+        b = Vector((0.145 * math.sin(a), 0.68 + 0.155 * math.cos(a), 2.445))
+        m.spike(b, b + Vector((0, 0.01, 0.075 + 0.03 * hrand(k, 3))), 0.017, CHALK, 'jaw', sides=3)
+    # chain: twice round the right fist, down, then away behind along the floor
+    for q, z in ((1, 1.0), (-1, 1.06), (0.4, 1.17)):
+        m.tube([(0.795 + 0.12 * math.cos(a), 0.2 - (z - 1.0) * 0.5 + 0.12 * math.sin(a), z + 0.055 * q * math.sin(a + q) + 0.02 * hrand(i, z)) for i, a in ((i, i * math.pi / 4) for i in range(8))],
+               0.02, LGREY, 'forearm_R', sides=3, closed=True)
+    path = [Vector((0.82, 0.36, 0.66)), Vector((0.88, 0.38, 0.08)), Vector((0.84, -0.2, 0.05)), Vector((0.64, -1.25, 0.05))]
+    pts = []
+    for a, b in zip(path[:-1], path[1:]):
+        n = max(1, int((b - a).length / 0.16))
+        pts += [a.lerp(b, i / n) for i in range(n)]
+    pts = pts[:12]
+    for i, q in enumerate(pts):
+        nx = pts[i + 1] if i + 1 < len(pts) else q + (q - pts[i - 1])
+        m.link(q, nx - q, (math.pi / 2) * (i % 2), LGREY, 'chain_a' if q.z > 0.15 else 'chain_b', size=(0.09, 0.054), r=0.022, n=6, sides=3)
+    feet = biped(m, (0.34, -0.06, 0.16), (0.35, 1, 0.1))
+
+    def slack(p, floor=0.0):
+        """Keep the trailing chain level on the floor whatever the arm does."""
+        M = world(m, p, 'hand_R')
+        R = M.to_3x3().transposed()
+        set_rot(p, 'chain_a', R)
+        h = world(m, p, 'chain_a') @ m.bones[m.bix['chain_b']][1]
+        return p.l('chain_b', z=(0.06 + floor) * m.S - h.z)
+
+    def idle(u):
+        """Breathes like something heavy being lifted. The lamp swings round to you and stops dead."""
+        b = cyc(u)
+        k = sm((u - 0.15) / 0.12) * (1 - sm((u - 0.8) / 0.14))
+        p = Pose().l('hips', z=-0.03 + 0.012 * b).r('spine', x=-1.5 * b).r('chest', x=2.5 * b).rm('upperarm', y=-2 * b)
+        p.r('neck', z=-8 * k).r('head', z=-12 * k, y=11 * k).r('jaw', x=-4 - 4 * b)
+        return slack(feet(p))
+
+    def gait(u, stride, lift, lean, drop, bob):
+        s = cyc(u)
+        p = Pose().l('hips', z=-drop - bob * cyc(u, 2, 0.12), x=0.06 * s).r('hips', y=5 * s, z=-6 * s).r('spine', x=-lean).r('chest', x=-lean, y=-6 * s, z=9 * s)
+        p.r('neck', x=lean * 0.9).r('head', x=lean * 0.9, y=3 * s, z=-3 * s).r('jaw', x=-6)
+        p.r('upperarm_R', x=lean * 1.6 - 6 * s).r('upperarm_L', x=lean * 1.6 + 16 * s).r('forearm_L', x=8 + 10 * cyc(u, 1, -0.12)).r('forearm_R', x=6)
+
+        def st(ph):
+            y, z = swing(u, ph, 0.6, stride, lift)
+            return (0.0, y, z), -20 * z / lift
+        (r, pr), (l, pl) = st(0.0), st(0.5)
+        return slack(feet(p, r, l, pr, pl))
+
+    def walk(u):
+        """Every step drops its whole weight; the lamp does not waver."""
+        return gait(u, 0.66, 0.16, 5, 0.1, 0.045)
+
+    def run(u):
+        p = gait(u, 1.0, 0.26, 13, 0.2, 0.06)
+        return p.r('jaw', x=-26)
+
+    def wound(p, e, u=1.0):
+        """Wind-up pose: sinks and spreads, chain fist drawn back high, the jaw drops under the light."""
+        f = (1 if int(u * 14) % 2 else -1) * (u < 1)
+        p.l('hips', z=-0.32 * e, y=-0.12 * e).r('spine', x=5 * e, z=-14 * e).r('chest', x=6 * e, z=-16 * e, y=1.2 * f * e).r('neck', z=16 * e).r('head', x=-6 * e, z=12 * e, y=2 * f * e).r('jaw', x=-34 * e)
+        p.r('upperarm_R', x=-34 * e, y=-74 * e).r('forearm_R', x=52 * e, y=-46 * e).r('upperarm_L', x=34 * e, y=30 * e).r('forearm_L', x=22 * e, y=12 * e)
+        return p
+
+    def tell(u):
+        e = sm(u / 0.7)
+        p = feet(wound(Pose(), e, u), (0.16 * e, -0.12 * e, 0), (0.16 * e, 0.1 * e, 0))
+        return p.r('chain_a', x=16 * e, y=30 * e).r('chain_b', x=-50 * e)
+
+    def strike(u):
+        """The fist and the chain come over the top."""
+        hit, back = sm(u / 0.4), sm((u - 0.5) / 0.5)
+        k = hit * (1 - back)
+        w = 1 - hit
+        p = wound(Pose(), w)
+        p.l('hips', y=0.4 * k, z=-0.16 * k).r('spine', x=-16 * k, z=16 * k).r('chest', x=-14 * k, z=20 * k).r('neck', x=10 * k, z=-16 * k).r('head', x=14 * k, z=-14 * k).r('jaw', x=-30 * k)
+        p.r('upperarm_R', x=96 * k, y=8 * k).r('forearm_R', x=8 * k).r('upperarm_L', x=-24 * k, y=18 * k)
+        feet(p, (0.04 * k, 0.4 * k, 0), (0.08 * k, -0.1 * k, 0), 0, -16 * k)
+        return p.r('chain_a', x=16 * w - 40 * k, y=30 * w).r('chain_b', x=-50 * w - 30 * k)
+
+    def stagger(u):
+        d, e = decay_shake(u), (1 - u) ** 1.4 * sm(u / 0.12)
+        p = Pose().l('hips', y=-0.14 * e, z=-0.1 * e).r('hips', y=5 * d).r('spine', x=10 * e, y=-6 * d).r('chest', x=9 * e, y=-8 * d).r('neck', x=8 * e).r('head', x=12 * e, y=20 * d, z=16 * d).r('jaw', x=-24 * e)
+        p.rm('upperarm', x=14 * e, y=-20 * e).rm('forearm', x=16 * e)
+        return slack(feet(p, (0, -0.2 * e, 0.04 * e)))
+
+    def roar(u):
+        """Rears to its full height, ribs up, jaw off its hinge, light pouring out of both."""
+        e = sm(u / 0.22) * (1 - sm((u - 0.82) / 0.18))
+        f = 1 if int(u * 36) % 2 else -1
+        p = Pose().l('hips', z=0.03 * e).r('spine', x=10 * e).r('chest', x=18 * e, y=1.3 * f * e).r('neck', x=8 * e).r('head', x=4 * e, y=2.5 * f * e).r('jaw', x=(-58 + 4 * f) * e)
+        p.rm('upperarm', y=-44 * e, x=-10 * e).rm('forearm', y=-22 * e, x=18 * e).rm('hand', x=20 * e)
+        return feet(p, (0.1 * e, 0, 0), (0.1 * e, 0, 0)).r('chain_a', x=-20 * e, y=50 * e + 3 * f * e).r('chain_b', x=-30 * e)
+
+    def chain(u):
+        """Stands and lets the chain run through its fingers."""
+        t = step(u, 1500, 10) if u < 1 else 0
+        p = Pose().l('hips', z=-0.03).r('chest', x=1.5 * cyc(u)).r('head', y=8 * math.sin(math.pi * u), x=-4 * math.sin(math.pi * u)).r('forearm_R', x=9 * math.sin(math.pi * u) + (1.5 * hrand(t, 3) if t else 0))
+        return slack(feet(p)).r('chain_b', z=7 * cyc(u))
+
+    m.clip('idle', 1600, ground(m, idle))
+    m.clip('walk', 1200, ground(m, walk))
+    m.clip('run', 700, ground(m, run))
+    m.clip('tell', 700, ground(m, tell))
+    m.clip('strike', 200, ground(m, strike))
+    m.clip('stagger', 450, ground(m, stagger))
+    m.clip('roar', 1200, ground(m, roar))
+    m.clip('chain', 1500, ground(m, chain))
+    return m
+
+
+# =================================================================== OCCUPANT
+@monster('occupant')
+def occupant():
+    """Someone very tall who has been waiting in there with their knees up. Pale, patient, and only ever reaching."""
+    m = Model('occupant')
+    m.bone('hips', (0, -0.02, 1.24))
+    m.bone('spine', (0, -0.04, 1.46), 'hips')
+    m.bone('chest', (0, -0.05, 1.74), 'spine')
+    m.bone('neck', (0, -0.01, 2.06), 'chest')
+    m.bone('head', (0, 0.05, 2.28), 'neck')
+    m.bone('eye_L', (-0.04, 0.14, 2.42), 'head')
+    m.bone('eye_R', (0.04, 0.14, 2.42), 'head')
+    m.bones_m('upperarm', (0.17, -0.04, 2.0), 'chest')
+    m.bones_m('forearm', (0.27, -0.1, 1.4), 'upperarm')
+    m.bones_m('hand', (0.32, 0.02, 0.86), 'forearm')
+    m.bones_m('fingers', (0.33, 0.05, 0.68), 'hand')
+    m.bones_m('thigh', (0.09, -0.02, 1.22), 'hips')
+    m.bones_m('shin', (0.12, 0.1, 0.64), 'thigh')
+    m.bones_m('foot', (0.11, -0.04, 0.07), 'shin')
+
+    def tb(p):
+        return 'hips' if p.z < 1.34 else ('spine' if p.z < 1.6 else 'chest')
+    m.loft([((0, -0.02, 1.19), 0.05, 0.045), ((0, -0.02, 1.28), 0.105, 0.07), ((0, -0.04, 1.46), 0.075, 0.06), ((0, -0.05, 1.72), 0.125, 0.09), ((0, -0.05, 1.92), 0.155, 0.095),
+            ((0, -0.04, 2.02), 0.13, 0.075), ((0, -0.02, 2.08), 0.05, 0.045)], GREY, tb, sides=10)
+    for i in range(5):                                    # shade under each rib, and the knots of the spine
+        z, w = 1.9 - 0.075 * i, 0.145 - 0.012 * i
+        for s in (-1, 1):
+            m.tube([(s * w * 0.98, -0.03, z), (s * w * 0.7, 0.03, z - 0.03), (s * 0.03, 0.045, z - 0.012)], [0.003, 0.011, 0.003], LGREY, 'chest' if z > 1.6 else 'spine', sides=3)
+        m.spike((0, -0.12, 1.44 + 0.13 * i), (0, -0.17, 1.47 + 0.13 * i), 0.022, LGREY, tb(Vector((0, 0, 1.44 + 0.13 * i))), sides=4)
+    m.tube([(0, -0.03, 2.04), (0, 0.0, 2.18), (0, 0.04, 2.32)], [0.042, 0.03, 0.034], LGREY, ['neck', 'neck', 'head'], sides=6)
+    # head: a long smooth mask, everything on it a little too small and too low
+    m.loft([((0, 0.08, 2.19), 0.028, 0.03), ((0, 0.075, 2.24), 0.055, 0.06), ((0, 0.06, 2.34), 0.075, 0.09), ((0, 0.045, 2.45), 0.09, 0.105), ((0, 0.03, 2.55), 0.075, 0.09), ((0, 0.02, 2.6), 0.03, 0.035)],
+           CHALK, 'head', sides=11, phase=math.pi / 2)
+    for s, sd in ((1, '_R'), (-1, '_L')):
+        m.ell((s * 0.036, 0.143, 2.4), (0.025, 0.02, 0.04), BLACK, 'eye' + sd, seg=7, rings=4, eye=1.0)
+        m.tube([(s * 0.034, 0.152, 2.365), (s * 0.042, 0.142, 2.32), (s * 0.034, 0.13, 2.265)], [0.004, 0.005, 0.001], GREY, 'head', sides=3)
+    m.ell((0, 0.133, 2.262), (0.016, 0.014, 0.034), BLACK, 'head', seg=6, rings=3)     # mouth, slightly open
+    m.ell((0, 0.025, 2.555), (0.093, 0.105, 0.075), INK, 'head', seg=9, rings=4)
+    for k in range(13):                                   # long black hair, some of it across the face
+        a = math.radians(38 + 284 * k / 12)
+        x, y = math.sin(a), math.cos(a)
+        top = Vector((0.04 * x, 0.02 + 0.045 * y, 2.6))
+        L = 0.62 + 0.3 * abs(hrand(k, 2))
+        m.tube([top, Vector((0.098 * x, 0.035 + 0.115 * y, 2.47)), Vector((0.105 * x + 0.01 * hrand(k, 3), 0.03 + 0.12 * y, 2.6 - L * 0.7)), Vector((0.09 * x, 0.02 + 0.13 * y, 2.6 - L))],
+               [0.02, 0.03, 0.022, 0.003], INK, 'head', sides=3)
+    for x0, x1 in ((0.03, 0.066), (-0.02, -0.018), (0.05, 0.082)):
+        m.tube([(x0 * 0.5, 0.07, 2.62), (x0, 0.15, 2.5), (x1, 0.158, 2.38), (x1 * 0.95, 0.15, 2.12)], [0.014, 0.012, 0.007, 0.002], INK, 'head', sides=3)
+    for s, sd in ((1, '_R'), (-1, '_L')):
+        m.tube([(s * 0.15, -0.045, 2.0), (s * 0.19, -0.05, 1.88), (s * 0.27, -0.1, 1.4)], [0.04, 0.03, 0.022], GREY, 'upperarm' + sd, sides=5)
+        m.ell((s * 0.27, -0.1, 1.4), 0.032, LGREY, 'forearm' + sd, seg=5, rings=3)
+        m.tube([(s * 0.27, -0.1, 1.4), (s * 0.29, -0.06, 1.16), (s * 0.32, 0.02, 0.86)], [0.024, 0.025, 0.018], GREY, 'forearm' + sd, sides=5)
+        m.ell((s * 0.325, 0.03, 0.77), (0.03, 0.062, 0.1), CHAR, 'hand' + sd, seg=6, rings=4)          # hands far too large
+        for f in range(4):                                # four joints to a finger
+            o = (f - 1.5) * 0.034
+            q = [Vector((s * 0.33, 0.045 + o, 0.7))]
+            for j, (dx, dy, dz) in enumerate(((0.02, 0.25, -0.11), (0.012, 0.3, -0.1), (-0.012, 0.1, -0.1), (-0.025, 0.2, -0.11))):
+                q.append(q[-1] + Vector((s * dx, o * dy + 0.008 * j, dz)))
+            m.tube(q[:2], [0.017, 0.018], CHAR, 'hand' + sd, sides=4)
+            m.tube(q[1:], [0.018, 0.016, 0.014, 0.003], CHAR, 'fingers' + sd, sides=4)
+        m.tube([(s * 0.33, -0.01, 0.76), (s * 0.31, -0.08, 0.68), (s * 0.29, -0.1, 0.56)], [0.018, 0.016, 0.004], CHAR, 'hand' + sd, sides=4)
+        m.tube([(s * 0.07, -0.02, 1.26), (s * 0.1, 0.03, 0.95), (s * 0.12, 0.1, 0.64)], [0.05, 0.036, 0.024], GREY, 'thigh' + sd, sides=5)
+        m.ell((s * 0.12, 0.105, 0.64), 0.034, LGREY, 'shin' + sd, seg=5, rings=3)
+        m.tube([(s * 0.12, 0.1, 0.64), (s * 0.12, 0.02, 0.38), (s * 0.11, -0.04, 0.07)], [0.026, 0.028, 0.017], CHAR, 'shin' + sd, sides=5)
+        m.tube([(s * 0.11, -0.08, 0.05), (s * 0.11, 0.05, 0.045), (s * 0.12, 0.19, 0.012)], [0.024, 0.03, 0.01], CHAR, 'foot' + sd, sides=4)
+    FOOT = Vector((0.11, -0.04, 0.07))
+    feet = biped(m, FOOT)
+    HAND = Vector((0.32, 0.02, 0.86))
+
+    def folded(b=0.0, late=0.0):
+        """1.6 m tall bundle: sat on its heels, knees at its ears, fingers wrapped round its own shins."""
+        p = Pose().l('hips', z=-0.7, y=-0.26).r('hips', x=-6).r('spine', x=-22 - 2 * b).r('chest', x=-26 - 3 * b).r('neck', x=-6).r('head', x=14 + 3 * late, y=24 + 9 * late)
+        feet(p, (0.04, 0.16, 0), (0.04, 0.16, 0))
+        for sd, s in (('_R', 1), ('_L', -1)):
+            plant(p, m, 'upperarm' + sd, 'forearm' + sd, 'hand' + sd, Vector((s * HAND.x, HAND.y, HAND.z)), Vector((s * 0.2, 0.36, 0.66 + 0.05 * s)), (s * 0.45, -0.4, -1),
+                  Quaternion((0, 1, 0), math.radians(s * 34)).to_matrix() @ tilt(12))
+            p.r('fingers' + sd, y=s * 34, x=10)
+        return p
+
+    def snapped():
+        """Halfway out, head already level, hands opening."""
+        p = Pose().l('hips', z=-0.36, y=0.16).r('spine', x=-22).r('chest', x=-16).r('neck', x=6).r('head', x=26, y=-10)
+        p.rm('upperarm', x=70, y=-22).rm('forearm', x=50).rm('hand', x=20).rm('fingers', x=-20)
+        return feet(p, (0.02, 0.36, 0), (0.02, 0.0, 0), 0, -20)
+
+    def reach():
+        p = Pose().l('hips', z=-0.3, y=0.6).r('spine', x=-28).r('chest', x=-22).l('neck', z=0.05).r('neck', x=-4).l('head', z=0.05).r('head', x=50, y=14)
+        p.r('upperarm_R', x=118, y=-4).r('upperarm_L', x=100, y=6).rm('forearm', x=10).rm('hand', x=22).rm('fingers', x=-26)
+        return feet(p, (0.02, 0.86, 0), (0.02, 0.24, 0), 0, -30)
+
+    def fold_clip(u):
+        """Two held frames, twice a second; the head follows a beat late."""
+        return folded(1.0 if 0.25 <= u < 0.75 else 0.0, 1.0 if 0.35 <= u < 0.85 else 0.0)
+
+    F, N, R = folded(), snapped(), reach()
+
+    def jolt(u):
+        """Fold, snap (0-80 ms), hold (80-200), reach (200-320)."""
+        t = u * 350
+        if t < 80:
+            return mix(F, N, sm(t / 80))
+        return mix(N, R, sm((t - 200) / 120)) if t > 200 else N
+
+    def retreat(u):
+        """Reach, half, folded: held poses, going backwards, sinking half a metre."""
+        t = u * 1400
+        q = Pose()
+        q.add(N if t < 300 else (folded(1.0, 1.0) if t < 600 else F))
+        return q.l('root', z=-0.5 * sm(u))
+
+    def idle(u):
+        """Stands with its arms hanging and its head on one side. Now and then the fingers count."""
+        k = flick(u, 1600, 10)
+        p = Pose().l('hips', z=-0.02).r('spine', x=-2).r('chest', x=-5 + cyc(u)).r('neck', x=-6, y=5).r('head', x=6, y=17 + 5 * (k in (8, 9, 10)))
+        p.r('fingers_R', x=16 * (k in (3, 4))).r('fingers_L', x=16 * (k in (5, 6)))
+        return feet(p)
+
+    def stagger(u):
+        d, e = decay_shake(u), (1 - u) ** 1.4 * sm(u / 0.12)
+        p = Pose().l('hips', y=-0.14 * e, z=-0.12 * e).r('spine', x=16 * e, y=-8 * d).r('chest', x=14 * e, y=-10 * d).r('neck', x=12 * e).r('head', x=12 * e, y=28 * d).rm('upperarm', x=44 * e, y=-14 * e).rm('forearm', x=62 * e)
+        return feet(p, (0, -0.2 * e, 0.04 * e))
+
+    def emerge(u):
+        """Comes up folded and opens a joint at a time, head last."""
+        up, op = sm(u / 0.45), sm((u - 0.4) / 0.55)
+        q = Pose()
+        q.add(mix(F, idle(0.0), op))
+        return q.l('root', z=-1.75 * (1 - up)).r('head', y=10 * math.sin(math.pi * op))
+
+    m.clip('idle', 1600, ground(m, idle))
+    m.clip('folded', 1000, ground(m, fold_clip))
+    m.clip('jolt', 350, ground(m, jolt))
+    m.clip('retreat', 1400, retreat)
+    m.clip('stagger', 400, ground(m, stagger))
+    m.clip('emerge', 900, emerge)
+    return m

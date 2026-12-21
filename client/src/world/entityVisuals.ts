@@ -772,7 +772,7 @@ export class EntityRenderer {
     // placement: the server owns the position, yaw 0 = -Z (same as the model's front). Mimic ceiling / drop keep the sprite's anchor logic.
     let y = e.pos[1];
     if (kind === "ceiling") y = v.ceilY; else if (pose.fall >= 0) y = v.ceilY * (1 - pose.fall);
-    const lunge = v.arch === "occupant" ? pose.toCam : 0; // the jolt comes at the lens
+    const lunge = v.arch === "occupant" ? Math.min(pose.toCam, Math.max(0, camD - 2.2)) : 0; // the jolt comes at the lens, never through it
     rig.root.position.set(e.pos[0] + Math.sin(yawToCam) * lunge, y, e.pos[2] + Math.cos(yawToCam) * lunge);
     rig.root.rotation.y = e.yaw;
     const far = v.arch === "surveyor" && camD > SURVEYOR.farNearM // it keeps the same size on screen as it recedes: you cannot judge how far it is
