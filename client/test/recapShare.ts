@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { wrapLines } from "../src/ui/shareCard";
 import { EPITAPHS, formatShareRecapCard, formatWhatYouNoticed, pickEpitaph } from "@stratum/shared";
 
 const BANNED = /\b(crazy|mad|psycho|insane|lunatic|nuts|schizo|deranged|in your head|not real)\b/i;
@@ -34,5 +35,11 @@ assert.ok(!BANNED.test(noticed!));
 const spottedOnly = formatWhatYouNoticed({ fakesTotal: 5, fakesSpotted: 3 });
 assert.ok(spottedOnly && spottedOnly.includes("3 of 5"));
 assert.equal(formatWhatYouNoticed({ fakesTotal: 0, fakesSpotted: 0 }), null);
+
+// share card wrapping (stub measure: 10 px per char)
+const w = wrapLines("You saw a door. Nobody else did.", 150, (t) => t.length * 10, 4);
+assert.ok(w.length >= 2 && w.every((l) => l.length * 10 <= 150), "wraps within width");
+assert.equal(w.join(" "), "You saw a door. Nobody else did.");
+assert.equal(wrapLines("aaa bbb ccc ddd eee", 40, (t) => t.length * 10, 2).length, 2, "respects max lines");
 
 console.log("recapShare tests ok");

@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import { DreadLog } from "./dreadLog";
+const l = new DreadLog(3);
+assert.equal(l.phase(0), "calm");
+l.record(1000, 1, "ambush");
+assert.equal(l.phase(2000), "build");
+assert.ok(l.level(2000) > 3);
+assert.ok(l.level(60_000) === 0, "dread decays");
+l.record(5000, 1, "relief");
+assert.equal(l.phase(6000), "release");
+assert.equal(l.level(6000), 0);
+l.record(6000, 1, "tremor"); l.record(7000, 1, "tremor");
+assert.equal(l.events.length, 3, "capped");
+console.log("dreadLog ok");

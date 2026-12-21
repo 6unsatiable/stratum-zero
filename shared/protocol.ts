@@ -1,4 +1,5 @@
 import type { CharacterConfig, EnemyId, EvoTier, InventorySlot, Vec3 } from "./types";
+import type { PrivateSighting } from "./sightings";
 import type { RunMode } from "./constants";
 import type { InvPos } from "./inventory";
 import type { JournalData, ProfileData, QuestState, RunStats, StreakState } from "./achievements";
@@ -190,7 +191,7 @@ export type ServerMsg =
   | { t: "cards_offer"; floor: number; offers: CardView[]; deadlineMs: number; votes?: Record<string, string>; picked?: string }
   | { t: "contract_progress"; id: string; progress: number; target: number }
   | { t: "contract_done"; id: string; name: string; reward: number }
-  | { t: "run_end"; reason: "extract" | "wipe"; floor: number; earned: number; banked: number; carried: number; mode?: RunMode; dailyId?: string; stats?: RunStats; achievements?: string[]; bestiary?: EnemyId[]; testimony?: TestimonyEntry[]; superlatives?: Superlative[]; cards?: string[]; contractsDone?: string[]; killer?: string;
+  | { t: "run_end"; reason: "extract" | "wipe"; floor: number; earned: number; banked: number; carried: number; mode?: RunMode; dailyId?: string; stats?: RunStats; achievements?: string[]; bestiary?: EnemyId[]; testimony?: TestimonyEntry[]; /** private sights, revealed only at run end */ sightings?: PrivateSighting[]; superlatives?: Superlative[]; cards?: string[]; contractsDone?: string[]; killer?: string;
       /** accounts only: xp / rank / unlock result of this run */ rewards?: RunRewards; /** mutator-weighted score (cash x mult) */ score?: number; mutators?: string[]; weekly?: boolean }
   | { t: "floor_state"; keys: string[]; fuses: number /* held */; fusesInserted?: number; fusesNeeded: number; breaker: boolean; powered: boolean; secretsFound: number; secretsTotal: number; oreLeft: number }
   | { t: "event"; kind: EventKind; ms: number; text: string; pos?: Vec3 }

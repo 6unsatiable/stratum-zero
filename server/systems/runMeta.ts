@@ -1,6 +1,7 @@
 import {
   ACHIEVEMENTS, TICK_MS, TESTIMONY_RING, emptyProfile, evaluateAchievements, metricOf, pickContracts, pickHighlights, statMetric, superlatives,
-  type ContractView, type EnemyId, type RunMode, type RunStats, type Superlative, type TestimonyEntry,
+  cleanSightingLabel, pickSightings, pushSighting,
+  type ContractView, type EnemyId, type RunMode, type RunStats, type SightingKind, type PrivateSighting, type Superlative, type TestimonyEntry,
 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { beginRunStats, type Player } from "../rooms/state";
@@ -17,6 +18,8 @@ export class RunMeta {
   constructor(private readonly room: GameRoom) {}
   /** Testimony ring buffer (<=120). Only ever leaves the server inside run_end. */
   readonly log: TestimonyEntry[] = [];
+  /** "What did you see?" log: private perceptions, per owner. Only leaves the server inside run_end (shared/sightings.ts). */
+  readonly privateSights: PrivateSighting[] = [];
   contracts: ActiveContract[] = [];
   private lastState = new Map<string, string>();
   /** player id -> "arch:mut" already reported (one bestiary `mut` message per player/arch/mutation) */
@@ -24,7 +27,7 @@ export class RunMeta {
   private runMs = 0;
 
   startRun(mode: RunMode, dailyId?: string): void {
-    this.log.length = 0; this.lastState.clear(); this.runMs = 0; this.contracts = []; this.mutSent.clear();
+    this.log.length = 0; this.privateSights.length = 0; this.lastState.clear(); this.runMs = 0; this.contracts = []; this.mutSent.clear();
     for (const p of this.room.players.values()) { beginRunStats(p, mode, dailyId); p.stats.tier = this.room.tier; }
   }
 
@@ -111,7 +114,20 @@ export class RunMeta {
     for (const p of new Set(ps)) if (p) { p.stats.hallucinationsDissolved++; p.stats.fakesSpotted = (p.stats.fakesSpotted ?? 0) + 1; }
   }
   /** A fake was shown to `owner` (private entity or fake crate): the denominator of fakesSpotted. */
-  noteFake(owner: Player | null | undefined): void { if (owner) owner.stats.fakesTotal = (owner.stats.fakesTotal ?? 0) + 1; }
+  noteFake(owner: Player | null | undefined, label?: string, kind: SightingKind = "entity"): void {
+    if (!owner) return;
+    owner.stats.fakesTotal = (owner.stats.fakesTotal ?? 0) + 1;
+    if (label) this.sight(owner, kind, label);
+  }
+  /** Record something only `owner` perceived (recap "What did you see?"). Any system that shows a private sight calls this. */
+  sight(owner: Player, kind: SightingKind, label: string): void {
+    pushSighting(this.privateSights, { tMs: Math.round(this.runMs), floor: this.room.floor, playerId: owner.id, name: owner.name, kind, label: cleanSightingLabel(label) });
+  }
+  /** Mark the owner's most recent matching sighting as caught (dissolved by Reality Check). */
+  sightCaught(owner: Player): void {
+    for (let i = this.privateSights.length - 1; i >= 0; i--) { const r = this.privateSights[i]!; if (r.playerId === owner.id && !r.caught) { r.caught = true; return; } }
+  }
+  sightingsOut(): PrivateSighting[] { return pickSightings(this.privateSights); }
   /** `verifier` confirmed a fake that was not theirs: The Anchor's counter. */
   noteAnchor(verifier: Player | null | undefined): void { if (verifier) verifier.stats.anchored = (verifier.stats.anchored ?? 0) + 1; }
 

@@ -4,7 +4,7 @@ import { track, setErrorContext, deathCauseTag } from "../ops/telemetry";
 import { PointerLock } from "../engine/pointerLock";
 import * as THREE from "three";
 import {
-  TWO_ROOMS_COPY, ACHIEVEMENTS as SERVER_ACHS, CELL_SIZE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, stackMax, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, nextOpeningBeat, pushMultiplier, themeFor, worldToCell,
+  TWO_ROOMS_COPY, greedFor, ACHIEVEMENTS as SERVER_ACHS, CELL_SIZE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, stackMax, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, nextOpeningBeat, pushMultiplier, themeFor, worldToCell,
   type OpeningBeatId, type RunRewards, type ScarePref,
   type Biome, type CharacterConfig, type ClientMsg, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunPhase,
   type ServerMsg, type Vec3,
@@ -285,6 +285,8 @@ export class Game {
       solo: () => this.startRoom(randCode(6, "S"), true),
       resume: () => { if (this.roomCode) this.net.send({ t: "start", resume: true }); else this.startRoom(randCode(6, "S"), true, false, true); },
       logout: () => void this.logout(),
+      saveProgress: () => void this.saveGuestProgress(),
+      canSaveProgress: () => !account.loggedIn && this.net.guestKey !== "",
       create: () => this.startRoom(randCode(5), false, this.social.createPublic),
       join: (code) => this.startRoom(code, false),
       start: () => this.net.startRun({ mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators() }),
@@ -356,11 +358,14 @@ export class Game {
     }
     // invite link: ?join=CODE joins that room (after the sign-in / guest choice)
     const invite = this.social.consumeDeepLink();
-    if (invite) { await this.ensureAuth(); this.startRoom(invite, false); }
+    // Friction budget: a friend on a link goes straight in as a guest (no sign-in gate); they can sign in from the lobby or the recap.
+    if (invite) { this.inviteArrived = true; if (!account.loggedIn && !this.authDecided) { this.authDecided = true; this.applyProfile(null); } this.startRoom(invite, false); }
   }
 
   /** Account gate for the Play flow: shown once (login / create / key / guest). Resolves immediately when already decided. */
   private authDecided = false;
+  /** Opened from a ?join= link: the first `joined` reports link-to-lobby time (budget: under 10 s). */
+  private inviteArrived = false;
   private ensureAuth(): Promise<void> {
     if (this.authDecided || account.loggedIn) { this.authDecided = true; return Promise.resolve(); }
     return this.auth.show().then((o) => { this.authDecided = true; this.applyAuth(o); });
@@ -547,7 +552,7 @@ export class Game {
   // ───────────────────────── session control ─────────────────────────
   private startRoom(code: string, solo: boolean, isPublic = false, resume = false) {
     if (this.joining) return;
-    if (autoFullscreen()) void enterFullscreen();
+    if (autoFullscreen() && (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive !== false) void enterFullscreen(); // an invite link has no user gesture yet: the browser would refuse
     if (this.shell.title.visible) { this.shell.title.hide(); this.lobby.show(); this.audio.setMusicState({ biome: "hub" }); } // invite link / deep join straight from the title screen
     this.joining = true; this.autoStart = solo; this.autoResume = resume; this.lastRoomCode = code;
     this.lobby.setBusy(solo ? "Entering the mine..." : "Joining room...");
@@ -648,6 +653,7 @@ export class Game {
       case "joined":
         this.selfId = m.id; this.roomCode = m.roomCode; this.hostId = m.hostId; this.joining = false; this.lastRoomCode = m.roomCode;
         this.boot.classList.add("hidden"); this.lobby.setBusy(null); this.tracker.setSelf(m.id);
+        if (this.inviteArrived) { this.inviteArrived = false; const ms = Math.round(performance.now()); (window as unknown as { __linkToLobbyMs?: number }).__linkToLobbyMs = ms; track("link_to_lobby", { ms }); }
         this.shell.screens.setProgress(0.55);
         if (!this.autoStart && this.shell.screens.isActive) setTimeout(() => void this.shell.screens.reveal(420), Math.max(250, 700 - this.shell.screens.coveredFor));
         break;
@@ -666,7 +672,7 @@ export class Game {
         else if (!m.open && this.elevData?.open) soul.emit({ k: "lift_close" });
         this.elevData = { open: m.open, floor: m.floor, banked: m.banked, carried: m.carried, multiplier: m.multiplier, final: this.floorFinal }; this.elevAt = performance.now();
         break;
-      case "leave_pending": this.leaveWarn.set(m.ms > 0 ? { kind: m.kind, by: m.by, byId: m.byId, away: m.away, until: performance.now() + m.ms, rollCall: m.rollCall } : null, this.selfId); break;
+      case "leave_pending": if (m.ms > 0 && m.rollCall) this.shell.hintRollCall(); this.leaveWarn.set(m.ms > 0 ? { kind: m.kind, by: m.by, byId: m.byId, away: m.away, until: performance.now() + m.ms, rollCall: m.rollCall } : null, this.selfId); break;
       case "cards_offer": if (this.mode === "run") this.cardDraft.show(m, this.selfId, new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string]))); break;
       case "run_end": this.cardDraft.hide(); this.onRunEnd(m); break;
       case "notice":
@@ -900,7 +906,7 @@ export class Game {
     const ox = this.pred.x, oz = this.pred.z;
     this.pred.reconcile(s.ackSeq, s.self.pos);
     this.prevSim[0] += this.pred.x - ox; this.prevSim[1] += this.pred.z - oz; // keep the visual interpolation continuous across corrections
-    this.pred.setSpeedMult(/^(Applying|Stabilising)/.test(s.self.prompt ?? "") ? 0.35 : 1);
+    this.pred.setSpeedMult((/^(Applying|Stabilising)/.test(s.self.prompt ?? "") ? 0.35 : 1) * greedFor(s.self.carried ?? 0, this.floor).speedMult);
     this.tracker.onSnapshot(s, this.lastInput?.headlamp ?? true);
     this.shell.onSnapshot(s, { headlamp: this.lastInput?.headlamp ?? true, dt: STEP, roster: Math.max(0, this.lobbyPlayers.length - 1), exhausted: this.exhausted });
     this.interpP.push(s.players as PlayerSnap[]);
@@ -930,6 +936,16 @@ export class Game {
     this.spaceCell = key; this.occCache.clear();
     let open = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (isWalkable(lv, cx + dx, cy + dy)) open++;
     this.audio.setRoomSpace(open <= 18 ? "tunnel" : open <= 34 ? "room" : "cavern");
+  }
+  private readonly fwdTmp = new THREE.Vector3();
+  /** Metres to the first solid cell straight ahead of the camera (0.25 m march, capped at 4 m). */
+  private wallAhead(): number {
+    const lv = this.level; if (!lv || this.mode !== "run") return 99;
+    const c = this.camera, d = c.getWorldDirection(this.fwdTmp); const hl = Math.hypot(d.x, d.z) || 1;
+    let mate = 99; // a teammate standing in the beam is blown flat yellow by decay 1.5 just like a wall
+    for (const a of this.avatars.values()) { const dx = a.group.position.x - c.position.x, dz = a.group.position.z - c.position.z, dist = Math.hypot(dx, dz); if (dist < 4 && (dx * d.x + dz * d.z) / (dist * hl || 1) > 0.8) mate = Math.min(mate, dist); }
+    for (let m = 0.25; m <= 4; m += 0.25) { const [cx, cy] = worldToCell(c.position.x + (d.x / hl) * m, c.position.z + (d.z / hl) * m); if (!isWalkable(lv, cx, cy)) return Math.min(m, mate); }
+    return mate;
   }
   /** Rock walls (runs of solid cells) between the listener and a world point: 0 open, 1, 2+. Grid line walk, cached per source cell until the listener moves a cell. */
   private wallsTo(x: number, z: number): number {
@@ -1097,7 +1113,7 @@ export class Game {
     for (const id of m.achievements ?? []) journal.onServerMsg({ t: "achievement", id });
     for (const id of m.bestiary ?? []) journal.noteSeen(id, m.floor);
     this.shell.tutorial.stop(); this.shell.hints.clear(); this.shell.wheel.close(); this.shell.scoreboard.show(false); this.shell.spectBarHide();
-    this.runEnd.show({ kind: m.reason, floor: m.floor, earned: m.earned, banked: m.banked, carried: m.carried, stash: meta.data.cash, summary: sm, stats: m.stats, marks: (m.achievements ?? []).map((id) => SERVER_ACHS.find((a) => a.id === id)?.name ?? id), rewards: m.rewards, score: m.score }, true);
+    this.runEnd.show({ kind: m.reason, floor: m.floor, earned: m.earned, banked: m.banked, carried: m.carried, stash: meta.data.cash, summary: sm, stats: m.stats, marks: (m.achievements ?? []).map((id) => SERVER_ACHS.find((a) => a.id === id)?.name ?? id), rewards: m.rewards, score: m.score, sightings: m.sightings, selfId: this.selfId, roomCode: this.roomCode }, true);
     this.updateBlocking();
   }
 
@@ -1408,6 +1424,8 @@ export class Game {
     if (this.input.isMobile && self) this.input.setHotbar(self.hotbar.map((sl) => ({ itemId: sl.itemId || undefined, count: sl.count })), selIdx);
     if (s.headlampToggled) this.audio.headlampClick(s.headlamp);
     this.entities.setWatchActive(performance.now() < this.watchUntil);
+    this.renderer.lamp.wallDist = this.wallAhead();
+    this.entities.setSight(this.renderer.lamp.sightScale, (() => { try { return localStorage.getItem("sz_highvis_enemies") === "1"; } catch { return false; } })());
 
     // ── world: remote players, entities, items ──
     this.updateRemote(dt, px, pz);

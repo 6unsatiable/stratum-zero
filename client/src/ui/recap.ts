@@ -1,4 +1,6 @@
-import { ITEMS, formatShareRecapCard, formatWhatYouNoticed, pickEpitaph, type RunStats, type RunRewards } from "@stratum/shared";
+import { ITEMS, bestMismatch, formatMismatchShare, formatShareRecapCard, formatWhatYouNoticed, pickEpitaph, sightingLine, type RunStats, type RunRewards, type PrivateSighting } from "@stratum/shared";
+import { shareCard } from "./shareCard";
+import { Social } from "./social";
 import { getLastStandScars, resetLastStandScars } from "../fx/feedback";
 import type { PlayerStat, RunSummary } from "../game/runTracker";
 import { archetypeSketch } from "../world/entityVisuals";
@@ -22,6 +24,22 @@ export interface RecapData {
   rewards?: RunRewards;
   /** run_end.score: mutator-weighted score */
   score?: number;
+  /** run_end.sightings: private sights of every miner, revealed at the end ("What did you see?") */
+  sightings?: PrivateSighting[];
+  selfId?: string;
+  /** squad room code for the join link on the share card (absent for solo) */
+  roomCode?: string;
+}
+
+/** The "WHAT DID YOU SEE?" block: private sights listed side by side. Null when nothing was logged. */
+export function sightingsSection(r: RecapData): HTMLElement | null {
+  const list = r.sightings ?? [];
+  if (!list.length) return null;
+  const squad = Math.max(1, r.summary.players.length);
+  const shown = [...list].sort((a, b) => (a.playerId === r.selfId ? -1 : 0) - (b.playerId === r.selfId ? -1 : 0) || a.tMs - b.tMs).slice(0, 6);
+  return h("div", { class: "recap-sights", id: "recap-sights" },
+    h("span", { class: "k" }, "WHAT DID YOU SEE?"),
+    ...shown.map((x) => h("div", { class: `sight${x.caught ? " caught" : ""}` }, sightingLine(x, r.selfId ?? "", squad), x.caught ? " You caught it." : "")));
 }
 
 /** Build the XP section: bar fills from where the run started, flashes and wraps on each rank-up, then stamps each unlock. Tap to skip. */
@@ -173,16 +191,21 @@ export class RecapPanel {
       kills: r.stats?.killsTotal, revives: r.stats?.revives, clasps: r.stats?.clasps,
       causeLabel: ok ? undefined : killer?.label,
     });
+    const joinUrl = r.roomCode && sm.players.length > 1 ? Social.inviteUrl(r.roomCode) : `${location.origin}${location.pathname}`;
+    const best = r.sightings?.length ? bestMismatch(r.sightings, r.selfId ?? "", r.floor * 31 + r.earned) : null;
+    const bestLine = best ? sightingLine(best, r.selfId ?? "", Math.max(1, sm.players.length)) : null;
+    const fullShare = bestLine ? formatMismatchShare(bestLine, r.floor, joinUrl) + `\n${shareText.split("\n").slice(1, 2).join("")}` : `${shareText}\n${joinUrl}`;
     const shareBtn = h("button", {
       class: "btn", type: "button", id: "recap-share",
       on: {
         click: () => {
-          const done = () => { shareBtn.textContent = "Copied!"; setTimeout(() => { shareBtn.textContent = "Share Recap"; }, 1800); };
-          if (navigator.clipboard?.writeText) navigator.clipboard.writeText(shareText).then(done, () => { shareBtn.textContent = "Copy unavailable"; });
-          else shareBtn.textContent = "Copy unavailable";
+          const say = (t: string) => { shareBtn.textContent = t; setTimeout(() => { shareBtn.textContent = "Share Recap"; }, 1800); };
+          void shareCard({ headline: bestLine ?? `"${epitaph}"`, sub: bestLine ? `"${epitaph}"` : shareText.split("\n")[1] ?? "", floor: r.floor, joinUrl }, fullShare)
+            .then((how) => say(how === "shared" ? "Shared!" : how === "downloaded" ? "Saved + copied!" : how === "copied" ? "Copied!" : "Share unavailable"));
         },
       },
     }, "Share Recap");
+    const sights = sightingsSection(r);
     const details = h("details", { class: "recap-details" },
       h("summary", null, `Run breakdown (${fmtTime(sm.durationMs)} · ${sm.lootCount} loot)`),
       h("div", { class: "rstats" },
@@ -203,6 +226,7 @@ export class RecapPanel {
       h("div", { class: "rtitle" }, title), h("div", { class: "rsub" }, sub), h("div", { class: "recap-epitaph", style: { fontStyle: "italic", opacity: "0.82", marginBottom: "0.45em" } }, `"${epitaph}"`),
       noticedLine ? h("div", { class: "recap-noticed", id: "recap-noticed", style: { color: "#d8e6b8", fontSize: "0.9em", marginBottom: "0.45em" } }, noticedLine) : null,
       scars > 0 ? h("div", { class: "recap-scar", style: { color: "#ffb8a8", fontSize: "0.88em", marginBottom: "0.35em" } }, `Last Stand: ${scars >= 2 ? "Scar II (twice back up)" : "Scar I (once back up)"}`) : null,
+      sights,
       chalkCard,
       cause,
       h("div", { class: "rgrid" },
