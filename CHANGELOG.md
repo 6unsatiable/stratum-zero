@@ -9,6 +9,10 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
 ### Added
 - **Living hub fixtures & 3 secrets (SOUL_PLAN S24)** (`client/src/ui/campWings.ts`): added interactive **Lamp Board**, **Log Radio**, and **Notebook Desk** cards inside the Surface Camp panel with `44 px` mobile tap targets, `:focus-visible` amber rings, Tone Bible-safe rotating notes, `aria-live` readout, and 3 discoverable secrets (`c_hub_lamp`, `c_hub_radio`, `c_hub_desk`) awarded via `journal.award()`.
+- **Recap & hub delight (SOUL_PLAN S10)** (`shared/epitaphs.ts`, `shared/recapCard.ts`, `client/src/ui/recap.ts`, `client/src/game/journal.ts`, `client/src/ui/journalUi.ts`):
+  - Expanded `EPITAPHS` to 59 Tone Bible-compliant lines keyed to specific death/extract causes (Foreman, Spiral Hound, Static Husk, Mimic, Grinning Man, phantom/lucidity, bleed-out, collapse, solo/squad/collapse extract) so repeated deaths never read the same.
+  - Added `formatWhatYouNoticed` and the recap's perception line (`#recap-noticed`) framing spotted fakes, anchored teammates, and secrets as a strength.
+  - Added Wren's **Ground Truth** notebook tab (`#tab-ground-truth`, `GROUND_TRUTH_ENTRIES`) inside Mine Logs, retroactively crediting notes written in the dark that turned out true (`"I wrote that the hum was wrong. It was."`, etc.).
 
 ### Changed
 - **Per-verb feel pass (`gemini/feel-pass`)** (`client/src/fx/feedback.ts`, `docs/KNOWN_ISSUES.md`): audited all 13 verbs and added missing player-facing feedback — barricade strike haptic/trauma, gunshot spark puff + trauma + haptic, `flare_burst` trauma + haptic, `pills` `"Steadied"` notice + haptic, own `drop` haptic, standard `revive` haptic, dedicated `clasp` handler (warm `#ffd98a` flash, chime, haptic, `"Hands clasped — steady nerve"` notice), `elevator_power` notice + haptic, `banked` haptic, and softened `mimic_unmask` flash (`#dce8ff`). Logged one-line verdict per verb in `docs/KNOWN_ISSUES.md`.

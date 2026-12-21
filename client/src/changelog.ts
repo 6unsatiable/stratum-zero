@@ -9,7 +9,8 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Added",
         "items": [
-          "**Living hub fixtures & 3 secrets (SOUL_PLAN S24)** (client/src/ui/campWings.ts): added interactive **Lamp Board**, **Log Radio**, and **Notebook Desk** cards inside the Surface Camp panel with 44 px mobile tap targets, :focus-visible amber rings, Tone Bible-safe rotating notes, aria-live readout, and 3 discoverable secrets (c_hub_lamp, c_hub_radio, c_hub_desk) awarded via journal.award()."
+          "**Living hub fixtures & 3 secrets (SOUL_PLAN S24)** (client/src/ui/campWings.ts): added interactive **Lamp Board**, **Log Radio**, and **Notebook Desk** cards inside the Surface Camp panel with 44 px mobile tap targets, :focus-visible amber rings, Tone Bible-safe rotating notes, aria-live readout, and 3 discoverable secrets (c_hub_lamp, c_hub_radio, c_hub_desk) awarded via journal.award().",
+          "**Recap & hub delight (SOUL_PLAN S10)** (shared/epitaphs.ts, shared/recapCard.ts, client/src/ui/recap.ts, client/src/game/journal.ts, client/src/ui/journalUi.ts):"
         ]
       },
       {
