@@ -7,7 +7,7 @@ export const netStats = {
   add(isSnapshot: boolean, n: number) { this.bytes += n; this.msgs++; if (isSnapshot) { this.snapBytes += n; this.snaps++; } },
 };
 
-export const counters = { connections: 0, rejections: 0, rateLimited: 0, unhandledRejections: 0, uncaughtExceptions: 0, tickStalls: 0, roomsCrashed: 0, handlerErrors: 0 };
+export const counters = { connections: 0, rejections: 0, rateLimited: 0, unhandledRejections: 0, uncaughtExceptions: 0, tickStalls: 0, roomsCrashed: 0, handlerErrors: 0, clientErrors: 0 };
 
 interface Source { rooms: () => Iterable<GameRoom>; clients: () => number }
 let source: Source = { rooms: () => [], clients: () => 0 };

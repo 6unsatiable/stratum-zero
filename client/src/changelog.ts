@@ -3,7 +3,7 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
-    "version": "0.12.4",
+    "version": "0.12.5",
     "date": "2026-12-21",
     "sections": [
       {
@@ -24,6 +24,18 @@ export const CHANGELOG: ChangelogRelease[] = [
         "items": [
           "**Mobile .ob-t objective chip clipping & e2e/squad-a2.mjs rewrite (gemini/fix-squad-a2-obt)** (client/src/ui/screens.css, e2e/squad-a2.mjs): gave .objective full width on portrait phones (<= 1/1) and stacked .collapse / .pack / .roster cleanly below so \"Find the breaker fuses\" (.ob-t) never clips at 360/390 px; rewrote e2e/squad-a2.mjs on real e2e/lib.mjs helpers (startStack, newPage, openGame, skipTitle, waitFor, check, S.T) with 360/390/844 overlap & .ob-t clipping checks.",
           "**Squad card no longer sits on the PACK/BAG chip in phone portrait** (client/src/ui/screens.css, e2e/squad-a2.mjs): the portrait .roster offset lived in a media block that came BEFORE the base mobile roster rule (same specificity), so it never applied at 360x740 / 390x844; moved after it. squad-a2.mjs now drives the real lobby flow with real phone contexts and caught it."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.4",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Umami analytics + GlitchTip bug tracking** (client/src/ops/telemetry.ts, server/ops/errorReport.ts, server/ops/http.ts, server/ops/log.ts, server/test/errorReport.ts, docs/TELEMETRY.md): env-configured self-hosted Umami (UMAMI_HOST, UMAMI_WEBSITE_ID, served at runtime via /api/telemetry) with events run_start, floor_reached, run_extract/run_wipe, player_death (coarse cause, never private hallucination data) and party size; client errors (onerror, unhandledrejection, WebGL context loss) and every server level=error log line are deduped, scrubbed, rate-limited and forwarded to GlitchTip (GLITCHTIP_DSN_SERVER / GLITCHTIP_DSN_CLIENT). Off when unset."
         ]
       }
     ]

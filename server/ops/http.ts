@@ -6,6 +6,8 @@ import { clientsNow, renderMetrics, roomsNow, tickWindow, uptimeS } from "./metr
 import { isShuttingDown } from "./lifecycle";
 import { getVersion } from "./version";
 import { readDeployStatus } from "./deployStatus";
+import { reportError, scrubUrl } from "./errorReport";
+import { clientIp } from "../accounts/http";
 
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN ?? "";
 const METRICS_TOKEN = process.env.METRICS_TOKEN ?? "";
@@ -29,6 +31,16 @@ function readBody(req: IncomingMessage, max = 4096): Promise<Record<string, unkn
     req.on("end", () => { try { const j = JSON.parse(buf || "{}"); resolve(j && typeof j === "object" ? j : {}); } catch { resolve({}); } });
     req.on("error", () => resolve({}));
   });
+}
+
+// Per-IP cap on client error reports (30/min) so the endpoint can't be used to flood the tracker.
+const errHits = new Map<string, number[]>();
+function clientErrLimit(ip: string): boolean {
+  const now = Date.now(), arr = (errHits.get(ip) ?? []).filter((t) => now - t < 60_000);
+  if (arr.length >= 30) { errHits.set(ip, arr); return false; }
+  arr.push(now); errHits.set(ip, arr);
+  if (errHits.size > 2000) for (const [k, v] of errHits) if (!v.some((t) => now - t < 60_000)) errHits.delete(k);
+  return true;
 }
 
 // /api/rooms is public and polled by clients: cache for 1s so it can't amplify load.
@@ -57,6 +69,30 @@ export function handleOpsRequest(req: IncomingMessage, res: ServerResponse, room
     if (METRICS_TOKEN && !tokenOk(req, METRICS_TOKEN)) { res.writeHead(401); res.end(); return true; }
     res.writeHead(200, { "content-type": "text/plain; version=0.0.4" });
     res.end(renderMetrics());
+    return true;
+  }
+  if (path === "/api/telemetry" && method === "GET") {
+    // Public, non-secret client config: lets the Umami host/website id change without rebuilding the client. Never contains DSNs.
+    const host = (process.env.UMAMI_HOST ?? "").replace(/\/+$/, ""), id = process.env.UMAMI_WEBSITE_ID ?? "";
+    res.writeHead(200, { "content-type": "application/json", "cache-control": "public, max-age=300" });
+    res.end(JSON.stringify(/^https?:\/\//.test(host) && id ? { umami: { host, id } } : {}));
+    return true;
+  }
+  if (path === "/api/client-error" && method === "POST") {
+    const ip = clientIp(req);
+    if (!clientErrLimit(ip)) { res.writeHead(429); res.end(); return true; }
+    void readBody(req, 8192).then((b) => {
+      const str = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : "");
+      const message = str(b.message, 500);
+      if (message) {
+        const kind = str(b.kind, 24).replace(/[^\w-]/g, "") || "error";
+        reportError({ source: "client", type: kind, message, stack: str(b.stack, 3000), extra: {
+          kind, page: scrubUrl(b.page), version: str(b.version, 20), commit: str(b.commit, 12), ua: str(b.ua, 200),
+          floor: Number.isFinite(b.floor) ? Number(b.floor) : undefined, mode: str(b.mode, 16),
+        } });
+      }
+      res.writeHead(204); res.end();
+    });
     return true;
   }
   if (path === "/api/rooms" && method === "GET") {
