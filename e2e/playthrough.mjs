@@ -701,7 +701,7 @@ async function scenarioMenu(S, browser) {
   await page.click("#warn-reduce"); await sleep(400);
   const prefs0 = await page.evaluate(() => JSON.parse(localStorage.getItem("stratum-zero/prefs/v1")));
   check("reduce-flashing choice is persisted", prefs0.photoAck === true && prefs0.reducedFlicker === true && prefs0.reducedShake === true, JSON.stringify(prefs0));
-  check("title menu is shown with every entry", (await page.locator(".title:not(.hidden)").count()) === 1 && (await page.locator(".tmenu .tbtn").count()) === 9);
+  check("title menu is shown with every entry", (await page.locator(".title:not(.hidden)").count()) === 1 && (await page.locator(".tmenu .tbtn:visible").count()) === 5 && (await page.locator(".tmenu .tbtn").count()) === 11);
   await sleep(1200); await shot(page, "61-title");
   // keyboard navigation of the menu
   await page.keyboard.press("ArrowDown"); await sleep(100);
@@ -760,7 +760,7 @@ async function scenarioMenu(S, browser) {
   check("rebound headlamp key (L) works and the old key (F) is free", lamp0 === true && afterF === true && afterL === false, `${lamp0} ${afterF} ${afterL}`);
   // quick chat wheel
   await page.keyboard.down("KeyG"); await sleep(250);
-  check("holding the chat key opens the quick-chat wheel", (await page.locator(".cwheel:not(.hidden)").count()) === 1 && (await page.locator(".cbtn").count()) === 8);
+  check("holding the chat key opens the quick-chat wheel", (await page.locator(".cwheel:not(.hidden)").count()) === 1 && (await page.locator(".cbtn").count()) === 9);
   await page.evaluate(() => window.dispatchEvent(new MouseEvent("mousemove", { movementX: 0, movementY: -40 })));
   await sleep(150); await shot(page, "65-chat-wheel");
   await page.keyboard.up("KeyG"); await sleep(300);
