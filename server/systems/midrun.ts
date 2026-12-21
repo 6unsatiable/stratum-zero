@@ -49,7 +49,7 @@ export class MidrunRuntime {
 
   /** STRATUM_TEST control plane: stalls, stock, notes on the floor and who has a panel open. */
   debug() {
-    const notes = [...this.room.items.values()].filter((i) => i.kind === "note").map((i) => ({ id: i.id, noteId: i.itemId, x: i.x, z: i.z }));
+    const notes = [...this.room.items.values()].filter((i) => i.kind === "note" && !i.id.startsWith("obj")).map((i) => ({ id: i.id, noteId: i.itemId, x: i.x, z: i.z }));
     return { stalls: this.stalls.map((s) => ({ kind: s.kind, x: s.x, z: s.z })), stock: this.stock.map((s) => ({ id: s.id, left: s.left, price: traderPrice(s, this.room.floor) })), notes, traderClosed: this.traderClosed, altarSpent: this.altarSpent, open: Object.fromEntries(this.open), stormAtTick: this.stormAtTick, safe: this.safeCells };
   }
 
