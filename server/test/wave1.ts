@@ -101,4 +101,11 @@ console.log("Hollow Miner");
   const e2 = m.toEntity(room.tick);
   check(typeof e2.disguise === "string" && room.players.has(e2.disguise), "flees, then returns disguised as a real squad-mate");
 }
+{
+  const a = mkP("a", ...cell(col![0], col![1])), b = mkP("b", ...cell(col![0], col![1] - 2));
+  const { room } = stub([a, b]); const m = new HollowMiner("h2"); [m.x, m.z] = cell(col![0], col![1] - 1); m.update(room, DT);
+  check(typeof m.toEntity(room.tick).disguise === "string", "starts disguised");
+  m.takeDamage(5, a.x, a.z, 0, room);
+  check(m.toEntity(room.tick).disguise === undefined, "a hit on the disguise breaks it");
+}
 console.log("wave1 ok");

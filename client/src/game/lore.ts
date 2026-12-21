@@ -1,4 +1,4 @@
-import { ENEMY_STATS, type EnemyId } from "@stratum/shared";
+import { ENEMY_STATS, LAMP_EATER, type EnemyId } from "@stratum/shared";
 
 /** Static copy for the journal, loading screens and hints. Pure data: no DOM, no storage. */
 
@@ -16,7 +16,7 @@ export interface BeastEntry {
   tell: string;
 }
 
-export const BEASTS: BeastEntry[] = [
+const ALL_BEASTS: BeastEntry[] = [
   {
     id: "shadow_tall", name: "Shadow Person", alias: "The Tall Quiet", reality: "Private / Shared",
     motif: "A faceless ink silhouette nearly three metres tall. Fingers too long. Two pinpricks of white where eyes would be.",
@@ -136,6 +136,7 @@ export const BEASTS: BeastEntry[] = [
     tell: "No footsteps, a head that never turns, missing from the squad cards. Roll Call counts it.",
   },
 ];
+export const BEASTS: BeastEntry[] = ALL_BEASTS.filter((b) => b.id !== "lamp_eater" || LAMP_EATER.released);
 
 export const BEAST_BY_ID = new Map(BEASTS.map((b) => [b.id, b]));
 

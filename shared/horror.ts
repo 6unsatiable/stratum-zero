@@ -138,6 +138,8 @@ export const JOLT = {
 
 /** Lamp Eater tuning (plan v3 wave 1). */
 export const LAMP_EATER = {
+  /** held until its remade model lands (Noah, 2026-12-21): flip to true to spawn it and list it in the journal */
+  released: false as boolean,
   lightSpeed: 1.2, auraM: 10, senseM: 26, tellMs: 1500, snuffMs: 4000, cdMs: 5500, bite: 18, startFloor: 3, twoFromFloor: 8,
 } as const;
 /** Hollow Miner tuning (plan v3 wave 1). */
