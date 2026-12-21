@@ -12,6 +12,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - **Hear before you see** (`client/src/audio/enemies.ts`): enemy signature sounds now carry to 36 m (was 30) and repeat faster once the enemy is beyond about 14 m.
 - **Lamp no longer blows out close walls** (`engine/renderer.ts`, `game/game.ts`): the beam eases off when a wall is within about 3 m ahead (decay 1.5 made close walls flat beige).
 - Fixed a stale typecheck error in `shared/meta.test.ts`.
+- **Quick-chat tip toast** (`client/src/ui/screens.css`): no longer overlaps the objective strip on desktop.
 
 ## [0.12.15] - 2026-12-21
 
