@@ -90,7 +90,7 @@ const STATIC_UNLOCKS: UnlockDef[] = [
   { id: "slot_loadout_2", rank: 5, kind: "perk_slot", name: "Loadout Slot 2", desc: "A second loadout slot.", ref: "2" },
   { id: "tier_1", rank: 6, kind: "tier", name: "Dread I", desc: "Harder mine, richer loot. Also unlocked by extracting once.", ref: "1" },
   { id: "cards_a", rank: 8, kind: "card", name: "Dread Card Pack A", desc: "Four more cards join the draft.", ref: "A" },
-  { id: "trader_tier2", rank: 10, kind: "item", name: "Lamplighter: Tier 2 Stock", desc: "Blast charges and spare batteries on offer.", ref: "trader_tier2" },
+  { id: "trader_tier2", rank: 10, kind: "item", name: "Lamplighter: Tier 2 Stock", desc: "Shotguns and spare batteries on offer.", ref: "trader_tier2" },
   { id: "start_chalk_ward", rank: 7, kind: "startgear", name: "Start with a Chalk Ward", desc: "A free circle of salt.", ref: "chalk_ward" },
   { id: "start_flare_gun", rank: 9, kind: "startgear", name: "Start with a Flare Gun", desc: "One shot of light and noise.", ref: "flare_gun" },
   { id: "tier_2", rank: 12, kind: "tier", name: "Dread II", desc: "Requires a Dread I extraction.", ref: "2" },

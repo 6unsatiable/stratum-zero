@@ -26,7 +26,7 @@ export const TIPS: readonly TipLine[] = [
   { id: "tip_gas_mask", text: "Keep a Gas Mask in the hotbar on Seepage levels.", where: "brief" },
   { id: "tip_fuses_loop", text: "Breaker fuses sit near rooms off the main haulage loop.", where: "loading" },
   { id: "tip_sledge_stagger", text: "Sledgehammers stagger hulking threats and smash cracked walls.", where: "any" },
-  { id: "tip_blast_clear", text: "Blast Charges clear rubble fast. Stand clear before firing.", where: "any" },
+  { id: "tip_blast_clear", text: "Shotgun blasts clear rubble fast. Stand clear.", where: "any" },
   { id: "tip_settling", text: "When the lamps dip for six seconds, the mine is settling.", where: "loading" },
   { id: "tip_clasp", text: "Press E beside a squadmate to clasp hands and steady nerve.", where: "brief" },
   { id: "tip_revive_first", text: "A downed miner outranks the trader stall. Stabilise first.", where: "brief" },

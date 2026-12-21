@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.13",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "**Shotgun** (shared/items.ts, shared/tips.ts, shared/progression.ts): the Blast Charge is now presented as the Shotgun everywhere (item id unchanged, saves stay valid)."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.12",
     "date": "2026-12-21",
     "sections": [

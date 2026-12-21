@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.13] - 2026-12-21
+
+### Changed
+- **Shotgun** (`shared/items.ts`, `shared/tips.ts`, `shared/progression.ts`): the Blast Charge is now presented as the Shotgun everywhere (item id unchanged, saves stay valid).
+
 ## [0.12.12] - 2026-12-21
 
 ### Changed
