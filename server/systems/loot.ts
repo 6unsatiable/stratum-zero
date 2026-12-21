@@ -60,15 +60,22 @@ function placeBarricades(level: Level, rng: Rng, floor: number): Barricade[] {
   const sealed = [...doorRooms].map((i) => level.rooms[i]!);
   const sealedBarricades: typeof sealed = [];
   const out: Barricade[] = [];
+  // barricade planks must never be stacked in the elevator shaft (exit) or the spawn room
+  const exitSpawnRooms = level.rooms.filter((r) => r.kind === "exit" || r.kind === "spawn");
+  const inExitOrSpawn = (x: number, y: number) =>
+    exitSpawnRooms.some((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
   for (const { r, i } of rngShuffle(rng, lootRooms)) {
     if (sealedBarricades.length >= want) break;
     const cells = entranceCells(level, r).filter(([x, y]) => !blockedCells.has(y * level.w + x));
     if (cells.length === 0) continue;
+    // dropping any entrance cell would change which cells are needed to seal the room: skip it instead
+    const safeCells = cells.filter(([x, y]) => !inExitOrSpawn(x, y));
+    if (safeCells.length === 0 || safeCells.length !== cells.length) continue;
     const trial = new Set(blockedCells);
-    for (const [x, y] of cells) trial.add(y * level.w + x);
+    for (const [x, y] of safeCells) trial.add(y * level.w + x);
     if (!stillConnected(level, trial, [...sealed, r])) continue;
     sealed.push(r); sealedBarricades.push(r);
-    for (const [x, y] of cells) {
+    for (const [x, y] of safeCells) {
       blockedCells.add(y * level.w + x);
       out.push({ id: `b${y * level.w + x}`, cx: x, cy: y, hp: BARRICADE_HP, roomIndex: i });
     }
