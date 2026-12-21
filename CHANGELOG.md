@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.22] - 2026-12-21
+
+### Changed
+- **Horror map dressing** (`client/src/world/horrorDressing.ts`, `meshBuilder.ts`, `textures.ts`): more unsettling set dressing in the mine. Visual only.
+
 ## [0.12.21] - 2026-12-21
 
 ### Changed
