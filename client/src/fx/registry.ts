@@ -1,4 +1,4 @@
-import type { ServerMsg, Vec3 } from "@stratum/shared";
+import type { ServerMsg, Vec3, PingKind } from "@stratum/shared";
 import type { Hud } from "../ui/hud";
 import type { AudioEngine } from "../engine/audio";
 import type { Renderer } from "../engine/renderer";
@@ -19,7 +19,7 @@ export interface FxEnv {
   /** true when the local player swung / fired within the last ~0.5s */
   recentOwnAction(): boolean;
   /** ping marker helper */
-  addPing(who: string, pos: Vec3): void;
+  addPing(who: string, pos: Vec3, kind: PingKind): void;
   noteDissolve(): void;
   /** nearest living player to a drop point (the dropper), hand-height origin for the toss arc */
   tossOrigin(at: Vec3): Vec3 | null;

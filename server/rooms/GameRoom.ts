@@ -21,6 +21,7 @@ import {
   SOLO_SECOND_WIND_HP_FRAC, SOLO_SECOND_WIND_INVULN_S, SOLO_SECOND_WIND_LUCIDITY_MIN,
   canTriggerSoloSecondWind, floorQuotaFor, lastStandLabel, lastStandLootDropFrac, lastStandMaxHpMult,
   SALUTE_LUCIDITY, SALUTE_RANGE, newSaluteState, registerSalute, reviveReward,
+  carriesVerb, parsePingHint, HEAVY_SPRINT_COST, LOUD_SPRINT_NOISE, FRAGILE_MIN_DAMAGE, ITEMS,
 } from "@stratum/shared";
 import {
   EMPTY_SLOT, carriedValue, createPlayer, packCapFor, pingRange, resetPlayerForRun, round2, sprintCostMult, staminaRegenMult,
@@ -32,7 +33,7 @@ import { maxHpFor } from "./state";
 import { EnemyManager } from "../systems/enemyAI";
 import { handleInventoryMsg } from "../systems/inventory";
 import { placeMemorialEchoes } from "../systems/echoes";
-import { bankCarried, dropCrate, dropItem, dropLootFracCrate, pickupLocked, extractPayout, populateFloor, promptForItem, tryPickup, PICKUP_RANGE } from "../systems/loot";
+import { bankCarried, dropCrate, dropItem, dropLootFracCrate, crackFragile, pickupLocked, extractPayout, populateFloor, promptForItem, tryPickup, PICKUP_RANGE } from "../systems/loot";
 import { cancelChannel, handleAction, noteNoise, startHandRevive, updateStatus } from "../systems/combat";
 import { LucidityManager } from "../systems/lucidity";
 import { SplitReality } from "../systems/splitReality";
@@ -470,9 +471,10 @@ export class GameRoom {
     switch (msg.kind) {
       case "interact": this.handleInteract(p); return;
       case "ping": {
-        const t = this.rayDistance(p.x, p.z, msg.dir[0] || 1e-6, msg.dir[2], pingRange(p), false);
+        const hint = parsePingHint(msg.targetId);
+        const t = Math.min(hint.dist, this.rayDistance(p.x, p.z, msg.dir[0] || 1e-6, msg.dir[2], pingRange(p), false));
         const l = Math.hypot(msg.dir[0], msg.dir[2]) || 1;
-        this.fxAll("flash", [round2(p.x + (msg.dir[0] / l) * t), 1, round2(p.z + (msg.dir[2] / l) * t)], 0, `ping:${p.id}`);
+        this.fxAll("flash", [round2(p.x + (msg.dir[0] / l) * t), 1, round2(p.z + (msg.dir[2] / l) * t)], 0, `ping:${p.id}:${hint.kind}`);
         return;
       }
       case "reality_check": this.handleRealityCheck(p, msg.dir); return;
@@ -853,6 +855,11 @@ export class GameRoom {
     if (dmg > 0) p.lastDamageTick = this.tick;
     p.stats.damageTaken += dmg;
     this.fx(p, "hurt", [p.x, 1, p.z], dmg);
+    // a survived hit cracks fragile loot (a lethal one is already paid for by the dropped crate)
+    if (p.hp > 0 && dmg >= FRAGILE_MIN_DAMAGE) {
+      const cracked = crackFragile(p.pack);
+      if (cracked.length) this.notice(p, `Something cracked: ${cracked.map((id) => ITEMS[id]?.name ?? id).join(", ")}`);
+    }
     if (knock > 0) {
       const dx = p.x - fromX, dz = p.z - fromZ;
       const l = Math.hypot(dx, dz) || 1;
@@ -1214,6 +1221,7 @@ export class GameRoom {
     let processed = false, moved = false;
     const greed = greedFor(carriedValue(p), this.floor);
     const mult = (this.tick < (p.pinnedUntilTick ?? 0) ? 0 : 1) * (p.channel ? 0.35 : 1) * (this.tick < p.slowUntilTick ? 1 - p.slowK : 1) * greed.speedMult; // slow: server-only (Occupant jolt); the client reconciles
+    const heavy = carriesVerb(p.pack, "heavy") ? HEAVY_SPRINT_COST : 1, loud = carriesVerb(p.pack, "loud") ? LOUD_SPRINT_NOISE : 1;
     while (p.inputQueue.length) {
       const inp = p.inputQueue.shift()!;
       processed = true;
@@ -1229,7 +1237,7 @@ export class GameRoom {
       const sprint = inp.sprint && !inp.crouch && wantsMove && !p.exhausted && p.stamina > 0;
       p.sprint = sprint;
       if (sprint) {
-        p.stamina = Math.max(0, p.stamina - 22 * dt * sprintCostMult(p));
+        p.stamina = Math.max(0, p.stamina - 22 * dt * sprintCostMult(p) * heavy);
         p.staminaDelayMs = 700;
         if (p.stamina <= 0) p.exhausted = true;
       } else this.regenStamina(p, dt);
@@ -1239,7 +1247,7 @@ export class GameRoom {
         p.stepNoiseMs += dt * 1000;
         if (!inp.crouch && p.stepNoiseMs >= 450) {
           p.stepNoiseMs = 0;
-          let r = sprint ? 9 : 3.5;
+          let r = sprint ? 9 * loud : 3.5;
           r *= 1 - 0.18 * (p.upgrades.boots ?? 0);
           if (p.character.trait === "quiet_step") r *= 0.6;
           r *= this.world.noiseMultAt(nx, nz) * greed.noiseMult;

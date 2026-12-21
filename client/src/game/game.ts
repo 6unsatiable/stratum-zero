@@ -1,5 +1,7 @@
 import { addSurveyPage } from "../ui/journalUi";
 import { privateVoiceReaction } from "../ui/twoRoomsNote";
+import { pickAimed, assistYaw, ASSIST_CONE, ASSIST_RANGE } from "./aim";
+import { encodePingHint, type PingKind } from "@stratum/shared";
 import { showBeam } from "../ui/beamOverlay";
 import { TwoRoomsVisual } from "../world/twoRoomsVisual";
 import { track, setErrorContext, deathCauseTag } from "../ops/telemetry";
@@ -110,7 +112,9 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 /** Client-side action cooldowns (ms) mirroring the server so we don't spam animations the server will drop. */
 const COOLDOWN: Record<string, number> = { pickaxe: 600, shovel: 450, flare_gun: 800, rivet_gun: 550, rusty_revolver: 900, road_flare: 800, rx_pills: 1000, med_kit: 400, pocket_watch: 300, nail_gun: 350, rebar_crossbow: 2000, dynamite: 900, arc_prod: 1500, pipe_wrench: 320 };
 
-interface Ping { id: string; label: string; pos: Vec3; until: number; kind: "ping" | "reality" }
+const LATE_HITS: Record<string, [number, number]> = { dynamite: [2300, 3300], arc_prod: [0, 1600] };
+const PING_LABEL: Record<PingKind, string> = { here: "", danger: ": danger", loot: ": loot", door: ": door" };
+interface Ping { id: string; label: string; pos: Vec3; until: number; kind: "ping" | "reality"; tone?: string }
 
 export class Game {
   // engine
@@ -519,7 +523,7 @@ export class Game {
       resume: () => this.resume(),
       pause: () => this.showPause(),
       send: (m: ClientMsg) => this.net.send(m),
-      sendPing: () => this.net.send({ t: "action", kind: "ping", slot: this.snap?.self.sel ?? 0, dir: this.forward() }),
+      sendPing: () => this.sendPing(this.snap?.self.sel ?? 0),
       names: () => new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string])),
       selfName: () => this.lobby.name,
       selfId: () => this.selfId,
@@ -1053,6 +1057,8 @@ export class Game {
 
   private fxEnvCache?: FxEnv;
   private lastActionAt = 0;
+  /** When hits from a fused or channelled weapon land, so they still count as your own (matches server newWeapons.ts). */
+  private lateHits: Array<[number, number]> = [];
   private theme: AtmoFrame["theme"] = null;
   private fxEnv(): FxEnv {
     return this.fxEnvCache ??= {
@@ -1065,11 +1071,14 @@ export class Game {
         const w = this.canvas.clientWidth, hh = this.canvas.clientHeight;
         return [(v.x * 0.5 + 0.5) * w, (-v.y * 0.5 + 0.5) * hh];
       },
-      recentOwnAction: () => performance.now() - this.lastActionAt < 500,
-      addPing: (who: string, pos: Vec3) => {
+      recentOwnAction: () => {
+        const now = performance.now();
+        return now - this.lastActionAt < 500 || this.lateHits.some(([from, to]) => now >= from && now <= to);
+      },
+      addPing: (who: string, pos: Vec3, ping: PingKind) => {
         const name = this.lobbyPlayers.find((p) => p.id === who)?.name ?? "Ping";
-        this.pings = this.pings.filter((p) => p.id !== `ping${who}`);
-        this.pings.push({ id: `ping${who}`, label: name, pos, until: performance.now() + 5000, kind: "ping" });
+        this.pings = this.pings.filter((p) => !p.id.startsWith(`ping${who}:`));
+        this.pings.push({ id: `ping${who}:${ping}`, label: `${name}${PING_LABEL[ping]}`, pos, until: performance.now() + 5000, kind: "ping", tone: ping });
         this.audio.playFx("pickup", pos);
       },
       noteDissolve: () => { this.lastDissolveFx = performance.now(); },
@@ -1318,6 +1327,38 @@ export class Game {
 
   private send(m: ClientMsg) { this.net.send(m); }
 
+  /** Enemies on this client's screen, private ones included (see aim.ts). */
+  private aimEnemies() {
+    return this.sampleEntities().filter((e) => e.hp === undefined || e.hp > 0).map((e) => ({ x: e.pos[0], z: e.pos[2] }));
+  }
+
+  private assisted(s: InputState, dt: number, alive: boolean): number {
+    if (!alive || !s.analogAim || !prefs.data.aimAssist || !this.pred || !this.level) return s.yawDelta;
+    const { x, z } = this.pred, level = this.level;
+    const hit = pickAimed(this.yaw, x, z, this.aimEnemies(), ASSIST_CONE, ASSIST_RANGE, (t) => hasLineOfSight(level, x, z, t.x, t.z));
+    return hit ? assistYaw(hit.off, s.yawDelta, s.primary, s.primaryHeld, dt) : s.yawDelta;
+  }
+
+  private sendPing(slot: number) {
+    let targetId: string | undefined;
+    if (this.pred && this.level) {
+      const { x, z } = this.pred, level = this.level;
+      const seen = (t: { x: number; z: number }) => hasLineOfSight(level, x, z, t.x, t.z);
+      // an enemy wins over loot, loot over a barricade: warn before you shop
+      const found: Array<[PingKind, { x: number; z: number }[], number]> = [
+        ["danger", this.aimEnemies(), 0.2],
+        ["loot", (this.snap?.items ?? []).map((i) => ({ x: i.pos[0], z: i.pos[2] })), 0.2],
+        ["door", [...this.barricades].map((k) => ({ x: (k % level.w + 0.5) * CELL_SIZE, z: (Math.floor(k / level.w) + 0.5) * CELL_SIZE })), 0.3],
+      ];
+      for (const [kind, list, cone] of found) {
+        // a barricade is itself solid, so test line of sight to just in front of it
+        const hit = pickAimed(this.yaw, x, z, list, cone, 30, kind === "door" ? (t) => seen({ x: t.x + (x - t.x) * 0.4, z: t.z + (z - t.z) * 0.4 }) : seen);
+        if (hit) { targetId = encodePingHint(kind, hit.dist); break; }
+      }
+    }
+    this.send({ t: "action", kind: "ping", slot, dir: this.forward(), targetId });
+  }
+
   private runFrame(rawDt: number, moveDt: number) {
     const dt = rawDt * juice.timeScale(); // hitstop: visuals only; network accumulator uses rawDt
     const pred = this.pred!, level = this.level!, fm = this.fm!;
@@ -1329,7 +1370,7 @@ export class Game {
     this.lastInput = s;
     const allow = !this.uiBlock && !this.shell.screens.isCovered;
     if (allow && !this.shell.wheel.open) {
-      this.yaw += s.yawDelta;
+      this.yaw += this.assisted(s, dt, alive);
       this.pitch = clamp(this.pitch + s.pitchDelta, -1.5, 1.5);
       if (this.shell.tutorial.active) this.shell.tutorial.noteTurn(s.yawDelta);
     }
@@ -1516,6 +1557,8 @@ export class Game {
       else {
         this.cooldownUntil = nowMs + (COOLDOWN[item] ?? 300);
         this.send({ t: "action", kind: "primary", slot: sel, dir }); this.lastActionAt = nowMs;
+        const late = LATE_HITS[item];
+        if (late) this.lateHits = [...this.lateHits.filter(([, to]) => to > nowMs), [nowMs + late[0], nowMs + late[1]]];
         if (def?.category === "melee") { this.view3d.trigger("swing"); this.audio.weapon(item, "swing"); }
         else if (ranged) { this.view3d.trigger("fire"); this.audio.weapon(item, "fire"); this.renderer.flashScreen(item === "rusty_revolver" ? 0.3 : 0.15, "#ffd890"); this.shake = Math.max(this.shake, item === "rusty_revolver" ? 0.35 : 0.15); if ((stack?.count ?? 0) <= 1) haptic("last_round"); }
         else { this.view3d.trigger("use"); this.audio.weapon(item, "use"); }
@@ -1537,7 +1580,7 @@ export class Game {
     }
     if (s.drop && !this.inv.isOpen) this.requestDrop(s.drop, sel, self); // with the inventory open Z drops the selected slot instead (onKey)
     if (s.interact) this.send({ t: "action", kind: "interact", slot: sel, dir });
-    if (s.ping) this.send({ t: "action", kind: "ping", slot: sel, dir });
+    if (s.ping) this.sendPing(sel);
   }
 
   /** Drop request from the keybind (held item; Shift = newest pack item) or a mobile control. The server validates everything. */
@@ -1750,7 +1793,7 @@ export class Game {
     const markers: MarkerView[] = [];
     for (const p of this.pings) {
       const [x, y, on] = this.project(p.pos);
-      markers.push({ id: p.id, label: p.label, x: clamp(x, 20, this.renderer.width - 20), y: clamp(y, 20, this.renderer.height - 20), onScreen: on, kind: p.kind });
+      markers.push({ id: p.id, label: p.label, x: clamp(x, 20, this.renderer.width - 20), y: clamp(y, 20, this.renderer.height - 20), onScreen: on, kind: p.kind, tone: p.tone });
     }
     const dot = snap.hudOverride?.fakeTeammateDot;
     if (dot && Math.sin(nowMs / 90) > -0.6) { // the tell: a real teammate's marker never stutters
