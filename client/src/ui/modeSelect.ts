@@ -18,6 +18,12 @@ const LABEL: Record<RunMode, [string, string]> = {
   daily: ["Daily", "Today's mine, the same for everyone."],
 };
 
+/** One-line recap of the current setup, shown while the panel is collapsed. */
+export const runSummary = (): string => {
+  const terms = selectedMutators().length;
+  return [LABEL[mode][0], mode === "daily" ? "" : TIER_NAMES[selectedTier()], terms ? `${terms} term${terms > 1 ? "s" : ""}` : ""].filter(Boolean).join(" \u00b7 ");
+};
+
 export function modeSelectEl(): HTMLElement {
   const desc = h("div", { class: "hint" }, "");
   const board = h("div", { class: "hint" }, "");

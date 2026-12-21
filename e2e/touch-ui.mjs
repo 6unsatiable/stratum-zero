@@ -3,7 +3,7 @@
 // 44px tap targets, no fullscreen-button/logo overlap, creator tool column never over the panel, sticky Start button,
 // toasts never over the pause menu, net-quality bar clear of the corner buttons, panels open/close, reconnect screen.
 //   node e2e/touch-ui.mjs        (UI_SHOTS=dir to also save screenshots)
-import { chromium, BROWSER_ARGS, startStack, check, results, section, G, waitFor, openGame, sleep } from "./lib.mjs";
+import { chromium, BROWSER_ARGS, startStack, check, results, section, G, waitFor, openGame, openExtras, sleep } from "./lib.mjs";
 const S = await startStack();
 const browser = await chromium.launch({ args: BROWSER_ARGS });
 const UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
@@ -42,6 +42,7 @@ try {
     // title + panels
     await small("title"); await shot("title");
     for (const id of ["settings", "bestiary", "journal", "achievements", "credits", "changelog"]) {
+      if (id !== "settings") await openExtras(page, { tap: true });
       await tap("#menu-" + id); await sleep(300);
       const open = await page.locator(".modal:not(.hidden)").count();
       check(`${tag} ${id} opens`, open === 1);

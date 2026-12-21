@@ -5,10 +5,15 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.21] - 2026-12-21
+
+### Changed
+- **Cleaner title screen** (`client/src/ui/title.ts`): Play, Co-op, Settings and Help; training, bestiary, logs, achievements, credits and changelog sit behind "More".
+- **Cleaner lobby** (`client/src/ui/lobby.ts`): the main tab shows start, create/join and a one-line run setup; public lobbies, training, rank, stats and starting kit sit under "More".
+
 ## [0.12.19] - 2026-12-21
 
 ### Changed
-<<<<<<< HEAD
 - **Darker dark** (`client/src/fx/lightTuning.ts`): biome ambient lowered so the headlamp is the main light source.
 - **Synth dread stings** (`client/src/audio/dread.ts`): blackouts, flickers, tremors, whisper storms, ambushes and mini-bosses now have their own synthesized cue.
 - **Fair ambushes** (`server/systems/enemyAI.ts`, `director.ts`): enemies spawned by a director wave cannot land a hit until they have existed for 1.5 s.
@@ -20,9 +25,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
 ### Changed
 - **Lobby declutter** (`client/src/ui/lobby.ts`): rank, orders, camp wings and memorial wall moved into a closed "More" drawer.
-=======
 - **Voice prototype** (still flagged off): press H to start voice and to mute your mic; per-player mute buttons; talking is noise enemies hear (quiet speech about 6 m, shouting about 24 m; the dead make none); offers lost because the other side had not started yet are re-sent. `npm run test:e2e:voice` runs two fake-mic browsers and checks sound arrival, distance falloff and mute.
->>>>>>> origin/claude/project-thread-8t7ha3
 
 ## [0.12.18] - 2026-12-21
 

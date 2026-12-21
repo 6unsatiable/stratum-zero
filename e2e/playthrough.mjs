@@ -5,7 +5,7 @@
 //   SHARD=2/3 node e2e/playthrough.mjs   only the 2nd of 3 balanced slices of the scenarios (npm run test:e2e:parallel runs them all)
 //   E2E_SOAK_MS=240000 node e2e/playthrough.mjs soak     long leak/console soak (default 25s)
 // Screenshots land in e2e/out/. Exit code is non-zero when any check fails.
-import { parseShard, shardItems, chromium, BROWSER_ARGS, startStack, check, results, section, newPage, G, shot, waitFor, openGame, skipTitle, registerAccount, passAuthGate, soloRun, self, dbg, sleep, OUT } from "./lib.mjs";
+import { parseShard, shardItems, chromium, BROWSER_ARGS, startStack, check, results, section, newPage, G, shot, waitFor, openGame, skipTitle, registerAccount, passAuthGate, openExtras, soloRun, self, dbg, sleep, OUT } from "./lib.mjs";
 import { WebSocket } from "ws";
 
 const want = new Set(process.argv.slice(2).filter((a) => !a.startsWith("-")));
@@ -729,7 +729,7 @@ async function scenarioMenu(S, browser) {
   check("warning is not shown again after acknowledging", (await page.locator(".warn-screen:not(.hidden)").count()) === 0 && (await page.locator(".title:not(.hidden)").count()) === 1);
   check("persisted settings are re-applied on boot", (await G(page, "g.renderer.ditherStrength")) === 0.4 && (await page.evaluate(() => document.body.classList.contains("cb-deuteranopia"))));
   // bestiary / achievements / logs reachable from the title
-  await page.click("#menu-bestiary"); await sleep(400);
+  await openExtras(page); await page.click("#menu-bestiary"); await sleep(400);
   check("bestiary lists all nine creatures with art", (await page.locator(".bcard").count()) === 9 && (await page.locator(".bdetail canvas.sketch").count()) >= 1);
   await shot(page, "63-bestiary");
   await page.keyboard.press("Escape"); await sleep(150);

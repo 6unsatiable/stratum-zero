@@ -4,7 +4,7 @@
 //   node e2e/day2.mjs [leave|toasts|scares|journal|mutators]   (no arg = all)
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { chromium, BROWSER_ARGS, startStack, check, results, section, G, waitFor, openGame, registerAccount, sleep, OUT, newPage } from "./lib.mjs";
+import { chromium, BROWSER_ARGS, startStack, check, results, section, G, waitFor, openGame, openExtras, registerAccount, sleep, OUT, newPage } from "./lib.mjs";
 
 const SHOTS = join(OUT, "day2"); mkdirSync(SHOTS, { recursive: true });
 const only = process.argv[2];
@@ -126,7 +126,7 @@ try {
       await page.goto(S.base); await waitFor(page, "g && g.mode==='hub'", 30000, "boot"); await sleep(600);
       if (await page.locator("#warn-ok").isVisible().catch(() => false)) await page.click("#warn-ok");
       for (const id of ["journal", "bestiary", "achievements"]) {
-        await page.click("#menu-" + id); await sleep(600);
+        await openExtras(page); await page.click("#menu-" + id); await sleep(600);
         const m = await page.evaluate(() => { const b = document.querySelector(".modal:not(.hidden) .modal-box"); if (!b) return null; const r = b.getBoundingClientRect(); const body = document.querySelector(".modal:not(.hidden) .modal-body"); return { w: r.width, h: r.height, l: r.left, t: r.top, ow: innerWidth, oh: innerHeight, sw: body ? body.scrollWidth : 0, cw: body ? body.clientWidth : 0, text: (body?.textContent ?? "").trim().length }; });
         check(`${label} ${id}: opens inside the viewport, has content, no horizontal overflow`, !!m && m.l >= -1 && m.t >= -1 && m.l + m.w <= m.ow + 1 && m.t + m.h <= m.oh + 1 && m.text > 20 && m.sw <= m.cw + 2, JSON.stringify(m));
         await snap(page, `journal-${label}-${id}`);
@@ -151,6 +151,7 @@ try {
       console.log("    room up"); const room = await G(page, "g.roomCode"), id = (await S.T("state", { room })).players[0].id;
       await S.T("xp", { room, player: id, value: 21000 }); // rank 30: everything below is unlocked
       await waitFor(page, "g.lobbyPlayers.length===1", 5000); await sleep(800);
+      await page.click(".runsetup > summary"); await sleep(200); // host setup is collapsed by default
       await page.evaluate(() => document.querySelector(".mp-head")?.scrollIntoView());
       const open = async () => { if ((await page.locator(".mp-grid").count()) === 0) await (label === "phone" ? page.tap(".mp-head") : page.click(".mp-head")); await sleep(300); };
       await open();

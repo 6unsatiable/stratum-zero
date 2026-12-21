@@ -3,6 +3,19 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.21",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "**Cleaner title screen** (client/src/ui/title.ts): Play, Co-op, Settings and Help; training, bestiary, logs, achievements, credits and changelog sit behind \"More\".",
+          "**Cleaner lobby** (client/src/ui/lobby.ts): the main tab shows start, create/join and a one-line run setup; public lobbies, training, rank, stats and starting kit sit under \"More\"."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.19",
     "date": "2026-12-21",
     "sections": [
