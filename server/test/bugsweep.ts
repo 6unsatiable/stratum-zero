@@ -11,6 +11,7 @@ import { spawn } from "node:child_process";
 import { WebSocket } from "ws";
 import { DEFAULT_CHARACTER, type ClientMsg, type ServerMsg } from "@stratum/shared";
 import { GameRoom } from "../rooms/GameRoom";
+import { shaftById } from "../systems/shaft";
 import { createPlayer } from "../rooms/state";
 import { accounts } from "../accounts/service";
 import { checkpointOne } from "../accounts/roomHooks";
@@ -39,8 +40,11 @@ function roomChecks() {
   room.chalk.place(b.id, b.x, b.z, room.tick, "danger", b.x, b.z, 0);
   room.advance();
   assert.ok(room.draft, "a draft is open");
+  room.shaftDraft = { votes: new Map(), deadlineTick: room.tick + 100 };
   sent.length = 0;
   room.join({ close() {} }, { roomCode: "TSWEEP", name: "Ann", character: DEFAULT_CHARACTER, token: a.token });
+  assert.ok(sent.some((s) => s.to === a.id && s.msg.t === "shaft_offer"), "open shaft vote re-sent on reconnect");
+  room.shaftDraft = null;
   const mine = sent.filter((s) => s.to === a.id).map((s) => s.msg);
   assert.equal(mine.find((m) => m.t === "chalk_state")?.marks.length, 1, "chalk marks re-sent on reconnect");
   assert.ok(mine.some((m) => m.t === "cards_offer"), "open card draft re-sent on reconnect");
@@ -97,6 +101,15 @@ async function lootChecks() {
   assert.equal(t.saved(), 100, "lost: the save keeps the loot");
   assert.equal(t.echoes(), 0, "lost: no memorial copy either");
   t.room.dispose();
+
+  const d = await run(0); // resuming a run keeps the shaft the squad chose
+  d.room.shaft = shaftById(d.room.runSeed, 2, "deep"); d.room.floor = 2;
+  checkpointOne(d.room, d.who);
+  assert.equal(accounts().runOf(d.who)?.shaft, "deep", "the save remembers the deep shaft");
+  d.room.phase = "hub"; d.room.shaft = null; d.room.tick += 20; // past the start rate limit
+  d.room.handleMessage(d.who, { t: "start", resume: true });
+  assert.equal(d.room.shaft?.id, "deep", "resume restores it");
+  d.room.dispose();
 
   t = await run(0); // solo abandon: there is no team to receive it
   t.room.handleLeave(t.who, null);

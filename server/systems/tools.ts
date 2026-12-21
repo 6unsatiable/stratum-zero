@@ -1,6 +1,7 @@
 import { ITEMS, TICK_MS, affinityMult, type ActionKind } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { EMPTY_SLOT, type Player } from "../rooms/state";
+import { modStats } from "./mods";
 import { fireCrossbow, fireNailGun, startArc, throwDynamite } from "./newWeapons";
 
 const msToTicks = (ms: number) => Math.max(1, Math.ceil(ms / TICK_MS));
@@ -89,20 +90,21 @@ function blast(room: GameRoom, p: Player, stack: { itemId: string; count: number
     room.notice(p, "Click. Empty.");
     return;
   }
-  p.nextActionTick = room.tick + msToTicks(1500);
+  const mod = modStats(p, "blast_charge");
+  p.nextActionTick = room.tick + msToTicks(1500 * mod.cooldown);
   stack.count -= 1;
   if (def.lucidityCost) room.lucidity.drain(p, def.lucidityCost);
-  room.emitNoise(p.x, p.z, def.noise, p.id, "gunshot");
-  room.fxAll("gunshot", [p.x, 1.4, p.z], def.noise, "rusty_revolver");
+  room.emitNoise(p.x, p.z, def.noise * mod.noise, p.id, "gunshot");
+  room.fxAll("gunshot", [p.x, 1.4, p.z], def.noise * mod.noise, "rusty_revolver");
   room.fxAll("flash", [p.x + aim[0] * 2.2, 1.2, p.z + aim[1] * 2.2], 0, "feat:blast");
-  const range = def.range ?? 8;
+  const range = (def.range ?? 8) * mod.range;
   const cos = Math.cos((32 * Math.PI) / 180);
   for (const e of room.enemies.getHittable()) {
     const dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz);
     if (d - e.radius > range) continue;
     if (d > 0.4 && (dx * aim[0] + dz * aim[1]) / d < cos) continue;
     if (!room.lineClear(p.x, p.z, e.x, e.z, false)) continue;
-    const dmg = Math.round((def.damage ?? 100) * Math.max(0.3, 1 - d / (range + 1)));
+    const dmg = Math.round((def.damage ?? 100) * mod.dmg * Math.max(0.3, 1 - d / (range + 1)));
     e.lastHitBy = p.id;
     const struck = e.takeDamage(Math.round(dmg * affinityMult("blast_charge", e.archetype)), p.x, p.z, 2.5, room);
     const killed = struck || !!room.setPiece?.hit("blast_charge", e, p.x, p.z);

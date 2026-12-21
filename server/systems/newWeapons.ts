@@ -2,6 +2,7 @@ import { ITEMS, NOISE, TICK_MS, affinityMult } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import type { Player } from "../rooms/state";
 import type { Enemy } from "./enemyAI";
+import { modStats } from "./mods";
 
 /** Server behaviour for the nail gun, rebar crossbow, dynamite and arc prod. Ammo is the hotbar stack count. */
 
@@ -13,7 +14,7 @@ export const ARC = { ticks: 4, everyMs: 300, cdMs: 1500, arcCos: Math.cos((35 * 
 const msToTicks = (ms: number) => Math.max(1, Math.ceil(ms / TICK_MS));
 
 interface Pending {
-  fuses: { x: number; z: number; due: number; owner: string }[];
+  fuses: { x: number; z: number; due: number; owner: string; dmg: number }[];
   zaps: { owner: string; due: number; left: number }[];
   nails: Map<string, { heat: number; last: number }>;
   bolts: Set<string>;
@@ -62,8 +63,9 @@ function hurt(room: GameRoom, owner: string, itemId: string, e: Enemy, dmg: numb
 function fireCost(room: GameRoom, p: Player, itemId: string): void {
   const def = ITEMS[itemId]!;
   if (def.lucidityCost) room.lucidity.drain(p, def.lucidityCost);
-  room.emitNoise(p.x, p.z, def.noise, p.id, "gunshot");
-  room.fxAll("gunshot", [p.x, 1.4, p.z], def.noise, itemId);
+  const noise = def.noise * modStats(p, itemId).noise;
+  room.emitNoise(p.x, p.z, noise, p.id, "gunshot");
+  room.fxAll("gunshot", [p.x, 1.4, p.z], noise, itemId);
 }
 
 export function fireNailGun(room: GameRoom, p: Player, stack: { count: number }, aim: [number, number]): void {
@@ -75,32 +77,33 @@ export function fireNailGun(room: GameRoom, p: Player, stack: { count: number },
   n.last = room.tick;
   stack.count -= 1;
   fireCost(room, p, "nail_gun");
-  const def = ITEMS.nail_gun!;
+  const def = ITEMS.nail_gun!, mod = modStats(p, "nail_gun");
   const base = Math.atan2(aim[1], aim[0]);
   const perEnemy = new Map<Enemy, number>();
   for (let i = 0; i < NAIL.count; i++) {
     const a = base + (i - (NAIL.count - 1) / 2) * NAIL.spread;
-    const { e } = hitscan(room, p, [Math.cos(a), Math.sin(a)], def.range ?? 10);
-    if (e) perEnemy.set(e, (perEnemy.get(e) ?? 0) + (def.damage ?? 14));
+    const { e } = hitscan(room, p, [Math.cos(a), Math.sin(a)], (def.range ?? 10) * mod.range);
+    if (e) perEnemy.set(e, (perEnemy.get(e) ?? 0) + (def.damage ?? 14) * mod.dmg);
   }
   for (const [e, dmg] of perEnemy) hurt(room, p.id, "nail_gun", e, dmg, p.x, p.z, 0.2);
   if (n.heat >= NAIL.jamAfter) {
     n.heat = 0;
     p.nextActionTick = room.tick + msToTicks(NAIL.jamMs);
     room.notice(p, "Jammed! Ease off the trigger.");
-  } else p.nextActionTick = room.tick + msToTicks(NAIL.cdMs);
+  } else p.nextActionTick = room.tick + msToTicks(NAIL.cdMs * mod.cooldown);
 }
 
 export function fireCrossbow(room: GameRoom, p: Player, stack: { count: number }, aim: [number, number]): void {
   if (outOfAmmo(room, p, stack)) return;
-  p.nextActionTick = room.tick + msToTicks(CROSSBOW.cdMs);
+  const mod = modStats(p, "rebar_crossbow");
+  p.nextActionTick = room.tick + msToTicks(CROSSBOW.cdMs * mod.cooldown);
   stack.count -= 1;
   fireCost(room, p, "rebar_crossbow");
   const def = ITEMS.rebar_crossbow!;
-  const { e, t } = hitscan(room, p, aim, def.range ?? 28);
+  const { e, t } = hitscan(room, p, aim, (def.range ?? 28) * mod.range);
   if (e) {
     const unaware = e.killable && e.alertLevel() === 0;
-    hurt(room, p.id, "rebar_crossbow", e, (def.damage ?? 70) * (unaware ? CROSSBOW.unawareMult : 1), p.x, p.z, 0.8);
+    hurt(room, p.id, "rebar_crossbow", e, (def.damage ?? 70) * mod.dmg * (unaware ? CROSSBOW.unawareMult : 1), p.x, p.z, 0.8);
   }
   const back = Math.max(0, t - 0.4); // the bolt lands just short of what stopped it
   const id = room.world.dropBolt(p.x + aim[0] * back, p.z + aim[1] * back);
@@ -109,22 +112,23 @@ export function fireCrossbow(room: GameRoom, p: Player, stack: { count: number }
 
 export function throwDynamite(room: GameRoom, p: Player, stack: { count: number }, aim: [number, number]): void {
   if (outOfAmmo(room, p, stack)) return;
-  p.nextActionTick = room.tick + msToTicks(DYNAMITE.cdMs);
+  const mod = modStats(p, "dynamite");
+  p.nextActionTick = room.tick + msToTicks(DYNAMITE.cdMs * mod.cooldown);
   stack.count -= 1;
   const def = ITEMS.dynamite!;
   if (def.lucidityCost) room.lucidity.drain(p, def.lucidityCost);
-  const max = def.range ?? 12;
+  const max = (def.range ?? 12) * mod.range;
   // the stick drops at the first monster in the throwing line, else as far as it flies before a wall
   const hit = hitscan(room, p, aim, max);
   const d = hit.e ? hit.t : Math.max(0, hit.t - 0.4);
   const x = p.x + aim[0] * d, z = p.z + aim[1] * d;
-  state(room).fuses.push({ x, z, due: room.tick + msToTicks(DYNAMITE.fuseMs), owner: p.id });
+  state(room).fuses.push({ x, z, due: room.tick + msToTicks(DYNAMITE.fuseMs), owner: p.id, dmg: mod.dmg });
   room.fxAll("flare_burst", [x, 0.2, z], DYNAMITE.fuseMs); // the lit fuse is visible where it lands
 }
 
 export function startArc(room: GameRoom, p: Player, stack: { count: number }): void {
   if (outOfAmmo(room, p, stack)) return;
-  p.nextActionTick = room.tick + msToTicks(ARC.cdMs);
+  p.nextActionTick = room.tick + msToTicks(ARC.cdMs * modStats(p, "arc_prod").cooldown);
   stack.count -= 1;
   fireCost(room, p, "arc_prod");
   state(room).zaps.push({ owner: p.id, due: room.tick, left: ARC.ticks });
@@ -132,13 +136,15 @@ export function startArc(room: GameRoom, p: Player, stack: { count: number }): v
 
 function explode(room: GameRoom, f: Pending["fuses"][number]): void {
   const def = ITEMS.dynamite!;
-  room.emitNoise(f.x, f.z, def.noise, f.owner, "gunshot");
-  room.fxAll("gunshot", [f.x, 1, f.z], def.noise, "dynamite");
+  const owner = room.players.get(f.owner);
+  const noise = def.noise * (owner ? modStats(owner, "dynamite").noise : 1);
+  room.emitNoise(f.x, f.z, noise, f.owner, "gunshot");
+  room.fxAll("gunshot", [f.x, 1, f.z], noise, "dynamite");
   room.fxAll("flash", [f.x, 0.8, f.z], 0, "feat:blast");
   for (const e of room.enemies.getHittable()) {
     const d = Math.hypot(e.x - f.x, e.z - f.z);
     if (d - e.radius > DYNAMITE.radius || !room.lineClear(f.x, f.z, e.x, e.z, false)) continue;
-    hurt(room, f.owner, "dynamite", e, (def.damage ?? 120) * Math.max(0.3, 1 - d / (DYNAMITE.radius + 1)), f.x, f.z, 2.5);
+    hurt(room, f.owner, "dynamite", e, (def.damage ?? 120) * f.dmg * Math.max(0.3, 1 - d / (DYNAMITE.radius + 1)), f.x, f.z, 2.5);
     e.stagger(1500);
   }
   for (const q of room.players.values()) {
@@ -146,7 +152,6 @@ function explode(room: GameRoom, f: Pending["fuses"][number]): void {
     if (q.state !== "alive" || d > DYNAMITE.selfRadius || !room.lineClear(f.x, f.z, q.x, q.z, false)) continue;
     room.damagePlayer(q, Math.round(DYNAMITE.selfDmg * Math.max(0.3, 1 - d / (DYNAMITE.selfRadius + 1))), f.x, f.z, 1.5);
   }
-  const owner = room.players.get(f.owner);
   if (owner) room.world.blastAt(owner, f.x, f.z, DYNAMITE.radius - 1);
 }
 
@@ -168,13 +173,14 @@ export function updateNewWeapons(room: GameRoom): void {
     if (room.tick < z.due) continue;
     const aim: [number, number] = [-Math.sin(p.yaw), -Math.cos(p.yaw)];
     room.fxAll("flash", [p.x + aim[0], 1.1, p.z + aim[1]], 0, "feat:arc");
-    room.emitNoise(p.x, p.z, NOISE.clang * 0.5, p.id, "clang");
+    const mod = modStats(p, "arc_prod");
+    room.emitNoise(p.x, p.z, NOISE.clang * 0.5 * mod.noise, p.id, "clang");
     for (const e of room.enemies.getHittable()) {
       const dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz);
-      if (d - e.radius > (def.range ?? 2)) continue;
+      if (d - e.radius > (def.range ?? 2) * mod.range) continue;
       if (d > 0.4 && (dx * aim[0] + dz * aim[1]) / d < ARC.arcCos) continue;
       if (!room.lineClear(p.x, p.z, e.x, e.z, false)) continue;
-      hurt(room, p.id, "arc_prod", e, def.damage ?? 18, p.x, p.z, 0.1);
+      hurt(room, p.id, "arc_prod", e, (def.damage ?? 18) * mod.dmg, p.x, p.z, 0.1);
       e.stagger(350);
     }
     z.due = room.tick + msToTicks(ARC.everyMs);

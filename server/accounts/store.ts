@@ -36,6 +36,8 @@ export interface RunSave {
   cards?: string[]; tier?: number; mutators?: string[];
   /** Fraction (0..1) of the floor's collapse timer still left when the run was last saved. Resume keeps it (no timer reset by leaving and coming back). */
   collapseLeft?: number;
+  /** elevator shaft chosen for this floor ("safe" | "deep") */
+  shaft?: string;
   /** C1: floor number (1..999) on which Solo Second-Wind was spent; restored on resume so abandon->resume cannot re-arm it. */
   secondWindUsedFloor?: number;
   /** J: Last Stand Scars carried this run (0..2); each stacks -15% max HP and escalates loot drop cost. */

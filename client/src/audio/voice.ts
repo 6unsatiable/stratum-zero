@@ -47,11 +47,17 @@ export class ProximityVoice {
       try { this.local = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false }); } catch { return false; }
     }
     this.started = true;
-    const ctx = this.ctx();
-    if (ctx && !this.meter) { this.meter = ctx.createAnalyser(); this.meter.fftSize = 512; ctx.createMediaStreamSource(this.local).connect(this.meter); this.meterBuf = new Uint8Array(this.meter.fftSize); } // analyser only: never connected to the speakers
+    this.ensureMeter();
     this.setMuted(this.muted);
     this.syncPeers(peerIds);
     return true;
+  }
+
+  /** Mic loudness analyser (never connected to the speakers). An invite-link joiner has no AudioContext until their first tap, so update() retries. */
+  private ensureMeter() {
+    const ctx = this.ctx();
+    if (!ctx || this.meter || !this.local) return;
+    this.meter = ctx.createAnalyser(); this.meter.fftSize = 512; ctx.createMediaStreamSource(this.local).connect(this.meter); this.meterBuf = new Uint8Array(this.meter.fftSize);
   }
 
   stop() {
@@ -149,6 +155,7 @@ export class ProximityVoice {
   /** Per frame: listener pose and each speaker's position. `peers` are the other players' world positions; unknown players keep their last place. */
   update(listener: { x: number; z: number; yaw: number; lucidity: number }, peers: Array<{ id: string; x: number; z: number }>) {
     const ctx = this.ctx(); if (!ctx || !this.started) return;
+    this.ensureMeter();
     for (const p of this.peers.values()) if (!p.panner && p.stream) this.attach(p, p.stream);
     const L = ctx.listener, t = ctx.currentTime;
     const fx = -Math.sin(listener.yaw), fz = -Math.cos(listener.yaw); // yaw 0 faces -Z (matches the rest of the renderer)

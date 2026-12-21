@@ -72,6 +72,7 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
         const nx = best.cx + dx, ny = best.cy + dy;
         if (room.blockFn(nx, ny) || !isWalkable(room.level, nx, ny)) continue;
         p.x = (nx + 0.5) * CELL_SIZE - dx * 0.5; p.z = (ny + 0.5) * CELL_SIZE - dy * 0.5; p.yaw = Math.atan2(dx, dy);
+        for (const it of [...room.items.values()]) if (Math.hypot(it.x - p.x, it.z - p.z) < 3) room.items.delete(it.id); // loose loot in reach would own the prompt instead of the break hint
         return out(200, { x: p.x, z: p.z, barricade: best });
       }
       return out(404, { error: "no open neighbour" });
