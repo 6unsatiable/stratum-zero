@@ -72,6 +72,7 @@ export function settingsPanel(onChange: () => void, opts: { startTab?: TabId } =
       head("Look"),
       slider("s-sens", "Mouse sensitivity", "", 0.2, 3, 0.05, () => s.sensitivity, (v) => (s.sensitivity = v), (v) => v.toFixed(2) + "x", commitMeta),
       isMobileDevice ? slider("s-tsens", "Touch look sensitivity", "", 0.3, 3, 0.05, () => s.touchSensitivity, (v) => (s.touchSensitivity = v), (v) => v.toFixed(2) + "x", commitMeta) : null,
+      toggle("s-assist", "Aim assist", "Touch and controller only: eases the reticle onto what you are aiming at", () => p.aimAssist, (v) => (p.aimAssist = v), commitPrefs),
       toggle("s-invert", "Invert Y axis", "Push up to look down", () => p.invertY, (v) => (p.invertY = v), commitPrefs),
       head("Hold or toggle"),
       toggle("s-sprint-toggle", "Toggle sprint", "Tap once to run until you stop", () => p.sprintToggle, (v) => (p.sprintToggle = v), commitPrefs),

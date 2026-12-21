@@ -1,5 +1,5 @@
 import {
-  CELL_SIZE, Cell, HOTBAR_SLOTS, ITEMS, invRemove, isLootId, packAdd, packAddSlot, packBankLoot, TICK_MS, LOOT_IDS, LOOT_WEIGHTS, bfs, entranceCells, floorSeed, mulberry32, resolveCollision, rngInt, rngShuffle, stillConnected, tuningFor,
+  CELL_SIZE, Cell, HOTBAR_SLOTS, ITEMS, invRemove, isLootId, packAdd, packAddSlot, packBankLoot, TICK_MS, LOOT_IDS, LOOT_WEIGHTS, CLATTER_RADIUS, FRAGILE_CHIP, hasVerb, lootVerbs, bfs, entranceCells, floorSeed, mulberry32, resolveCollision, rngInt, rngShuffle, stillConnected, tuningFor,
   type InventorySlot, type Level, type Rng,
 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
@@ -300,6 +300,19 @@ export function dropLootFracCrate(room: GameRoom, p: Player, frac: number): numb
   return droppedVal;
 }
 
+/** A hit cracks fragile loot: each fragile slot loses a slice of its value (never all of it). Returns the ids that cracked. */
+export function crackFragile(pack: InventorySlot[]): string[] {
+  const cracked: string[] = [];
+  for (const s of pack) {
+    if (s.count <= 0 || !hasVerb(s.itemId, "fragile")) continue;
+    const v = slotValue(s), next = Math.max(1, Math.round(v * (1 - FRAGILE_CHIP)));
+    if (next >= v) continue;
+    s.value = next;
+    cracked.push(s.itemId);
+  }
+  return cracked;
+}
+
 /** Bank carried loot: returns value added to p.banked. */
 export function bankCarried(p: Player, multiplier: number): number {
   const v = Math.round(packBankLoot(p.pack) * multiplier); // loot only: tools stored in the pack stay with the player
@@ -314,7 +327,10 @@ export function extractPayout(p: Player, multiplier: number): number {
 
 export function promptForItem(item: WorldItem): string {
   if (item.label) return item.label;
-  if (item.kind === "loot") return `Take ${itemName(item.itemId)} (${item.value})`;
+  if (item.kind === "loot") {
+    const verbs = lootVerbs(item.itemId);
+    return `Take ${itemName(item.itemId)} (${item.value})${verbs.length ? ` · ${verbs.join(", ")}` : ""}`;
+  }
   if (item.kind === "key" || item.kind === "fuse") return `Take ${itemName(item.itemId)}`;
   if (item.kind === "note") return "Read the note";
   if (item.kind === "crate" && item.echoOf) return `Recover ${item.ownerHint ?? "an echo"} (${item.value ?? 0})`;
@@ -378,6 +394,7 @@ export function dropItem(room: GameRoom, p: Player, slot: number, from: "hotbar"
     }
   }
   room.fxAll("drop", [round2(x), 0.35, round2(z)], 0, s.itemId);
+  if (hasVerb(taken.itemId, "loud")) room.emitNoise(x, z, CLATTER_RADIUS, p.id, "decoy"); // thrown scrap is a lure
   room.notice(p, `Dropped ${itemName(s.itemId)}`);
   return true;
 }

@@ -40,7 +40,7 @@ export interface Prefs {
   invertY: boolean; leftHanded: boolean; buttonSize: number; gamepadSens: number; gamepadSensX: number; gamepadSensY: number; gamepadDeadzone: number; gamepadPreset: PadPreset; gamepadVibStrength: number; gamepadMap: Record<PadAction, number>;
   bindings: Record<ActionId, string>;
   // accessibility
-  reducedFlicker: boolean; reducedShake: boolean; haptics: boolean; captions: CaptionMode; colorMode: ColorMode; textScale: number;
+  reducedFlicker: boolean; reducedShake: boolean; haptics: boolean; aimAssist: boolean; captions: CaptionMode; colorMode: ColorMode; textScale: number;
   sprintToggle: boolean; crouchHold: boolean; realityToggle: boolean; hints: boolean; highContrast: boolean;
   // onboarding / flags
   scare: ScareLevel; /** true once the player picked a Scares level themselves (so onboarding never overrides it) */ scareChosen: boolean;
@@ -52,7 +52,7 @@ const KEY = "stratum-zero/prefs/v1";
 export const DEFAULT_PREFS: Prefs = {
   fov: 74, dither: 1, viewBob: 1, fxIntensity: 1, monsterModels: true,
   invertY: false, leftHanded: false, buttonSize: 1, gamepadSens: 1, gamepadSensX: 1, gamepadSensY: 1, gamepadDeadzone: 0.18, gamepadPreset: "default", gamepadVibStrength: 1, gamepadMap: { ...DEFAULT_PAD_MAP }, bindings: { ...DEFAULT_BINDINGS },
-  reducedFlicker: false, reducedShake: false, haptics: true, captions: "hallucinations", colorMode: "off", textScale: 1,
+  reducedFlicker: false, reducedShake: false, haptics: true, aimAssist: true, captions: "hallucinations", colorMode: "off", textScale: 1,
   sprintToggle: false, crouchHold: false, realityToggle: false, hints: true, highContrast: false,
   scare: 0, scareChosen: false,
   photoAck: false, tutorialDone: false, hintsSeen: [], seenTitleIntro: false,
@@ -80,7 +80,7 @@ function load(): Prefs {
     gamepadVibStrength: num(raw.gamepadVibStrength, 0, 1, 1),
     gamepadMap: sanitizePadMap(raw.gamepadMap),
     bindings,
-    reducedFlicker: bool(raw.reducedFlicker, false), reducedShake: bool(raw.reducedShake, false), haptics: bool(raw.haptics, true),
+    reducedFlicker: bool(raw.reducedFlicker, false), reducedShake: bool(raw.reducedShake, false), haptics: bool(raw.haptics, true), aimAssist: bool(raw.aimAssist, true),
     captions: cap === "off" || cap === "all" || cap === "hallucinations" ? cap : d.captions,
     colorMode: cm === "deuteranopia" || cm === "protanopia" || cm === "tritanopia" || cm === "mono" ? cm : "off",
     textScale: num(raw.textScale, 0.85, 1.5, 1), sprintToggle: bool(raw.sprintToggle, false), crouchHold: bool(raw.crouchHold, false),
