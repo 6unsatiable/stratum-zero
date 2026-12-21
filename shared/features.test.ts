@@ -105,6 +105,30 @@ if (tuningFor(1).cave_in !== 0 || !l1.features!.ore.length) fail("floor 1 tuning
   }
 }
 
+// breaker panel sits in the alcove closest to the exit (not a random one)
+for (let seed = 1; seed <= 20; seed++) for (const floor of [2, 4, 6]) {
+  const l = generateLevel(seed, floor);
+  const f = l.features!;
+  if (!f.panel) continue;
+  const d = bfs(l, l.spawn.x, l.spawn.y);
+  const inSecret = (x: number, y: number) => f.secrets.some((s) => {
+    const r = l.rooms[s.room]!;
+    return (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) || (s.cx === x && s.cy === y);
+  });
+  const open = (x: number, y: number) => {
+    const c = l.cells[idx(l, x, y)];
+    return d[idx(l, x, y)]! >= 0 && !inSecret(x, y) && c !== Cell.Spawn && c !== Cell.Exit;
+  };
+  const alcoves = l.rooms.filter((r) => r.kind === "alcove" && open(r.x, r.y));
+  if (!alcoves.length) continue;
+  let best = alcoves[0]!, bestD = (best.x - l.exit.x) ** 2 + (best.y - l.exit.y) ** 2;
+  for (const r of alcoves) {
+    const dd = (r.x - l.exit.x) ** 2 + (r.y - l.exit.y) ** 2;
+    if (dd < bestD) { best = r; bestD = dd; }
+  }
+  if (f.panel.cx !== best.x || f.panel.cy !== best.y) fail(`panel not in the alcove closest to the exit seed=${seed} floor=${floor}`);
+}
+
 // feature coverage across the sample (guards against a generator that silently produces nothing)
 for (const k of ["doors", "keys", "fuses", "secrets", "ore", "cave", "gas", "timber", "ambush", "flood"] as const) if (!(stats[k] > 0)) fail(`generator never produced ${k}`);
 if (stats.variants.size < 6) fail("room variants not diverse: " + [...stats.variants].join(","));
