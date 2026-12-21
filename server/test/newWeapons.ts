@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import { ITEMS, TICK_MS, WEAPON_AFFINITY, affinityMult } from "@stratum/shared";
+import { ARC, CROSSBOW, DYNAMITE, NAIL, fireCrossbow, fireNailGun, isSpentBolt, startArc, throwDynamite, updateNewWeapons } from "../systems/newWeapons";
+
+const ticks = (ms: number) => Math.ceil(ms / TICK_MS);
+function harness() {
+  const p: any = { id: "p1", x: 0, z: 0, yaw: -Math.PI / 2, state: "alive", nextActionTick: 0 };
+  const enemy: any = { x: 1.5, z: 0, radius: 0.5, archetype: "shadow_tall", killable: true, taken: 0, alertLevel: () => 0, stagger() {}, takeDamage(n: number) { this.taken += n; return false; } };
+  const log = { selfDmg: 0, blasts: 0, notices: [] as string[] };
+  const room: any = {
+    tick: 100, players: new Map([[p.id, p]]), enemies: { getHittable: () => [enemy] },
+    rayDistance: (_x: number, _z: number, _dx: number, _dz: number, max: number) => max, lineClear: () => true,
+    lucidity: { drain() {} }, emitNoise() {}, fxAll() {}, notice: (_p: unknown, t: string) => log.notices.push(t),
+    damagePlayer: (_p: unknown, n: number) => { log.selfDmg += n; },
+    world: { dropBolt: () => "bolt1", blastAt: () => { log.blasts++; } },
+  };
+  return { p, enemy, room, log };
+}
+
+{ // nail gun: four nails per squeeze, jams when spammed, empty clicks
+  const { p, enemy, room, log } = harness();
+  const stack = { count: 5 };
+  fireNailGun(room, p, stack, [1, 0]);
+  assert.equal(stack.count, 4);
+  assert.equal(enemy.taken, Math.round(ITEMS.nail_gun!.damage! * NAIL.count * affinityMult("nail_gun", "shadow_tall")));
+  for (let i = 0; i < NAIL.jamAfter - 1; i++) { room.tick += ticks(NAIL.cdMs); fireNailGun(room, p, stack, [1, 0]); }
+  assert.ok(log.notices.some((n) => n.startsWith("Jammed")), "rapid fire jams");
+  assert.equal(p.nextActionTick, room.tick + ticks(NAIL.jamMs));
+  stack.count = 0; const before = enemy.taken;
+  fireNailGun(room, p, stack, [1, 0]);
+  assert.equal(enemy.taken, before);
+}
+{ // crossbow: unaware bonus, bolt left behind
+  const { p, enemy, room } = harness();
+  fireCrossbow(room, p, { count: 1 }, [1, 0]);
+  assert.equal(enemy.taken, Math.round(ITEMS.rebar_crossbow!.damage! * CROSSBOW.unawareMult * affinityMult("rebar_crossbow", "shadow_tall")));
+  assert.ok(isSpentBolt(room, "bolt1"));
+}
+{ // dynamite: nothing until the fuse burns, then hurts enemies and the thrower and cracks walls
+  const { p, enemy, room, log } = harness();
+  throwDynamite(room, p, { count: 1 }, [0, 1]);
+  p.z = ITEMS.dynamite!.range! - 1;
+  enemy.x = 0; enemy.z = ITEMS.dynamite!.range!;
+  updateNewWeapons(room);
+  assert.equal(enemy.taken, 0);
+  room.tick += ticks(DYNAMITE.fuseMs);
+  updateNewWeapons(room);
+  assert.ok(enemy.taken > 0 && log.selfDmg > 0 && log.blasts === 1);
+}
+{ // arc prod: a channel of several ticks
+  const { p, enemy, room } = harness();
+  startArc(room, p, { count: 1 });
+  for (let i = 0; i < 40; i++) { updateNewWeapons(room); room.tick++; }
+  assert.equal(enemy.taken, ARC.ticks * Math.round(ITEMS.arc_prod!.damage! * affinityMult("arc_prod", "shadow_tall")));
+}
+{ // balance: every new weapon kills every listed enemy in under 4x the shovel's time
+  const dps: Record<string, number> = {
+    shovel: ITEMS.shovel!.damage! / 450, pipe_wrench: ITEMS.pipe_wrench!.damage! / 320,
+    nail_gun: (ITEMS.nail_gun!.damage! * NAIL.count * NAIL.jamAfter) / (NAIL.cdMs * (NAIL.jamAfter - 1) + NAIL.jamMs),
+    rebar_crossbow: ITEMS.rebar_crossbow!.damage! / CROSSBOW.cdMs, dynamite: ITEMS.dynamite!.damage! / DYNAMITE.fuseMs,
+    arc_prod: (ITEMS.arc_prod!.damage! * ARC.ticks) / ARC.cdMs,
+  };
+  for (const enemyId of Object.keys(WEAPON_AFFINITY))
+    for (const id of Object.keys(dps))
+      assert.ok(dps.shovel! * affinityMult("shovel", enemyId) / (dps[id]! * affinityMult(id, enemyId)) < 4, `${id} vs ${enemyId} too slow`);
+}
+console.log("newWeapons: ok");
