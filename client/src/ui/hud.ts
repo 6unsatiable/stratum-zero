@@ -261,9 +261,9 @@ export class Hud {
   }
   /** any key / tap dismisses the floor card early */
   dismissFloorCard() { this.card.classList.remove("show"); }
-  floorCard(floor: number, biome: string, hint: string) {
+  floorCard(floor: number, biome: string, hint: string, name?: string) {
     clear(this.card);
-    this.card.append(h("div", { class: "fc1" }, `FLOOR ${floor}`), h("div", { class: "fc2" }, biomeName(biome)), h("div", { class: "fc3" }, hint));
+    this.card.append(h("div", { class: "fc1" }, `FLOOR ${floor}`), h("div", { class: "fc2" }, name ?? biomeName(biome)), h("div", { class: "fc3" }, hint));
     this.card.classList.remove("show"); void this.card.offsetWidth; this.card.classList.add("show");
   }
   realityResult(outcome: "real" | "dissolved" | "spread") {

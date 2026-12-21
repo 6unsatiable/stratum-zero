@@ -13,10 +13,9 @@ export const critBonus = (p: Player, itemId: string) => modCritBonus(itemId, p.m
 export function modLines(p: Player, cash: number): TradeLine[] {
   const itemId = p.hotbar[p.sel]?.itemId ?? "";
   const installed = p.mods[itemId];
-  return offered(itemId).map((id) => {
+  return offered(itemId).filter((id) => !installed || id === installed).map((id) => {
     const price = scrapCost(id, 1), name = ITEMS[itemId]!.name;
-    const state = installed === id ? "Fitted." : installed ? `${name} already carries a mod.` : MODS[id].desc;
-    return { id: `mod:${itemId}:${id}`, op: "craft" as const, itemId, label: `${MODS[id].name} (${name})`, price, soldOut: !!installed || cash < price, desc: state };
+    return { id: `mod:${itemId}:${id}`, op: "craft" as const, itemId, label: `${MODS[id].name} (${name})`, price, soldOut: !!installed || cash < price, desc: installed ? "Fitted." : MODS[id].desc };
   });
 }
 

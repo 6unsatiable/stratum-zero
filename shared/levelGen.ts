@@ -12,7 +12,7 @@ export enum Cell {
 }
 
 export interface Room {
-  kind: "spawn" | "exit" | "loot" | "alcove" | "secret";
+  kind: "spawn" | "exit" | "loot" | "alcove" | "secret" | "arena";
   x: number;
   y: number;
   w: number;
@@ -33,6 +33,33 @@ export interface Level {
   /** deterministic floor content (ore, doors, hazards, secrets...); attached by generateLevel */
   features?: FloorFeatures;
 }
+
+/**
+ * Hand-made set-piece arenas ("#" = pillar). The outer ring of each is open floor, so no pillar layout can cut a corridor off;
+ * the centre cell is open for the boss (server/systems/setPiece.ts).
+ */
+export const ARENAS: Readonly<Record<number, readonly string[]>> = {
+  // The Collapse Hall: fallen roof, scattered and lopsided
+  5: [
+    "........",
+    ".##...#.",
+    "....#...",
+    "..#.....",
+    ".....##.",
+    ".#..#...",
+    "........",
+  ],
+  // The Deep Foreman: a symmetric engine floor, four corner bays
+  10: [
+    ".........",
+    ".##...##.",
+    ".#.....#.",
+    ".........",
+    ".#.....#.",
+    ".##...##.",
+    ".........",
+  ],
+};
 
 export function gridSizeForFloor(floor: number): number {
   return Math.min(24, 14 + Math.floor(((floor - 1) * 10) / 5));
@@ -105,6 +132,11 @@ function attempt(floor: number, seed: number, rng: Rng): Level | null {
   if (!spawn) return null;
   carveRoom(l, spawn, Cell.Spawn);
 
+  const plan = ARENAS[floor];
+  const arena = plan ? tryPlace("arena", plan[0]!.length, plan.length) : null;
+  if (plan && !arena) return null;
+  if (arena) carveRoom(l, arena, Cell.Floor);
+
   const lootCount = rngInt(rng, 3, 6);
   for (let i = 0; i < lootCount; i++) {
     const r = tryPlace("loot", rng() < 0.5 ? 2 : 2, rng() < 0.5 ? 2 : 3);
@@ -130,6 +162,9 @@ function attempt(floor: number, seed: number, rng: Rng): Level | null {
     const b = center(l.rooms[rngInt(rng, 0, l.rooms.length - 1)]!);
     carveCorridor(l, a.x, a.y, b.x, b.y, rng);
   }
+
+  // pillars go in after the corridors, which would otherwise tunnel through them
+  if (plan && arena) plan.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === "#") l.cells[idx(l, arena.x + x, arena.y + y)] = Cell.Wall; });
 
   // Exit: farthest reachable cell (by BFS) that fits a 3x3 stamp inside the border.
   const sc = center(spawn);

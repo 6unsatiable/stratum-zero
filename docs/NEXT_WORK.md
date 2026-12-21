@@ -69,3 +69,12 @@ Add measurable tests: archetype sim sweeps (stuck detection over N seeds/floors)
 
 ## K. 3D MONSTER PIPELINE (DONE in 0.12.0: see docs/monsters/MODELS.md 'In the client'; leftovers: LOD1 meshes, Whisperer wisp, Foreman beam quad, a real-device perf pass on a mid phone)
 Add a GLB monster loader with sprite fallback: GLTFLoader from client/public/models/monsters/monster_<id>.glb, clips idle/walk/tell/strike/stagger/death/emerge mapped to the server tell/strike timings, instancing and draw-call budget (< 400), low-end phone fallback to sprites, hallucination tint, hit-flash and ground-shadow compatibility, dispose on floor swap, Scares/reduced-motion respect, a validator script (npx gltf-validator) and a sandbox turntable at 640 px dithered. Ship behind a quality setting. Do this only after the models exist.
+
+## Depth wiring: where the build differs from the plan (ARSENAL_DEPTH_MENUS_PLAN section C)
+
+- Elevator stops unlock by reaching floors 3/6/9/12 (career best floor), signed-in accounts only. There is no stop key.
+- The deep shaft changes enemy counts, loot value and adds a cache. It does not make the floor longer.
+- Survey-log pages are stored per device, not on the account.
+- Set pieces: each arena has one boss with a named finisher per weapon class. The finishers have no arena props or animations yet.
+- Weapon mods: one tier only; Steady Grip is not sold (no weapon has spread), Lucky Edge only for the revolver.
+
