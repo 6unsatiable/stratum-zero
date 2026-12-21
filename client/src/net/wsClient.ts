@@ -65,6 +65,8 @@ export class WsClient {
 
   get connected() { return this.status === "open"; }
   get hasToken() { return !!this.token; }
+  /** the current websocket join token (empty string if none); used as guestKey when upgrading a guest to an account */
+  get guestKey() { return this.token; }
 
   /** Start (or resume) a session in a room. */
   join(p: JoinParams, resumeToken?: string) {

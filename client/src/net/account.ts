@@ -44,7 +44,14 @@ class AccountClient {
     return { username: this.username, profile: r.json.profile as Profile, accountKey: typeof r.json.accountKey === "string" ? r.json.accountKey : undefined };
   }
 
-  register(username: string, password: string) { return this.auth("/api/register", { username, password: password || undefined }); }
+  /** guestKey (optional): the guest's current websocket join token, so the server can carry guest progress over. */
+  register(username: string, password: string, guestKey?: string) {
+    return this.auth("/api/register", {
+      username,
+      password: password || undefined,
+      ...(typeof guestKey === "string" && guestKey ? { guestKey } : {}),
+    });
+  }
   login(username: string, password: string) { return this.auth("/api/login", { username, password }); }
   keyLogin(key: string) { return this.auth("/api/key-login", { key }); }
 

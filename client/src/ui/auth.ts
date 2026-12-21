@@ -13,15 +13,19 @@ export class AuthScreen {
   private resolve: ((o: AuthOutcome) => void) | null = null;
   private reveal: { key: string; profile: Profile } | null = null;
   private guestWarn = false;
+  /** when set, the panel was opened to upgrade an existing guest: the key is sent with /api/register */
+  private guestKey = "";
 
-  show(): Promise<AuthOutcome> {
-    this.tab = "login"; this.err = ""; this.guestWarn = false; this.reveal = null; this.busy = false;
+  show(guestKey = ""): Promise<AuthOutcome> {
+    this.tab = guestKey ? "create" : "login";
+    this.err = ""; this.guestWarn = false; this.reveal = null; this.busy = false;
+    this.guestKey = guestKey;
     this.el.classList.remove("hidden");
     this.render();
     return new Promise((res) => { this.resolve = res; });
   }
 
-  private done(o: AuthOutcome) { this.el.classList.add("hidden"); this.resolve?.(o); this.resolve = null; this.reveal = null; }
+  private done(o: AuthOutcome) { this.el.classList.add("hidden"); this.resolve?.(o); this.resolve = null; this.reveal = null; this.guestKey = ""; }
 
   private async submit(fn: () => ReturnType<typeof account.login>) {
     if (this.busy) return;
@@ -50,7 +54,7 @@ export class AuthScreen {
     const key = h("input", { class: "inp", type: "text", id: "auth-key", maxLength: 128, placeholder: "sz-...", autocomplete: "off", spellcheck: false, autocapitalize: "off" });
     const go = () => {
       if (this.tab === "login") void this.submit(() => account.login(user.value.trim(), pass.value));
-      else if (this.tab === "create") void this.submit(() => account.register(user.value.trim(), pass.value));
+      else if (this.tab === "create") void this.submit(() => account.register(user.value.trim(), pass.value, this.guestKey || undefined));
       else void this.submit(() => account.keyLogin(key.value.trim()));
     };
     for (const i of [user, pass, key]) i.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
@@ -71,7 +75,9 @@ export class AuthScreen {
     const guest = h("div", { class: "authguest" });
     if (this.guestWarn) {
       guest.append(
-        h("p", { class: "warn" }, "Guest progress is NOT saved. Cash, upgrades and runs vanish when you close the tab."),
+        h("p", { class: "warn" }, this.guestKey
+          ? "Create an account to keep the cash and upgrades you earned as a guest."
+          : "Guest progress is NOT saved. Cash, upgrades and runs vanish when you close the tab."),
         h("button", { class: "btn small", type: "button", on: { click: () => this.done({ guest: true }) } }, "Play as guest anyway"),
         h("button", { class: "btn small ghost", type: "button", on: { click: () => { this.guestWarn = false; this.render(); } } }, "Back"));
     } else guest.append(h("button", { class: "btn small ghost", type: "button", on: { click: () => { this.guestWarn = true; this.render(); } } }, "Continue as guest"));
