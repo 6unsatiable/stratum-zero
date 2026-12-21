@@ -9,6 +9,11 @@ import type { Player } from "../rooms/state";
 /** Account logic shared by the HTTP API and the game room. Keeps GameRoom edits tiny. */
 
 export const USERNAME_RE = /^[A-Za-z0-9_.-]{3,20}$/;
+/** Guest-account upgrade: cash a guest may carry into a freshly registered account (clamped, never more). */
+export const GUEST_CASH_CAP = 5000;
+/** How many guest profiles are remembered by join token at once (oldest evicted first). */
+const GUEST_META_MAX = 2000;
+
 /** Sanitise a character and enforce the server-side cosmetic unlock tiers (premium items need the "cosmetics" upgrade). */
 function sanitizeCharacter(raw: unknown, upgrades: Record<string, number>): CharacterConfig {
   return sanitizeCharacterConfig(raw, upgrades);
@@ -23,6 +28,8 @@ const GENERIC = "Invalid credentials";
 
 export class AccountService {
   private readonly src: AccountStore | (() => AccountStore);
+  /** Guest profiles remembered by their join token so a later register can adopt them (guest-account upgrade). */
+  private readonly guestMeta = new Map<string, AccountMeta>();
   /** Accepts a store or a lazy getter: guest-only servers (and tests) never touch the data directory. */
   constructor(store: AccountStore | (() => AccountStore)) { this.src = store; }
   get store(): AccountStore { return typeof this.src === "function" ? this.src() : this.src; }
@@ -47,6 +54,31 @@ export class AccountService {
     return { ok: true, sessionToken: this.store.createSession(a.id), accountKey, username: a.username, profile: this.profile(a) };
   }
 
+  /**
+   * Register a new account, adopting the guest profile remembered under `guestKey` (the guest's join token) when it is valid.
+   * Cash is clamped to GUEST_CASH_CAP; upgrades, career profile, journal and character carry over (character through the same
+   * sanitize + trait gate `setCharacter` uses). A missing or unknown key simply creates a normal empty account. The key is
+   * consumed on success, so it can never be reused.
+   */
+  async registerFromGuest(username: unknown, password: unknown, guestKey: unknown): Promise<AuthResult | AuthFail> {
+    const r = await this.register(username, password);
+    if (!r.ok) return r; // username taken / bad input: the guest key is left untouched
+    const key = typeof guestKey === "string" ? guestKey.slice(0, 128) : "";
+    const g = key ? this.takeGuest(key) : undefined;
+    if (!g) return r; // bogus or missing key: normal empty account
+    const a = this.store.findByName(r.username);
+    if (!a) return r;
+    const meta = a.meta;
+    meta.cash = Math.min(GUEST_CASH_CAP, Math.max(0, Math.round(g.cash)));
+    meta.upgrades = { ...g.upgrades };
+    meta.profile = { ...g.profile };
+    meta.journal = { ...g.journal };
+    if (g.character) this.setCharacter(meta, g.character, false);
+    this.store.touch();
+    r.profile = this.profile(a);
+    return r;
+  }
+
   async login(username: unknown, password: unknown): Promise<AuthResult | AuthFail> {
     const a = typeof username === "string" ? this.store.findByName(username) : undefined;
     const ok = await verifyPassword(typeof password === "string" ? password.slice(0, 128) : "", a?.passHash ?? null);
@@ -61,6 +93,25 @@ export class AccountService {
   }
 
   accountFor(token: unknown): Account | undefined { return typeof token === "string" ? this.store.sessionAccount(token) : undefined; }
+
+  // ───── guest profile memory (guest-account upgrade) ─────
+  /** Remember a guest's live meta object under its join token (bounded; oldest evicted first). */
+  rememberGuest(token: string, meta: AccountMeta) {
+    if (!token) return;
+    this.guestMeta.delete(token);
+    this.guestMeta.set(token, meta);
+    while (this.guestMeta.size > GUEST_META_MAX) {
+      const oldest = this.guestMeta.keys().next().value;
+      if (oldest === undefined) break;
+      this.guestMeta.delete(oldest);
+    }
+  }
+  /** One-shot: returns and forgets the guest meta remembered under this key. */
+  takeGuest(token: string): AccountMeta | undefined {
+    const m = this.guestMeta.get(token);
+    if (m) this.guestMeta.delete(token);
+    return m;
+  }
 
   // ───── profile mutations (server-authoritative; used by HTTP and WS) ─────
   buyUpgrade(meta: AccountMeta, id: string, persist = true): "ok" | "unknown" | "maxed" | "poor" {
@@ -83,8 +134,8 @@ export class AccountService {
   }
 
   // ───── room integration ─────
-  /** Bind an in-room player to an account (or a throwaway guest profile). */
-  bind(p: Player, a: Account | undefined) {
+  /** Bind an in-room player to an account (or a throwaway guest profile). `token` = the join token, used to remember the guest profile. */
+  bind(p: Player, a: Account | undefined, token?: string) {
     if (a && !a.meta.character) a.meta.character = p.character;
     if (a) { p.accountId = a.id; p.meta = a.meta; p.upgrades = a.meta.upgrades; if (a.meta.character) p.character = sanitizeCharacter(a.meta.character, a.meta.upgrades); }
     else { p.accountId = ""; p.meta = emptyMeta(); p.upgrades = p.meta.upgrades; }
@@ -93,6 +144,8 @@ export class AccountService {
     if (!traitAllowed(p.meta.profile, p.character.trait)) p.character = { ...p.character, trait: "skeptic" };
     p.character = sanitizeCharacter(p.character, p.meta.upgrades);
     if (a && a.meta.character && JSON.stringify(a.meta.character) !== JSON.stringify(p.character)) { a.meta.character = p.character; this.store.touch(); }
+    // guest: the sanitised character lives on p.character, so mirror it onto the remembered meta (register adopts it from there)
+    if (!a) { p.meta.character = p.character; if (token) this.rememberGuest(token, p.meta); }
   }
 
   runOf(p: Player): RunSave | undefined { return p.accountId ? this.store.get(p.accountId)?.run : undefined; }
