@@ -38,6 +38,8 @@ export interface RunStats {
   cards?: string[];
   contractsDone?: number;
   clasps?: number;
+  /** mutual salutes ("Raise lamp") this run */
+  salutes?: number;
   tier?: number;
   // ── enemies batch (all default 0 in emptyRunStats; server increments) ──
   /** Occupant jolts this player was hit by (fired within 3.2 m) / jolts they struck during the lunge */

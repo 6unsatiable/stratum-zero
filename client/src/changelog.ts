@@ -3,7 +3,7 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
-    "version": "0.12.17",
+    "version": "0.12.18",
     "date": "2026-12-21",
     "sections": [
       {
@@ -24,6 +24,62 @@ export const CHANGELOG: ChangelogRelease[] = [
         "items": [
           "**Protocol** (shared/protocol.ts): optional rg on a snapshot entity (Scrivener rings) and the ink_ring / shutter fx kinds. Additive.",
           "Wave 2 enemies reserve their slots under the shared enemy cap, so on the deepest floors the last classic spawn can give way to them."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.17",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Dead-miner view** (server/systems/splitReality.ts, shared/protocol.ts, client/src/world/entityVisuals.ts, client/src/game/shell.ts, server/test/deadView.ts): a downed or dead player now sees the living players' hallucinations and fake crates, drawn pale green and flagged unreal. This is the one exception to the private-hallucination rule; living players still never receive them. npm run test:leak now also runs deadView.ts, which pins the exception to downed/dead viewers.",
+          "**Haunt** (server/rooms/GameRoom.ts, server/rooms/validate.ts, client/src/fx/atmosphere.ts): spectators can flicker the lamp of, or knock near, one living teammate (20 s cooldown, private to the target, no ids).",
+          "**Proximity voice prototype, flagged off** (client/src/audio/voice.ts, server/rooms/GameRoom.ts): audio-only WebRTC mesh signalled over the game socket, spatialised per speaker and muffled by the listener's lucidity. Client needs ?voice=1 (or localStorage sz_voice=1); the server relay needs STRATUM_VOICE=1. STUN only, no TURN relay."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "shared/meta.test.ts typecheck error on the Shotgun rename check."
+        ]
+      },
+      {
+        "title": "Added",
+        "items": [
+          "**\"What did you see?\" recap** (shared/sightings.ts, server/systems/runMeta.ts, client/src/ui/recap.ts, client/src/ui/shareCard.ts): every private sight (fake shadows, eyes, whisperers, fake crates, Two Rooms facades, lying voices) is logged per miner and revealed only in run_end.sightings. The recap lists them (\"You saw a door. Nobody else did.\") and Share Recap now makes an image card with the best mismatch plus the join link (native share sheet, else PNG download and copied text). Other systems log a sight with room.meta.sight(player, kind, label).",
+          "**Salute (\"Raise lamp\")** (shared/salute.ts, quick-chat preset 14, GameRoom.salute): two lamps raised within 10 m and 5 s steady both (+3 Lucidity, 20 s pair cooldown). In the chat wheel.",
+          "**Revive reward**: the rescuer gets +10 Lucidity and +25 banked cash (30 s per-pair cooldown, so it cannot be farmed).",
+          "**Friction budget** (scripts/check-budget.mjs, npm run check:budget): fails if the first-load download passes 540 KB gzip or client/dist passes 6 MB."
+        ]
+      },
+      {
+        "title": "Changed",
+        "items": [
+          "**Invite links skip the sign-in gate**: ?join=CODE goes straight in as a guest; link-to-lobby time is tracked as link_to_lobby.",
+          "The squad-chat tip mentions Raise lamp."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "shared/meta.test.ts typecheck on the Shotgun rename."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "**Build** (shared/meta.test.ts): the shotgun-name assertion failed tsc under strict indexing (0.12.13 build was red); optional-chained.",
+          "**Freight elevator clutter** (server/systems/loot.ts, client/src/world/meshBuilder.ts): barricades now keep a 2-cell margin from the exit and spawn lifts (a sweep of 300 seeds x 5 floors found 106 planks hugging the shaft, now 0), and timber support beams are never raised in or against a lift room.",
+          "**Hub Save progress** (client/src/ui/lobby.ts, client/src/game/game.ts): guests with unsaved progress get a Save progress button on the hub, same flow as the recap button."
+        ]
+      },
+      {
+        "title": "Added",
+        "items": [
+          "**Private fake chalk** (server/systems/splitReality.ts, server/rooms/GameRoom.ts, server/test/fakeChalk.ts): shaky miners (lucidity below 55) sometimes see chalk marks nobody wrote. chalk_state is now sent per viewer (shared board plus that viewer's own fakes only). A Reality Check aimed at one while lucid dissolves it with the chalk_dissolve cue."
         ]
       }
     ]
@@ -144,6 +200,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Fixed",
         "items": [
+          "**Build** (shared/meta.test.ts): the shotgun-name assertion failed tsc under strict indexing (0.12.13 build was red); optional-chained.",
           "**Props** (shared/props.ts): scatter props no longer spawn inside the freight-elevator or spawn-lift rooms.",
           "**Account character** (server/accounts/service.ts): achievement-gated cosmetics are validated server-side."
         ]
@@ -169,6 +226,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Fixed",
         "items": [
+          "**Build** (shared/meta.test.ts): the shotgun-name assertion failed tsc under strict indexing (0.12.13 build was red); optional-chained.",
           "**Rivet gun** (server/systems/combat.ts): rivet_gun_plus now handled in the shoot logic.",
           "**Breaker panel** (shared/features.ts): placed in the alcove nearest the exit instead of far across the floor.",
           "**Barricades** (server/systems/loot.ts): planks no longer spawn inside exit or spawn rooms (fixes planks stacked in the freight-elevator shaft)."
@@ -208,6 +266,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Fixed",
         "items": [
+          "**Build** (shared/meta.test.ts): the shotgun-name assertion failed tsc under strict indexing (0.12.13 build was red); optional-chained.",
           "**Mobile .ob-t objective chip clipping & e2e/squad-a2.mjs rewrite (gemini/fix-squad-a2-obt)** (client/src/ui/screens.css, e2e/squad-a2.mjs): gave .objective full width on portrait phones (<= 1/1) and stacked .collapse / .pack / .roster cleanly below so \"Find the breaker fuses\" (.ob-t) never clips at 360/390 px; rewrote e2e/squad-a2.mjs on real e2e/lib.mjs helpers (startStack, newPage, openGame, skipTitle, waitFor, check, S.T) with 360/390/844 overlap & .ob-t clipping checks.",
           "**Squad card no longer sits on the PACK/BAG chip in phone portrait** (client/src/ui/screens.css, e2e/squad-a2.mjs): the portrait .roster offset lived in a media block that came BEFORE the base mobile roster rule (same specificity), so it never applied at 360x740 / 390x844; moved after it. squad-a2.mjs now drives the real lobby flow with real phone contexts and caught it."
         ]
@@ -266,6 +325,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Fixed",
         "items": [
+          "**Build** (shared/meta.test.ts): the shotgun-name assertion failed tsc under strict indexing (0.12.13 build was red); optional-chained.",
           "**Flaky event-room exit-distance test** (server/rooms/GameRoom.ts): placeEventRoom measured the 10 m exit margin from the room's exact centre but placed the event on the snapped cell centre; the margin is now measured from the placement point."
         ]
       }
@@ -291,6 +351,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Fixed",
         "items": [
+          "**Build** (shared/meta.test.ts): the shotgun-name assertion failed tsc under strict indexing (0.12.13 build was red); optional-chained.",
           "A miner whose reconnect grace expires mid-run now goes through killPlayer, so the memorial echo is recorded (account players) and the death counts."
         ]
       }
@@ -303,6 +364,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Fixed",
         "items": [
+          "**Build** (shared/meta.test.ts): the shotgun-name assertion failed tsc under strict indexing (0.12.13 build was red); optional-chained.",
           "**Known issues triage** (docs/KNOWN_ISSUES.md): KI-001 cream-rectangle sprite marked fixed (shader fail-safe 3cfe23c); flake audit of test:leak and world.ts found no repro (7/7 pass)."
         ]
       }
@@ -315,6 +377,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Fixed",
         "items": [
+          "**Build** (shared/meta.test.ts): the shotgun-name assertion failed tsc under strict indexing (0.12.13 build was red); optional-chained.",
           "**Locked loot rooms no longer get a row of stacked doors** (shared/features.ts): only 1-2 cell room entrances are sealed with locked doors; wide openings pick another room."
         ]
       }
@@ -358,6 +421,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Fixed",
         "items": [
+          "**Build** (shared/meta.test.ts): the shotgun-name assertion failed tsc under strict indexing (0.12.13 build was red); optional-chained.",
           "**Event rooms never block the exit** (server/rooms/GameRoom.ts): an event room could be placed in or beside the exit room, and its interact prompt outranked the exit prompt, so E ran the event instead of the elevator (found by the playthrough soak at floor 8). Event rooms now skip the exit room and rooms within 10 m of it, or the floor has no event."
         ]
       }
@@ -384,6 +448,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Fixed",
         "items": [
+          "**Build** (shared/meta.test.ts): the shotgun-name assertion failed tsc under strict indexing (0.12.13 build was red); optional-chained.",
           "**Enemy telegraph audit & balance gate** (docs/ENEMY_AUDIT.md, shared/horror.ts, shared/enemyBalance.test.ts, shared/package.json): widened spiral_hound windup from 260 ms to 320 ms for mobile/latency fairness, added explicit shadow_tall: 550 ms telegraph entry, and enforced windup >= 300 ms, capSpeed, finite stats, and Occupant zero-HP-damage contract in shared tests."
         ]
       }
@@ -403,6 +468,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Fixed",
         "items": [
+          "**Build** (shared/meta.test.ts): the shotgun-name assertion failed tsc under strict indexing (0.12.13 build was red); optional-chained.",
           "**0.10.2 gate fixes** (server/rooms/state.ts, server/rooms/GameRoom.ts, server/rooms/testHooks.ts, server/accounts/store.ts, server/accounts/service.ts, client/src/ui/quotaChip.ts, client/src/ui/hud.ts, shared/constants.ts, server/package.json, server/test/secondWindGameRoom.ts): persisted secondWindUsedFloor in RunSave via checkpoint/restore with sanitizeSecondWindFloor (1..999 int, else unset; survives abandon→resume; auto re-arms on floor+1), solo rule counts connected non-dead players, clears bleedDotMs/status and enforces min lucidity on trigger, test hook hp value=0 bypasses Second Wind so wipe tests stay deterministic, honest \"QUOTA MET\" chip label tracking current floor carried, total LOOT_MULT_CAP = 4.5 clamped at the end of tuningFor() (covering endless base + Dread Cards + mutators), and wired secondWindGameRoom.ts, midrunDepth.test.ts, and recapShare.ts into package test scripts."
         ]
       },
@@ -429,6 +495,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Fixed",
         "items": [
+          "**Build** (shared/meta.test.ts): the shotgun-name assertion failed tsc under strict indexing (0.12.13 build was red); optional-chained.",
           "**B2 Two Rooms & B5 Voices that lie pause clock bug** (server/systems/splitReality.ts): switched default clock from Date.now() to room.pause.gameNow() (or room.tick * TICK_MS) so timers freeze cleanly during room pauses.",
           "**Flaky e2e/playthrough checks** (e2e/playthrough.mjs): raised walk speed ceiling from < 3.6 to <= 4.2 m/s and polled flare check instead of fixed 400 ms sleep."
         ]
@@ -554,6 +621,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Fixed",
         "items": [
+          "**Build** (shared/meta.test.ts): the shotgun-name assertion failed tsc under strict indexing (0.12.13 build was red); optional-chained.",
           "The \"MARK EARNED\" / journal toasts no longer draw over the inventory panel on desktop and phones: they are held (like other panels) while the bag is open and show after it closes.",
           "Phone pack chip: the tap-halo overlay no longer sits above the BAG button; BAG now wins elementFromPoint at its centre and corners on 390x844 and 844x390 while the halo still belongs to the pack."
         ]
@@ -618,6 +686,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Fixed",
         "items": [
+          "**Build** (shared/meta.test.ts): the shotgun-name assertion failed tsc under strict indexing (0.12.13 build was red); optional-chained.",
           "Signed-in players could not start a run (\"connection lost\") when any one record in the accounts file was malformed: the store now repairs or sets aside bad records instead of failing every sign-in; join/start errors reply with a notice instead of dropping or silently ignoring."
         ]
       }
@@ -630,6 +699,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Fixed",
         "items": [
+          "**Build** (shared/meta.test.ts): the shotgun-name assertion failed tsc under strict indexing (0.12.13 build was red); optional-chained.",
           "Merge review: HUD scare-window no longer hides or defers critical warn alerts (down / bleeding / empty / timber / foreman); only info toasts, tips and unlock cards wait. Scares Soft/Off now also drop the hurt desaturate pulse and phantom damage arcs (real hits keep a toned-down directional arc), and Off silences the heartbeat haptic. hudCalm and combatFeedback client tests are now part of npm test -w client.",
           "Phone HUD buttons and toasts (SQD, CHAT, pause II, headlamp, unlock/mark toasts, tip bars) now hide cleanly while trade, workbench, altar, wall note, or elevator panels are open (body.panel-open) so nothing overlaps modal panels in portrait (390x844), landscape (844x390), or desktop (1280x720).",
           "Touch interact button labels now shorten long prompts (Take Quartz Cluster, Elevator dead: restore ..., Trade with the Lamplighter, Locked: needs the ...) and clamp cleanly inside .sz-interact with overflow: hidden so text never spills outside the button at 844x390 or 390x844.",
@@ -681,6 +751,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Fixed",
         "items": [
+          "**Build** (shared/meta.test.ts): the shotgun-name assertion failed tsc under strict indexing (0.12.13 build was red); optional-chained.",
           "Wall notes never sit inside a cave-in / gas / timber hazard zone any more. Reading a note next to a cave-in arming cell dropped the roof on the reader (-34 hp, -5 Lucidity, knocked away from the note); this was also the cause of the flaky midrun \"note prompt\" / \"note card\" e2e checks (the knockback moved the player off the note). Covered by a new shared unit check.",
           "Phones: \"Mark earned\" / journal toasts are queued while a trade, bench or altar panel or a wall note card is open (they used to overlap the trader text) and show once it closes. The touch interact button label auto-fits (\"Trade\" instead of an overflowing \"TRADE WITH THE LAMPLIGHTER\").",
           "Trade / bench / altar panel: rows no longer squash and overlap on small screens, the panel is opaque (touch buttons bled through), and it sits below the top HUD buttons at 844x390 and 360x640.",
@@ -708,6 +779,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Fixed",
         "items": [
+          "**Build** (shared/meta.test.ts): the shotgun-name assertion failed tsc under strict indexing (0.12.13 build was red); optional-chained.",
           "Abandon then Resume is no longer a free escape: a saved run now remembers how much of the floor's collapse timer was left, and Resume continues from there (never below a 30 s grace, so a chase in progress is paused rather than skipped; creatures and loot on the floor are still regenerated).",
           "The collapse timer holds still during the 20 s Dread Card draft.",
           "PUSH, EXTRACT and the descent lift drag the whole squad, including miners who are away from the exit or downed. With teammates in the run the first press now only arms a 6 s warning shown to everyone (who pressed, what it does, who is not aboard, a countdown); a second press from the same miner or another miner in the exit confirms. Solo miners are never asked.",
@@ -772,6 +844,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Fixed",
         "items": [
+          "**Build** (shared/meta.test.ts): the shotgun-name assertion failed tsc under strict indexing (0.12.13 build was red); optional-chained.",
           "Breakable barricades are now an unmistakable solid boarded-up timber block (four planked faces with crossing braces) instead of a see-through plank cross that looked walkable.",
           "Standing next to a barricade, rubble pile or cracked wall now shows \"Break (pickaxe)\" (or \"needs a pickaxe\"), without a misleading [E] key badge.",
           "Barricades no longer wall off a room holding a key, breaker fuse or the breaker panel.",
@@ -843,6 +916,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Fixed",
         "items": [
+          "**Build** (shared/meta.test.ts): the shotgun-name assertion failed tsc under strict indexing (0.12.13 build was red); optional-chained.",
           "Pickaxe hold no longer covers the crosshair; monsters read better at 15-20 tiles.",
           "Updater recovers from killed or failed deploys.",
           "Flaky e2e and unit tests hardened with fixed seeds."
@@ -877,6 +951,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Fixed",
         "items": [
+          "**Build** (shared/meta.test.ts): the shotgun-name assertion failed tsc under strict indexing (0.12.13 build was red); optional-chained.",
           "Ore placed in doorways by the level generator.",
           "Clipped CHAT button label on mobile."
         ]

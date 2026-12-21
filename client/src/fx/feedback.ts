@@ -84,6 +84,7 @@ export function installFeedback() {
   registerFx("flash", ({ m, pos, d, env }) => {
     if (m.text?.startsWith("ping:") && pos) env.addPing(m.text.slice(5), pos);
     else if (m.text === "elevator_power") { env.audio.playFx("banked", pos); env.renderer.lamp.flicker(0.5); env.hud.flash("#ffd68a", 300); env.hud.notice("Elevator powered", "good"); if (d < 18) haptic("crit"); }
+    else if (m.text === "salute") { env.audio.playFx("revive", pos); if (d < 4) { env.hud.flash("#ffe9b0", 220); haptic("pickup"); env.hud.notice("Lamps raised — a little steadier", "good"); } }
     else if (m.text === "clasp") { env.audio.playFx("revive", pos); if (d < 4) { env.hud.flash("#ffd98a", 320); haptic("pickup"); env.hud.notice("Hands clasped — steady nerve", "good"); } }
     else if (m.text === "pills") { env.audio.playFx("revive", pos); env.hud.flash("#cfe8ff", 260); if (d < 2) { haptic("pickup"); env.hud.notice("Steadied", "good"); } }
     else if (m.text === "mimic_unmask") { if (pos) env.entities.dissolve(pos, "graphite", 30); env.audio.playFx("static_shriek", pos); env.renderer.flashScreen(0.4, "#dce8ff"); }

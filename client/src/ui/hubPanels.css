@@ -78,3 +78,6 @@
   .hub .play .blurb, .hub .play .kit, .hub .play .stats { display: none; }
   .rankchip { padding: .35em .5em; } .rc-next { display: none; }
 }
+.recap-sights { margin: .4em 0; padding: .4em .6em; border-left: 3px solid var(--amber); background: rgba(0, 0, 0, .3); text-align: left; font-size: .88em; color: #ece4cc; }
+.recap-sights .sight { margin-top: .25em; font-style: italic; }
+.recap-sights .sight.caught { color: #d8e6b8; }
