@@ -29,7 +29,8 @@ async function startSquad(optsA) {
   await waitFor(pageB, "g.roomCode && g.lobbyPlayers.length===2", 15000, "B joined");
   await waitFor(pageA, "g.lobbyPlayers.length===2", 15000, "A sees B");
   const bobId = await G(pageB, "g.selfId");
-  await pageA.click("#start-btn");
+  await pageA.waitForSelector("#start-btn:not([disabled])", { timeout: 20000 });
+  await pageA.evaluate(() => document.querySelector("#start-btn")?.click());
   await Promise.all([
     waitFor(pageA, "g.mode === 'run' && !!g.snap", 30000, "A in run"),
     waitFor(pageB, "g.mode === 'run' && !!g.snap", 30000, "B in run"),
