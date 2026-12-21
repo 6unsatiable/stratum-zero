@@ -111,6 +111,7 @@ export function sanitizeEchoes(raw: unknown, nowMs = Date.now()): EchoRecord[] {
     };
     if (typeof r.topItem === "string" && r.topItem) rec.topItem = r.topItem.slice(0, 40);
     if (typeof r.value === "number" && Number.isFinite(r.value)) rec.value = Math.min(ECHO_MAX_VALUE, capEchoLootValue(r.value));
+    if (r.claimed === true) rec.claimed = true;
     clean.push(rec);
   }
   return pruneEchoes(clean, nowMs).slice(0, MAX_STORED_ECHOES);

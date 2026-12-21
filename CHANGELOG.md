@@ -5,6 +5,12 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.14] - 2026-12-21
+
+### Added
+- **Extraction greed** (`shared/greed.ts`, `server/rooms/GameRoom.ts`, `client/src/game/game.ts`): from floor 3, carrying over 250 unbanked value slows you (down to 88%) and makes your footsteps louder (up to +30%) by 900. Client prediction uses the same rule.
+- **Memorial echoes** (`server/systems/echoes.ts`, `server/accounts/*`): a signed-in miner who died on a floor leaves a capped Last Pack crate on that floor in later runs. It pays once, then is marked claimed and never respawns.
+
 ## [0.12.13] - 2026-12-21
 
 ### Changed

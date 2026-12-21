@@ -3,6 +3,19 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.14",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Extraction greed** (shared/greed.ts, server/rooms/GameRoom.ts, client/src/game/game.ts): from floor 3, carrying over 250 unbanked value slows you (down to 88%) and makes your footsteps louder (up to +30%) by 900. Client prediction uses the same rule.",
+          "**Memorial echoes** (server/systems/echoes.ts, server/accounts/*): a signed-in miner who died on a floor leaves a capped Last Pack crate on that floor in later runs. It pays once, then is marked claimed and never respawns."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.13",
     "date": "2026-12-21",
     "sections": [

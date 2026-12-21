@@ -6,6 +6,7 @@ import type { GameRoom } from "../rooms/GameRoom";
 import { cancelChannel } from "./combat";
 import { applyInv, invView, packCapFor, slotValue, type Barricade, type Player, type WorldItem } from "../rooms/state";
 import { carriedValue } from "../rooms/state";
+import { accounts } from "../accounts/service";
 
 export const BARRICADE_HP = 56;
 export const PICKUP_RANGE = 2.2;
@@ -219,7 +220,11 @@ export function tryPickup(room: GameRoom, p: Player, item: WorldItem): boolean {
     }
     if (taken === 0) { room.notice(p, "Pack full"); return false; }
     room.fx(p, "pickup", [item.x, item.y, item.z], taken, "Recovered loot");
-    if (left.length === 0) { room.items.delete(item.id); return true; }
+    if (left.length === 0) {
+      room.items.delete(item.id);
+      if (item.echoOf) { const o = room.players.get(item.echoOf.playerId); if (o) accounts().claimEcho(o, item.echoOf.echoId); room.broadcastNotice(`${item.ownerHint ?? "A miner"}'s echo is at rest.`); }
+      return true;
+    }
     item.contents = left;
     item.value = left.reduce((a, s) => a + slotValue(s), 0);
     room.notice(p, "Pack full, crate still holds loot");
@@ -310,6 +315,7 @@ export function promptForItem(item: WorldItem): string {
   if (item.kind === "loot") return `Take ${itemName(item.itemId)} (${item.value})`;
   if (item.kind === "key" || item.kind === "fuse") return `Take ${itemName(item.itemId)}`;
   if (item.kind === "note") return "Read the note";
+  if (item.kind === "crate" && item.echoOf) return `Recover ${item.ownerHint ?? "an echo"} (${item.value ?? 0})`;
   if (item.kind === "crate") return `Recover ${item.ownerHint ?? "dropped"} pack (${item.value ?? 0})`;
   return `Pick up ${itemName(item.itemId)}`;
 }

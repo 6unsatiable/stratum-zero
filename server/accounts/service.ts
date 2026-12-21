@@ -208,6 +208,14 @@ export class AccountService {
     this.store.touch();
   }
 
+  /** Mark an echo's Last Pack as recovered so it cannot be farmed again. */
+  claimEcho(p: Player, echoId: string): void {
+    const e = p.meta.echoes?.find((x) => x.id === echoId);
+    if (!p.accountId || !e || e.claimed) return;
+    e.claimed = true;
+    this.store.touch();
+  }
+
   /** SOUL B1: Record a death Echo for signed-in accounts (never guests). Value capped, 14-day TTL enforced. */
   recordEcho(p: Player, entry: EchoRecord, nowMs = Date.now()): EchoRecord | null {
     if (!p.accountId) return null;
