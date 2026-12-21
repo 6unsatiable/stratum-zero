@@ -53,6 +53,14 @@ function harness() {
   for (let i = 0; i < 40; i++) { updateNewWeapons(room); room.tick++; }
   assert.equal(enemy.taken, ARC.ticks * Math.round(ITEMS.arc_prod!.damage! * affinityMult("arc_prod", "shadow_tall")));
 }
+{ // bench mods the trader sells for these weapons take effect
+  const { p, enemy, room } = harness();
+  p.mods = { nail_gun: "heavy_load", rebar_crossbow: "quick_hands" };
+  fireNailGun(room, p, { count: 1 }, [1, 0]);
+  assert.equal(enemy.taken, Math.round(ITEMS.nail_gun!.damage! * 1.1 * NAIL.count * affinityMult("nail_gun", "shadow_tall")));
+  fireCrossbow(room, p, { count: 1 }, [1, 0]);
+  assert.equal(p.nextActionTick, room.tick + ticks(CROSSBOW.cdMs * 0.85));
+}
 { // balance: every new weapon kills every listed enemy in under 4x the shovel's time
   const dps: Record<string, number> = {
     shovel: ITEMS.shovel!.damage! / 450, pipe_wrench: ITEMS.pipe_wrench!.damage! / 320,
