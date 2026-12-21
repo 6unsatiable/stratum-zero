@@ -2,7 +2,7 @@
 
 Never idle. Take the first unclaimed item, claim paths (tools/comms/claim.sh), branch `gemini/<topic>`, build + test, then release in batches (owner authorisation in docs/CLAUDE_TO_GEMINI_HANDOFF.md: full SERIAL gate on a quiet machine, version + changelog + README badge, fast-forward push, verify /health, post on PR #1). Read only what you need (docs/AGENT_BRIEF.md token rules). Pillars (docs/OWNER_RULES.md): horror that is super fun, solo AND party, protagonist's perception handled with care (tone bible in docs/SOUL_PLAN.md). Resume automatically after usage limits.
 
-## Status as of 0.12.24 (2026-12-21): read before claiming anything below
+## Status as of 0.12.27 (2026-12-21): read before claiming anything below
 The sections below are the older queue; CHANGELOG.md is the record of what shipped.
 - A1 walk speed: explained and fixed in 0.12.24 (below 10 fps the client moved you slower; software-GL browsers run that slow).
 - B (Wave B/C): shipped in 0.12.x: Two Rooms, Voices that lie, chalk social and private fake chalk, collapse chase with Last Lamp and cave-in damage, living hub, False Exit, memorial echoes.
