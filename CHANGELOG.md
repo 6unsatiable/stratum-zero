@@ -10,6 +10,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - **Build** (`shared/meta.test.ts`): the shotgun-name assertion failed `tsc` under strict indexing (0.12.13 build was red); optional-chained.
 - **Freight elevator clutter** (`server/systems/loot.ts`, `client/src/world/meshBuilder.ts`): barricades now keep a 2-cell margin from the exit and spawn lifts (a sweep of 300 seeds x 5 floors found 106 planks hugging the shaft, now 0), and timber support beams are never raised in or against a lift room.
+- **Breaker panel distance** (`shared/features.ts`, `shared/levelGen.test.ts`): the panel stays within 30 m (1 fuse) / 40 m (2) / 52 m (3) of the lift; it used to reach 58-91 m. e2e/guestSave.mjs covers the guest Save progress flow.
 - **Hub Save progress** (`client/src/ui/lobby.ts`, `client/src/game/game.ts`): guests with unsaved progress get a Save progress button on the hub, same flow as the recap button.
 
 ### Added

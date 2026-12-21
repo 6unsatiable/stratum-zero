@@ -279,6 +279,22 @@ export function decorateLevel(l: Level): void {
         if (d < bestD) { best = r; bestD = d; }
       }
       f.panel = { cx: best.x, cy: best.y };
+      // low-fuse floors must not send the player across the whole map: cap the walk from the lift (no extra rng draws)
+      const capM = n <= 1 ? 30 : n === 2 ? 40 : 52;
+      const exM = (l.exit.x + 0.5) * CELL_SIZE, ezM = (l.exit.y + 0.5) * CELL_SIZE;
+      const dEx = (cx: number, cy: number) => Math.hypot((cx + 0.5) * CELL_SIZE - exM, (cy + 0.5) * CELL_SIZE - ezM);
+      if (dEx(best.x, best.y) > capM) {
+        let pick: [number, number] | null = null, score = Infinity;
+        for (let y = 1; y < l.h - 1; y++) for (let x = 1; x < l.w - 1; x++) {
+          const i = idx(x, y);
+          if (kindAt(x, y) !== FLOOR || protectedCell(x, y) || sealedRoomAt(x, y) || inSecret(x, y) || taken.has(i) || distNoDoors[i]! < 0) continue;
+          const d = dEx(x, y);
+          if (d < 10 || d > capM) continue;
+          const sc = Math.abs(d - capM * 0.6);
+          if (sc < score) { score = sc; pick = [x, y]; }
+        }
+        if (pick) f.panel = { cx: pick[0], cy: pick[1] };
+      }
     } else {
       const c = keyCandidates().find(([x, y]) => kindAt(x, y) === FLOOR) ?? keyCandidates()[0];
       f.panel = c ? { cx: c[0], cy: c[1] } : { cx: l.spawn.x, cy: l.spawn.y };
