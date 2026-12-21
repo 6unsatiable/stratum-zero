@@ -119,11 +119,11 @@ blender -b --factory-startup -P tools/audit_clips.py -- out/models/monster_<id>.
 
 | id | tris | bones | w x h (m) | clips (ms) |
 |---|---|---|---|---|
-| lamp_eater | 1700 | 22 | 1.18 x 1.62 | idle 1800, walk 900, tell 1500, inhale 1500, snuff 400, recoil_light 600 |
+| lamp_eater | 1404 | 22 | 1.22 x 1.54 | idle 1800, walk 900, tell 1500, inhale 1500, snuff 400, recoil_light 600 |
 | hollow_miner | 876 | 19 | 0.72 x 1.85 | idle 1600, walk 900, walk_with 1000, tell 1200, unmask 1200 |
 | tessellate | 1468 | 16 | 1.69 x 2.20 | idle 1800, walk 800, tell 1200, folded 1600, unfold 900, mirror_step_L 400, mirror_step_R 400 |
 | scrivener | 1746 | 17 | 0.93 x 1.46 | idle 1600, walk 1200, tell 2000, write_wall 1200, write_floor 2000, flinch_light 600 |
-| surveyor | 1224 | 20 | 0.96 x 2.60 | idle 1600, walk 800, tell 1200, align 1000, thrust 600, plumb_swing 1600 |
+| surveyor | 1682 | 26 | 1.11 x 2.61 | idle 2000, walk 900, tell 1200, align 1000, thrust 600, plumb_swing 1600 |
 | tick_heap | 2064 | 22 | 1.04 x 0.71 | idle 1600, walk 800, tell 1200, seethe 1200, rear 1200, leap 500, latched 1000 |
 | weight | 2078 | 26 | 1.83 x 1.02 | idle 2000, walk 1200, tell 2000, ceiling_sag 2000, drop 350, pin 2000, roll_off 900, crawl 1200 |
 | shadowcaster | 1252 | 18 | 0.90 x 2.00 | idle 1800, walk 1100, tell 2000, project 2000, aim 2000, rush 500, lens_break 700 |
@@ -140,6 +140,8 @@ All eight also have strike 200, stagger 450, death 900 and emerge 900. Lengths s
 - **Hollow Miner:** built to the box proportions of the player rig in `avatarParts.ts`, so it can replace the disguised avatar. `idle`, `walk_with` and the start of `unmask` are closed; `walk`, `strike`, `stagger` and `death` are open (chest doors and face plate). The head bone never turns. It is 0.72 m wide, not 0.8, because the player rig is.
 - **Tessellate:** `folded` is a flat rosette 2.74 m across, facing -Z. Put its origin about 0.25 m out from the wall.
 - **Scrivener:** `write_wall` writes on a wall about 1.1 m in front of the origin. The floor ring itself is not in the model.
+- **Lamp Eater and Surveyor, second version:** redrawn to be frightening. Ids, clip names and the tell, strike, stagger, death and special clip times are unchanged. The Surveyor's `idle` is now 2000 ms and its `walk` 900 ms, and its skeleton has different bones.
+- **Moving previews:** `tools/render_motion.sh [id ...]` plays every clip at real speed into `motion_<id>.gif`.
 - **Surveyor:** `strike` and `thrust` push five nested rods to 6.06 m in front of the origin by bone translation. Give the mesh a larger bounding sphere or turn off frustum culling, or it will vanish while the rod is on screen.
 - **Tick Heap:** `latched` pulls all shells into a clot about 0.6 m across, centred on the origin. Attach the model to the player's back. `leap` rises 0.6 m in place; the entity supplies the distance.
 - **The Weight:** `ceiling_sag` and `tell` hang below the origin, so place the origin on the ceiling, as with the Mimic's `ceiling`. `drop` moves from that hanging offset to standing on the origin, so move the entity from ceiling to floor during it. `pin` leaves about 0.1 m free under the body for the player.

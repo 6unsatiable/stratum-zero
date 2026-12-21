@@ -20,9 +20,9 @@ export const TESSELLATE = {
   /** it wakes (unfolds) when a miner comes this close, folds back when everyone is farther than restAt */
   wakeRange: 11, restRange: 22, unfoldMs: 900,
   /** distance it tries to hold from its mirror target (metres) and how fast that gap shrinks when the target stands or retreats */
-  holdDist: 4.6, drift: 0.55,
+  holdDist: 4.6, drift: 0.45,
   /** Shutter: 1.2 s tell, then a 3 m frontal arc of this half-angle */
-  shutterMs: 1200, shutterReach: 3, shutterHalfDeg: 65, cooldownMs: 3500, lucidity: 5,
+  shutterMs: 1200, shutterReach: 3, shutterHalfDeg: 65, cooldownMs: 4500, lucidity: 5,
   /** it will not step closer than this to a wall-cornered target while mirroring (also its trigger distance for Shutter) */
   strikeDist: 2.8,
 } as const;
@@ -30,9 +30,9 @@ export const TESSELLATE = {
 /** Scrivener: never chases; writes an ink ring around a miner ("Ledger ring") that closes, then stays as slow ground. */
 export const SCRIVENER = {
   /** ring radius (m), write time (ms), damage + lucidity if inside when it closes */
-  ringR: 2.3, writeMs: 2000, dmg: 20, lucidity: 6,
+  ringR: 2.3, writeMs: 2000, dmg: 14, lucidity: 6,
   /** it keeps this distance band from miners and only writes at a target inside castRange with a clear line */
-  castRange: 13, keepAway: 5.5, cooldownMs: 6500, firstDelayMs: 3500,
+  castRange: 13, keepAway: 5.5, cooldownMs: 8500, firstDelayMs: 3500,
   /** closed rings: slow ground (movement multiplier = 1 - slowK), max alive at once, lifetime, burn time under a held headlamp */
   slowK: 0.4, maxRings: 6, ringLifeMs: 70_000, lampBurnMs: 2600,
 } as const;

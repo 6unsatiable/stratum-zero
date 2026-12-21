@@ -7,7 +7,7 @@ import type { AnimKind } from "./monsterAnim";
  */
 
 export type ModelId = EnemyId | "matron_static" | "alpha_spiral";
-export const MODEL_IDS: readonly ModelId[] = ["static_husk", "matron_static", "mimic", "grinning_man", "spiral_hound", "alpha_spiral", "shadow_tall", "eye_cluster", "whisperer", "foreman", "occupant", "lamp_eater", "hollow_miner", "tessellate", "scrivener"];
+export const MODEL_IDS: readonly ModelId[] = ["static_husk", "matron_static", "mimic", "grinning_man", "spiral_hound", "alpha_spiral", "shadow_tall", "eye_cluster", "whisperer", "foreman", "occupant", "lamp_eater", "hollow_miner", "tessellate", "scrivener", "tick_heap", "weight", "shadowcaster", "surveyor"];
 
 /** Max skinned meshes alive at once (the brief: nearest ~6; a skinned mesh is 1 draw call, so this is also the draw-call budget for monsters). */
 export const MAX_MODELS = 6;
@@ -52,7 +52,7 @@ export function pickModelEntities(cands: readonly ModelCand[], max = MAX_MODELS)
   return new Set(ok.slice(0, max).map((c) => c.id));
 }
 
-export const LOOP_CLIPS: ReadonlySet<string> = new Set(["idle", "walk", "run", "stare", "spider_idle", "ceiling", "folded", "chain", "walk_with", "write_wall", "plumb_swing", "seethe", "latched", "ceiling_sag", "pin", "crawl", "project"]);
+export const LOOP_CLIPS: ReadonlySet<string> = new Set(["idle", "walk", "run", "stare", "spider_idle", "ceiling", "folded", "chain", "walk_with", "write_wall", "plumb_swing", "seethe", "latched", "ceiling_sag", "pin", "crawl", "project", "rush"]);
 export const isLoopClip = (name: string) => LOOP_CLIPS.has(name);
 
 export interface ClipChoice { clip: string; /** playback rate for looping clips (stalk is a slowed walk) */ rate: number }
@@ -76,7 +76,10 @@ export function clipFor(kind: AnimKind, id: ModelId, has: (clip: string) => bool
     case "peek": return pick(1, "peek", "idle");
     case "stare": return pick(1, "stare", "idle");
     case "stalk": return pick(0.65, "walk", "idle");
-    case "flee": case "rush": return pick(1, "run", "walk", "idle");
+    case "flee": return pick(1, "run", "walk", "idle");
+    case "rush": return pick(1, "rush", "run", "walk", "idle");
+    case "snuff": case "recoil_light": case "walk_with": case "seethe": case "leap": case "latched": case "ceiling_sag": case "pin": case "roll_off": case "crawl": case "project": case "lens_break": case "align": case "plumb_swing":
+      return pick(1, kind, "idle", "walk");
     case "walk": return mimic ? pick(1, "walk", "spider_idle", "idle") : pick(1, "walk", "idle");
     case "lurk": return id === "occupant" ? pick(1, "folded", "idle") : pick(1, "idle", "walk");
     case "folded": return pick(1, "folded", "idle");

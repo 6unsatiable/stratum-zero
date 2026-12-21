@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { mulberry32, ENEMY_STATS, RG_STRIDE, type CharacterConfig, type EnemyId, type ItemView, type Rng, type Vec3 } from "@stratum/shared";
+import { mulberry32, ENEMY_STATS, RG_STRIDE, SURVEYOR, type CharacterConfig, type EnemyId, type ItemView, type Rng, type Vec3 } from "@stratum/shared";
 import { Avatar, buildItemModel, type ItemModel } from "./characterMesh";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { generateTexture } from "./textures";
@@ -40,6 +40,8 @@ export interface EntityView {
   mu?: number; el?: number; tl?: number;
   /** Scrivener ink rings: flat groups of RG_STRIDE numbers [x, z, radius, msToClose (0 = closed)] */
   rg?: number[];
+  /** Shadowcaster beam length (m) and the shadow shape on a wall [x, z, yaw, shape] */
+  bm?: number; sw?: number[];
   /** dead-miner view: another player's hallucination, drawn tinted green-grey so the dead can tell it is unreal */
   unreal?: boolean;
 }
@@ -64,6 +66,10 @@ const SPECS: Record<EnemyId, Spec> = {
   hollow_miner: { w: 0.8, h: 1.8, cw: 128, ch: 256, frames: 4, fps: 4, jitter: 0.004 },
   tessellate: { w: 1.8, h: 2.2, cw: 144, ch: 176, frames: 6, fps: 6, jitter: 0.02 },
   scrivener: { w: 0.9, h: 1.5, cw: 96, ch: 160, frames: 6, fps: 5, jitter: 0.025 },
+  tick_heap: { w: 1.1, h: 0.7, cw: 128, ch: 96, frames: 6, fps: 10, jitter: 0.04 },
+  weight: { w: 1.8, h: 1.1, cw: 160, ch: 96, frames: 4, fps: 3, jitter: 0.012 },
+  shadowcaster: { w: 1.0, h: 2.0, cw: 96, ch: 192, frames: 6, fps: 6, jitter: 0.02 },
+  surveyor: { w: 1.0, h: 2.6, cw: 96, ch: 256, frames: 4, fps: 3, jitter: 0.006 },
 };
 
 function jl(g: G, pts: Pt[], w: number, col: string, j: Rng, jit = 1.2) {
@@ -309,6 +315,57 @@ function drawScrivener(g: G, f: number, base: Rng, j: Rng) {
   void base;
 }
 
+/** Stand-ins (final: Blender models). A knee-high heap of riveted shells. */
+function drawTickHeap(g: G, f: number, base: Rng, j: Rng) {
+  for (let i = 0; i < 46; i++) {
+    const a = base() * Math.PI, r = Math.sqrt(base()) * 52;
+    const x = 64 + Math.cos(a) * r + (j() - 0.5) * 3, y = 82 - Math.sin(a) * r * 0.75 + Math.sin(f * 2 + i) * 1.5;
+    g.fillStyle = i % 3 ? CHAR : GREY; g.beginPath(); ellipsePath(g, x, y, 9, 6.5, (i % 5) * 0.25); g.fill();
+    g.strokeStyle = INK; g.lineWidth = 1.2; g.beginPath(); ellipsePath(g, x, y, 9, 6.5, (i % 5) * 0.25); g.stroke();
+    g.fillStyle = i % 4 ? LGREY : CHALK; g.beginPath(); g.arc(x, y - 1, 1.2, 0, 7); g.fill();
+  }
+}
+
+/** A sagging tarpaulin-and-sandbag mass with too many short arms and no face. */
+function drawWeight(g: G, f: number, base: Rng, j: Rng) {
+  const sag = Math.sin(f * 1.6) * 3;
+  for (let i = 0; i < 11; i++) { const x = 16 + i * 13; jl(g, [[x, 56], [x + (i < 5 ? -8 : 8), 72 + sag], [x + (i < 5 ? -3 : 3), 90]], 5, INK, j, 1.4); }
+  const tarp: Pt[] = [[8, 56], [30, 24], [80, 10 + sag], [130, 24], [152, 56], [110, 68 + sag], [50, 68 + sag]];
+  g.fillStyle = CHAR; g.beginPath(); polyPath(g, wobblePoly(tarp, j, 2)); g.fill();
+  g.strokeStyle = INK; g.lineWidth = 2.5; g.beginPath(); polyPath(g, tarp); g.closePath(); g.stroke();
+  hatch(g, () => polyPath(g, tarp), 1.45, 6, 1.1, GREY, j, 160, 96, 0.8);
+  for (let k = 0; k < 14; k++) jl(g, [[24 + k * 8, 58 + sag * 0.5], [27 + k * 8, 66 + sag * 0.5]], 1.2, LGREY, j, 0.3);
+  void base;
+}
+
+/** A thin hunched body with a carbide lamp for a head and a fan of cut tin turning before the lens. */
+function drawShadowcaster(g: G, f: number, base: Rng, j: Rng) {
+  jl(g, [[40, 188], [44, 140], [52, 108]], 7, INK, j, 1.2); jl(g, [[70, 188], [62, 142], [54, 108]], 7, INK, j, 1.2);
+  jl(g, [[53, 110], [40, 78], [46, 50]], 11, INK, j, 1.6);
+  jl(g, [[46, 70], [24, 104], [30, 132]], 4, INK, j, 1.2); jl(g, [[46, 70], [72, 96], [78, 126]], 4, INK, j, 1.2);
+  g.fillStyle = CHAR; g.beginPath(); ellipsePath(g, 50, 36, 22, 19); g.fill(); g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); ellipsePath(g, 50, 36, 22, 19); g.stroke();
+  g.fillStyle = "#fff8dc"; g.beginPath(); g.arc(50, 36, 9, 0, 7); g.fill();
+  for (let i = 0; i < 6; i++) { // the turning tin fan
+    const a = i * 1.047 + f * 0.17;
+    g.fillStyle = i % 2 ? GREY : LGREY; g.beginPath(); g.moveTo(50 + Math.cos(a) * 11, 36 + Math.sin(a) * 11);
+    g.lineTo(50 + Math.cos(a - 0.22) * 29, 36 + Math.sin(a - 0.22) * 29); g.lineTo(50 + Math.cos(a + 0.22) * 29, 36 + Math.sin(a + 0.22) * 29); g.fill();
+  }
+  void base;
+}
+
+/** A walking frame of straight rods at right angles with a plumb bob for a head. */
+function drawSurveyor(g: G, f: number, base: Rng, j: Rng) {
+  const rod = (pts: Pt[]) => { jl(g, pts, 6, INK, j, 0.5); jl(g, pts, 1.6, LGREY, j, 0.4); };
+  rod([[22, 250], [22, 150], [48, 150], [48, 96]]); rod([[74, 250], [74, 150], [48, 150]]);
+  rod([[18, 96], [78, 96]]); rod([[18, 96], [18, 168]]); rod([[78, 96], [78, 140]]); rod([[48, 96], [48, 30], [70, 30]]);
+  for (let y = 104; y < 146; y += 7) jl(g, [[42, y], [54, y + 4]], 1.2, CHALK, j, 0.2);
+  const sway = Math.sin(f * 1.5) * 8;
+  jl(g, [[70, 30], [70 + sway, 62]], 1.2, GREY, j, 0.2);
+  g.fillStyle = INK; g.beginPath(); g.moveTo(70 + sway - 8, 62); g.lineTo(70 + sway + 8, 62); g.lineTo(70 + sway, 82); g.fill();
+  g.fillStyle = CHALK; g.beginPath(); g.arc(70 + sway, 67, 2, 0, 7); g.fill();
+  void base;
+}
+
 function drawMarks(g: G, f: number, base: Rng, j: Rng) {
   const kind = f % 3;
   g.strokeStyle = CHALK; g.lineCap = "round";
@@ -323,6 +380,7 @@ const DRAW: Record<EnemyId, (g: G, f: number, base: Rng, j: Rng) => void> = {
   shadow_tall: drawShadowTall, eye_cluster: drawEyeCluster, static_husk: drawHusk, mimic: drawSpider,
   whisperer: drawMarks, grinning_man: drawGrinner, spiral_hound: drawHound, foreman: drawForeman,
   occupant: drawOccupant, lamp_eater: drawLampEater, hollow_miner: drawHollowMiner, tessellate: drawTessellate, scrivener: drawScrivener,
+  tick_heap: drawTickHeap, weight: drawWeight, shadowcaster: drawShadowcaster, surveyor: drawSurveyor,
 };
 
 /** Draw one frame of an archetype's ink sketch onto a fresh canvas (journal / bestiary UI reuses the in-game art). */
@@ -716,7 +774,9 @@ export class EntityRenderer {
     const lunge = v.arch === "occupant" ? pose.toCam : 0; // the jolt comes at the lens
     rig.root.position.set(e.pos[0] + Math.sin(yawToCam) * lunge, y, e.pos[2] + Math.cos(yawToCam) * lunge);
     rig.root.rotation.y = e.yaw;
-    const k = isApexModel(id) ? 1 : bossK; // the apex meshes are already apex-sized
+    const far = v.arch === "surveyor" && camD > SURVEYOR.farNearM // it keeps the same size on screen as it recedes: you cannot judge how far it is
+      ? 1 + (Math.min(SURVEYOR.maxScale, camD / SURVEYOR.farNearM) - 1) * Math.max(0, Math.min(1, (SURVEYOR.farM + 3 - camD) / 3)) : 1;
+    const k = (isApexModel(id) ? 1 : bossK) * far; // the apex meshes are already apex-sized
     rig.root.scale.set(k * look.sx, k * look.sy, k * look.sx);
     const fade = Math.min(pose.alpha, Math.min(1, age * 4));
     if (v.arch === "mimic" && age < 0.3 && rig.hasClip("break")) rig.poseClip(dt, "break", age * 1000, 300); // the disguise bursts open
@@ -783,6 +843,7 @@ export class EntityRenderer {
     for (let i = 0; i < this.deadIds.length; i++) { const id = this.deadIds[i]!; const v = this.ents.get(id)!; this.removeEntity(id, v.scope === "private" && v.lastPos != null && HALLUCINATIONS.has(v.kind === "sprite" ? v.arch : "whisperer")); }
     inkState.edge += (this.lock - inkState.edge) * Math.min(1, dt * (this.lock > inkState.edge ? 3 : 1.2)); this.lock = 0;
     this.syncInk(entities);
+    this.syncCasts(entities, dt);
     this.updateNotes(dt);
     this.updateGhosts(dt, cam);
     this.dens.update(dt);
@@ -877,7 +938,74 @@ export class EntityRenderer {
     this.inkGeo = this.inkFillGeo = null; this.inkMat = this.inkFillMat = null;
   }
 
+  // ───── Shadowcaster: its beam, and the harmless shapes it throws on walls ─────
+  private casts = new Map<string, { beam?: THREE.Mesh; shape?: THREE.Mesh; fade: number }>();
+  private beamGeo: THREE.BufferGeometry | null = null;
+  private beamMat: THREE.MeshBasicMaterial | null = null;
+  private shapeTex: THREE.CanvasTexture[] = [];
+  private lineGeo: THREE.BufferGeometry | null = null;
+  private lineMat: THREE.MeshBasicMaterial | null = null;
+  private syncCasts(entities: readonly EntityView[], dt: number) {
+    const live = new Set<string>();
+    for (const e of entities) {
+      if (e.archetype === "surveyor" && e.bm) { // the chalk line snapping along the axis it is about to strike
+        live.add(e.id);
+        let c = this.casts.get(e.id); if (!c) { c = { fade: 0 }; this.casts.set(e.id, c); }
+        if (!c.beam) {
+          if (!this.lineGeo) {
+            const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); g.translate(0, 0, -0.5); this.lineGeo = g; // runs along -Z, the model's forward
+            this.lineMat = new THREE.MeshBasicMaterial({ color: 0xece9dd, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide, fog: false });
+          }
+          c.beam = new THREE.Mesh(this.lineGeo, this.lineMat!); this.group.add(c.beam);
+        }
+        c.beam.position.set(e.pos[0], 0.05, e.pos[2]); c.beam.rotation.set(0, e.yaw, 0); c.beam.scale.set(0.14, 1, e.bm);
+        continue;
+      }
+      if (e.archetype !== "shadowcaster" || (!e.bm && !e.sw)) continue;
+      live.add(e.id);
+      let c = this.casts.get(e.id); if (!c) { c = { fade: 0 }; this.casts.set(e.id, c); }
+      if (e.bm) {
+        if (!c.beam) {
+          if (!this.beamGeo) {
+            // unit cone: apex at the origin, opening along -Z (the model's forward), length 1
+            const g = new THREE.ConeGeometry(1, 1, 16, 1, true); g.rotateX(Math.PI / 2); g.translate(0, 0, -0.5); this.beamGeo = g;
+            this.beamMat = new THREE.MeshBasicMaterial({ color: 0xfff1c4, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
+          }
+          c.beam = new THREE.Mesh(this.beamGeo, this.beamMat!); c.beam.rotation.order = "YXZ"; this.group.add(c.beam);
+        }
+        const len = Math.max(0.5, e.bm);
+        c.beam.position.set(e.pos[0], 1.75, e.pos[2]); c.beam.rotation.set(Math.atan2(-0.35, len), e.yaw, 0); c.beam.scale.set(0.9, 0.9, len);
+      } else if (c.beam) { c.beam.removeFromParent(); c.beam = undefined; }
+      if (e.sw) {
+        const [x, z, yaw, k] = e.sw as [number, number, number, number];
+        if (!c.shape) {
+          c.shape = new THREE.Mesh(this.planeGeo, new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, alphaTest: 0.05, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+          this.group.add(c.shape);
+        }
+        if (!this.shapeTex.length) this.shapeTex = (["grinning_man", "static_husk", "shadow_tall", "foreman"] as const).map((a) => canvasTex(archetypeSketch(a, 1)));
+        const m = c.shape, mat = m.material as THREE.MeshBasicMaterial;
+        if (mat.map !== this.shapeTex[k % 4]) { mat.map = this.shapeTex[k % 4]!; mat.needsUpdate = true; c.fade = 0; }
+        // a lamp held on the wall erases the shape (local to the viewer: it is only light and tin)
+        let lit = false;
+        const cam = this.camera;
+        if (cam) { const dx = x - cam.position.x, dz = z - cam.position.z, d = Math.hypot(dx, dz) || 1; lit = d < 9 && (dx * this.fwd.x + dz * this.fwd.z) / (d * (Math.hypot(this.fwd.x, this.fwd.z) || 1)) > 0.93; }
+        c.fade = Math.max(0, Math.min(1, c.fade + (lit ? -dt * 2.5 : dt * 0.8)));
+        mat.opacity = 0.82 * c.fade;
+        m.position.set(x, 1.45 + Math.sin(this.t * 1.3) * 0.08, z); m.rotation.y = yaw; m.scale.set(1.5, 2.6, 1);
+      } else if (c.shape) { this.dropShape(c.shape); c.shape = undefined; }
+    }
+    for (const [id, c] of this.casts) if (!live.has(id)) { c.beam?.removeFromParent(); if (c.shape) this.dropShape(c.shape); this.casts.delete(id); }
+  }
+  private dropShape(m: THREE.Mesh) { m.removeFromParent(); (m.material as THREE.Material).dispose(); }
+  private disposeCasts() {
+    for (const c of this.casts.values()) { c.beam?.removeFromParent(); if (c.shape) this.dropShape(c.shape); }
+    this.casts.clear(); this.beamGeo?.dispose(); this.beamMat?.dispose(); this.beamGeo = null; this.beamMat = null;
+    this.shapeTex.forEach((t) => t.dispose()); this.shapeTex = [];
+    this.lineGeo?.dispose(); this.lineMat?.dispose(); this.lineGeo = null; this.lineMat = null;
+  }
+
   resetFloor() {
+    this.disposeCasts();
     this.disposeInk();
     this.disposePose(); this.dens.clear();
     for (const v of this.ents.values()) if (v.kind === "sprite" && v.rig) { this.models.release(v.rig); v.rig = undefined; }
@@ -1372,6 +1500,7 @@ export class EntityRenderer {
   get counts() { return { entities: this.ents.size, items: this.items.size }; }
 
   dispose() {
+    this.disposeCasts();
     this.disposeInk();
     for (const id of [...this.ents.keys()]) this.removeEntity(id, false);
     for (const id of [...this.items.keys()]) this.removeItem(id);

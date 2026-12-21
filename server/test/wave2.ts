@@ -34,7 +34,7 @@ const run = (room: any, e: { update: (r: any, dt: number) => void; staggerMs: nu
 
 // ── data ──
 console.log("data");
-check(ENEMY_STATS.tessellate.hp === 120 && ENEMY_STATS.scrivener.hp === 60, "spec hp");
+check(ENEMY_STATS.tessellate.hp === 100 && ENEMY_STATS.scrivener.hp === 60, "spec hp");
 check((WINDUP_MS.tessellate ?? 0) >= 1200 && (WINDUP_MS.scrivener ?? 0) >= 1200, "lethal tells >= 1.2 s");
 check(TESSELLATE.shutterMs >= 1200 && SCRIVENER.writeMs >= 1200, "tell constants >= 1.2 s");
 check(ENEMY_STATS.tessellate.speed < 5.0, "tessellate below sprint");
@@ -97,7 +97,7 @@ console.log("Tessellate");
   }
   check(started && dmg.length === 1, "standing still gets you shuttered");
   check(tellMs >= 1200 - TICK_MS, `tell lasted ${tellMs} ms (>= 1.2 s)`);
-  check(Math.abs(dmg[0]!.amt - ENEMY_STATS.tessellate.dmg) < 1e-6 && lucTotal() > 0, "30 damage + lucidity");
+  check(Math.abs(dmg[0]!.amt - ENEMY_STATS.tessellate.dmg) < 1e-6 && lucTotal() > 0, "Shutter damage + lucidity");
   // behind-arc check
   const { room: r2, dmg: d2 } = stub([behind]);
   const t2 = new Tessellate("t4"); [t2.x, t2.z] = [12 * 4, 12 * 4]; (t2 as any).state = "shutter"; t2.atkWind = 40; t2.yaw = Math.PI; // faces +z, miner is at -z
@@ -152,7 +152,7 @@ console.log("Scrivener");
   const s = new Scrivener("s2"); [s.x, s.z] = [12 * 4, 12 * 4];
   let tell = 0;
   for (let i = 0; i < 12 * 1000 / TICK_MS && dmg.length === 0; i++) { room.tick++; s.update(room, DT); if (s.anim === "write_floor") tell += TICK_MS; if (s.ringCount) { const r = s.ringsView()[0]!; p.x = r.x; p.z = r.z; } }
-  check(dmg.length === 1 && Math.abs(dmg[0]!.amt - SCRIVENER.dmg) < 1e-6 && lucTotal() === SCRIVENER.lucidity, "20 damage + 6 lucidity inside the ring");
+  check(dmg.length === 1 && Math.abs(dmg[0]!.amt - SCRIVENER.dmg) < 1e-6 && lucTotal() === SCRIVENER.lucidity, "ring damage + lucidity inside the ring");
   check(tell >= 1200, `write tell ${tell} ms (>= 1.2 s)`);
 }
 {
