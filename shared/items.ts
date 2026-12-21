@@ -21,7 +21,7 @@ export const ITEMS: Record<string, ItemDef> = {
   pocket_watch:   { id: "pocket_watch", name: "Pocket Watch", category: "grounding", noise: 0 },
   med_kit:        { id: "med_kit", name: "Med Kit", category: "healing", noise: 3, maxStack: 3 },
   sledgehammer:   { id: "sledgehammer", name: "Sledgehammer", category: "melee", damage: 42, chargedDamage: 72, noise: 15, range: 2.3, desc: "Slow and loud. Staggers, wrecks barricades, cracks walls, clears rubble." },
-  blast_charge:   { id: "blast_charge", name: "Blast Charge", category: "ranged", damage: 105, noise: 42, lucidityCost: 3, range: 8, desc: "Sawn-off scatter blast. Devastating up close, deafening everywhere. Also blows rubble and cracks open." },
+  blast_charge:   { id: "blast_charge", name: "Shotgun", category: "ranged", damage: 105, noise: 42, lucidityCost: 3, range: 8, desc: "Sawn-off scatter blast. Devastating up close, deafening everywhere. Also blows rubble and cracks open." },
   noise_maker:    { id: "noise_maker", name: "Noise-Maker", category: "utility", noise: 6, maxStack: 4, desc: "Throw it. It clatters for 8s and drags every ear in the mine toward it." },
   chalk_ward:     { id: "chalk_ward", name: "Chalk Ward", category: "grounding", noise: 1, maxStack: 3, desc: "Salt-and-chalk circle. Nothing private can form inside it for 45s, and it steadies the mind." },
   smoke_flare:    { id: "smoke_flare", name: "Smoke Flare", category: "utility", noise: 5, maxStack: 3, desc: "Thick red smoke for 12s. Monsters inside lose track of you." },
