@@ -170,7 +170,7 @@ export type ServerMsg =
         /** SOUL B4: owner-only edge indicator (omitted when steady; never sent in players[]). */
         edge?: "steady" | "edge";
       };
-      hudOverride?: { fakeAmmo?: number; fakeTeammateHp?: Record<string, number>; breathingWallIntensity?: number; fakeTeammateState?: Record<string, "down"> };
+      hudOverride?: { fakeAmmo?: number; fakeTeammateHp?: Record<string, number>; breathingWallIntensity?: number; fakeTeammateState?: Record<string, "down">; fakeTeammateDot?: { name: string; x: number; z: number }; fakeFuses?: number };
       players: Array<{ id: string; pos: Vec3; yaw: number; pitch: number; headlamp: boolean; crouch: boolean; state: "alive" | "down" | "dead"; distortion?: number; /** 1 = you clasped hands with this player in the last 60 s (handprint on their pip; pair-specific) */ hand?: 1; /** currently selected hotbar itemId (real shared inventory only; omitted when empty) */ held?: string }>;
       entities: Array<{ id: string; archetype: EnemyId; scope: RealityScope; pos: Vec3; yaw: number; anim: string; frame: number; hp?: number; maxHp?: number; boss?: boolean; disguise?: string /* mimic: player id it imitates */; alert?: number /* 0..1 */; staggered?: boolean;
         /** dead-miner view ONLY: this is another player's private hallucination, sent to a dead/downed spectator and marked unreal. Never set for a living viewer. */ unreal?: true;

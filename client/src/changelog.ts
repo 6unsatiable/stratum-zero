@@ -3,13 +3,13 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
-    "version": "0.12.22",
+    "version": "0.12.26",
     "date": "2026-12-21",
     "sections": [
       {
         "title": "Changed",
         "items": [
-          "**Six monsters remade** to be far more frightening: Static Husk, Matron Static, Grinning Man, Mimic, Spiral Hound and Alpha Spiral. Warning lengths and hit sizes are unchanged."
+          "**The original eleven monsters are remade** to be far more frightening: Static Husk, Matron Static, Grinning Man, Mimic, Spiral Hound, Alpha Spiral, Shadow, Eye Cluster, Whisperer, Foreman and Occupant. Warning lengths and hit sizes are unchanged."
         ]
       },
       {
@@ -17,6 +17,60 @@ export const CHANGELOG: ChangelogRelease[] = [
         "items": [
           "A Mimic in its spider form now plays its wind-up, strike and flinch, and shows as the spider on the ceiling and while dropping.",
           "A watched Grinning Man holds its freeze pose."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.25",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**HUD lies** (horror pass): the HUD can mislead a shaky miner, under an extended fairness rule."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "**Foreman** speed ramp counted twice as fast since 0.12.18."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.24",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "**Horror map dressing performance** (client/src/world/): fewer draw calls for the new set dressing."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.23",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Monster sounds** (client/src/audio/): new sounds for all 19 monsters, plus a /soundlab.html listening page. Model budget raised to 24 MB and the remade monster models are included."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.22",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "**Horror map dressing** (client/src/world/horrorDressing.ts, meshBuilder.ts, textures.ts): more unsettling set dressing in the mine. Visual only."
         ]
       }
     ]

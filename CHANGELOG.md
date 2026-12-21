@@ -5,14 +5,37 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## [0.12.22] - 2026-12-21
+## [0.12.26] - 2026-12-21
 
 ### Changed
-- **Six monsters remade** to be far more frightening: Static Husk, Matron Static, Grinning Man, Mimic, Spiral Hound and Alpha Spiral. Warning lengths and hit sizes are unchanged.
+- **The original eleven monsters are remade** to be far more frightening: Static Husk, Matron Static, Grinning Man, Mimic, Spiral Hound, Alpha Spiral, Shadow, Eye Cluster, Whisperer, Foreman and Occupant. Warning lengths and hit sizes are unchanged.
 
 ### Fixed
 - A Mimic in its spider form now plays its wind-up, strike and flinch, and shows as the spider on the ceiling and while dropping.
 - A watched Grinning Man holds its `freeze` pose.
+
+## [0.12.25] - 2026-12-21
+
+### Added
+- **HUD lies** (horror pass): the HUD can mislead a shaky miner, under an extended fairness rule.
+
+### Fixed
+- **Foreman** speed ramp counted twice as fast since 0.12.18.
+
+## [0.12.24] - 2026-12-21
+
+### Changed
+- **Horror map dressing performance** (`client/src/world/`): fewer draw calls for the new set dressing.
+
+## [0.12.23] - 2026-12-21
+
+### Added
+- **Monster sounds** (`client/src/audio/`): new sounds for all 19 monsters, plus a `/soundlab.html` listening page. Model budget raised to 24 MB and the remade monster models are included.
+
+## [0.12.22] - 2026-12-21
+
+### Changed
+- **Horror map dressing** (`client/src/world/horrorDressing.ts`, `meshBuilder.ts`, `textures.ts`): more unsettling set dressing in the mine. Visual only.
 
 ## [0.12.21] - 2026-12-21
 
