@@ -70,7 +70,8 @@ export function installAtmosphere() {
     if (!pos) return;
     const [arch = "", ev = ""] = (m.text ?? "").split(":");
     const tell = ev === "rear" || ev === "creak" || ev === "aim" || ev === "click" || ev === "line" || ev === "align";
-    env.audio.enemy(arch, tell ? "alert" : "attack", pos);
+    const quiet = ev === "climb" || ev === "roll" || ev === "off" || ev === "lost"; // letting go or backing off: not a strike
+    env.audio.enemy(arch, tell ? "alert" : quiet ? "idle" : "attack", pos);
     if (ev === "creak" || ev === "land") env.entities.dissolve([pos[0], ev === "creak" ? 2.4 : 0.2, pos[2]], "graphite", ev === "land" ? 16 : 10);
     if (ev === "break") env.entities.dissolve([pos[0], 1.7, pos[2]], "spark", 10);
   });
