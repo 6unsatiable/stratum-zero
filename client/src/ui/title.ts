@@ -8,7 +8,7 @@ import { CHANGELOG } from "../changelog";
 import { versionLabel } from "../version";
 
 export interface TitleCallbacks {
-  play(): void; coop(): void; training(): void; settings(): void; bestiary(): void; journal(): void; achievements(): void; credits(): void; changelog(): void;
+  play(): void; coop(): void; help(): void; training(): void; settings(): void; bestiary(): void; journal(): void; achievements(): void; credits(): void; changelog(): void;
 }
 
 const TAGLINES = [
@@ -49,6 +49,7 @@ export class TitleScreen {
   private tag = h("div", { class: "ttag" });
   private foot = h("div", { class: "tfoot" });
   private tagI = 0; private tagTimer = 0;
+  private moreOpen = false;
 
   constructor(private cb: TitleCallbacks) {
     const logo = h("div", { class: "tlogo" }, h("div", { class: "t1" }, "STRATUM"), h("div", { class: "t2", "data-text": "ZERO" }, "ZERO"));
@@ -64,16 +65,23 @@ export class TitleScreen {
     clear(this.menu);
     const b = (id: string, label: string, sub: string, fn: () => void, cls = "") =>
       h("button", { class: `btn tbtn ${cls}`, id: `menu-${id}`, type: "button", ...(id === "play" ? { "data-autofocus": "1" } : {}), on: { click: () => fn() } }, h("b", null, label), h("small", null, sub));
-    this.menu.append(
-      b("play", "Play", "Begin a run", this.cb.play, "primary"),
-      b("coop", "Co-op", "Squad of 1-4", this.cb.coop),
+    const extras = h("div", { class: `tmore${this.moreOpen ? " open" : ""}`, id: "menu-extras" },
       b("training", "Training", "Learn the mine", this.cb.training),
-      b("settings", "Settings", "Graphics, controls, access", this.cb.settings),
       b("bestiary", "Bestiary", "What lives down there", this.cb.bestiary),
       b("journal", "Mine Logs", "Recovered pages", this.cb.journal),
       b("achievements", "Achievements", "Your marks", this.cb.achievements),
       b("credits", "Credits", "", this.cb.credits),
       b("changelog", "Changelog", "What changed", this.cb.changelog));
+    const more = b("more", "More", "Training, codex, credits", () => {
+      this.moreOpen = !this.moreOpen; extras.classList.toggle("open", this.moreOpen); more.setAttribute("aria-expanded", String(this.moreOpen));
+    }, "minor");
+    more.setAttribute("aria-expanded", String(this.moreOpen));
+    this.menu.append(
+      b("play", "Play", "Begin a run", this.cb.play, "primary"),
+      b("coop", "Co-op", "Squad of 1-4", this.cb.coop),
+      b("settings", "Settings", "Graphics, controls, access", this.cb.settings),
+      b("help", "Help", "How to play", this.cb.help),
+      more, extras);
   }
 
   /** Re-read account / career numbers (after sign-in, logout or a profile update). */
@@ -82,7 +90,7 @@ export class TitleScreen {
   private refreshFoot() {
     const s = meta.runStats();
     const who = account.loggedIn ? `Signed in: ${account.username}` : "Guest (progress not saved)";
-    this.foot.textContent = `${who} - ${s.runs} descents - deepest floor ${s.deepest || "none"} - ${journal.unlockedCount()}/${journal.total()} marks - Arrow keys / D-pad to navigate`;
+    this.foot.textContent = `${who} - ${s.runs} descents - deepest floor ${s.deepest || "none"}`;
   }
 
   get visible() { return !this.el.classList.contains("hidden"); }
