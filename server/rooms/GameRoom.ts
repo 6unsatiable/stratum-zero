@@ -195,6 +195,9 @@ export class GameRoom {
     this.timer = null;
   }
 
+  /** chalk_state is per viewer: the shared board plus that viewer's own private fakes (never anyone else's). */
+  sendChalk(p: Player): void { this.send(p, { t: "chalk_state", marks: [...this.chalk.list(), ...this.split.chalkFor(p)] }); }
+  broadcastChalk(): void { for (const p of this.players.values()) this.sendChalk(p); }
   nextId(prefix: string): string { return `${prefix}${++this.idCounter}`; }
   get isEmpty(): boolean { return this.players.size === 0; }
 
@@ -321,7 +324,7 @@ export class GameRoom {
         if (this.phase !== "run" || p.state !== "alive" || this.pause.on) return;
         const m = this.chalk.place(p.id, p.x, p.z, this.tick, msg.kind, msg.x, msg.z, msg.face);
         if (!m) return;
-        this.broadcast({ t: "chalk_state", marks: this.chalk.list() });
+        this.broadcastChalk();
         this.fxAll("chalk_mark", [m.x, 1.2, m.z]);
         return;
       }
@@ -430,7 +433,8 @@ export class GameRoom {
     this.pause.onFloorStart();
     this.chalk.reset();
     this.chase.reset(this.runSeed, this.floor);
-    this.broadcast({ t: "chalk_state", marks: [] });
+    this.split.clearFakeChalk();
+    this.broadcastChalk();
     this.activeFloorRule = pickFloorRule(this.runSeed, this.floor);
     const connectedCount = Math.max(1, [...this.players.values()].filter((q) => q.connected).length);
     this.floorQuotaTarget = floorQuotaFor(this.floor, connectedCount).target;
