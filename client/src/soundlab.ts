@@ -5,7 +5,10 @@ const ENEMIES: [string, string][] = [
   ["lamp_eater", "Lamp Eater: backwards lamp hiss, wet inhale, snuff"], ["hollow_miner", "Hollow Miner: silent while disguised, only the unmask makes noise"],
   ["tessellate", "Tessellate: ringing sheet-metal plates"], ["scrivener", "Scrivener: frantic pen scratch"], ["surveyor", "Surveyor: even rod clacks, chalk snap"],
   ["tick_heap", "Tick Heap: hundreds of ticking shells"], ["weight", "The Weight: creaking timber, slow breath, the drop"], ["shadowcaster", "Shadowcaster: film projector ratchet"],
-  ["static_husk", "Static Husk (existing)"], ["mimic", "Mimic (existing)"], ["foreman", "Foreman (existing)"], ["grinning_man", "Grinner (existing)"],
+  ["static_husk", "Static Husk: choking inside the static"], ["matron_static", "Matron Static: a wrong lullaby on a dead radio (new voice)"], ["mimic", "Mimic: joints cracking"],
+  ["grinning_man", "Grinner: chattering teeth"], ["spiral_hound", "Spiral Hound: snapping jaws"], ["alpha_spiral", "Alpha Spiral: bigger, lower, howls (new voice)"],
+  ["shadow_tall", "Tall Shadow: deep drop and creaking"], ["eye_cluster", "Eye Cluster: wet blinks and a whine"], ["whisperer", "Whisperer: nails on slate"],
+  ["foreman", "Foreman: breathing through a respirator"], ["occupant", "Occupant: the floor creaks, a held breath (new voice)"],
 ];
 const KINDS: [string, "idle" | "alert" | "attack"][] = [["Idle", "idle"], ["Tell", "alert"], ["Attack", "attack"]];
 const dist = document.getElementById("dist") as HTMLInputElement, dv = document.getElementById("dv")!;
