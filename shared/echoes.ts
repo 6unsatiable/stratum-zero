@@ -16,6 +16,8 @@ export interface EchoRecord {
   ts: number;
   topItem?: string;
   value?: number;
+  /** Set once a squad has recovered this echo's Last Pack in a run (it never pays out twice). */
+  claimed?: boolean;
 }
 
 /** Remove echoes older than 14 days or missing valid timestamps. Pure. */

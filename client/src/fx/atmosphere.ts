@@ -57,6 +57,9 @@ export function installAtmosphere() {
     env.entities.dissolve(pos, "chalk", 18);
     env.audio.playAt(pos, "creak");
   });
+  // Dead-miner role: a teammate who is down or dead reaches you weakly. Private to you; no ids. Calm modes skip the flicker.
+  registerFx("haunt_flicker", ({ env }) => { if (!calm()) env.renderer.lamp.flicker(0.4); });
+  registerFx("haunt_knock", ({ pos, env }) => { if (pos) env.audio.playAt(pos, "creak"); });
   registerFx("lamp_pop", ({ pos, d, env }) => {
     if (pos) {
       env.entities.dissolve(pos, "spark", 12);

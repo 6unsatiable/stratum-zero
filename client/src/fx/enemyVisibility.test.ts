@@ -1,0 +1,14 @@
+import { visibility, rimVisibility, sightScale, MURK_FLOOR } from "./enemyVisibility";
+const ok = (c: boolean, m: string) => { if (!c) { console.error("FAIL " + m); process.exit(1); } };
+ok(visibility(5) === 1, "near is fully clear");
+ok(visibility(8) === 1, "edge of near is clear");
+ok(visibility(12) < 1 && visibility(12) > MURK_FLOOR, "mid fades");
+ok(Math.abs(visibility(25) - MURK_FLOOR) < 1e-9, "far is murk floor");
+ok(visibility(10) > visibility(14), "monotonic");
+ok(rimVisibility(14) < 0.01, "no rim at mid-far");
+ok(rimVisibility(5) === 1, "rim near");
+ok(visibility(20, 1.4) > visibility(20, 1), "bright lamp pushes range out");
+ok(visibility(12, 0.55) < visibility(12, 1), "dim lamp pulls in");
+ok(sightScale(false, 14) < sightScale(true, 14), "lamp off shrinks");
+ok(visibility(25, 1, true) > 0.5, "high-vis keeps outline-ish visibility");
+console.log("enemyVisibility ok");

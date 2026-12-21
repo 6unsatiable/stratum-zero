@@ -4,7 +4,7 @@ import { track, setErrorContext, deathCauseTag } from "../ops/telemetry";
 import { PointerLock } from "../engine/pointerLock";
 import * as THREE from "three";
 import {
-  TWO_ROOMS_COPY, ACHIEVEMENTS as SERVER_ACHS, CELL_SIZE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, stackMax, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, nextOpeningBeat, pushMultiplier, themeFor, worldToCell,
+  TWO_ROOMS_COPY, greedFor, ACHIEVEMENTS as SERVER_ACHS, CELL_SIZE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, stackMax, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, nextOpeningBeat, pushMultiplier, themeFor, worldToCell,
   type OpeningBeatId, type RunRewards, type ScarePref,
   type Biome, type CharacterConfig, type ClientMsg, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunPhase,
   type ServerMsg, type Vec3,
@@ -56,6 +56,7 @@ import { ChalkWheel } from "../ui/chalkWheel";
 import { noteChalkPlaced, resetChalkCounts } from "../ui/recap";
 import { THEMES, type ChalkKind } from "@stratum/shared";
 import { Objective } from "../ui/objective";
+import { ProximityVoice, voiceFlagOn } from "../audio/voice";
 
 import { DEFAULT_CHARACTER, meta, rankTitle, sanitizeCharacter, type Settings } from "./meta";
 
@@ -255,6 +256,14 @@ export class Game {
     this.plock = new PointerLock(canvas, this.input, () => this.wantsLock(), (show) => this.lockHint.classList.toggle("hidden", !show), !isMobileDevice);
     (window as unknown as { __plock?: PointerLock }).__plock = this.plock;
     this.audio.attachUnlock();
+    if (voiceFlagOn()) { // proximity voice prototype: V starts it (needs the mic prompt, so a key press), then toggles mute
+      this.voice = new ProximityVoice((m) => this.net.send(m), () => this.audio.ctx);
+      window.addEventListener("keydown", (e) => {
+        if (e.code !== "KeyV" || e.repeat || !this.voice || (e.target as HTMLElement | null)?.closest?.("input,textarea")) return;
+        if (!this.voice.active) void this.voice.start(this.selfId, this.lobbyPlayers.map((p) => p.id)).then((ok) => this.hud.notice(ok ? "Voice on. V mutes." : "Microphone unavailable", ok ? "good" : "warn"));
+        else { this.voice.setMuted(!this.voice.muted); this.hud.notice(this.voice.muted ? "Mic muted" : "Mic live", "info"); }
+      });
+    }
     setFullscreenNotice((m) => this.hud.notice(m, "info"));
     installFullscreen(() => this.mode !== "hub" || this.joining || !!this.roomCode);
     setItemIconResolver(itemIconHtml);
@@ -276,6 +285,8 @@ export class Game {
       solo: () => this.startRoom(randCode(6, "S"), true),
       resume: () => { if (this.roomCode) this.net.send({ t: "start", resume: true }); else this.startRoom(randCode(6, "S"), true, false, true); },
       logout: () => void this.logout(),
+      saveProgress: () => void this.saveGuestProgress(),
+      canSaveProgress: () => !account.loggedIn && this.net.guestKey !== "",
       create: () => this.startRoom(randCode(5), false, this.social.createPublic),
       join: (code) => this.startRoom(code, false),
       start: () => this.net.startRun({ mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators() }),
@@ -347,11 +358,14 @@ export class Game {
     }
     // invite link: ?join=CODE joins that room (after the sign-in / guest choice)
     const invite = this.social.consumeDeepLink();
-    if (invite) { await this.ensureAuth(); this.startRoom(invite, false); }
+    // Friction budget: a friend on a link goes straight in as a guest (no sign-in gate); they can sign in from the lobby or the recap.
+    if (invite) { this.inviteArrived = true; if (!account.loggedIn && !this.authDecided) { this.authDecided = true; this.applyProfile(null); } this.startRoom(invite, false); }
   }
 
   /** Account gate for the Play flow: shown once (login / create / key / guest). Resolves immediately when already decided. */
   private authDecided = false;
+  /** Opened from a ?join= link: the first `joined` reports link-to-lobby time (budget: under 10 s). */
+  private inviteArrived = false;
   private ensureAuth(): Promise<void> {
     if (this.authDecided || account.loggedIn) { this.authDecided = true; return Promise.resolve(); }
     return this.auth.show().then((o) => { this.authDecided = true; this.applyAuth(o); });
@@ -505,6 +519,7 @@ export class Game {
       leaveRoom: () => this.leaveRoom(),
       retryJoin: () => { if (this.lastRoomCode) this.startRoom(this.lastRoomCode, false); },
       cycleSpectate: (d: number) => { this.spectateIdx += d; },
+      haunt: (kind: "flicker" | "knock") => { if (this.spectateId) this.net.send({ t: "haunt", kind, targetId: this.spectateId }); },
     };
   }
 
@@ -537,7 +552,7 @@ export class Game {
   // ───────────────────────── session control ─────────────────────────
   private startRoom(code: string, solo: boolean, isPublic = false, resume = false) {
     if (this.joining) return;
-    if (autoFullscreen()) void enterFullscreen();
+    if (autoFullscreen() && (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive !== false) void enterFullscreen(); // an invite link has no user gesture yet: the browser would refuse
     if (this.shell.title.visible) { this.shell.title.hide(); this.lobby.show(); this.audio.setMusicState({ biome: "hub" }); } // invite link / deep join straight from the title screen
     this.joining = true; this.autoStart = solo; this.autoResume = resume; this.lastRoomCode = code;
     this.lobby.setBusy(solo ? "Entering the mine..." : "Joining room...");
@@ -638,6 +653,7 @@ export class Game {
       case "joined":
         this.selfId = m.id; this.roomCode = m.roomCode; this.hostId = m.hostId; this.joining = false; this.lastRoomCode = m.roomCode;
         this.boot.classList.add("hidden"); this.lobby.setBusy(null); this.tracker.setSelf(m.id);
+        if (this.inviteArrived) { this.inviteArrived = false; const ms = Math.round(performance.now()); (window as unknown as { __linkToLobbyMs?: number }).__linkToLobbyMs = ms; track("link_to_lobby", { ms }); }
         this.shell.screens.setProgress(0.55);
         if (!this.autoStart && this.shell.screens.isActive) setTimeout(() => void this.shell.screens.reveal(420), Math.max(250, 700 - this.shell.screens.coveredFor));
         break;
@@ -646,6 +662,7 @@ export class Game {
       case "chat": this.social.onMsg(m); break;
       case "floor_init": this.onFloorInit(m); break;
       case "chalk_state": this.chalkVisuals?.sync(m.marks); break;
+      case "voice_signal": void this.voice?.onSignal(m.from, m.data); break;
       case "snapshot": this.onSnapshot(m); break;
       case "fx": this.onFx(m); break;
       case "hallucination_audio": this.onHallu(m); break;
@@ -655,7 +672,7 @@ export class Game {
         else if (!m.open && this.elevData?.open) soul.emit({ k: "lift_close" });
         this.elevData = { open: m.open, floor: m.floor, banked: m.banked, carried: m.carried, multiplier: m.multiplier, final: this.floorFinal }; this.elevAt = performance.now();
         break;
-      case "leave_pending": this.leaveWarn.set(m.ms > 0 ? { kind: m.kind, by: m.by, byId: m.byId, away: m.away, until: performance.now() + m.ms, rollCall: m.rollCall } : null, this.selfId); break;
+      case "leave_pending": if (m.ms > 0 && m.rollCall) this.shell.hintRollCall(); this.leaveWarn.set(m.ms > 0 ? { kind: m.kind, by: m.by, byId: m.byId, away: m.away, until: performance.now() + m.ms, rollCall: m.rollCall } : null, this.selfId); break;
       case "cards_offer": if (this.mode === "run") this.cardDraft.show(m, this.selfId, new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string]))); break;
       case "run_end": this.cardDraft.hide(); this.onRunEnd(m); break;
       case "notice":
@@ -722,6 +739,7 @@ export class Game {
   private dropRoomPause() { this.roomPause = null; this.pausedSince = 0; this.pauseReq = false; this.pause.setRoom(null); }
 
   private onLobby(m: Extract<ServerMsg, { t: "lobby" }>) {
+    this.voice?.syncPeers(m.players.map((p) => p.id));
     this.hostId = m.hostId; this.lobbyPlayers = m.players; this.lobbyPhase = m.phase; this.roomPublic = !!m.public; this.lobbyMutators = m.mutators;
     this.tracker.setNames(new Map(m.players.map((p) => [p.id, p.name] as [string, string])));
     this.shell.screens.setProgress(0.8);
@@ -888,7 +906,7 @@ export class Game {
     const ox = this.pred.x, oz = this.pred.z;
     this.pred.reconcile(s.ackSeq, s.self.pos);
     this.prevSim[0] += this.pred.x - ox; this.prevSim[1] += this.pred.z - oz; // keep the visual interpolation continuous across corrections
-    this.pred.setSpeedMult(/^(Applying|Stabilising)/.test(s.self.prompt ?? "") ? 0.35 : 1);
+    this.pred.setSpeedMult((/^(Applying|Stabilising)/.test(s.self.prompt ?? "") ? 0.35 : 1) * greedFor(s.self.carried ?? 0, this.floor).speedMult);
     this.tracker.onSnapshot(s, this.lastInput?.headlamp ?? true);
     this.shell.onSnapshot(s, { headlamp: this.lastInput?.headlamp ?? true, dt: STEP, roster: Math.max(0, this.lobbyPlayers.length - 1), exhausted: this.exhausted });
     this.interpP.push(s.players as PlayerSnap[]);
@@ -918,6 +936,14 @@ export class Game {
     this.spaceCell = key; this.occCache.clear();
     let open = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (isWalkable(lv, cx + dx, cy + dy)) open++;
     this.audio.setRoomSpace(open <= 18 ? "tunnel" : open <= 34 ? "room" : "cavern");
+  }
+  private readonly fwdTmp = new THREE.Vector3();
+  /** Metres to the first solid cell straight ahead of the camera (0.25 m march, capped at 4 m). */
+  private wallAhead(): number {
+    const lv = this.level; if (!lv || this.mode !== "run") return 99;
+    const c = this.camera, d = c.getWorldDirection(this.fwdTmp); const hl = Math.hypot(d.x, d.z) || 1;
+    for (let m = 0.25; m <= 4; m += 0.25) { const [cx, cy] = worldToCell(c.position.x + (d.x / hl) * m, c.position.z + (d.z / hl) * m); if (!isWalkable(lv, cx, cy)) return m; }
+    return 99;
   }
   /** Rock walls (runs of solid cells) between the listener and a world point: 0 open, 1, 2+. Grid line walk, cached per source cell until the listener moves a cell. */
   private wallsTo(x: number, z: number): number {
@@ -1085,7 +1111,7 @@ export class Game {
     for (const id of m.achievements ?? []) journal.onServerMsg({ t: "achievement", id });
     for (const id of m.bestiary ?? []) journal.noteSeen(id, m.floor);
     this.shell.tutorial.stop(); this.shell.hints.clear(); this.shell.wheel.close(); this.shell.scoreboard.show(false); this.shell.spectBarHide();
-    this.runEnd.show({ kind: m.reason, floor: m.floor, earned: m.earned, banked: m.banked, carried: m.carried, stash: meta.data.cash, summary: sm, stats: m.stats, marks: (m.achievements ?? []).map((id) => SERVER_ACHS.find((a) => a.id === id)?.name ?? id), rewards: m.rewards, score: m.score }, true);
+    this.runEnd.show({ kind: m.reason, floor: m.floor, earned: m.earned, banked: m.banked, carried: m.carried, stash: meta.data.cash, summary: sm, stats: m.stats, marks: (m.achievements ?? []).map((id) => SERVER_ACHS.find((a) => a.id === id)?.name ?? id), rewards: m.rewards, score: m.score, sightings: m.sightings, selfId: this.selfId, roomCode: this.roomCode }, true);
     this.updateBlocking();
   }
 
@@ -1396,6 +1422,8 @@ export class Game {
     if (this.input.isMobile && self) this.input.setHotbar(self.hotbar.map((sl) => ({ itemId: sl.itemId || undefined, count: sl.count })), selIdx);
     if (s.headlampToggled) this.audio.headlampClick(s.headlamp);
     this.entities.setWatchActive(performance.now() < this.watchUntil);
+    this.renderer.lamp.wallDist = this.wallAhead();
+    this.entities.setSight(this.renderer.lamp.sightScale, (() => { try { return localStorage.getItem("sz_highvis_enemies") === "1"; } catch { return false; } })());
 
     // ── world: remote players, entities, items ──
     this.updateRemote(dt, px, pz);
@@ -1438,6 +1466,7 @@ export class Game {
       this.runEnd.show({ kind: "died", floor: this.floor, earned: 0, banked: self.banked, carried: self.carried, stash: meta.data.cash, summary: this.tracker.summary("dead") }, false);
       this.updateBlocking();
     }
+    if (this.voice?.active && self) this.voice.update({ x: px, z: pz, yaw: this.yaw, lucidity: self.lucidity }, this.interpP.sample().map((p) => ({ id: p.id, x: p.pos[0], z: p.pos[2] })));
     this.shell.frame(dt, { self, state, rtt: this.net.rtt, status: this.net.status, stale: this.roomPause ? 0 : this.tracker.snapAge(), tracker: this.tracker, floor: this.floor, spectatorName: this.spectateName, mode: this.mode });
   }
 
@@ -1507,7 +1536,7 @@ export class Game {
   private updateCamera(dt: number, px: number, pz: number, state: "alive" | "down" | "dead", crouch: boolean, s: InputState) {
     const cam = this.camera;
     let tx = px, tz = pz, yaw = this.yaw, pitch = this.pitch, targetEye = crouch ? EYE_HEIGHT_CROUCH : EYE_HEIGHT, roll = 0;
-    this.spectateName = undefined;
+    this.spectateName = undefined; this.spectateId = undefined;
     if (state === "down" && !this.shell.watchingWhileDown) { targetEye = 0.45; roll = 0.45; pitch = clamp(pitch, -0.6, 0.5); }
     else if (state === "dead" || state === "down") {
       const others = this.interpP.sample().filter((p) => this.snapIds.has(p.id));
@@ -1517,6 +1546,7 @@ export class Game {
         const t = pool[((this.spectateIdx % pool.length) + pool.length) % pool.length]!;
         tx = t.pos[0]; tz = t.pos[2]; yaw = t.yaw; pitch = t.pitch ?? 0; targetEye = t.crouch ? EYE_HEIGHT_CROUCH : EYE_HEIGHT;
         this.spectateName = this.lobbyPlayers.find((p) => p.id === t.id)?.name;
+        if (t.state === "alive") this.spectateId = t.id;
       }
     }
     this.eyeY += (targetEye - this.eyeY) * Math.min(1, dt * 10);
@@ -1550,7 +1580,9 @@ export class Game {
     cam.updateMatrixWorld();
     void s;
   }
+  private voice: ProximityVoice | null = null;
   private spectateName: string | undefined;
+  private spectateId: string | undefined;
   private snapIds = new Set<string>();
   /** perf-clock ms a teammate was first seen down / when our hand-revive started (display estimates of the server timers) */
   private downSince = new Map<string, number>();
