@@ -1,4 +1,5 @@
 import { privateVoiceReaction } from "../ui/twoRoomsNote";
+import { showBeam } from "../ui/beamOverlay";
 import { TwoRoomsVisual } from "../world/twoRoomsVisual";
 import { track, setErrorContext, deathCauseTag } from "../ops/telemetry";
 import { PointerLock } from "../engine/pointerLock";
@@ -625,6 +626,7 @@ export class Game {
   }
 
   private clearRun() {
+    showBeam(0, false, false);
     document.body.classList.remove("panel-open"); soul.reset();
     this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null; this.twoRooms?.dispose(); this.twoRooms = null;
     this.chalkVisuals?.dispose(); this.chalkVisuals = null; this.chalkWheel.close(); this.chalkCounts = {}; resetChalkCounts();
@@ -1331,7 +1333,7 @@ export class Game {
     const connected = this.net.status === "open";
 
     // ── fixed-step prediction + input packets (20 Hz) ──
-    let move: [number, number] = allow && alive ? s.move : [0, 0];
+    let move: [number, number] = allow && alive && !this.snap?.self?.pinned ? s.move : [0, 0]; // The Weight: pinned miners cannot walk
     let sprint = allow && alive && s.sprint && !this.exhausted && !(self && self.stamina <= 0);
     if (this.auto) {
       const a = this.stepAuto();
@@ -1392,6 +1394,7 @@ export class Game {
     const blurring = (self?.blurMs ?? 0) > 0;
     this.renderer.setBlur(blurring ? 1 : 0); document.body.classList.toggle("room-paused", !!this.roomPause); this.audio.setMuffle(blurring || this.roomPause ? 1 : 0); // a paused room low-passes the music and ambience
     this.lampOut = self?.lampOut === 1;
+    showBeam(self?.exposure ?? 0, !!self?.pinned, prefs.data.reducedFlicker || prefs.data.scare > 0);
     this.renderer.lamp.setOn(s.headlamp && state !== "dead" && !this.lampOut);
     this.renderer.lamp.setLow(s.lampLow);
     this.renderer.lamp.eaten = self?.lampDim ?? 0;

@@ -104,6 +104,8 @@ export interface Player {
   headlamp: boolean; crouch: boolean; sprint: boolean; moving: boolean;
   /** light model v1: lamp on LOW */ lampLow: boolean;
   /** Lamp Eater: 0..1 light being eaten, and the tick until which the lamp is snuffed out */ lampDim: number; snuffUntilTick: number;
+  /** The Weight: cannot walk while tick < pinnedUntilTick. Shadowcaster: beam wash-out 0..1, valid while tick < exposedUntilTick. */
+  pinnedUntilTick?: number; exposure?: number; exposedUntilTick?: number;
   ackSeq: number; lastQueuedSeq: number;
   inputQueue: QueuedInput[];
   moveBudget: number;

@@ -138,6 +138,50 @@ const ALL_BEASTS: BeastEntry[] = [
     tell: "A fast pen scratch and ink lines racing along the floor towards you.",
   },
   {
+    id: "tick_heap", name: "Tick Heap", alias: "The Count", reality: "Shared",
+    motif: "A knee-high mound of identical riveted shells, the same shape over and over until the space is full. No head.",
+    lore: [
+      "It cannot see. It does not need to. Somebody always drops something.",
+      "When it has you it does not hurry. It clicks, and the whole floor learns where you are standing.",
+    ],
+    counter: ["It hunts noise. Stay quiet and it wanders off. A thrown noisemaker or a loud shot elsewhere leads it away.", "If it latches, a teammate's swing knocks it off. A flare makes it drop.", "Fire and blasts clear it fast; blades and hammers slowly."],
+    hint: "Clicking on your back? Get a teammate to hit it off, or strike a flare.", danger: 3,
+    tell: "The clicking speeds up and the heap rears into a column.",
+  },
+  {
+    id: "weight", name: "The Weight", alias: "The Sag", reality: "Shared",
+    motif: "A sagging tarpaulin-and-sandbag mass with too many short arms around its rim and no face.",
+    lore: [
+      "Over every narrow place the roof is a little low. Once it was not roof.",
+      "It does not strike. It lies on you, and waits for you to run out of breath.",
+    ],
+    counter: ["Look up. Never stop under a ceiling that trickles dust and creaks.", "Pinned, you can still swing and use your lamp. A teammate standing with you lifts it off; a flare rolls it off.", "Piercing tools kill it fast, blunt ones slowly."],
+    hint: "Dust falling and timber creaking overhead? Keep moving.", danger: 4,
+    tell: "Dust trickles, timber creaks, something breathes slowly above you.",
+  },
+  {
+    id: "shadowcaster", name: "Shadowcaster", alias: "The Projectionist", reality: "Shared",
+    motif: "A thin hunched body with a carbide lamp for a head and a fan of cut tin turning in front of the lens.",
+    lore: [
+      "The shapes on the wall are tin and light. Knowing that helps less than you would think.",
+      "It wants you to walk away from the shadows, and toward where it is standing.",
+    ],
+    counter: ["Break line of sight when your view begins to pale.", "A hard hit cracks the lens and ends the beam. Piercing tools are best.", "The wall shapes are harmless. Hold your lamp on one and it is gone."],
+    hint: "Pinned in a beam? Get behind a wall, or shoot the lamp.", danger: 4,
+    tell: "A ratcheting projector, and a beam that finds you and stays.",
+  },
+  {
+    id: "surveyor", name: "Surveyor", alias: "The Rook", reality: "Shared",
+    motif: "A walking frame of straight rods at right angles, part survey tripod and part levelling staff, a plumb bob where a head would be.",
+    lore: [
+      "It was measuring the drift when the roof came in. It has not finished.",
+      "It only ever goes straight. The trouble is that you cannot tell how far off it is.",
+    ],
+    counter: ["It moves and strikes only along the tunnel axes. A chalk line shows where the rod will go: step off it.", "Stand on the diagonal and it has to stop and re-align.", "A shotgun breaks it fast; rivets and picks slowly."],
+    hint: "A chalk line at your feet? Step sideways.", danger: 4,
+    tell: "Rods clack square and a chalk line snaps along the floor.",
+  },
+  {
     id: "lamp_eater", name: "Lamp Eater", alias: "The Wick", reality: "Shared",
     motif: "Squat and round-backed, with a swollen throat that holds every light it has swallowed. The throat is the only lit thing on it. It dims when it is hungry.",
     lore: [
@@ -251,5 +295,5 @@ export const SUBTITLE_FX: Record<string, string> = {
   heard: "sharp knock in the shaft", blackout: "breaker clicks out", chalk_note: "chalk scraping", shock_tick: "lamp sputters",
   den_tell: "scraping behind the frame", den_open: "a latch snaps open", drop: "gear hits stone", radio: "radio crackles",
   haunt_flicker: "your lamp stutters", haunt_knock: "a faint knock", chalk_mark: "chalk scraping", chalk_dissolve: "chalk crumbles away", lamp_pop: "a lamp pops behind you", last_lamp: "the lamps go out", cave_arm: "grit trickles overhead",
-  ink_ring: "a pen scratching on stone", shutter: "sheet metal ringing",
+  ink_ring: "a pen scratching on stone", shutter: "sheet metal ringing", cue: "something stirs",
 };
