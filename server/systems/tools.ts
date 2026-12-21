@@ -106,7 +106,8 @@ function blast(room: GameRoom, p: Player, stack: { itemId: string; count: number
     if (!room.lineClear(p.x, p.z, e.x, e.z, false)) continue;
     const dmg = Math.round((def.damage ?? 100) * mod.dmg * Math.max(0.3, 1 - d / (range + 1)));
     e.lastHitBy = p.id;
-    const killed = e.takeDamage(Math.round(dmg * affinityMult("blast_charge", e.archetype)), p.x, p.z, 2.5, room);
+    const struck = e.takeDamage(Math.round(dmg * affinityMult("blast_charge", e.archetype)), p.x, p.z, 2.5, room);
+    const killed = struck || !!room.setPiece?.hit("blast_charge", e, p.x, p.z);
     e.stagger(1500);
     room.fxAll("hit", [e.x, 1.2, e.z], dmg);
     if (killed) room.fxAll("shatter", [e.x, 1.2, e.z]);

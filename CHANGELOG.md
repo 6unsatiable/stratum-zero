@@ -16,6 +16,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - **Unfair deaths during votes**: the floor is frozen while the Dread Card or shaft vote covers the screen.
 
+## [0.13.2] - 2026-12-21
+
+### Added
+- **Set-piece bosses** on floors 5 and 10, and the survey log in the journal.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added

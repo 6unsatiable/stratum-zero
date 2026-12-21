@@ -36,7 +36,7 @@ export class Objectives {
   }
 
   /** One centre cell per room that can be walked to from spawn without opening anything (spawn room excluded). */
-  private reachableRoomCells(): Array<[number, number]> {
+  reachableRoomCells(): Array<[number, number]> {
     const { level, blockFn } = this.room;
     const seen = new Set<number>([level.spawn.y * level.w + level.spawn.x]);
     const queue: Array<[number, number]> = [[level.spawn.x, level.spawn.y]];
