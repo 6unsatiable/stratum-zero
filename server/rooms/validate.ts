@@ -162,6 +162,7 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
       }
       return null;
     }
+    case "voice_level": return typeof o.level === "number" && Number.isFinite(o.level) ? { t: "voice_level", level: Math.max(0, Math.min(1, o.level)) } : null;
     case "haunt": return (o.kind === "flicker" || o.kind === "knock") && typeof o.targetId === "string" && o.targetId.length <= 40 ? { t: "haunt", kind: o.kind, targetId: o.targetId } : null;
     case "pause": return typeof o.on === "boolean" ? { t: "pause", on: o.on } : null;
     case "ping_keepalive": return { t: "ping_keepalive", ts: num(o.ts) };

@@ -18,6 +18,7 @@
     "test:accounts": "npm run test:accounts -w server",
     "test:social": "npm run test:social -w server",
     "test:e2e": "node e2e/playthrough.mjs",
+    "test:e2e:voice": "node e2e/voice.mjs",
     "test:e2e:features": "node e2e/features.mjs",
     "test:e2e:pointerlock": "node e2e/pointerlock.mjs",
     "test:e2e:midrun": "node e2e/midrun.mjs",

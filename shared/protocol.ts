@@ -127,6 +127,7 @@ export type ClientMsg =
   | { t: "return_hub" }                              // after run_end
   /** Room pause (run phase only): on=true freezes the whole simulation for everyone in the room, on=false asks for a resume (3-2-1 countdown, then the world continues). Any player may resume. */
   | { t: "voice_signal"; to: string; data: VoiceSignal } // voice prototype: relayed to `to` (same room) as { t: "voice_signal", from }, dropped unless the server runs with STRATUM_VOICE=1
+  | { t: "voice_level"; level: number } // voice prototype: how loud this player is talking right now (0..1, sent ~4/s while speaking). Feeds the noise system: enemies hear shouting. Dropped unless STRATUM_VOICE=1
   | { t: "haunt"; kind: "flicker" | "knock"; targetId: string } // dead/downed only: a weak nudge to one living teammate (lamp flicker or a faint knock); 20 s cooldown, server checked
   | { t: "chalk_mark"; kind: ChalkKind; x: number; z: number; face: number } // S21: place a wall mark (server checks reach, rate, cap)
   | { t: "pause"; on: boolean }
