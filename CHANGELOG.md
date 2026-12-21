@@ -11,6 +11,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Added
 - **Five new weapons:** Nail Gun (four nails a squeeze, jams if spammed), Rebar Crossbow (silent, bolts can be picked back up), Dynamite (2.5 s fuse, hurts you too, cracks walls), Pipe Wrench (fast melee) and Arc Prod (short shocking channel). Each has its own held model, icon and sound, and turns up as floor loot or at the trader.
 
+## [0.13.1] - 2026-12-21
+
+### Fixed
+- **Unfair deaths during votes**: the floor is frozen while the Dread Card or shaft vote covers the screen.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
