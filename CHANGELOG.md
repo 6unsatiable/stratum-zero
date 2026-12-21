@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.11] - 2026-12-21
+
+### Changed
+- **Weapon kill speed** (`shared/weaponAffinity.ts`, `server/systems/combat.ts`): every weapon still kills every enemy, but damage now varies by weapon class per enemy (x1.5 fast, x1 normal, x0.5 slow) for Spiral Hound, Shadow, Mimic, Static Husk and Grinner.
+
 ## [0.12.10] - 2026-12-21
 
 ### Added

@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.11",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "**Weapon kill speed** (shared/weaponAffinity.ts, server/systems/combat.ts): every weapon still kills every enemy, but damage now varies by weapon class per enemy (x1.5 fast, x1 normal, x0.5 slow) for Spiral Hound, Shadow, Mimic, Static Husk and Grinner."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.10",
     "date": "2026-12-21",
     "sections": [

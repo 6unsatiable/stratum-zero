@@ -1,4 +1,4 @@
-import { CELL_SIZE, ITEMS, NOISE, TICK_MS, MAX_LUCIDITY, type ActionKind, type Vec3 } from "@stratum/shared";
+import { CELL_SIZE, ITEMS, affinityMult, NOISE, TICK_MS, MAX_LUCIDITY, type ActionKind, type Vec3 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { EMPTY_SLOT, medChannelMs, medHeal, type Player } from "../rooms/state";
 import { handleToolAction } from "./tools";
@@ -82,7 +82,7 @@ function melee(room: GameRoom, p: Player, stackId: string, aim: [number, number]
     if (!room.lineClear(p.x, p.z, e.x, e.z, false)) continue;
     e.lastHitBy = p.id;
     const backstab = e.killable && e.alertLevel() === 0 && e.isBehind(p.x, p.z);
-    const dealt = backstab ? damage * NOISE.backstabDmgMult : damage;
+    const dealt = (backstab ? damage * NOISE.backstabDmgMult : damage) * affinityMult(stackId, e.archetype); // per-weapon kill speed (docs: REFINEMENT_PLAN v3)
     const killed = e.takeDamage(dealt, p.x, p.z, knock, room);
     room.emitNoise(e.x, e.z, NOISE.clang * (backstab ? NOISE.backstabMult : 1), p.id, "clang");
     room.fxAll("hit", [e.x, 1.2, e.z], dealt, backstab ? "backstab" : undefined);
@@ -138,7 +138,7 @@ function shoot(room: GameRoom, p: Player, stack: { itemId: string; count: number
     const dmg = id === "rusty_revolver" && crit ? (def.crit ?? def.damage ?? 0) : (def.damage ?? 0);
     const knock = (id === "rivet_gun" || id === "rivet_gun_plus") ? 1.4 : id === "rusty_revolver" ? 0.8 : 0.2;
     best.lastHitBy = p.id;
-    const killed = best.takeDamage(dmg, p.x, p.z, knock, room);
+    const killed = best.takeDamage(dmg * affinityMult(id, best.archetype), p.x, p.z, knock, room);
     if (id === "rivet_gun") best.stagger(1200);
     if (id === "flare_gun") best.stagger(3000);
     room.fxAll("hit", [best.x, 1.2, best.z], dmg, crit ? "crit" : undefined);
