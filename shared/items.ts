@@ -47,6 +47,12 @@ export const ITEMS: Record<string, ItemDef> = {
   dynamite:       { id: "dynamite", name: "Dynamite Stick", category: "ranged", damage: 120, noise: 45, lucidityCost: 2, range: 12, desc: "Thrown. 2.5 s fuse. Hurts you too. Cracks walls." },
   pipe_wrench:    { id: "pipe_wrench", name: "Pipe Wrench", category: "melee", damage: 24, noise: 8, lucidityCost: 0, range: 2.2, desc: "Fast and handy. Unscrews valves." },
   arc_prod:       { id: "arc_prod", name: "Arc Prod", category: "melee", damage: 18, noise: 14, lucidityCost: 1, range: 2.0, desc: "Shocks everything in reach and lights the room." },
+  // B1 weapons (append-only; bench / trader-only, never in the weighted loot tables)
+  nail_gun:       { id: "nail_gun", name: "Nail Gun", category: "ranged", damage: 14, noise: 20, lucidityCost: 1.5, range: 10, desc: "Rapid nail burst. Jams if spammed." },
+  rebar_crossbow: { id: "rebar_crossbow", name: "Rebar Crossbow", category: "ranged", damage: 70, noise: 3, lucidityCost: 0, range: 28, desc: "Silent, slow reload. Bolts can be picked back up." },
+  dynamite:       { id: "dynamite", name: "Dynamite Stick", category: "ranged", damage: 120, noise: 45, lucidityCost: 2, range: 12, desc: "Thrown. 2.5 s fuse. Hurts you too. Cracks walls." },
+  pipe_wrench:    { id: "pipe_wrench", name: "Pipe Wrench", category: "melee", damage: 24, noise: 8, lucidityCost: 0, range: 2.2, desc: "Fast and handy. Unscrews valves." },
+  arc_prod:       { id: "arc_prod", name: "Arc Prod", category: "melee", damage: 18, noise: 14, lucidityCost: 1, range: 2.0, desc: "Shocks everything in reach and lights the room." },
 };
 /** Loot that only comes from veins, secrets and shrines (not in the general weighted table). */
 export const SPECIAL_LOOT_IDS = ["ore_chunk", "gem_geode", "shrine_idol"] as const;
