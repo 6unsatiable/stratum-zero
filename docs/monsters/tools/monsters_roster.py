@@ -494,153 +494,288 @@ def hollow_miner():
 # =================================================================== C. TESSELLATE
 @monster('tessellate')
 def tessellate():
-    """14 sheet-metal plates on one hub: 7 stand as feet, 7 fan above. Folded, they make a flat rosette."""
-    m = Model('tessellate', S=1.14)
-    C = Vector((0, 0, 0.977))
-    N = 14
-    m.bone('hips', C)
-    for k in range(N):
-        m.bone('plate_%02d' % k, C, 'hips')
+    """13 torn sheet-metal blades on a small black core: 6 are jointed legs, 7 close over the core like a claw.
+    The same from every side, so it has no head and no front, until the claw tips over, opens, and there are teeth in it."""
+    m = Model('tessellate')
+    CZ, NL, NC = 1.2, 6, 7
+    L1, L2, C1, C2 = 0.55, 1.42, 0.5, 0.76
+    m.bone('hips', (0, 0, CZ))
+    m.bone('crown', (0, 0, CZ), 'hips')
 
-    def rest(k):
-        az = 2 * math.pi * ((k // 2) + (0.5 if k % 2 else 0)) / 7
-        el = math.radians(-54 if k % 2 == 0 else 52)
-        d = Vector((math.sin(az) * math.cos(el), math.cos(az) * math.cos(el), math.sin(el)))
-        return frame(d, (math.cos(az), -math.sin(az), 0))
+    def az(k, n, off=0.0):
+        return 2 * math.pi * k / n + off
 
-    REST = [rest(k) for k in range(N)]
-    secs = [(0.1, 0.1), (0.36, 0.28), (0.62, 0.42), (0.88, 0.5), (1.06, 0.4), (1.2, 0.12)]
-    for k in range(N):
-        F, b = REST[k], 'plate_%02d' % k
+    def rad(a):
+        return Vector((math.sin(a), math.cos(a), 0))
+
+    def tan(a):
+        return Vector((math.cos(a), -math.sin(a), 0))
+
+    LA = [az(k, NL, math.pi / 6) for k in range(NL)]
+    ATT = [rad(a) * 0.12 + Vector((0, 0, CZ - 0.05)) for a in LA]
+    FOOT = [rad(a) * 0.8 for a in LA]
+
+    def knee(A, T, pole):
+        d = T - A
+        D = max(abs(L1 - L2) + 1e-3, min(L1 + L2 - 1e-3, d.length))
+        d.normalize()
+        a = (L1 * L1 - L2 * L2 + D * D) / (2 * D)
+        s = (pole - d * pole.dot(d)).normalized()
+        return A + d * a + s * math.sqrt(max(0.0, L1 * L1 - a * a)), A + d * D
+
+    def legF(k, T, pole=None):
+        """Frames of both leg plates, in the space of the hips at rest."""
+        E, T = knee(ATT[k], T, pole or rad(LA[k]) + Vector((0, 0, 1.2)))
+        return frame(E - ATT[k], tan(LA[k])), frame(T - E, tan(LA[k])), E
+
+    def crF(k, p1, p2, spin=0.0, tw=14.0):
+        """Frames of both claw plates in the space of the crown; p1, p2 = degrees off its axis."""
+        a = az(k, NC, math.radians(spin))
+        out = []
+        for q in (p1, p2):
+            q = math.radians(q)
+            d = rad(a) * math.sin(q) + Vector((0, 0, math.cos(q)))
+            F = frame(d, tan(a))
+            out.append((Quaternion(d, math.radians(tw)).to_matrix() @ F))
+        return out
+
+    SHUT = (50.0, -28.0)
+    LR = [legF(k, FOOT[k]) for k in range(NL)]
+    CR = [crF(k, *SHUT) for k in range(NC)]
+    CA = [rad(az(k, NC)) * 0.1 + Vector((0, 0, CZ + 0.05)) for k in range(NC)]
+    for k in range(NL):
+        m.bone('leg_%d' % k, ATT[k], 'hips')
+        m.bone('blade_%d' % k, LR[k][2], 'leg_%d' % k)
+    for k in range(NC):
+        m.bone('claw_%d' % k, CA[k], 'crown')
+        m.bone('hook_%d' % k, CA[k] + CR[k][0].col[0] * C1, 'claw_%d' % k)
+
+    def plate(o, F, secs, cols, bone, edge=1, th=0.016):
+        """secs: (distance, left, right) along F's first axis. One edge is ground bright, the other is torn."""
         d, t, n = F.col[0], F.col[1], F.col[2]
-        for i in range(5):
-            (r0, w0), (r1, w1) = secs[i], secs[i + 1]
-            col = (INK, LGREY, CHAR, GREY, LGREY)[i] if k % 2 else (INK, GREY, LGREY, CHAR, LGREY)[i]
-            prism(m, C, d, t, [(r0, -w0 / 2), (r1, -w1 / 2), (r1, w1 / 2), (r0, w0 / 2)], 0.022, col, b)
-        for sd in (-1, 1):
-            for r0, w0 in ((0.74, 0.17), (0.97, 0.17)):
-                for f in (-1, 1):
-                    tick(m, C + d * r0 + t * (w0 * sd) + n * (0.011 * f), d, n * f, 0.07, 0.06, CHALK, b, h=0.014)
-    m.ell(C, 0.19, INK, 'hips', seg=10, rings=6)
-    m.ring(C, 0.2, 0.2, LGREY, 'hips', r=0.025, n=10, sides=4)
+        for i, ((r0, a0, b0), (r1, a1, b1)) in enumerate(zip(secs, secs[1:])):
+            prism(m, o, d, t, [(r0, a0), (r1, a1), (r1, b1), (r0, b0)], th, cols[i % len(cols)], bone)
+        m.tube([o + d * r + t * (b if edge > 0 else a) for r, a, b in secs], 0.011, LGREY, bone, sides=3, caps=False)
 
-    def to(p, k, F, w=1.0):
-        q = (F @ REST[k].transposed()).to_quaternion()
-        base = Quaternion()
-        if q.dot(base) < 0:
-            q.negate()
-        return set_rot(p, 'plate_%02d' % k, base.slerp(q, w).to_matrix())
+    def marks(o, F, rs, ln, bone):
+        d, n = F.col[0], F.col[2]
+        out = 1 if n.dot(o + d * 0.3 - Vector((0, 0, CZ))) > 0 else -1
+        for r in rs:
+            for f in (out,):
+                tick(m, o + d * r + n * (0.008 * f), d, n * f, ln, 0.02, CHALK, bone, h=0.008)
 
-    def cone(k, half, spin=0.0):  # petals around the forward axis; 90 = flat disc
-        a, h = 2 * math.pi * k / N + spin, math.radians(half)
-        rad = Vector((math.sin(a), 0, math.cos(a)))
-        tan = Vector((math.cos(a), 0, -math.sin(a)))
-        d = rad * math.sin(h) + Vector((0, 1, 0)) * math.cos(h)
-        tilt = math.radians(9)
-        n = d.cross(tan)
-        return frame(d, tan * math.cos(tilt) + n * math.sin(tilt))
+    for k in range(NL):
+        F1, F2, E = LR[k]
+        plate(ATT[k], F1, [(0.0, -0.03, 0.03), (0.3, -0.07, 0.07), (L1 + 0.1, -0.035, 0.05)], (INK, CHAR), 'leg_%d' % k)
+        # shin: a long knife, torn along the back, needle at the floor
+        plate(E, F2, [(-0.16, -0.012, 0.012), (0.06, -0.1, 0.075), (0.42, -0.05, 0.085), (0.46, -0.085, 0.08), (0.92, -0.03, 0.05), (L2, -0.002, 0.004)],
+              (CHAR, GREY, INK, CHAR, GREY), 'blade_%d' % k)
+        marks(E, F2, (0.16, 0.28, 0.58, 0.7), 0.07, 'blade_%d' % k)
+    for k in range(NC):
+        (F1, F2), b = CR[k], 'claw_%d' % k
+        E = CA[k] + F1.col[0] * C1
+        plate(CA[k], F1, [(0.0, -0.035, 0.035), (0.28, -0.11, 0.1), (C1 + 0.08, -0.09, 0.1)], (INK, CHAR), b)
+        plate(E, F2, [(-0.1, -0.05, 0.05), (0.1, -0.11, 0.115), (0.34, -0.055, 0.1), (0.37, -0.09, 0.095), (C2, 0.03, 0.04)],
+              (CHAR, GREY, INK, CHAR), 'hook_%d' % k)
+        marks(E, F2, (0.12, 0.22, 0.46), 0.06, 'hook_%d' % k)
 
-    LEGS = {4, 6, 8, 10}  # rear feet stay planted while the rest attack
+    # core: black, a pinprick between every pair of blades, and a throat of teeth where the claw meets
+    c = Vector((0, 0, CZ))
+    m.ell(c + Vector((0, 0, 0.02)), (0.17, 0.17, 0.2), BLACK, 'crown', seg=9, rings=5)
+    for k in range(NC):
+        a = az(k + 0.5, NC)
+        m.ell(c + rad(a) * 0.165 + Vector((0, 0, 0.06)), 0.013, WHITE, 'crown', seg=4, rings=2, eye=1.0)
+    m.ring(c + Vector((0, 0, 0.17)), 0.17, 0.17, CHAR, 'crown', r=0.022, n=12, sides=3)
+    for n, r, z, ln in ((14, 0.165, 0.18, 0.15), (9, 0.1, 0.19, 0.1)):
+        for j in range(n):
+            o = rad(az(j, n))
+            m.spike(c + o * r + Vector((0, 0, z)), c + o * (r - 0.06) + Vector((0, 0, z + ln * (1 + 0.3 * hrand(j, n)))), 0.013, CHALK, 'crown')
 
-    def jig(p, u, dur, amp, fps=10):
-        s = flick(u, dur, fps)
-        for k in range(N):
-            p.r('plate_%02d' % k, x=amp * hrand(s * 17 + k, 3), y=amp * hrand(s * 13 + k, 7)) if s else None
+    def claw(p, k, p1, p2, spin=0.0, tw=14.0):
+        A, B = crF(k, p1, p2, spin, tw)
+        W1 = A @ CR[k][0].transposed()
+        set_rot(p, 'claw_%d' % k, W1)
+        return set_rot(p, 'hook_%d' % k, W1.transposed() @ B @ CR[k][1].transposed())
+
+    def legR(p, k, F1, F2):
+        W1 = F1 @ LR[k][0].transposed()
+        set_rot(p, 'leg_%d' % k, W1)
+        return set_rot(p, 'blade_%d' % k, W1.transposed() @ F2 @ LR[k][1].transposed())
+
+    def foot(p, k, T, pole=None):
+        """World-space foot target: call after the hips are posed."""
+        inv = world(m, p, 'hips').inverted()
+        F1, F2, _ = legF(k, inv @ Vector(T), pole)
+        return legR(p, k, F1, F2)
+
+    def stand(p, off=None):
+        for k in range(NL):
+            foot(p, k, FOOT[k] + (off[k] if off else Vector()))
         return p
+
+    def snap(u, t0, d=0.05):
+        x = (u - t0) / d
+        return 0.0 if x <= 0 else x if x < 1 else 1.0 + 0.12 * math.exp(-2.5 * (x - 1)) * math.sin(6 * (x - 1))
 
     def idle(u):
-        p = Pose().r('hips', z=5 * cyc(u))
-        for k in range(1, N, 2):
-            axis_rot(p, 'plate_%02d' % k, REST[k].col[1], 5 * cyc(u, 1, k / 14))
-        return p
+        """Nearly still. The claw clicks round one notch, waits, and clicks back; one leg feels the floor."""
+        p = Pose().l('hips', z=0.012 * cyc(u))
+        spin = 360 / NC * (snap(u, 0.3) - snap(u, 0.74)) if u < 1 else 0.0
+        for k in range(NC):
+            b = 5 * cyc(u, 1, k / NC)
+            claw(p, k, 50 + b, -28 + 1.5 * b, spin)
+        off = [Vector() for _ in range(NL)]
+        t = max(0.0, math.sin(math.pi * min(1.0, max(0.0, (u - 0.5) / 0.16))))
+        off[0] = Vector((0.04 * t, 0.1 * t, 0.16 * t))
+        return stand(p, off)
 
-    def step_(u, dx, dy, amp=1.0):
+    def gait(u, dx, dy, st=0.27, up=0.3):
+        """Two sets of three legs stab in turn; the core does not bob at all, which is the wrong part."""
         p = Pose()
-        for k in range(N):
-            ph = (k // 2) % 2 * 0.5
-            s = cyc(u, 1, ph) * amp
-            lift = max(0.0, cyc(u, 1, ph + 0.25)) * amp
-            R = Quaternion((0, 1, 0), math.radians(-16 * dx * s)) @ Quaternion((1, 0, 0), math.radians(16 * dy * s))
-            if k % 2 == 0:
-                R = R @ Quaternion(REST[k].col[1], math.radians(-14 * lift))
+        off = []
+        for k in range(NL):
+            t = (u + 0.5 * (k % 2)) % 1.0
+            if t < 0.6:
+                s, z = 1 - 2 * t / 0.6, 0.0
             else:
-                R = Quaternion(REST[k].col[1], math.radians(6 * s))
-            set_rot(p, 'plate_%02d' % k, R.to_matrix())
-        return p
+                q = (t - 0.6) / 0.4
+                s, z = -1 + 2 * sm(q), up * math.sin(math.pi * q ** 1.5)
+            off.append(Vector((dx * st * s, dy * st * s, z)))
+        for k in range(NC):
+            b = 9 * cyc(u, 2, k / NC * 2)
+            claw(p, k, 50 + b, -28 - b)
+        p.r('crown', x=-13 * dy, y=13 * dx)
+        return stand(p, off)
 
     def side(sgn):
         def f(u):
             e = math.sin(math.pi * u)
-            p = step_(u, sgn, 0, 1.2)
-            return p.r('hips', y=9 * sgn * e, z=-14 * sgn * math.sin(2 * math.pi * u) * 0.5)
+            p = gait(u, sgn, 0, 0.27 * min(1.0, 4 * u, 4 * (1 - u)), 0.3 * min(1.0, 6 * u, 6 * (1 - u)))
+            for k in range(NC):
+                claw(p, k, 50 + 14 * e, -28 + 10 * e)
+            v = p._v('crown')
+            v[1] = 16 * sgn * e
+            return p
         return f
 
-    def tell(u):
-        e = sm(u / 0.75)
-        p = Pose()
-        for k in range(N):
-            if k not in LEGS:
-                to(p, k, cone(k, 68, 0.9 * sm(u) * e), e)
-        if u < 1:
-            jit = step(u, 1200, 15)
-            for k in range(N):
-                p.r('plate_%02d' % k, x=2.5 * hrand(jit * 7 + k, 2) * (1 - u))
-        return p.r('hips', x=6 * e)
+    OPEN = (74.0, 38.0)
 
-    def strike(u):
-        shut, back = sm(u / 0.4), sm((u - 0.5) / 0.5)
-        p = Pose()
-        for k in range(N):
-            if k in LEGS:
-                continue
-            q0 = cone(k, 68, 0.9).to_quaternion()
-            q1 = cone(k, 13, 0.9).to_quaternion()
-            F = q0.slerp(q1, shut).to_matrix()
-            to(p, k, F, 1 - back)
-        e = shut * (1 - back)
-        return p.l('hips', y=0.35 * e).r('hips', x=6 * (1 - shut) - 8 * e)
-
-    def folded(u):
-        p = Pose()
-        s = flick(u, 1600, 5)
-        for k in range(N):
-            to(p, k, cone(k, 90 - (1.5 * hrand(s * 3 + k, 1) if s else 0)))
+    def opened(p, e, blades, spin, up):
+        """The claw tips over to face you with every blade out; the two front legs come up beside it."""
+        p.l('hips', z=0.16 * e, y=-0.12 * e).r('crown', x=-82 * e)
+        for k in range(NC):
+            w = blades[k]
+            claw(p, k, mix1(50, OPEN[0], w), mix1(-28, OPEN[1], w), spin, 14 + 20 * w)
+        for k in range(NL):
+            f = FOOT[k]
+            if k in (0, NL - 1):
+                s = 1 if f.x > 0 else -1
+                f = f.lerp(Vector((s * 0.72, 0.85, 2.35)), up)
+            foot(p, k, f)
         return p
 
-    def unfold(u):
-        p = Pose()
-        for k in range(N):
-            to(p, k, cone(k, 90), 1 - sm((u - 0.25 * k / N) / 0.75))
+    def mix1(a, b, w):
+        return a + (b - a) * w
+
+    def tell(u):
+        """Tips over, then the blades crack open one after another and the ring turns like a saw."""
+        e = sm(u / 0.3)
+        bl = [snap(u, 0.2 + 0.075 * ((k * 3) % NC), 0.05) if u < 1 else 1.0 for k in range(NC)]
+        p = opened(Pose(), e, bl, 154 * sm((u - 0.25) / 0.75), sm((u - 0.3) / 0.35))
+        if u < 1:
+            j = step(u, 1200, 15)
+            p.r('crown', y=2.5 * hrand(j, 3) * e, z=2.5 * hrand(j, 5) * e)
+        return p
+
+    def strike(u):
+        """Every blade shuts at once on whatever is in front."""
+        shut, back = sm(u / 0.38), sm((u - 0.5) / 0.5)
+        k1 = 1 - back
+        p = Pose().l('hips', y=(0.55 * shut - 0.12) * k1, z=0.16 * k1 - 0.12 * shut * k1).r('crown', x=-82 * k1)
+        for k in range(NC):
+            a, b = mix1(OPEN[0], 26, shut), mix1(OPEN[1], -16, shut)
+            claw(p, k, mix1(a, 50, back), mix1(b, -28, back), mix1(154, 360 / NC * 3, back), mix1(34, 14, back))
+        for k in range(NL):
+            f = FOOT[k]
+            if k in (0, NL - 1):
+                s = 1 if f.x > 0 else -1
+                f = f.lerp(Vector((s * 0.72, 0.85, 2.35)).lerp(Vector((s * 0.12, 1.6, 0.75)), shut), k1)
+            foot(p, k, f)
         return p
 
     def stagger(u):
-        p = Pose().r('hips', x=12 * (1 - u) * sm(u / 0.2), y=8 * decay_shake(u))
-        for k in range(N):
-            axis_rot(p, 'plate_%02d' % k, REST[k].col[1], 16 * decay_shake(min(1, u * 1.0), 3 + k % 3))
-        return p
-
-    def flat(k):
-        az = 2 * math.pi * (k * 5 % N) / N + 0.3 * hrand(k, 4)
-        el = math.radians(2 + 7 * abs(hrand(k, 9)))
-        d = Vector((math.sin(az) * math.cos(el), math.cos(az) * math.cos(el), math.sin(el)))
-        return frame(d, (math.cos(az), -math.sin(az), 0))
+        e, d = (1 - u) ** 1.4 * sm(u / 0.15), decay_shake(u)
+        p = Pose().l('hips', z=-0.26 * e, y=-0.14 * e).r('hips', y=9 * d, x=9 * e).r('crown', x=22 * e, y=18 * d)
+        for k in range(NC):
+            claw(p, k, 50 + 32 * e * abs(hrand(k, 3)) + 10 * d, -28 + 60 * e * abs(hrand(k, 4)))
+        off = [Vector((0.16 * hrand(k, 5), 0.16 * hrand(k, 6), 0.3 * max(0.0, hrand(k, 7)))) * e for k in range(NL)]
+        return stand(p, off)
 
     def death(u):
-        p = Pose()
-        for k in range(N):
-            to(p, k, flat(k), sm((u - 0.3 * abs(hrand(k, 2))) / 0.65) if u < 1 else 1.0)
+        """Drops, rolls, and the legs curl in over it one by one, the way a spider's do."""
+        a = sm(u / 0.45)
+        p = Pose().l('hips', z=-0.95 * a).r('hips', x=24 * a, y=16 * a).r('crown', x=-30 * a, y=-20 * a)
+        for k in range(NC):
+            w = sm((u - 0.06 * k) / 0.4)
+            claw(p, k, mix1(50, 96 + 12 * hrand(k, 2), w), mix1(-28, 112 + 16 * hrand(k, 5), w), 0, mix1(14, 40 * hrand(k, 8), w))
+        for k in range(NL):
+            w = sm((u - 0.25 - 0.07 * ((k * 5) % NL)) / 0.36)
+            F1, F2, _ = legF(k, world(m, p, 'hips').inverted() @ (FOOT[k] + rad(LA[k]) * 0.35 * a))
+            G1, G2, _ = legF(k, Vector((0, 0, CZ + 0.85)) + rad(LA[k]) * (0.08 + 0.12 * hrand(k, 9)), rad(LA[k]) - Vector((0, 0, 0.1)))
+            legR(p, k, slerp(F1, G1, w), slerp(F2, G2, w))
         return p
 
-    def emerge(u):  # comes up as a closed bud, then opens
-        e = sm(u / 0.7)
-        p = Pose().l('root', z=-2.3 * (1 - e))
-        for k in range(1, N, 2):
-            F = REST[k]
-            axis_rot(p, 'plate_%02d' % k, F.col[1], -30 * (1 - sm((u - 0.5) / 0.5)))
+    def slerp(A, B, w):
+        a, b = A.to_quaternion(), B.to_quaternion()
+        if a.dot(b) < 0:
+            b.negate()
+        return a.slerp(b, max(0.0, min(1.0, w))).to_matrix()
+
+    def wall(a, y=0.0):
+        d = Vector((math.sin(a), y, math.cos(a)))
+        return frame(d, (math.cos(a), 0.12, -math.sin(a)))  # a little pitch, so the plates shingle
+
+    def flatten(p, w, wl, twitch=0.0):
+        """w[k]: 1 = pressed flat against the wall. Claw blades make the star, legs fold across it as chords."""
+        p.r('crown', x=-90 * wl)
+        for k in range(NC):
+            q = w[k]
+            claw(p, k, mix1(50, 90 - (twitch if k == 2 else 0), q), mix1(-28, 90 - (3 * twitch if k == 2 else 0), q), 0, mix1(14, 7, q))
+        for k in range(NL):
+            q = w[NC + k]
+            F1, F2, _ = legF(k, world(m, p, 'hips').inverted() @ FOOT[k])
+            a = LA[k]
+            legR(p, k, slerp(F1, wall(a, -0.02 * (k % 3)), q), slerp(F2, wall(a + math.radians(128), -0.03 + 0.015 * (k % 2)), q))
+        return p
+
+    def folded(u):
+        s = flick(u, 1600, 8)
+        return flatten(Pose(), [1.0] * (NC + NL), 1.0, 5.0 if s in (6, 7, 9) else 0.0)
+
+    def unfold(u):
+        """Legs peel off the wall first and take the weight, then the claw comes up and shuts."""
+        w = [1 - sm((u - 0.4 - 0.05 * k) / 0.28) for k in range(NC)] + [1 - sm((u - 0.055 * ((k * 5) % NL)) / 0.4) for k in range(NL)]
+        if u >= 1:
+            w = [0.0] * (NC + NL)
+        return flatten(Pose(), w, 1 - sm((u - 0.35) / 0.55))
+
+    def emerge(u):
+        """Shut claw first, straight up through the floor; then the legs hook out and slam down in pairs."""
+        up = sm(u / 0.7)
+        p = Pose().l('hips', z=-2.5 * (1 - up))
+        for k in range(NC):
+            b = math.sin(math.pi * sm((u - 0.6) / 0.4))
+            claw(p, k, mix1(24, 50, sm((u - 0.45) / 0.4)) + 22 * b, mix1(-12, -28, sm((u - 0.45) / 0.4)) + 26 * b)
+        for k in range(NL):
+            w = sm((u - 0.3 - 0.09 * (k % 3)) / 0.36)
+            G1, G2, _ = legF(k, Vector((0, 0, CZ - 1.6)) + rad(LA[k]) * 0.18)
+            T = FOOT[k] + Vector((0, 0, 0.75 * math.sin(math.pi * w)))
+            F1, F2, _ = legF(k, world(m, p, 'hips').inverted() @ T)
+            legR(p, k, slerp(G1, F1, w), slerp(G2, F2, w))
         return p
 
     m.clip('idle', 1800, ground(m, idle))
-    m.clip('walk', 800, ground(m, lambda u: step_(u, 0, 1)))
+    m.clip('walk', 800, ground(m, lambda u: gait(u, 0, 1)))
     m.clip('tell', 1200, ground(m, tell))
     m.clip('strike', 200, ground(m, strike))
     m.clip('stagger', 450, ground(m, stagger))

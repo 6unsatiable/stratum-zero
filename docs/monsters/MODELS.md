@@ -121,7 +121,7 @@ blender -b --factory-startup -P tools/audit_clips.py -- out/models/monster_<id>.
 |---|---|---|---|---|
 | lamp_eater | 1404 | 22 | 1.22 x 1.54 | idle 1800, walk 900, tell 1500, inhale 1500, snuff 400, recoil_light 600 |
 | hollow_miner | 876 | 19 | 0.72 x 1.85 | idle 1600, walk 900, walk_with 1000, tell 1200, unmask 1200 |
-| tessellate | 1468 | 16 | 1.69 x 2.20 | idle 1800, walk 800, tell 1200, folded 1600, unfold 900, mirror_step_L 400, mirror_step_R 400 |
+| tessellate | 1984 | 29 | 1.62 x 2.25 | idle 1800, walk 800, tell 1200, folded 1600, unfold 900, mirror_step_L 400, mirror_step_R 400 |
 | scrivener | 1746 | 17 | 0.93 x 1.46 | idle 1600, walk 1200, tell 2000, write_wall 1200, write_floor 2000, flinch_light 600 |
 | surveyor | 1682 | 26 | 1.11 x 2.61 | idle 2000, walk 900, tell 1200, align 1000, thrust 600, plumb_swing 1600 |
 | tick_heap | 2064 | 22 | 1.04 x 0.71 | idle 1600, walk 800, tell 1200, seethe 1200, rear 1200, leap 500, latched 1000 |
@@ -138,7 +138,7 @@ All eight also have strike 200, stagger 450, death 900 and emerge 900. Lengths s
 - **Strikes that continue the tell:** Hollow Miner, Tessellate, Surveyor and Tick Heap start `strike` in the pose where `tell` ends, so do not blend back to idle between them. The Surveyor's `thrust` starts there too.
 - **Lamp Eater:** the throat sac is `_GLOW` = 1 on bone `sac`. Dim it with a uniform when hungry; the clips only move it.
 - **Hollow Miner:** built to the box proportions of the player rig in `avatarParts.ts`, so it can replace the disguised avatar. `idle`, `walk_with` and the start of `unmask` are closed; `walk`, `strike`, `stagger` and `death` are open (chest doors and face plate). The head bone never turns. It is 0.72 m wide, not 0.8, because the player rig is.
-- **Tessellate:** `folded` is a flat rosette 2.74 m across, facing -Z. Put its origin about 0.25 m out from the wall.
+- **Tessellate, second version:** six blade legs and a seven-blade claw over a black core. Ids, clip names and clip times are unchanged; the bones are different. `folded` is a flat star about 2.6 m tall facing -Z. The first version is in git at 5f68615.
 - **Scrivener:** `write_wall` writes on a wall about 1.1 m in front of the origin. The floor ring itself is not in the model.
 - **Lamp Eater and Surveyor, second version:** redrawn to be frightening. Ids, clip names and the tell, strike, stagger, death and special clip times are unchanged. The Surveyor's `idle` is now 2000 ms and its `walk` 900 ms, and its skeleton has different bones.
 - **Moving previews:** `tools/render_motion.sh [id ...]` plays every clip at real speed into `motion_<id>.gif`.
