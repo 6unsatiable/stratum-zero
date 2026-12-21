@@ -48,6 +48,7 @@ export * from "./midrunDepth";
 export * from "./floorRules";
 export * from "./openingBeat";
 export * from "./weaponAffinity";
+export * from "./wave2";
 export * from "./shaftChoice";
 export * from "./weaponMods";
 export * from "./shortcuts";
