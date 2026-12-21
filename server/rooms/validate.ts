@@ -81,6 +81,8 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
         t: "start", mode, resume: o.resume === true, tier: int(o.tier, 0, 3, 0),
         mutators: mutators.length ? mutators : undefined,
         weekly: o.weekly === true && mode === "daily" ? true : undefined,
+        darkRun: o.darkRun === undefined ? undefined : int(o.darkRun, 0, 3, 0),
+        startFloor: o.startFloor === undefined ? undefined : int(o.startFloor, 1, 99, 1),
       };
     }
     case "buy_upgrade": return typeof o.id === "string" && o.id.length <= 32 ? { t: "buy_upgrade", id: o.id } : null;
@@ -145,6 +147,7 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
       if (c === "recall") return { t: "elevator", choice: c, targetId: typeof o.targetId === "string" ? o.targetId.slice(0, 40) : undefined };
       return c === "bank" || c === "push" || c === "extract" ? { t: "elevator", choice: c } : null;
     }
+    case "shaft_vote": return o.id === "safe" || o.id === "deep" ? { t: "shaft_vote", id: o.id } : null;
     case "card_vote": return typeof o.id === "string" && /^[a-z0-9_]{1,24}$/.test(o.id) ? { t: "card_vote", id: o.id } : null;
     case "chalk_mark": {
       const kind = CHALK_KINDS.find((k) => k === o.kind);
