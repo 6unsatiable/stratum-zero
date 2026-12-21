@@ -266,6 +266,12 @@ export function beamReveal(
   return cone * cone * (3 - 2 * cone) * distK;
 }
 
+/**
+ * Murk falloff for monster visuals: 1 up close, sinking to ~0.12 past 18 m. Sprites have fog disabled, so distance has to be
+ * applied by hand; every part of a monster (body, mesh, haze, eyes, deco) multiplies by this so they sink into the dark together.
+ */
+const murkAt = (camD: number) => 1 - 0.88 * Math.min(1, Math.max(0, (camD - 10) / 8));
+
 /** Stronger silhouette (ink rim) + a second hatch layer in the lower body, clipped to the sprite alpha. */
 function enrich(src: HTMLCanvasElement, j: Rng, soft = false): HTMLCanvasElement {
   const W = src.width, H = src.height, c = document.createElement("canvas"); c.width = W; c.height = H;
@@ -621,7 +627,7 @@ export class EntityRenderer {
     else rig.pose(dt, kind, tMs, v.animDur);
     // material: same tint / ink-silhouette / emissive lift as the sprite so a mesh and a sprite of one monster read alike
     rig.mat.color.setRGB(look.tint[0] * df * litK * (halluc ? 0.9 : 1), look.tint[1] * df * litK * (1 - pose.tint * 0.5) * (halluc ? 0.9 : 1), look.tint[2] * df * litK * (1 - pose.tint * 0.55) * (halluc ? 0.9 : 1));
-    rig.mat.emissive.setScalar(v.arch === "occupant" ? 0.04 + pose.flash * 0.5 : 0.018 + Math.min(1, Math.max(0, (camD - 6) / 12)) * 0.205 + reveal * 0.16 + pose.flash * 0.75);
+    rig.mat.emissive.setScalar(v.arch === "occupant" ? 0.04 + pose.flash * 0.5 : 0.018 + Math.min(1, Math.max(0, (camD - 6) / 12)) * 0.04 + reveal * 0.16 + pose.flash * 0.75);
     const u = rig.u;
     u.uFade.value = fade; u.uTime.value = this.t; u.uJit.value = halluc ? 1 : 0; u.uGlowK.value = 1;
     u.uEmberK.value = look.ember || id === "matron_static" ? 1 : 0;
@@ -857,8 +863,7 @@ export class EntityRenderer {
     // ── transform ──
     const m = v.mesh;
     const camD = cam ? Math.hypot(cam.x - e.pos[0], cam.z - e.pos[2]) : 5;
-    const far = Math.min(1, Math.max(0, (camD - 4) / 26));
-    const farK = 1 + Math.min(1, Math.max(0, (camD - 5) / 15)) * 0.7; // larger at distance: a 15-20 m shape must still read as a person-sized threat
+    const farK = 1; // no distance enlargement: far monsters stay small and sink into the murk
     const alert = Math.max(e.alert ?? 0, threat ? 1 : 0);
     const sizeK = e.archetype === "shadow_tall" ? 1 + alert * 0.1 : 1;
     const emerging = kind === "emerge" || kind === "retreat";
@@ -883,13 +888,13 @@ export class EntityRenderer {
     if (v.arch === "grinning_man") m.position.y += 0.06 + Math.sin(this.t * 1.6) * 0.03;
 
     // ── material: tint, glow, flash, stipple fade (reveal-by-light + silhouette) ──
-    const df = 1 - far * 0.3; // replaces fog (off for sprites): fades, never vanishes
+    const df = murkAt(camD); // far monsters sink into murk (fog is off for sprites)
     // ink silhouette darkens only NEAR monsters outside the beam; it fades out by 12 m so a threat seen across a lit room is never harder to read than before
     const nearInk = 1 - Math.min(1, Math.max(0, (camD - 6) / 6));
     const litK = 1 - 0.32 * nearInk * (1 - reveal);
     v.mat.color.setRGB(look.tint[0] * df * litK, look.tint[1] * df * litK * (1 - pose.tint * 0.5), look.tint[2] * df * litK * (1 - pose.tint * 0.55));
-    v.mat.emissive.setScalar(0.018 + Math.min(1, Math.max(0, (camD - 6) / 12)) * 0.205 + reveal * 0.16 + pose.flash * 0.75); // near: deep ink black; beam sweep reveals detail
-    (v.mat.userData.glow as { value: number }).value = 0.65 + alert * 0.9 + (e.archetype === "foreman" ? 0.6 : 0) + Math.min(1, Math.max(0, (camD - 6) / 10)) * 0.9 + reveal * 0.45 + pose.glow + look.glow; // pale rims/eyes pop against dark walls while ink bodies stay charcoal-black
+    v.mat.emissive.setScalar(0.018 + Math.min(1, Math.max(0, (camD - 6) / 12)) * 0.04 + reveal * 0.16 + pose.flash * 0.75); // near: deep ink black; beam sweep reveals detail
+    (v.mat.userData.glow as { value: number }).value = 0.65 + alert * 0.9 + (e.archetype === "foreman" ? 0.6 : 0) + Math.min(1, Math.max(0, (camD - 6) / 10)) * 0.15 + reveal * 0.45 + pose.glow + look.glow; // pale rims/eyes pop against dark walls while ink bodies stay charcoal-black
     (v.mat.userData.fade as { value: number }).value = pose.alpha;
     if (v.arch === "occupant") { // huge pale mask at the lens: keep it shaded (no distance glow, no wash-out) so the face reads instead of blowing out in the dither
       v.mat.color.multiplyScalar(0.72); v.mat.emissive.setScalar(0.04 + pose.flash * 0.5);
@@ -898,7 +903,7 @@ export class EntityRenderer {
     // hallucinations flicker occasionally
     m.visible = pose.alpha > 0.02 && !(HALLUCINATIONS.has(v.arch) && v.scope === "private" && Math.sin(this.t * 13 + v.seed) * Math.sin(this.t * 3.1) > 0.97);
     this.updateHaze(v, spec, bossK * farK * Math.max(pose.sx, pose.sy), yawToCam, camD, alert, look, pose.alpha);
-    this.updateGlints(v, e, alert, yawToCam, pop, look, pose, flipK);
+    this.updateGlints(v, e, alert, yawToCam, pop, look, pose, flipK, camD);
     this.updateDeco(v, spec, look, pose, yawToCam, camD, e.pos[1], sxK, syK);
     this.updateModel(v, e, dt, age, pose, look, kind, tMs, camD, yawToCam, bossK, df, litK, reveal);
     if (look.ash && cam && camD < 24 && this.t - v.ashAt > (this.lowTier ? 0.3 : 0.14) && (kind === "walk" || kind === "stalk" || kind === "rush" || kind === "flee")) {
@@ -910,6 +915,7 @@ export class EntityRenderer {
 
   /** Slag ember seam (additive glow on the chest) and the elite / apex floor mark (a chalk / red underline). At most 2 extra draw calls per mutated monster. */
   private updateDeco(v: SpriteVis, spec: Spec, look: MutationLook, pose: Pose, yawToCam: number, camD: number, footY: number, sx: number, sy: number) {
+    const murk = murkAt(camD);
     if (look.ember) {
       if (!v.ember) {
         const mat = new THREE.MeshBasicMaterial({ map: this.glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, fog: false, color: 0xff7a30 });
@@ -919,7 +925,7 @@ export class EntityRenderer {
       const flick = 0.75 + 0.25 * Math.sin(this.t * 13 + v.seed) * Math.sin(this.t * 5.3);
       d.mesh.position.set(v.mesh.position.x, v.mesh.position.y + v.mesh.scale.y * 0.6, v.mesh.position.z);
       d.mesh.rotation.y = yawToCam; d.mesh.scale.set(sx * 0.9, sy * 0.38, 1);
-      d.mat.opacity = Math.min(1, (0.4 + pose.glow * 0.3) * flick) * pose.alpha * Math.min(1, camD / 3);
+      d.mat.opacity = Math.min(1, (0.4 + pose.glow * 0.3) * flick) * pose.alpha * Math.min(1, camD / 3) * murk;
     } else if (v.ember) { v.ember.mesh.removeFromParent(); v.ember.mat.dispose(); v.ember = undefined; }
     if (look.mark) {
       if (!v.mark) {
@@ -929,7 +935,7 @@ export class EntityRenderer {
       const d = v.mark;
       d.mesh.position.set(v.mesh.position.x, footY + 0.05, v.mesh.position.z);
       d.mesh.rotation.y = yawToCam; d.mesh.scale.set(Math.max(0.9, sx * 1.05), look.mark === 2 ? 0.2 : 0.12, 1);
-      d.mat.opacity = (0.55 + 0.25 * Math.sin(this.t * 2.2 + v.seed)) * pose.alpha;
+      d.mat.opacity = (0.55 + 0.25 * Math.sin(this.t * 2.2 + v.seed)) * pose.alpha * murk;
     } else if (v.mark) { v.mark.mesh.removeFromParent(); v.mark.mat.dispose(); v.mark = undefined; }
     void spec;
   }
@@ -944,9 +950,9 @@ export class EntityRenderer {
     h.mesh.position.set(m.position.x, m.position.y + m.scale.y * 0.5, m.position.z);
     h.mesh.rotation.y = yaw; h.mesh.scale.set(spec.w * k * 1.9, spec.h * k * 1.25, 1);
     h.mat.color.setRGB(look.haze[0] / 0.66, look.haze[1] / 0.69, look.haze[2] / 0.75).multiplyScalar(0.9);
-    h.mat.opacity = (v.arch === "occupant" ? 0.35 : 1) * (0.11 + alert * 0.08 + 0.03 * Math.sin(this.t * 3 + v.seed)) * (0.6 + Math.min(1.4, camD / 10)) * Math.min(1, k) * look.hazeK * alpha;
+    h.mat.opacity = (v.arch === "occupant" ? 0.35 : 1) * (0.11 + alert * 0.08 + 0.03 * Math.sin(this.t * 3 + v.seed)) * (0.6 + Math.min(1.4, camD / 10)) * Math.min(1, k) * look.hazeK * alpha * murkAt(camD);
   }
-  private updateGlints(v: SpriteVis, e: EntityView, alert: number, yawToCam: number, pop: number, look: MutationLook, pose: Pose, flipK: number) {
+  private updateGlints(v: SpriteVis, e: EntityView, alert: number, yawToCam: number, pop: number, look: MutationLook, pose: Pose, flipK: number, camD: number) {
     const eyes = EYES[v.arch]; if (!eyes) return;
     const spec = SPECS[v.arch];
     if (!v.glints) {
@@ -962,6 +968,7 @@ export class EntityRenderer {
     const rx = Math.cos(yawToCam), rz = -Math.sin(yawToCam);
     const sw = v.mesh.scale.x, sh = v.mesh.scale.y; // signed: follows the pose (squash, stretch, ceiling flip)
     const sizeK = Math.min(2, Math.abs(sh) / spec.h);
+    const murk = murkAt(camD);
     for (const gl of v.glints) {
       const sc = (0.16 + alert * 0.12) * spec.h * 0.45 * Math.min(1.6, sizeK) * look.eyeScale;
       gl.mesh.scale.setScalar(sc);
@@ -969,7 +976,7 @@ export class EntityRenderer {
       gl.mesh.position.set(v.mesh.position.x + rx * ox, v.mesh.position.y + gl.ny * sh, v.mesh.position.z + rz * ox);
       gl.mesh.rotation.y = yawToCam;
       if (look.eyeColor !== null) gl.mat.color.setHex(look.eyeColor); else if (v.arch !== "foreman") gl.mat.color.setHex(0xff6a4a);
-      gl.mat.opacity = (v.blink! > 0 ? 0 : 0.9 + alert * 0.1) * Math.min(1, pop) * pose.glintK * look.eyeDim * pose.alpha;
+      gl.mat.opacity = (v.blink! > 0 ? 0 : 0.9 + alert * 0.1) * Math.min(1, pop) * pose.glintK * look.eyeDim * pose.alpha * murk;
     }
     void e;
   }
