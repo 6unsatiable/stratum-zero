@@ -1,5 +1,1 @@
-nail_gun:       { id: "nail_gun", name: "Nail Gun", category: "ranged", damage: 22, noise: 18, lucidityCost: 1.5, range: 12 },
-rebar_crossbow: { id: "rebar_crossbow", name: "Rebar Crossbow", category: "ranged", damage: 70, noise: 10, range: 26 },
-dynamite:       { id: "dynamite", name: "Dynamite", category: "utility", noise: 30, maxStack: 2, desc: "Lobbed. Big blast, big noise." },
-pipe_wrench:    { id: "pipe_wrench", name: "Pipe Wrench", category: "melee", damage: 30, chargedDamage: 50, noise: 10, range: 2.4 },
-arc_prod:       { id: "arc_prod", name: "Arc Prod", category: "melee", damage: 26, chargedDamage: 40, noise: 8, range: 2.2, lucidityCost: 1 },
+git checkout -- shared/items.ts
