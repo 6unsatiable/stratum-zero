@@ -2,15 +2,11 @@
  * Proximity voice PROTOTYPE (plan P1c item 11). Audio-only WebRTC mesh between the players of one room (max 4 => 3 peers each), signalled through the
  * game websocket (`voice_signal`). Each remote voice is spatialised with a PannerNode at that player's position, muffled by the LISTENER's lucidity.
  *
- * FLAGGED OFF: enable with `?voice=1` in the URL or localStorage `sz_voice = "1"` (and the server needs STRATUM_VOICE=1). Nothing here runs otherwise.
+ * Off until the player turns on "Proximity voice chat" in Settings > Audio. The server relay is on unless STRATUM_VOICE=0.
  * Network: Google's public STUN only. Strict NATs need a TURN relay, which is a running cost and is NOT set up (needs the owner's sign-off).
  * Not done yet: voice volume feeding the noise/director system, per-player mute UI, echo/AGC tuning on phones.
  */
 import type { ClientMsg, VoiceSignal } from "@stratum/shared";
-
-export function voiceFlagOn(): boolean {
-  try { return new URLSearchParams(location.search).get("voice") === "1" || localStorage.getItem("sz_voice") === "1"; } catch { return false; }
-}
 
 interface Peer {
   id: string; pc: RTCPeerConnection; polite: boolean; makingOffer: boolean; offerAt: number; pending: RTCIceCandidateInit[]; remoteSet: boolean;
@@ -59,6 +55,8 @@ export class ProximityVoice {
   }
 
   stop() {
+    // tell the others to drop their side, so that turning voice back on negotiates a fresh connection
+    for (const id of this.peers.keys()) this.send({ t: "voice_signal", to: id, data: { kind: "bye" } });
     this.started = false; this.meter = null; this.level = 0;
     for (const id of [...this.peers.keys()]) this.drop(id);
     this.local?.getTracks().forEach((t) => t.stop());
@@ -113,6 +111,7 @@ export class ProximityVoice {
   /** Perfect-negotiation signalling handler (the higher id is the polite peer and yields on an offer collision). */
   async onSignal(from: string, data: VoiceSignal) {
     if (!this.started) return;
+    if (data.kind === "bye") { if (this.peers.has(from)) { this.drop(from); this.open(from); } return; }
     const p = this.peers.get(from) ?? this.open(from);
     const pc = p.pc;
     try {

@@ -19,7 +19,7 @@ export const CALM_CAP = 75;
 const DARK_SOLO = 0.6, DARK_TEAM = 0.25, TEAM_RADIUS = 6;
 const GAZE_DEG = 25;
 const EYE_CLUSTER_DRAIN = 7;
-const FEAR: Partial<Record<string, number>> = { static_husk: 0.8, spiral_hound: 0.5, grinning_man: 1.2, shadow_tall: 1.5, foreman: 2.5 };
+const FEAR: Partial<Record<string, number>> = { static_husk: 0.8, spiral_hound: 0.5, grinning_man: 1.2, shadow_tall: 1.5, foreman: 2.5, tessellate: 1.0, scrivener: 0.9 };
 
 type HudOverride = NonNullable<Extract<ServerMsg, { t: "snapshot" }>["hudOverride"]>;
 
