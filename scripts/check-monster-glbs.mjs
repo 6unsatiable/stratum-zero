@@ -26,9 +26,7 @@ const tellMs = { static_husk: 650, matron_static: 650, mimic: 450, grinning_man:
 const errs = [];
 const bad = (id, m) => errs.push(`${id}: ${m}`);
 const files = readdirSync(dir).filter((f) => f.endsWith(".glb"));
-// held back while being remade (Noah, 2026-12-21); delete the entry when the file lands
-const held = new Set(["lamp_eater"]);
-for (const id of Object.keys(want)) if (!held.has(id) && !files.includes(`monster_${id}.glb`)) bad(id, "file missing");
+for (const id of Object.keys(want)) if (!files.includes(`monster_${id}.glb`)) bad(id, "file missing");
 for (const f of files) {
   const id = f.replace(/^monster_|\.glb$/g, "");
   if (!(id in want)) { bad(id, "unexpected file"); continue; }

@@ -108,4 +108,10 @@ console.log("Hollow Miner");
   m.takeDamage(5, a.x, a.z, 0, room);
   check(m.toEntity(room.tick).disguise === undefined, "a hit on the disguise breaks it");
 }
+{
+  const { EnemyManager } = await import("../systems/enemyAI");
+  const count = (floor: number, players: number, arch: string) => { const m = new EnemyManager(); m.spawnForFloor(generateLevel(424242, floor), floor, players); return m.enemies.filter((e) => e.archetype === arch).length; };
+  check(count(2, 4, "lamp_eater") === 0 && count(3, 1, "lamp_eater") === 1, "Lamp Eater spawns from floor 3, solo too");
+  check(count(4, 1, "hollow_miner") === 0 && count(4, 2, "hollow_miner") === 1, "Hollow Miner spawns from floor 4 for squads of 2+");
+}
 console.log("wave1 ok");
