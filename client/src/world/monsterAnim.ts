@@ -121,7 +121,7 @@ const ALIAS: Record<string, AnimKind> = {
   stagger: "stagger", recoil: "stagger",
   howl: "howl", roar: "howl",
   emerge: "emerge", ceiling: "ceiling", drop: "drop", retreat: "retreat", jolt: "jolt",
-  flee: "flee", rush: "rush", stare: "stare", grin: "grin", sniff: "sniff",
+  twitch: "idle", flee: "flee", rush: "rush", stare: "stare", grin: "grin", sniff: "sniff",
   folded: "folded", unfold: "unfold", mirror_step_L: "mirror_L", mirror_step_R: "mirror_R",
   write_wall: "write_wall", write_floor: "tell", flinch_light: "flinch_light",
   aim: "tell",
