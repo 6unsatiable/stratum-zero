@@ -3,6 +3,25 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.8",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Cosmetic unlocks from achievements (NEXT_WORK E)** (shared/cosmetics.ts, client/src/ui/creator.ts, shared/meta.test.ts): 8 signature cosmetics (Gas-Mask Hood, Welder Helm, Skull Mask, Hockey Mask, Trench Coat, Radio Pack, Crow shoulder, Key charm) can now be unlocked directly by earning their matching expedition Marks (deep_diver, lights_on, exterminator, the_bottom, home_safe, hand_in_hand, myth_buster, secret_keeper) in addition to the Cosmetic Unlocks shop pass; the Avatar Creator tags them MARK and shows the exact requirement in tooltips/toasts."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "**Props** (shared/props.ts): scatter props no longer spawn inside the freight-elevator or spawn-lift rooms.",
+          "**Account character** (server/accounts/service.ts): achievement-gated cosmetics are validated server-side."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.7",
     "date": "2026-12-21",
     "sections": [
@@ -157,10 +176,6 @@ export const CHANGELOG: ChangelogRelease[] = [
         "items": [
           "**Known issues triage** (docs/KNOWN_ISSUES.md): KI-001 cream-rectangle sprite marked fixed (shader fail-safe 3cfe23c); flake audit of test:leak and world.ts found no repro (7/7 pass)."
         ]
-      },
-      {
-        "title": "Added",
-        "items": []
       }
     ]
   },

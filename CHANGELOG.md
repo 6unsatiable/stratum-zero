@@ -5,6 +5,15 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.8] - 2026-12-21
+
+### Added
+- **Cosmetic unlocks from achievements (NEXT_WORK E)** (`shared/cosmetics.ts`, `client/src/ui/creator.ts`, `shared/meta.test.ts`): 8 signature cosmetics (Gas-Mask Hood, Welder Helm, Skull Mask, Hockey Mask, Trench Coat, Radio Pack, Crow shoulder, Key charm) can now be unlocked directly by earning their matching expedition Marks (`deep_diver`, `lights_on`, `exterminator`, `the_bottom`, `home_safe`, `hand_in_hand`, `myth_buster`, `secret_keeper`) in addition to the Cosmetic Unlocks shop pass; the Avatar Creator tags them `MARK` and shows the exact requirement in tooltips/toasts.
+
+### Fixed
+- **Props** (`shared/props.ts`): scatter props no longer spawn inside the freight-elevator or spawn-lift rooms.
+- **Account character** (`server/accounts/service.ts`): achievement-gated cosmetics are validated server-side.
+
 ## [0.12.7] - 2026-12-21
 
 ### Added
@@ -66,11 +75,6 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - **Flaky event-room exit-distance test** (`server/rooms/GameRoom.ts`): `placeEventRoom` measured the 10 m exit margin from the room's exact centre but placed the event on the snapped cell centre; the margin is now measured from the placement point.
 
-## Unreleased
-
-### Added
-- **Cosmetic unlocks from achievements (NEXT_WORK E)** (`shared/cosmetics.ts`, `client/src/ui/creator.ts`, `shared/meta.test.ts`): 8 signature cosmetics (Gas-Mask Hood, Welder Helm, Skull Mask, Hockey Mask, Trench Coat, Radio Pack, Crow shoulder, Key charm) can now be unlocked directly by earning their matching expedition Marks (`deep_diver`, `lights_on`, `exterminator`, `the_bottom`, `home_safe`, `hand_in_hand`, `myth_buster`, `secret_keeper`) in addition to the Cosmetic Unlocks shop pass; the Avatar Creator tags them `MARK` and shows the exact requirement in tooltips/toasts.
-
 ## [0.12.0] - 2026-12-20
 
 ### Added
@@ -91,10 +95,6 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
 ### Fixed
 - **Known issues triage** (`docs/KNOWN_ISSUES.md`): KI-001 cream-rectangle sprite marked fixed (shader fail-safe `3cfe23c`); flake audit of `test:leak` and `world.ts` found no repro (7/7 pass).
-
-## Unreleased
-
-### Added
 
 ## [0.11.3] - 2026-12-20
 
