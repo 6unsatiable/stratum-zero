@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.23",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Monster sounds** (client/src/audio/): new sounds for all 19 monsters, plus a /soundlab.html listening page. Model budget raised to 24 MB and the remade monster models are included."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.22",
     "date": "2026-12-21",
     "sections": [

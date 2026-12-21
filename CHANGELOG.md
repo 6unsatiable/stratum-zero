@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.23] - 2026-12-21
+
+### Added
+- **Monster sounds** (`client/src/audio/`): new sounds for all 19 monsters, plus a `/soundlab.html` listening page. Model budget raised to 24 MB and the remade monster models are included.
+
 ## [0.12.22] - 2026-12-21
 
 ### Changed
