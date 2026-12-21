@@ -61,6 +61,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - **Flaky event-room exit-distance test** (`server/rooms/GameRoom.ts`): `placeEventRoom` measured the 10 m exit margin from the room's exact centre but placed the event on the snapped cell centre; the margin is now measured from the placement point.
 
+## Unreleased
+
+### Added
+- **Cosmetic unlocks from achievements (NEXT_WORK E)** (`shared/cosmetics.ts`, `client/src/ui/creator.ts`, `shared/meta.test.ts`): 8 signature cosmetics (Gas-Mask Hood, Welder Helm, Skull Mask, Hockey Mask, Trench Coat, Radio Pack, Crow shoulder, Key charm) can now be unlocked directly by earning their matching expedition Marks (`deep_diver`, `lights_on`, `exterminator`, `the_bottom`, `home_safe`, `hand_in_hand`, `myth_buster`, `secret_keeper`) in addition to the Cosmetic Unlocks shop pass; the Avatar Creator tags them `MARK` and shows the exact requirement in tooltips/toasts.
+
 ## [0.12.0] - 2026-12-20
 
 ### Added
