@@ -1466,9 +1466,28 @@ export class Tessellate extends Walker {
   private targetId = "";
   private prev: [number, number] | null = null;
   private cornerMs = 0;
+  private perched = false;
+  /** outward normal of the wall it is folded against, and how far it must still step out to stand */
+  private wall: [number, number] | null = null;
+  private off = 0;
   constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "tessellate", hpScale); this.radius = 0.7; this.checkRadius = 1.0; this.dmgScale = dmgScale; }
 
   private lockOn(t: Player): void { this.targetId = t.id; this.prev = [t.x, t.z]; this.cornerMs = 0; }
+
+  /** Flatten against the nearest wall (model origin 0.25 m out, facing into the room). Open ground: fold where it is. */
+  private perch(room: GameRoom): void {
+    this.perched = true;
+    const cx = Math.floor(this.x / CELL_SIZE), cy = Math.floor(this.z / CELL_SIZE);
+    for (let k = 1; k <= 2; k++) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      if (isWalkable(room.level, cx + dx * k, cy + dy * k)) continue;
+      if (k === 2 && !isWalkable(room.level, cx + dx, cy + dy)) continue;
+      if (dx) this.x = (dx > 0 ? (cx + k) * CELL_SIZE - 0.25 : (cx - k + 1) * CELL_SIZE + 0.25);
+      else this.z = (dy > 0 ? (cy + k) * CELL_SIZE - 0.25 : (cy - k + 1) * CELL_SIZE + 0.25);
+      this.wall = [-dx, -dy]; this.off = this.radius + 0.1 - 0.25;
+      this.yaw = Math.atan2(dx, dy);
+      return;
+    }
+  }
 
   override update(room: GameRoom, dt: number): void {
     const dtMs = dt * 1000;
@@ -1481,6 +1500,7 @@ export class Tessellate extends Walker {
 
     if (this.state === "folded") {
       this.anim = "folded"; this.atkWind = 0;
+      if (!this.perched) this.perch(room);
       if (near && nd <= TESSELLATE.wakeRange && room.lineClear(this.x, this.z, near.x, near.z, false)) {
         this.state = "unfold"; this.stateMs = TESSELLATE.unfoldMs; this.lockOn(near);
         this.yaw = Math.atan2(-(near.x - this.x), -(near.z - this.z));
@@ -1490,6 +1510,7 @@ export class Tessellate extends Walker {
     }
     if (this.state === "unfold") {
       this.anim = "unfold"; this.stateMs -= dtMs;
+      if (this.wall && this.off > 0) { const k = Math.min(this.off, ((this.radius - 0.15) * dtMs) / TESSELLATE.unfoldMs); this.x += this.wall[0] * k; this.z += this.wall[1] * k; this.off -= k; }
       if (this.stateMs <= 0) this.state = "mirror";
       return;
     }

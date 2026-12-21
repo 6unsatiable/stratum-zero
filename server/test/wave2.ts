@@ -1,4 +1,4 @@
-import "./seed.js";
+import { TEST_SEED } from "./seed.js";
 /**
  * Wave 2 enemies (Tessellate, Scrivener), in-process on a synthetic open floor:
  *  - Tessellate rests folded, wakes, mirrors (advance -> it backs off, retreat -> it advances), tells >= 1.2 s, fair frontal arc
@@ -6,9 +6,11 @@ import "./seed.js";
  *  - weapon kill-speed classes, spawn plan, snapshot field
  *   npx tsx server/test/wave2.ts
  */
-import { Cell, ENEMY_STATS, SCRIVENER, TESSELLATE, TICK_MS, WINDUP_MS, wave2Counts, TESSELLATE_LIVE, affinityMult, RG_STRIDE, type Level } from "@stratum/shared";
+import { mulberry32, Cell, ENEMY_STATS, SCRIVENER, TESSELLATE, TICK_MS, WINDUP_MS, wave2Counts, TESSELLATE_LIVE, affinityMult, RG_STRIDE, type Level } from "@stratum/shared";
 import { Tessellate, Scrivener, EnemyManager } from "../systems/enemyAI";
 
+// enemy wandering uses Math.random; seed it so a run is repeatable
+Math.random = mulberry32(TEST_SEED);
 const check = (c: unknown, m: string) => { if (!c) { console.error("FAIL: " + m); process.exit(1); } console.log("  ok  " + m); };
 const DT = TICK_MS / 1000;
 const W = 24;

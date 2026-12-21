@@ -1,4 +1,4 @@
-import "./seed.js";
+import { TEST_SEED } from "./seed.js";
 /**
  * Wave 3 enemies (Tick Heap, The Weight, Shadowcaster) in the real GameRoom (no network).
  *   npx tsx server/test/wave3.ts
@@ -7,11 +7,13 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 process.env.DATA_DIR ??= mkdtempSync(join(tmpdir(), "stratum-wave3-"));
-import { ENEMY_STATS, TICK_MS, TICK_HEAP, WEIGHT, SHADOWCASTER, WINDUP_MS, wave3Picks, affinityMult, CELL_SIZE, isWalkable, type CharacterConfig } from "@stratum/shared";
+import { mulberry32, ENEMY_STATS, TICK_MS, TICK_HEAP, WEIGHT, SHADOWCASTER, WINDUP_MS, wave3Picks, affinityMult, CELL_SIZE, isWalkable, type CharacterConfig } from "@stratum/shared";
 import { GameRoom } from "../rooms/GameRoom";
 import { TickHeap, Weight, Shadowcaster, Surveyor } from "../systems/enemyAI";
 import type { Player } from "../rooms/state";
 
+// enemy wandering uses Math.random; seed it so a run is repeatable
+Math.random = mulberry32(TEST_SEED);
 const check = (c: unknown, m: string) => { if (!c) { console.error("FAIL: " + m); process.exit(1); } console.log("  ok  " + m); };
 const DT = TICK_MS / 1000;
 const CHAR: CharacterConfig = { bodyBuild: 1, headStyle: 0, hairStyle: 0, skinTone: "#d9b99b", helmet: 0, lampTint: "#fff2cc", outerwear: 0, coatColor: "#6b4f2a", gloveStyle: 0, charm: 0, trait: "skeptic" };
