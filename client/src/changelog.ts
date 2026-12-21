@@ -3,8 +3,8 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
-    "version": "0.12.3",
-    "date": "2026-12-20",
+    "version": "0.12.4",
+    "date": "2026-12-21",
     "sections": [
       {
         "title": "Added",
@@ -24,6 +24,21 @@ export const CHANGELOG: ChangelogRelease[] = [
         "items": [
           "**Mobile .ob-t objective chip clipping & e2e/squad-a2.mjs rewrite (gemini/fix-squad-a2-obt)** (client/src/ui/screens.css, e2e/squad-a2.mjs): gave .objective full width on portrait phones (<= 1/1) and stacked .collapse / .pack / .roster cleanly below so \"Find the breaker fuses\" (.ob-t) never clips at 360/390 px; rewrote e2e/squad-a2.mjs on real e2e/lib.mjs helpers (startStack, newPage, openGame, skipTitle, waitFor, check, S.T) with 360/390/844 overlap & .ob-t clipping checks.",
           "**Squad card no longer sits on the PACK/BAG chip in phone portrait** (client/src/ui/screens.css, e2e/squad-a2.mjs): the portrait .roster offset lived in a media block that came BEFORE the base mobile roster rule (same specificity), so it never applied at 360x740 / 390x844; moved after it. squad-a2.mjs now drives the real lobby flow with real phone contexts and caught it."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.3",
+    "date": "2026-12-20",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**S21 chalk social: protocol + server board** (shared/protocol.ts, server/rooms/validate.ts, server/rooms/GameRoom.ts, server/systems/chalk.ts, server/test/chalk.ts): new chalk_mark client message (reach 4.5 m, 1.5 s cooldown per player, FIFO cap 24 per floor), per-floor reset, full-list chalk_state server message, and FX kinds chalk_mark, chalk_dissolve, lamp_pop, last_lamp, cave_arm (collapse chase server logic follows).",
+          "**S21 e2e** (e2e/chalk.mjs): real-browser chalk placement, cooldown and K-wheel check (7 checks).",
+          "**S23 collapse chase server** (server/systems/collapseChase.ts, server/systems/director.ts, server/test/collapseChase.ts): below 20% collapse, 4 lamp_pop FX behind the squad every 6 s; floors 3+ get one 25 s last_lamp (start/end) at 12% with a cave_arm tell (2.5 s) mid-way. Seeded, tick-based (pause-safe), broadcast-only, visual tells first (no damage yet).",
+          "**S21 + S23 Chalk Social & Collapse Chase art/UI (gemini/chalk-collapse-art)** (client/src/world/chalkVisuals.ts, client/src/game/lore.ts, client/src/ui/recap.ts, client/src/fx/atmosphere.ts, client/src/ui/chalkWheel.ts): added ChalkVisuals wall decal renderer for safe/danger/verified/question with identical rendering for shared/private fake marks, setLastLamp(on) fog-free glow, reusable deadIds sweep and full dispose(); added 5 SUBTITLE_FX captions; added chalkRecapCard recap helper; registered chalk_dissolve, lamp_pop, last_lamp (gentler on Scares Soft, no intrusive audio on Off, isLastLampActive()), and cave_arm FX handlers; added ChalkWheel quick-select dialog (4 marks, 48 px touch targets, :focus-visible amber rings). Ready to wire once claude/chalk-collapse lands protocol types."
         ]
       }
     ]
@@ -92,6 +107,10 @@ export const CHANGELOG: ChangelogRelease[] = [
         "items": [
           "**Known issues triage** (docs/KNOWN_ISSUES.md): KI-001 cream-rectangle sprite marked fixed (shader fail-safe 3cfe23c); flake audit of test:leak and world.ts found no repro (7/7 pass)."
         ]
+      },
+      {
+        "title": "Added",
+        "items": []
       }
     ]
   },

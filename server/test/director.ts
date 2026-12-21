@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { BEATS, DEFAULT_MUTATOR_FLAGS, MAX_SHARED_ENEMIES, TICK_MS, dailyMutators, endlessScaleRatios, epochFor, epochRules, generateLevel, tuningFor, weeklyId, weeklyMutators, type MutatorFlags } from "@stratum/shared";
 import { cellCenter } from "../systems/pathing";
 import { Director, directorRng, waveComposition } from "../systems/director";
+import { CollapseChase } from "../systems/collapseChase";
 import { EPOCH_FOREMAN_START_MS, Pacing, beatFor, foremanDue, joltWindow, microMeanMs } from "../systems/pacing";
 import { MIX_TOTAL_CAP, applyEpochFlags, dailyMutatorIds, epochMix, privateCap, resolveRunMutators, roomTuning, startMutators, tickMutators } from "../systems/mutatorRuntime";
 
@@ -67,7 +68,7 @@ function mkRoom(opts: { floor?: number; mutators?: string[]; flags?: Partial<Mut
   const room: any = {
     level, tick: 1000, floor: opts.floor ?? 4, runSeed: 777, mode: "normal", weekly: false, dailyId: "2026-03-04", phase: "run",
     mutators: opts.mutators ?? [], mutatorFlags: { ...DEFAULT_MUTATOR_FLAGS, ...opts.flags },
-    collapseTotalMs: 480_000, collapseMsLeft: 480_000,
+    collapseTotalMs: 480_000, collapseMsLeft: 480_000, chase: new CollapseChase(),
     get tuning() { return roomTuning(this.floor, [], 0, this.mutators); }, epoch: epochRules(opts.floor ?? 4),
     players: new Map([["p1", pl]]), noises: [] as any[],
     world: { blocks: () => false, inSecretRoom: () => false, dirty: false, placeHeldCache: () => true },

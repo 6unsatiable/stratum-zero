@@ -92,6 +92,21 @@ export function squadTable(players: PlayerStat[], extra?: (p: PlayerStat) => str
 }
 
 /** Recap shown when the run ends, or when you die while the squad plays on. Keeps the e2e-facing ids/classes of the old summary. */
+let chalkSessionCounts: Partial<Record<"safe" | "danger" | "verified" | "question", number>> = {};
+export function noteChalkPlaced(kind: "safe" | "danger" | "verified" | "question") {
+  chalkSessionCounts[kind] = (chalkSessionCounts[kind] ?? 0) + 1;
+}
+export function resetChalkCounts() { chalkSessionCounts = {}; }
+
+/** S21: compact chalk summary card for recap when marks were placed this run. */
+export function chalkRecapCard(counts: Partial<Record<"safe" | "danger" | "verified" | "question", number>>): HTMLElement | null {
+  const s = counts.safe ?? 0, d = counts.danger ?? 0, v = counts.verified ?? 0, q = counts.question ?? 0;
+  const total = s + d + v + q;
+  if (total <= 0) return null;
+  return h("div", { class: "recap-chalk", style: { fontSize: "0.84em", opacity: "0.88", marginBottom: "0.35em", color: "#e8dfc8" } },
+    `Chalk left on the walls (${total}): ${s} safe · ${d} danger · ${v} verified · ${q} ?`);
+}
+
 export class RecapPanel {
   readonly el = h("div", { class: "runend recap hidden" });
   onLobby: () => void = () => {};
@@ -148,6 +163,8 @@ export class RecapPanel {
     });
     const scars = getLastStandScars();
     resetLastStandScars();
+    const chalkCard = chalkRecapCard(chalkSessionCounts);
+    resetChalkCounts();
     const shareText = formatShareRecapCard({
       kind: r.kind, floor: r.floor, earned: r.earned, banked: r.banked,
       kills: r.stats?.killsTotal, revives: r.stats?.revives, clasps: r.stats?.clasps,
@@ -183,6 +200,7 @@ export class RecapPanel {
       h("div", { class: "rtitle" }, title), h("div", { class: "rsub" }, sub), h("div", { class: "recap-epitaph", style: { fontStyle: "italic", opacity: "0.82", marginBottom: "0.45em" } }, `"${epitaph}"`),
       noticedLine ? h("div", { class: "recap-noticed", id: "recap-noticed", style: { color: "#d8e6b8", fontSize: "0.9em", marginBottom: "0.45em" } }, noticedLine) : null,
       scars > 0 ? h("div", { class: "recap-scar", style: { color: "#ffb8a8", fontSize: "0.88em", marginBottom: "0.35em" } }, `Last Stand: ${scars >= 2 ? "Scar II (twice back up)" : "Scar I (once back up)"}`) : null,
+      chalkCard,
       cause,
       h("div", { class: "rgrid" },
         h("div", null, h("span", { class: "k" }, "FLOOR"), h("b", null, String(r.floor))),

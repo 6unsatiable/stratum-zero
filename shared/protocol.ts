@@ -21,7 +21,16 @@ export type FxKind =
   // grounded (A8): to the players in a Reality Check that dissolved a fake only; verified (A8): broadcast, pos = a REAL shared threat, value = ms it stays marked. No entity ids.
   | "grounded" | "verified"
   // settling (S12): broadcast shared floor groan, no pos. near_miss (S16): private to the player who dodged a close shared threat, no pos/id.
-  | "settling" | "near_miss";
+  | "settling" | "near_miss"
+  // S21 chalk social / S23 collapse chase. chalk_mark: broadcast scrape sound at pos. chalk_dissolve: private to the Reality Check owner, text = mark id.
+  // lamp_pop: broadcast, pos = the lamp that died, value = sequence idx. last_lamp: broadcast, text "start"|"end", value = ms. cave_arm: broadcast, pos = rubble drop point, value = ms until it falls (>= 2000).
+  | "chalk_mark" | "chalk_dissolve" | "lamp_pop" | "last_lamp" | "cave_arm";
+
+/** Chalk kinds. face: 0 = +Z, 1 = -Z, 2 = +X, 3 = -X (wall face the mark sits on). `by` is set on shared marks only; private fake marks (owner stream) omit it. */
+export type ChalkKind = "safe" | "danger" | "verified" | "question";
+export const CHALK_KINDS: readonly ChalkKind[] = ["safe", "danger", "verified", "question"];
+export interface ChalkMarkView { id: string; kind: ChalkKind; x: number; z: number; face: number; by?: string }
+export const CHALK_MAX_PER_FLOOR = 24;
 
 /** Per-viewer scare setting: 0 full, 1 soft, 2 off. Server clamps; "off" means the Occupant never arms near that player. */
 export type ScarePref = 0 | 1 | 2;
@@ -115,6 +124,7 @@ export type ClientMsg =
   | { t: "card_vote"; id: string }                   // vote for a Dread Card during the post-floor draft
   | { t: "return_hub" }                              // after run_end
   /** Room pause (run phase only): on=true freezes the whole simulation for everyone in the room, on=false asks for a resume (3-2-1 countdown, then the world continues). Any player may resume. */
+  | { t: "chalk_mark"; kind: ChalkKind; x: number; z: number; face: number } // S21: place a wall mark (server checks reach, rate, cap)
   | { t: "pause"; on: boolean }
   | { t: "ping_keepalive"; ts: number };
 
@@ -182,6 +192,7 @@ export type ServerMsg =
   /** A wall note the receiving player just read (owner only). `first` = not read earlier this run. The text lives in shared/notes.ts. */
   | { t: "note_read"; id: string; first: boolean }
   | { t: "trade_state"; open: boolean; kind?: "trader" | "bench" | "altar"; stock?: TradeLine[]; cash: number; /** why a panel closed or an action failed (toast text) */ note?: string }
+  | { t: "chalk_state"; marks: ChalkMarkView[] } // S21: FULL per-viewer list (shared marks + this viewer's private fakes); resent on change and on floor start
   | { t: "notice"; text: string }
   /** Room pause state. on=true: the world is frozen (no snapshots). `until` = ms left before the auto-resume (0 = none, solo). `left` = pauses the pauser has left on this floor. `cd` = resume countdown ms left while still frozen (absent = not resuming). on=false: simulation continues. */
   | { t: "paused"; on: boolean; by: string; byId: string; until: number; left: number; cd?: number; /** who stopped the room (present while on=true): drives the "someone stopped for you" caption; `by`/`byId` stay for older clients */ pausedBy?: { id: string; name: string } }

@@ -1,7 +1,7 @@
 {
   "name": "stratum-zero",
   "private": true,
-  "version": "0.12.3",
+  "version": "0.12.4",
   "workspaces": [
     "shared",
     "server",
@@ -26,6 +26,7 @@
     "test:e2e:parallel": "node scripts/e2e-parallel.mjs",
     "worktree": "bash scripts/worktree.sh",
     "test:e2e:perf": "node e2e/perf.mjs",
+    "test:e2e:chalk": "node e2e/chalk.mjs",
     "test:e2e:drop": "node e2e/drop.mjs",
     "test:e2e:inventory": "node e2e/inventory.mjs",
     "test:e2e:pause": "node e2e/pause.mjs",

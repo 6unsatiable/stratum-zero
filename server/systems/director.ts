@@ -231,6 +231,14 @@ export class Director {
       const frac = room.collapseMsLeft / room.collapseTotalMs;
       if (frac <= 0.1) room.soul?.radio("collapse_final"); else if (frac <= 0.25) room.soul?.radio("collapse_quarter"); else if (frac <= 0.5) room.soul?.radio("collapse_half");
     }
+    if (room.collapseTotalMs > 0 && !room.draft) { // S23 collapse chase: honest broadcast tells only
+      const squad = [...room.players.values()].filter((p) => p.state === "alive" && p.connected);
+      for (const ev of room.chase?.step(room.tick, TICK_MS, room.floor, room.collapseMsLeft / room.collapseTotalMs, squad) ?? []) {
+        if (ev.kind === "lamp_pop") room.fxAll("lamp_pop", [ev.x, 2.2, ev.z], ev.idx);
+        else if (ev.kind === "last_lamp") room.fxAll("last_lamp", undefined, ev.ms, ev.phase);
+        else room.fxAll("cave_arm", [ev.x, 0, ev.z], ev.ms);
+      }
+    }
     if (!room.enemies.hasForeman && this.spawnsAllowed && room.enemies.alive.length > 0
         && foremanDue(room.collapseTotalMs, room.collapseMsLeft, this.beat, this.huntedFrac)) {
       room.enemies.spawnForeman(room);
