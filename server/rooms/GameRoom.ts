@@ -99,6 +99,7 @@ export class GameRoom {
   dailyId: string | undefined;
   collapseTotalMs = 0;
   collapseMsLeft = 0;
+  private greedWarned = false;
   elevatorOpen = false;
   /** Dread Cards taken this run, difficulty tier, and the open draft (if any) */
   cards: string[] = [];
@@ -453,7 +454,7 @@ export class GameRoom {
       this.collapseMsLeft = Math.min(this.collapseTotalMs, Math.max(RESUME_GRACE_MS, Math.round(this.collapseTotalMs * this.resumeCollapse)));
       this.resumeCollapse = null;
     }
-    this.elevatorOpen = false; this.elevatorDirty = true; this.leaveReq = null;
+    this.elevatorOpen = false; this.elevatorDirty = true; this.leaveReq = null; this.greedWarned = false;
     this.director.reset(); this.soul.reset();
     startMutators(this); // P6
     if (this.activeFloorRule) {
@@ -1033,7 +1034,13 @@ export class GameRoom {
 
     if (this.leaveReq && this.tick >= this.leaveReq.untilTick) this.clearLeaveReq();
     if (this.draft && this.tick >= this.draft.deadlineTick) this.resolveDraft();
-    if (!this.draft) this.collapseMsLeft = Math.max(0, this.collapseMsLeft - TICK_MS); // the 20 s Dread Card draft is a breather: the timer holds
+    if (!this.draft) {
+      // P2 closing clock: from floor 6 the mine settles faster around the greediest miner (up to +50% drain)
+      let greedLevel = 0;
+      if (this.floor >= 6) for (const q of this.players.values()) if (q.state === "alive") greedLevel = Math.max(greedLevel, greedFor(carriedValue(q), this.floor).level);
+      this.collapseMsLeft = Math.max(0, this.collapseMsLeft - TICK_MS * (1 + 0.5 * greedLevel));
+      if (greedLevel >= 0.5 && !this.greedWarned) { this.greedWarned = true; this.broadcastNotice("The timbers groan under the weight you carry. The mine is closing faster."); }
+    }
     if (this.collapseMsLeft <= 0 && !this.enemies.hasForeman) this.enemies.spawnForeman(this);
     this.world.update();
     this.director.update();

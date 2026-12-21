@@ -5,6 +5,13 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.15] - 2026-12-21
+
+### Added
+- **False Exit** (`server/systems/splitReality.ts`): once the real elevator is open, a shaky miner (lucidity 40-70, Scares not Off, floor 4+) may see a private green lamp over a bricked shaft. Using it only costs lucidity and a line from Roll Call. Owner-only, once per floor.
+- **Closing clock** (`server/rooms/GameRoom.ts`): from floor 6 the collapse timer drains up to 50% faster the more loot the greediest living miner carries.
+- **Daily board** (`server/accounts/*`, `client/src/ui/modeSelect.ts`, `GET /api/daily/board`): the Daily mode shows the deepest miners on today's shared mine (names and floors only).
+
 ## [0.12.14] - 2026-12-21
 
 ### Added

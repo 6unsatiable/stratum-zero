@@ -312,6 +312,7 @@ export function extractPayout(p: Player, multiplier: number): number {
 }
 
 export function promptForItem(item: WorldItem): string {
+  if (item.label) return item.label;
   if (item.kind === "loot") return `Take ${itemName(item.itemId)} (${item.value})`;
   if (item.kind === "key" || item.kind === "fuse") return `Take ${itemName(item.itemId)}`;
   if (item.kind === "note") return "Read the note";

@@ -3,6 +3,20 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.15",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**False Exit** (server/systems/splitReality.ts): once the real elevator is open, a shaky miner (lucidity 40-70, Scares not Off, floor 4+) may see a private green lamp over a bricked shaft. Using it only costs lucidity and a line from Roll Call. Owner-only, once per floor.",
+          "**Closing clock** (server/rooms/GameRoom.ts): from floor 6 the collapse timer drains up to 50% faster the more loot the greediest living miner carries.",
+          "**Daily board** (server/accounts/*, client/src/ui/modeSelect.ts, GET /api/daily/board): the Daily mode shows the deepest miners on today's shared mine (names and floors only)."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.14",
     "date": "2026-12-21",
     "sections": [
