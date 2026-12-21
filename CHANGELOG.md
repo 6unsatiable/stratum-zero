@@ -5,7 +5,7 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## [0.12.19] - 2026-12-21
+## [0.12.20] - 2026-12-21
 
 ### Added
 - **Light model v1** (`shared/lightModel.ts`, input `lampLow`, key B): the headlamp is BRIGHT (sees far, noticed from 20% farther) or LOW (45% reach, half brightness, noticed from 20% less). No fuel meter.
@@ -20,6 +20,14 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - **Protocol** (`shared/protocol.ts`): optional `rg` on a snapshot entity (Scrivener rings) and the `ink_ring` / `shutter` fx kinds. Additive.
 - Wave 2 enemies reserve their slots under the shared enemy cap, so on the deepest floors the last classic spawn can give way to them.
+
+## [0.12.19] - 2026-12-21
+
+### Added
+- **Depth modules** (`shared/`): shaft choice, weapon mods, shortcuts, Dark Run dial, set pieces and survey log data with tests. Not wired into play yet.
+
+### Changed
+- **Lobby declutter** (`client/src/ui/lobby.ts`): rank, orders, camp wings and memorial wall moved into a closed "More" drawer.
 
 ## [0.12.18] - 2026-12-21
 

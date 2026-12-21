@@ -3,7 +3,7 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
-    "version": "0.12.19",
+    "version": "0.12.20",
     "date": "2026-12-21",
     "sections": [
       {
@@ -24,6 +24,24 @@ export const CHANGELOG: ChangelogRelease[] = [
         "items": [
           "**Protocol** (shared/protocol.ts): optional rg on a snapshot entity (Scrivener rings) and the ink_ring / shutter fx kinds. Additive.",
           "Wave 2 enemies reserve their slots under the shared enemy cap, so on the deepest floors the last classic spawn can give way to them."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.19",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Depth modules** (shared/): shaft choice, weapon mods, shortcuts, Dark Run dial, set pieces and survey log data with tests. Not wired into play yet."
+        ]
+      },
+      {
+        "title": "Changed",
+        "items": [
+          "**Lobby declutter** (client/src/ui/lobby.ts): rank, orders, camp wings and memorial wall moved into a closed \"More\" drawer."
         ]
       }
     ]
