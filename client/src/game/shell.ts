@@ -30,6 +30,8 @@ type Fx = Extract<ServerMsg, { t: "fx" }>;
 export interface ShellHost {
   /** Title/menu became visible (music hook). */
   onTitle?(): void;
+  /** true once an invite link or a resumed session is joining / in a room: the title must not cover it */
+  inSession?(): boolean;
   openModal(title: string, content: HTMLElement): void;
   closeModal(): void;
   modalOpen(): boolean;
@@ -93,7 +95,7 @@ export class Shell {
       settings: () => this.openSettings(), bestiary: () => this.openBestiary(), journal: () => this.openLogs(), achievements: () => this.openAchievements(), credits: () => this.openCredits(), changelog: () => this.openChangelog(),
     });
     this.nav = new MenuNav(() => this.menuActive(), () => this.back());
-    this.warn.onDone = () => { this.title.show(); this.host.onTitle?.(); this.focusSoon(); };
+    this.warn.onDone = () => { if (this.host.inSession?.()) return; this.title.show(); this.host.onTitle?.(); this.focusSoon(); };
     this.recap.onSpectate = () => this.recap.hide();
     this.reconnect.onLeave = () => { this.reconnect.hide(); host.leaveRoom(); };
     this.endScreen.onBack = () => { host.leaveRoom(); this.showTitle(); };

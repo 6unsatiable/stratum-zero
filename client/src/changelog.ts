@@ -33,6 +33,20 @@ export const CHANGELOG: ChangelogRelease[] = [
     "date": "2026-12-21",
     "sections": [
       {
+        "title": "Changed",
+        "items": [
+          "**Darker dark** (client/src/fx/lightTuning.ts): biome ambient lowered so the headlamp is the main light source.",
+          "**Synth dread stings** (client/src/audio/dread.ts): blackouts, flickers, tremors, whisper storms, ambushes and mini-bosses now have their own synthesized cue.",
+          "**Fair ambushes** (server/systems/enemyAI.ts, director.ts): enemies spawned by a director wave cannot land a hit until they have existed for 1.5 s."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.17",
+    "date": "2026-12-21",
+    "sections": [
+      {
         "title": "Added",
         "items": [
           "**Depth modules** (shared/): shaft choice, weapon mods, shortcuts, Dark Run dial, set pieces and survey log data with tests. Not wired into play yet."
@@ -41,7 +55,8 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Changed",
         "items": [
-          "**Lobby declutter** (client/src/ui/lobby.ts): rank, orders, camp wings and memorial wall moved into a closed \"More\" drawer."
+          "**Lobby declutter** (client/src/ui/lobby.ts): rank, orders, camp wings and memorial wall moved into a closed \"More\" drawer.",
+          "**Voice prototype** (still flagged off): press H to start voice and to mute your mic; per-player mute buttons; talking is noise enemies hear (quiet speech about 6 m, shouting about 24 m; the dead make none); offers lost because the other side had not started yet are re-sent. npm run test:e2e:voice runs two fake-mic browsers and checks sound arrival, distance falloff and mute."
         ]
       }
     ]
@@ -112,9 +127,7 @@ export const CHANGELOG: ChangelogRelease[] = [
         "items": [
           "**Horror pass: enemies obey the dark** (client/src/fx/enemyVisibility.ts, client/src/world/entityVisuals.ts): monsters now follow a distance curve. Within about 8 m they are fully clear; they fade to a near-invisible silhouette by about 18 m, and the pale rim and glow are gone by mid range. The lamp sets the ranges (upgrades push them out; a dim or off lamp pulls them in). Hallucinations use the same curve. Accessibility: localStorage sz_highvis_enemies=1 restores the readable look.",
           "**Hear before you see** (client/src/audio/enemies.ts): enemy signature sounds now carry to 36 m (was 30) and repeat faster once the enemy is beyond about 14 m.",
-          "**Lamp no longer blows out close walls** (engine/renderer.ts, game/game.ts): the beam eases off when a wall or teammate is within about 3 m ahead (decay 1.5 made them flat beige or yellow).",
-          "**Dread log** (shared/dreadLog.ts, server/systems/director.ts): the director now records blackouts, whisper storms, flickers, tremors, ambushes, mini-bosses, rest stops and the elevator relief in one structured timeline with a calm/build/release phase (director.dread), for the recap and tuning.",
-          "e2e/enemy-visibility.mjs: regression that enemy brightness falls with range (5/12/25 m) and saves screenshots.",
+          "**Lamp no longer blows out close walls** (engine/renderer.ts, game/game.ts): the beam eases off when a wall is within about 3 m ahead (decay 1.5 made close walls flat beige).",
           "Fixed a stale typecheck error in shared/meta.test.ts.",
           "**Quick-chat tip toast** (client/src/ui/screens.css): no longer overlaps the objective strip on desktop."
         ]
