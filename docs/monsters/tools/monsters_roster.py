@@ -134,6 +134,23 @@ def reach(p, m, b1, b2, b3, wrist, target, pole, H=None):
     return set_rot(p, b3, (E[0] @ E[1]).transposed() @ (H or Matrix.Identity(3)))
 
 
+def world(m, p, bone):
+    """World matrix of a posed bone, relative to rest."""
+    if bone is None:
+        return Matrix.Identity(4)
+    _, head, parent = m.bones[m.bix[bone]]
+    v = p.get(bone, (0,) * 6)
+    return (world(m, p, parent) @ Matrix.Translation(head + Vector(v[3:]) * m.S)
+            @ Euler([math.radians(x) for x in v[:3]], 'XYZ').to_matrix().to_4x4() @ Matrix.Translation(-head))
+
+
+def plant(p, m, b1, b2, b3, wrist, target, pole, H=None):
+    """reach with target, pole and H in world space: set the trunk first, then the hand stays where it is put."""
+    inv = world(m, p, m.bones[m.bix[b1]][2]).inverted()
+    R = inv.to_3x3()
+    return reach(p, m, b1, b2, b3, wrist, inv @ Vector(target), R @ Vector(pole), R @ (H or Matrix.Identity(3)))
+
+
 def tick(m, c, along, nrm, ln, w, col, bone, h=0.01, **a):
     """Pen tick / flame mark: a flat closed 4-triangle wedge lying on a surface, pointing along `along`."""
     c, n = Vector(c), Vector(nrm).normalized()
@@ -162,186 +179,207 @@ def prism(m, o, X, Y, pts, th, col, bone, **a):
 # =================================================================== A. LAMP EATER
 @monster('lamp_eater')
 def lamp_eater():
+    """Starved crawler: high arched spine, head hung low, elbows above its back. The skin is black; only the flame-shaped
+    splits in the hanging throat sac are lit, so in the dark it is a cluster of small flames with teeth over it."""
     m = Model('lamp_eater')
-    m.bone('hips', (0, -0.3, 0.6))
-    m.bone('spine', (0, -0.15, 0.75), 'hips')
-    m.bone('chest', (0, 0.1, 0.85), 'spine')
-    m.bone('neck', (0, 0.34, 1.0), 'chest')
-    m.bone('head', (0, 0.5, 1.36), 'neck')
-    m.bone('jaw', (0, 0.56, 1.3), 'head')
-    m.bone('sac', (0, 0.42, 0.6), 'chest')
-    m.bone('eye_L', (-0.07, 0.62, 1.47), 'head')
-    m.bone('eye_R', (0.07, 0.62, 1.47), 'head')
-    m.bones_m('upperarm', (0.36, 0.18, 0.88), 'chest')
-    m.bones_m('forearm', (0.5, 0.36, 0.52), 'upperarm')
-    m.bones_m('hand', (0.52, 0.5, 0.12), 'forearm')
-    m.bones_m('thigh', (0.3, -0.3, 0.6), 'hips')
-    m.bones_m('shin', (0.38, -0.28, 0.28), 'thigh')
-    m.bones_m('foot', (0.4, -0.1, 0.06), 'shin')
+    m.bone('hips', (0, -0.48, 0.58))
+    m.bone('spine', (0, -0.44, 0.92), 'hips')
+    m.bone('chest', (0, -0.16, 1.24), 'spine')
+    m.bone('neck', (0, 0.2, 1.2), 'chest')
+    m.bone('head', (0, 0.46, 1.1), 'neck')
+    m.bone('jaw', (0, 0.5, 1.05), 'head')
+    m.bone('sac', (0, 0.42, 0.98), 'neck')
+    m.bone('eye_L', (-0.085, 0.63, 1.2), 'head')
+    m.bone('eye_R', (0.085, 0.63, 1.2), 'head')
+    m.bones_m('upperarm', (0.2, 0.04, 1.24), 'chest')
+    m.bones_m('forearm', (0.53, -0.1, 1.3), 'upperarm')
+    m.bones_m('hand', (0.47, 0.46, 0.12), 'forearm')
+    m.bones_m('thigh', (0.14, -0.48, 0.56), 'hips')
+    m.bones_m('shin', (0.4, -0.16, 0.74), 'thigh')
+    m.bones_m('foot', (0.3, -0.5, 0.08), 'shin')
 
-    def bb(p):
-        return 'hips' if p.y < -0.28 else ('spine' if p.y < 0.02 else 'chest')
+    # wasted trunk: pinched waist, narrow barrel chest
+    path = [(0, -0.5, 0.5), (0, -0.52, 0.72), (0, -0.44, 0.95), (0, -0.24, 1.18), (0, 0.0, 1.24), (0, 0.18, 1.2)]
+    m.tube(path, [0.12, 0.1, 0.13, 0.19, 0.2, 0.12], INK, ['hips', 'hips', 'spine', 'chest', 'chest', 'chest'], sides=8)
+    m.tube([(0, 0.14, 1.21), (0, 0.32, 1.17), (0, 0.5, 1.12)], [0.09, 0.06, 0.06], INK, 'neck', sides=6)
+    # spine: long uneven processes, tallest over the shoulders
+    for i in range(12):
+        t = i / 11 * (len(path) - 1)
+        k = min(int(t), len(path) - 2)
+        a, b = Vector(path[k]), Vector(path[k + 1])
+        c, d = a.lerp(b, t - k), (b - a).normalized()
+        o = Vector((0, -d.z, d.y))
+        r = (0.12, 0.1, 0.13, 0.19, 0.2, 0.12)[k]
+        ln = 0.09 + 0.13 * math.sin(math.pi * min(1.0, i / 9)) + 0.025 * hrand(i, 3)
+        bn = 'hips' if k < 2 else ('spine' if k < 3 else 'chest')
+        m.spike(c + o * (r * 0.8), c + o * (r + ln) - d * 0.06, 0.036, LGREY if i % 3 else GREY, bn, sides=4)
+    # ribs standing clear of the skin, open at the front
+    for i in range(5):
+        c = Vector((0, -0.36 + 0.115 * i, 1.03 + 0.05 * i - 0.012 * i * i))
+        w = 0.17 + 0.03 * math.sin(i * 0.8)
+        for s in (-1, 1):
+            pts = [c + Vector((s * w * math.sin(a), 0.07 * a, 0.16 * math.cos(a) - 0.05 * a)) for a in (0.35, 1.0, 1.7, 2.35)]
+            m.tube(pts, [0.02, 0.022, 0.02, 0.008], GREY, 'spine' if i < 1 else 'chest', sides=3)
+    # shoulder blades cutting up through the back
+    for s in (-1, 1):
+        prism(m, (s * 0.15, -0.08, 1.3), (0, 1, 0), (s * 0.35, -0.25, 1), [(-0.13, -0.04), (0.1, -0.03), (0.0, 0.2)], 0.03, CHAR, 'chest')
 
-    # round-backed body
-    m.ell((0, -0.12, 0.72), (0.5, 0.58, 0.5), CHAR, bb, seg=12, rings=6)
-    m.ell((0, -0.24, 0.9), (0.42, 0.5, 0.36), INK, bb, seg=12, rings=5)
-    # lamp-reflector ribs over the back: hatching that reads in the dither
-    for i in range(6):
-        y = -0.5 + i * 0.15
-        k = math.sqrt(max(0.05, 1 - ((y + 0.12) / 0.6) ** 2))
-        pts = []
-        for a in range(-75, 76, 25):
-            t = math.radians(a)
-            pts.append((0.52 * k * math.sin(t), y, 0.72 + 0.46 * k * math.cos(t) * (1.08 if abs(a) < 60 else 0.9)))
-        m.tube(pts, 0.022, LGREY, bb, sides=4)
-    # swollen throat sac: the only lit part
-    sc, sr = Vector((0, 0.5, 0.55)), (0.3, 0.28, 0.38)
-    m.ell(sc, sr, CHALK, 'sac', seg=14, rings=8, glow=1.0)
-    for i in range(230):
-        d = fib(i, 230)
-        if d.y < -0.05 or d.z < -0.85:
-            continue
-        nrm = Vector((d.x / sr[0], d.y / sr[1], d.z / sr[2])).normalized()
-        tick(m, sc + Vector((d.x * sr[0], d.y * sr[1], d.z * sr[2])), (0, 0.001, 1), nrm, 0.062, 0.03, INK, 'sac')
-    # neck, tiny head, reflector mouth
-    m.tube([(0, 0.25, 0.92), (0, 0.4, 1.15), (0, 0.5, 1.33)], [0.14, 0.11, 0.09], CHAR, ['neck', 'neck', 'neck'], sides=6)
-    m.ell((0, 0.54, 1.42), (0.13, 0.14, 0.12), INK, 'head', seg=10, rings=5)
-    funnel(m, (0, 0, 1.42), 0.62, 0.86, (0.1, 0.09), (0.3, 0.2), CHAR, INK, LGREY, 'head', n=12)
+    # head: a long starved face, sockets empty but for a point of light, the jaw hanging off it
+    m.loft([((0, 0.6, 0.985), 0.058, 0.05), ((0, 0.6, 1.05), 0.07, 0.065), ((0, 0.585, 1.13), 0.108, 0.085), ((0, 0.58, 1.17), 0.098, 0.082),
+            ((0, 0.565, 1.27), 0.112, 0.105), ((0, 0.54, 1.35), 0.085, 0.09), ((0, 0.52, 1.385), 0.03, 0.035)], LGREY, 'head', sides=9, phase=math.pi / 2)
     for s, sd in ((-1, '_L'), (1, '_R')):
-        m.ell((s * 0.07, 0.63, 1.48), (0.02, 0.012, 0.02), WHITE, 'eye' + sd, seg=5, rings=3, eye=1.0)
-    m.box((0, 0.7, 1.26), (0.34, 0.26, 0.04), LGREY, 'jaw')
-    for x in (-0.12, -0.06, 0.0, 0.06, 0.12):
-        m.spike((x, 0.82, 1.28), (x, 0.84, 1.38), 0.016, CHALK, 'jaw', sides=3)
-    # limbs
+        m.ell((s * 0.05, 0.645, 1.2), (0.042, 0.036, 0.058), BLACK, 'head', seg=7, rings=4)
+        m.ell((s * 0.044, 0.68, 1.185), (0.0055, 0.005, 0.0055), WHITE, 'eye' + sd, seg=4, rings=2, eye=1.0)
+        m.tube([(s * 0.012, 0.668, 1.11), (s * 0.02, 0.664, 1.07)], 0.011, BLACK, 'head', sides=3)
+        # jaw rails and torn cheek strings
+        m.tube([(s * 0.082, 0.54, 1.06), (s * 0.07, 0.58, 0.9), (s * 0.03, 0.63, 0.815)], [0.02, 0.018, 0.018], GREY, 'jaw', sides=4)
+        m.tube([(s * 0.078, 0.575, 1.09), (s * 0.07, 0.595, 0.9)], 0.007, CHAR, 'jaw', sides=3)
+    m.tube([(-0.035, 0.63, 0.815), (0.035, 0.63, 0.815)], 0.02, GREY, 'jaw', sides=4)
+    m.ell((0, 0.545, 0.95), (0.062, 0.035, 0.12), BLACK, 'jaw', seg=7, rings=4)
+    for j in range(7):                  # few teeth, long, none alike
+        x = (j - 3) / 3
+        y = 0.655 - 0.05 * x * x
+        m.spike((0.052 * x, y, 1.0), (0.05 * x + 0.01 * hrand(j, 5), y + 0.005, 0.925 - 0.035 * hrand(j, 8)), 0.0095, CHALK, 'head')
+        if j % 3 != 1:
+            m.spike((0.045 * x, 0.635 - 0.03 * x * x, 0.825 + 0.03 * x * x), (0.05 * x, 0.65 - 0.03 * x * x, 0.885 + 0.025 * hrand(j, 6)), 0.009, CHALK, 'jaw')
+
+    # throat sac: black hide split by packed flame marks
+    prof = [(1.02, 0.06), (0.9, 0.075), (0.76, 0.11), (0.6, 0.16), (0.46, 0.165), (0.35, 0.11), (0.28, 0.02)]
+    n = 12
+    rows = [[m._V((r * math.cos(2 * math.pi * j / n), 0.44 + r * 0.9 * math.sin(2 * math.pi * j / n), z), INK, 'sac', {})
+             for j in range(n)] for z, r in prof]
+    for A, B in zip(rows, rows[1:]):
+        for j in range(n):
+            k = (j + 1) % n
+            m._F([A[j], A[k], B[k], B[j]])
+    m._F(rows[0]); m._F(list(reversed(rows[-1])))
+    for q in range(9):
+        z = 0.95 - 0.07 * q
+        k = next(i for i in range(len(prof) - 1) if prof[i][0] >= z >= prof[i + 1][0])
+        (z0, r0), (z1, r1) = prof[k], prof[k + 1]
+        r = r0 + (r1 - r0) * (z0 - z) / (z0 - z1)
+        cnt = max(5, int(2 * math.pi * r / 0.085))
+        for j in range(cnt):
+            th = 2 * math.pi * (j + 0.5 * (q % 2)) / cnt
+            if math.sin(th) < -0.35 or hrand(j * 7 + q, 11) < 0.75 - 0.12 * q:   # sparse at the throat, packed at the bottom
+                continue
+            o = Vector((math.cos(th), 0.9 * math.sin(th), 0))
+            nn = Vector((math.cos(th), math.sin(th) / 0.9, (r0 - r1) / (z0 - z1) * -1.0))
+            tick(m, Vector((0, 0.44, z)) + o * r * 0.985, (0.12 * hrand(j + q * 9, 4), 0, 1), nn,
+                 0.085 + 0.04 * hrand(j * 3 + q, 2), 0.022, CHALK, 'sac', h=0.012, glow=1.0)
+    for x in (-0.05, 0.05):             # skin strands from chin to sac
+        m.tube([(x, 0.56, 0.97), (x * 0.9, 0.5, 0.78)], 0.012, CHAR, 'sac', sides=3)
+
+    # limbs: far too long, elbows carried above the back
     for s in (-1, 1):
         sd = '_R' if s > 0 else '_L'
-        m.tube([(s * 0.34, 0.15, 0.9), (s * 0.5, 0.36, 0.52)], [0.11, 0.09], CHAR, 'upperarm' + sd, sides=6)
-        m.tube([(s * 0.5, 0.36, 0.52), (s * 0.52, 0.5, 0.12)], [0.09, 0.07], CHAR, 'forearm' + sd, sides=6)
-        m.ell((s * 0.52, 0.52, 0.09), (0.08, 0.1, 0.05), INK, 'hand' + sd, seg=6, rings=3)
-        for c in (-1, 0, 1):
-            m.spike((s * 0.52 + c * 0.04, 0.58, 0.07), (s * 0.52 + c * 0.06, 0.74, 0.02), 0.018, CHALK, 'hand' + sd, sides=3)
-        m.tube([(s * 0.28, -0.3, 0.66), (s * 0.4, -0.28, 0.28)], [0.14, 0.1], CHAR, 'thigh' + sd, sides=6)
-        m.tube([(s * 0.4, -0.28, 0.28), (s * 0.4, -0.1, 0.04)], [0.1, 0.07], CHAR, 'shin' + sd, sides=6)
-        m.box((s * 0.4, -0.02, 0.03), (0.15, 0.3, 0.06), INK, 'foot' + sd)
+        m.tube([(s * 0.16, 0.04, 1.23), (s * 0.53, -0.1, 1.3)], [0.065, 0.04], CHAR, 'upperarm' + sd, sides=5)
+        m.tube([(s * 0.53, -0.1, 1.3), (s * 0.51, 0.13, 0.82), (s * 0.47, 0.46, 0.12)], [0.045, 0.05, 0.028], CHAR, 'forearm' + sd, sides=5)
+        m.spike((s * 0.52, -0.08, 1.28), (s * 0.57, -0.24, 1.4), 0.032, LGREY, 'forearm' + sd, sides=4)
+        W = Vector((s * 0.47, 0.46, 0.11))
+        for f in range(5):              # knuckles up, tips down
+            a = (f - 2) * 0.42 - s * 0.12
+            o = Vector((math.sin(a), math.cos(a), 0))
+            ln = (0.75, 1.0, 1.1, 1.0, 0.7)[f]
+            m.tube([W, W + o * 0.13 * ln + Vector((0, 0, 0.035))], [0.021, 0.018], GREY, 'hand' + sd, sides=3)
+            m.spike(W + o * 0.125 * ln + Vector((0, 0, 0.036)), W + o * 0.29 * ln - Vector((0, 0, 0.11)), 0.02, CHALK, 'hand' + sd)
+        m.tube([(s * 0.12, -0.5, 0.56), (s * 0.4, -0.16, 0.74)], [0.085, 0.045], INK, 'thigh' + sd, sides=5)
+        m.tube([(s * 0.4, -0.16, 0.74), (s * 0.3, -0.5, 0.08)], [0.045, 0.028], CHAR, 'shin' + sd, sides=5)
+        for f in (-1, 0, 1):
+            m.spike((s * 0.3 + f * 0.02, -0.52, 0.05), (s * 0.3 + f * 0.075, -0.24, 0.0), 0.028, GREY, 'foot' + sd)
 
-    # ---------------- clips
-    def hands(p, yr=0.0, zr=0.0, yl=0.0, zl=0.0):
-        for sd, s, y, z in (('_R', 1, yr, zr), ('_L', -1, yl, zl)):
-            w = Vector((s * 0.52, 0.5, 0.12))
-            reach(p, m, 'upperarm' + sd, 'forearm' + sd, 'hand' + sd, w, w + Vector((0, y - 0.03, z + 0.01)), (s * 0.6, -1, 0.4))
+    HAND, FOOT = Vector((0.47, 0.46, 0.12)), Vector((0.3, -0.5, 0.08))
+
+    def limbs(p, hr=(0, 0, 0), hl=(0, 0, 0), fr=(0, 0, 0), fl=(0, 0, 0), Hh=None):
+        """Plant hands and feet at rest + offset (x is outward), whatever the trunk is doing."""
+        for sd, s, h, f in (('_R', 1, hr, fr), ('_L', -1, hl, fl)):
+            w = Vector((s * HAND.x, HAND.y, HAND.z))
+            plant(p, m, 'upperarm' + sd, 'forearm' + sd, 'hand' + sd, w, w + Vector((s * h[0], h[1], h[2])), (s * 0.9, -0.8, 1.2), Hh)
+            w = Vector((s * FOOT.x, FOOT.y, FOOT.z))
+            plant(p, m, 'thigh' + sd, 'shin' + sd, 'foot' + sd, w, w + Vector((s * f[0], f[1], f[2])), (s * 0.8, 1.2, 0.8))
         return p
+
+    def idle(u):  # almost still; the head ticks from side to side and one finger-hand tests the floor
+        k = flick(u, 1800, 5)
+        p = Pose().r('chest', x=1.5 * cyc(u)).r('spine', x=-1.2 * cyc(u))
+        p.r('head', y=(16 * hrand(k, 2) if k % 3 == 0 and k else 0), z=6 * hrand(k // 2, 5) if k else 0)
+        p.r('jaw', x=-4 - 4 * cyc(u, 1, 0.25)).r('sac', x=2.5 * cyc(u, 1, 0.3), y=2 * cyc(u))
+        tap = max(0.0, math.sin(math.pi * min(1.0, max(0.0, (u - 0.6) / 0.12))))
+        return limbs(p, hr=(0, 0.03 * tap, 0.07 * tap))
+
+    def walk(u):  # the trunk lurches and rolls between the arms; the face stays level and fixed on you
+        s = cyc(u)
+        p = Pose().l('hips', z=-0.05 + 0.03 * cyc(u, 2), y=0.03 * cyc(u, 2, 0.2))
+        p.r('hips', z=-6 * s, y=5 * s).r('chest', z=11 * s, y=-9 * s).r('head', z=-5 * s, y=4 * s, x=-3)
+        p.r('sac', y=9 * cyc(u, 1, 0.12), x=4 * cyc(u, 2)).r('jaw', x=-9)
+
+        def leg(ph, st, up):
+            t = (u + ph) % 1.0
+            return (0, st * (1 - 2 * t / 0.62), 0) if t < 0.62 else (0.04 * math.sin(math.pi * (t - 0.62) / 0.38), st * (-1 + 2 * sm((t - 0.62) / 0.38)), up * math.sin(math.pi * (t - 0.62) / 0.38))
+        return limbs(p, leg(0.0, 0.2, 0.2), leg(0.5, 0.2, 0.2), leg(0.55, 0.13, 0.1), leg(0.05, 0.13, 0.1))
+
+    def reared(p, e, gape):
+        """Up on its haunches with the arms hung wide: nearly two metres of it, mouth open to the sac."""
+        p.l('hips', z=0.1 * e, y=0.05 * e)
+        p.r('spine', x=17 * e).r('chest', x=17 * e).r('neck', x=-6 * e).r('head', x=-26 * e).r('jaw', x=-34 * gape)
+        p.l('neck', y=0.1 * e, z=0.03 * e).r('sac', x=-26 * e)       # sac swings back so the gape is never hidden
+        return p
+
+    def inhale(u):
+        dip, e = sm(u / 0.22) * (1 - sm((u - 0.22) / 0.2)), sm((u - 0.24) / 0.42)
+        gape = sm((u - 0.3) / 0.5)
+        p = reared(Pose().l('hips', z=-0.12 * dip), e, gape)
+        j = step(u, 1500, 15)
+        p.r('head', y=5 * hrand(j, 3) * gape, z=4 * hrand(j, 4) * gape)
+        p.l('sac', y=-0.03 * gape + 0.012 * hrand(j, 6) * gape, z=0.03 * gape)
+        H = Quaternion((1, 0, 0), math.radians(52 * e)).to_matrix()
+        return limbs(p, (0.14 * e, 0.0 * e, 0.62 * e), (0.14 * e, 0.0, 0.62 * e), Hh=H)
+
+    def lunge_(peak, reach_, gape):
+        def f(u):
+            e = lunge(u, peak)
+            g = sm(u / (peak * 0.7)) * (1 - sm((u - peak) / 0.14))
+            p = Pose().l('hips', y=reach_ * e, z=-0.08 * e)
+            p.r('spine', x=-10 * e).r('chest', x=-6 * e).r('neck', x=8 * e).r('head', x=12 * e).r('jaw', x=-gape * g)
+            h = (-0.1 * e, (reach_ + 0.32) * e, 0.55 * e)
+            return limbs(p, h, h, (0, 0.1 * e, 0), (0, 0.0, 0), Quaternion((1, 0, 0), math.radians(45 * e)).to_matrix())
+        return f
+
+    def recoil_light(u):  # folds down behind its own forearms
+        e = sm(u / 0.28)
+        p = Pose().l('hips', y=-0.16 * e, z=-0.2 * e).r('spine', x=8 * e).r('chest', x=-14 * e, z=14 * e)
+        p.r('neck', x=-10 * e).r('head', x=-18 * e, z=38 * e, y=14 * e).r('jaw', x=6 * e).r('hips', z=3 * math.sin(u * 40) * (1 - u))
+        h = (-0.34 * e, 0.12 * e, 0.98 * e)
+        return limbs(p, h, (-0.28 * e, 0.16 * e, 0.8 * e), Hh=Quaternion((1, 0, 0), math.radians(100 * e)).to_matrix())
 
     def stagger(u):
         e, d = (1 - u) ** 1.5 * sm(u / 0.15), decay_shake(u)
-        p = hands(Pose(), -0.12 * e, 0.12 * e, 0.08 * e, 0.04 * abs(d))
-        return p.r('hips', y=5 * d).r('chest', x=6 * e, y=-4 * d).r('head', x=16 * e, y=10 * d).r('jaw', x=-22 * e).l('sac', y=-0.05 * e)
+        p = Pose().l('hips', y=-0.12 * e).r('spine', x=9 * e, y=5 * d).r('chest', x=10 * e, y=6 * d)
+        p.r('head', x=14 * e, y=16 * d, z=10 * d).r('jaw', x=-34 * e).r('sac', y=16 * d, x=10 * e)
+        return limbs(p, (0.1 * e, 0.0, 0.34 * e), (0.05 * e, -0.06 * e, 0.06 * e))
 
-    def idle(u):
-        p = Pose()
-        k = flick(u, 1800, 6)
-        p.l('sac', y=0.012 * cyc(u), z=-0.015 * cyc(u))
-        p.r('chest', x=2 * cyc(u))
-        p.r('head', z=8 * hrand(k, 2), x=3 * hrand(k, 5) - 2)
-        p.r('jaw', x=-3 - 3 * cyc(u, 1, 0.25))
-        p.rm('upperarm', x=2 * cyc(u, 1, 0.2))
-        return p
+    def death(u):  # the arms give way one after the other and it goes down on its own throat
+        a, b = sm(u / 0.5), sm((u - 0.2) / 0.55)
+        p = Pose().l('hips', z=-0.34 * b, y=0.1 * b).r('spine', x=-14 * a - 8 * b, y=10 * b).r('chest', x=-14 * a, y=16 * b)
+        p.r('neck', x=-12 * b).r('head', x=26 * b, y=34 * b, z=-18 * b).r('jaw', x=-48 * b).r('sac', x=62 * a, y=-14 * b)
+        return limbs(p, (0.3 * a, 0.12 * a, 0.0), (0.42 * b, -0.42 * b, 0.0), (0.22 * b, 0.05, 0), (0.2 * b, -0.06, 0))
 
-    def walk(u):
-        p = Pose()
-        s = cyc(u)
-        for sd, k, ph in (('_R', 1, 0.0), ('_L', -1, 0.5)):
-            w = Vector((k * 0.4, -0.1, 0.06))
-            reach(p, m, 'thigh' + sd, 'shin' + sd, 'foot' + sd, w,
-                  w + Vector((0, 0.13 * k * s, 0.1 * max(0.0, cyc(u, 1, 0.25 + ph)) + 0.02)), (k * 0.3, -1, 0.3))
-        hands(p, -0.15 * s, 0.13 * max(0.0, cyc(u, 1, 0.75)), 0.15 * s, 0.13 * max(0.0, cyc(u, 1, 0.25)))
-        p.r('hips', y=3 * s); p.r('chest', y=-4 * s, x=2)
-        p.r('head', x=-4 + 3 * cyc(u, 2), z=3 * s)
-        p.r('jaw', x=-6)
-        return p
-
-    def inhale(u):  # lamp gutters: rears back, mouth gapes, sac sucks in and shivers
-        e = sm(u / 0.7)
-        p = Pose()
-        p.r('spine', x=8 * e)
-        p.r('chest', x=9 * e)
-        p.r('neck', x=12 * e)
-        p.r('head', x=10 * e)
-        p.r('jaw', x=-32 * e)
-        p.l('sac', y=-0.06 * e, z=0.03 * e)
-        p.l('sac', x=0.012 * math.sin(u * 60) * e)
-        p.rm('upperarm', x=20 * e, y=-14 * e)
-        return p
-
-    def snuff(u):  # head thrown over the lamp, mouth wide, then clamps
-        e = lunge(u, 0.55)
-        open_ = sm(u / 0.5) * (1 - sm((u - 0.55) / 0.2))
-        p = Pose()
-        p.l('hips', y=0.4 * e, z=-0.05 * e)
-        p.r('spine', x=-14 * e)
-        p.r('chest', x=-8 * e)
-        p.r('neck', x=14 * e)
-        p.r('head', x=12 * e)
-        p.r('jaw', x=-45 * open_)
-        p.rm('upperarm', x=55 * e, z=10 * e)
-        p.r('thigh_R', x=26 * e); p.r('thigh_L', x=-18 * e)
-        return p
-
-    def strike(u):
-        e = lunge(u)
-        p = Pose()
-        p.l('hips', y=0.38 * e, z=-0.04 * e)
-        p.r('spine', x=-12 * e)
-        p.r('neck', x=12 * e)
-        p.r('head', x=10 * e)
-        p.r('jaw', x=-40 * sm(u / 0.4) * (1 - sm((u - 0.45) / 0.15)))
-        p.rm('upperarm', x=60 * e)
-        p.r('thigh_R', x=24 * e); p.r('thigh_L', x=-16 * e)
-        return p
-
-    def recoil_light(u):  # shies from a bright lamp: hunches, arms over the throat, mouth shut
-        e = sm(u / 0.3) * (1 - 0.3 * sm((u - 0.6) / 0.4))
-        p = Pose()
-        p.l('hips', y=-0.22 * e)
-        p.r('spine', x=8 * e)
-        p.r('neck', x=-10 * e)
-        p.r('head', x=-28 * e, z=25 * e)
-        p.r('jaw', x=8 * e)
-        p.rm('upperarm', x=75 * e, z=20 * e)
-        p.rm('forearm', x=45 * e)
-        p.l('sac', y=-0.05 * e)
-        p.r('hips', y=5 * math.sin(u * 40) * (1 - u))
-        return p
-
-    def death(u):
-        buck = sm(u / 0.35)
-        fall = sm((u - 0.2) / 0.8)
-        p = Pose()
-        p.l('hips', z=-0.25 * buck)
-        p.rm('thigh', x=40 * buck)
-        p.rm('shin', x=-60 * buck)
-        p.r('spine', x=12 * buck)
-        p.r('head', x=25 * fall)
-        p.r('jaw', x=-30 * fall)
-        p.rm('upperarm', x=40 * fall, z=30 * fall)
-        p.r('root', y=82 * fall)
-        p.rm('upperarm', y=-20 * fall)
-        p.l('sac', y=-0.1 * fall)
-        return p
-
-    def emerge(u):
-        p = biped_emerge(u, height=1.6)
-        p.r('jaw', x=-20 * (1 - sm(u)))
-        return p
+    def emerge(u):  # hands first, then the spine, the face last
+        e = sm((u - 0.25) / 0.75)
+        p = Pose().l('hips', z=-1.45 * (1 - e)).r('chest', x=-16 * (1 - e)).r('head', x=-30 * (1 - sm((u - 0.6) / 0.4))).r('jaw', x=-26 * math.sin(math.pi * u))
+        up = sm(u / 0.3)
+        h = lambda k: (0.0, 0.0, -0.62 * (1 - up) + 0.16 * math.sin(math.pi * min(1.0, max(0.0, (u - k) / 0.2))))
+        return limbs(p, h(0.3), h(0.45), (0, 0, -1.4 * (1 - e)), (0, 0, -1.4 * (1 - e)))
 
     m.clip('idle', 1800, ground(m, idle))
     m.clip('walk', 900, ground(m, walk))
     m.clip('tell', 1500, ground(m, inhale))       # the lamp gutters for 1.5 s
-    m.clip('strike', 200, ground(m, strike))
+    m.clip('strike', 200, ground(m, lunge_(0.4, 0.42, 26)))
     m.clip('stagger', 450, ground(m, stagger))
-    m.clip('death', 900, ground(m, death, 'root'))
+    m.clip('death', 900, ground(m, death))
     m.clip('emerge', 900, emerge)
     m.clip('inhale', 1500, ground(m, inhale))
-    m.clip('snuff', 400, ground(m, snuff))
+    m.clip('snuff', 400, ground(m, lunge_(0.5, 0.5, 34)))
     m.clip('recoil_light', 600, ground(m, recoil_light))
     return m
 
@@ -791,21 +829,28 @@ def scrivener():
 # =================================================================== E. SURVEYOR
 @monster('surveyor')
 def surveyor():
-    """Straight rods at right angles only. Limbs telescope and slide; nothing but the plumb bob ever swings."""
+    """A hooded thing on three stilts, built only from straight rods at right angles and hung with rotten survey canvas.
+    Rods slide and snap in quarter turns. Only the cloth and the pale plumb bob in the hood ever swing."""
     m = Model('surveyor')
-    m.bone('hips', (0, 0, 1.15))
-    m.bone('mast', (0, 0, 1.2), 'hips')
-    m.bone('crossarm', (0, 0, 1.92), 'mast')
-    m.bone('head', (0, 0.32, 2.54), 'mast')          # the plumb line pivots here
-    m.bones_m('drop', (0.42, 0, 1.92), 'crossarm')
-    LEG = {'FR': (1, 1), 'FL': (-1, 1), 'BR': (1, -1), 'BL': (-1, -1)}
-    for k, (sx, sy) in LEG.items():
-        m.bone('thigh_' + k, (sx * 0.42, sy * 0.28, 1.15), 'hips')
-        m.bone('shin_' + k, (sx * 0.42, sy * 0.28, 0.6), 'thigh_' + k)
+    HZ = 1.3
+    m.bone('hips', (0, -0.04, HZ))
+    m.bone('mast', (0, -0.06, 1.34), 'hips')
+    m.bone('crossarm', (0, -0.06, 2.12), 'mast')
+    m.bone('hood', (0, 0.0, 2.2), 'mast')
+    m.bone('head', (0, 0.2, 2.52), 'hood')           # the plumb line pivots here
+    m.bones_m('upperarm', (0.41, -0.06, 2.12), 'crossarm')
+    m.bones_m('forearm', (0.41, -0.06, 1.62), 'upperarm')
+    m.bones_m('hand', (0.41, 0.3, 1.62), 'forearm')
+    m.bones_m('cloth', (0.3, -0.12, 2.1), 'crossarm')
+    m.bone('cloth_B', (0, -0.16, 2.1), 'crossarm')
+    LEG = {'R': (0.19, 0.07), 'L': (-0.19, 0.07), 'B': (0.0, -0.36)}
+    for k, (x, y) in LEG.items():
+        m.bone('thigh_' + k, (x, y, HZ), 'hips')
+        m.bone('shin_' + k, (x, y, 0.66), 'thigh_' + k)
     for i in range(5):
-        m.bone('rod_%d' % (i + 1), (0, 0, 1.32), 'rod_%d' % i if i else 'hips')
+        m.bone('rod_%d' % (i + 1), (0, -0.2, 1.58), 'rod_%d' % i if i else 'mast')
 
-    def rod(a, b, w, col, bone, faces, hcol=LGREY, gap=0.085):
+    def rod(a, b, w, col, bone, faces, hcol=GREY, gap=0.09):
         """Square rod a-b with slanted hatch strokes along the given faces."""
         a, b = Vector(a), Vector(b)
         c, d = (a + b) / 2, b - a
@@ -813,119 +858,181 @@ def surveyor():
         size = [w, w, w]
         size[ax] = abs(d[ax])
         m.box(c, size, col, bone)
-        n = int(d.length / gap)
+        n = max(1, int(d.length / gap))
         u = d.normalized()
         for f in faces:
             f = Vector(f)
             s = u.cross(f)
             for i in range(n):
-                tick(m, a + u * ((i + 0.5) * d.length / n) + f * w / 2, s + u * 0.9, f, w * 1.25, 0.024, hcol, bone, h=0.012)
+                tick(m, a + u * ((i + 0.5) * d.length / n) + f * w / 2, s + u * 0.9, f, w * 1.25, 0.022, hcol, bone, h=0.012)
 
     F, B = (0, 1, 0), (0, -1, 0)
-    for k, (sx, sy) in LEG.items():
-        x, y, o = sx * 0.42, sy * 0.28, (sx, 0, 0)
-        rod((x, y, 0.55), (x, y, 1.2), 0.085, CHAR, 'thigh_' + k, [(0, sy, 0), o])
-        rod((x, y, 0.03), (x, y, 0.68), 0.06, GREY, 'shin_' + k, [(0, sy, 0), o], CHALK, 0.11)
-        m.box((x, y, 0.015), (0.12, 0.12, 0.03), INK, 'shin_' + k)
-    for s in (-1, 1):
-        rod((-0.46, s * 0.28, 1.17), (0.46, s * 0.28, 1.17), 0.08, CHAR, 'hips', [(0, s, 0)])
-        rod((s * 0.42, -0.28, 1.17), (s * 0.42, 0.28, 1.17), 0.075, CHAR, 'hips', [(s, 0, 0)])
-    m.box((0, 0, 1.17), (0.8, 0.09, 0.07), CHAR, 'hips')
-    m.box((0, 0, 1.32), (0.17, 0.17, 0.24), INK, 'hips')
-    for i in range(14):                                 # levelling staff
-        z = 1.25 + i * 0.096
-        m.box((0, 0, z), (0.095, 0.095, 0.096), CHALK if i % 2 else INK, 'mast')
-    m.box((0, 0.14, 2.56), (0.07, 0.42, 0.07), CHAR, 'mast')
-    m.box((0, 0, 1.92), (0.15, 0.15, 0.13), CHAR, 'crossarm')
-    rod((-0.46, 0, 1.92), (0.46, 0, 1.92), 0.075, CHAR, 'crossarm', [F, B])
+    # stilts: no feet, just driven points
+    for k, (x, y) in LEG.items():
+        o = (1 if x > 0 else -1, 0, 0)
+        fs = [B, o] if k == 'B' else [F, o]
+        rod((x, y, 0.6), (x, y, HZ + 0.05), 0.075, CHAR, 'thigh_' + k, fs)
+        rod((x, y, 0.16), (x, y, 0.72), 0.06, CHAR, 'shin_' + k, fs, LGREY, 0.12)
+        m.spike((x, y, 0.17), (x, y, 0.0), 0.05, LGREY, 'shin_' + k, sides=4)
+        m.box((x, y, 0.66), (0.1, 0.1, 0.07), INK, 'thigh_' + k)
+    m.box((0, 0.07, HZ), (0.46, 0.07, 0.08), CHAR, 'hips')
+    m.box((0, -0.15, HZ), (0.07, 0.48, 0.08), CHAR, 'hips')
+    # mast with a few thin rungs, half lost under the canvas
+    m.box((0, -0.06, 1.72), (0.08, 0.08, 0.84), INK, 'mast')
+    for i in range(5):
+        z, w = 1.46 + 0.1 * i, 0.06 + 0.018 * i
+        m.box((0, 0.06, z), (2 * w, 0.02, 0.018), GREY, 'mast')
+        for s in (-1, 1):
+            m.box((s * w, 0.0, z), (0.018, 0.14, 0.018), CHAR, 'mast')
+    # shoulders, and arms that hang then turn a hard corner toward you
+    rod((-0.45, -0.06, 2.12), (0.45, -0.06, 2.12), 0.075, CHAR, 'crossarm', [F])
     for s, sd in ((-1, '_L'), (1, '_R')):
-        rod((s * 0.42, 0, 1.42), (s * 0.42, 0, 1.92), 0.065, GREY, 'drop' + sd, [F, B], CHALK, 0.11)
-    m.box((0, 0.32, 2.44), (0.026, 0.026, 0.2), LGREY, 'head')
-    m.ell((0, 0.32, 2.3), (0.085, 0.085, 0.07), CHALK, 'head', seg=6, rings=4)
-    m.spike((0, 0.32, 2.28), (0, 0.32, 2.04), 0.08, CHALK, 'head', sides=6)
-    for i in range(5):                                  # five nested tubes, 1.25 m each
-        w = 0.105 - 0.011 * i
-        m.box((0, 0.02 + 0.004 * i, 1.32), (w, 1.25, w), (GREY, CHAR, LGREY, CHAR, CHALK)[i], 'rod_%d' % (i + 1))
-    m.spike((0, 0.64, 1.32), (0, 0.76, 1.32), 0.05, CHALK, 'rod_5', sides=4)
+        x = s * 0.41
+        rod((x, -0.06, 1.6), (x, -0.06, 2.12), 0.065, CHAR, 'upperarm' + sd, [F, (s, 0, 0)])
+        rod((x, -0.09, 1.62), (x, 0.32, 1.62), 0.06, CHAR, 'forearm' + sd, [(s, 0, 0)])
+        m.box((x, 0.3, 1.6), (0.15, 0.06, 0.06), INK, 'hand' + sd)
+        for f in range(4):              # surveying pins for fingers, splayed, nearly to the knee joints
+            fx = x + (f - 1.5) * 0.042
+            m.spike((fx, 0.3, 1.6), (fx + (f - 1.5) * 0.055, 0.3 + 0.05 * hrand(f, s + 5), (0.98, 0.78, 0.86, 1.12)[f if s > 0 else 3 - f]), 0.0145, GREY, 'hand' + sd, sides=4)
+    # hood: a peaked cowl stooping forward over nothing; black inside
+    arch = [(-0.17, 2.12), (-0.165, 2.36), (-0.1, 2.52), (0.0, 2.6), (0.1, 2.52), (0.165, 2.36), (0.17, 2.12)]
+    for k, col, flip in ((1.0, CHAR, False), (0.93, BLACK, True)):
+        rings = []
+        for y, w, h, d in ((-0.13, 0.72, 0.93, 0.0), (0.05, 1.0, 1.0, 0.0), (0.24, 0.96, 0.99, 0.16)):
+            rings.append([m._V((x * w * k, (y + d * max(0.0, z - 2.3) / 0.3) * k, 2.12 + (z - 2.12) * h * k), col, 'hood', {}) for x, z in arch])
+        for A, B2 in zip(rings, rings[1:]):
+            for j in range(len(arch) - 1):
+                q = [A[j], A[j + 1], B2[j + 1], B2[j]]
+                m._F(q[::-1] if flip else q)
+        m._F(rings[0] if flip else rings[0][::-1])
+    rim = [(x * 0.96, 0.245 + 0.16 * max(0.0, z - 2.3) / 0.3, 2.12 + (z - 2.12) * 0.99) for x, z in arch]
+    m.tube(rim, 0.013, LGREY, 'hood', sides=3)          # worn edge: the opening has to read in the dark
+    for s in (-1, 1):
+        for x0, x1 in ((0.12, 0.2), (0.2, 0.33)):
+            m.tube([(s * x0, 0.12 - 0.1 * x0, 2.23 - 0.3 * x0), (s * x1, 0.135 - 0.2 * x1, 1.9)], 0.008, GREY, 'crossarm', sides=3)
+    # mantle: canvas dragged down over the shoulders
+    m.loft([((0, -0.05, 1.9), 0.4, 0.17), ((0, -0.05, 2.1), 0.36, 0.18), ((0, -0.03, 2.2), 0.22, 0.17), ((0, -0.02, 2.27), 0.13, 0.13)], INK, 'crossarm', sides=9)
+    # the bob: a narrow pale blade of a face, split by one sight slot
+    m.box((0, 0.17, 2.5), (0.012, 0.012, 0.09), GREY, 'head')
+    secs = [(2.47, 0.018), (2.43, 0.058), (2.35, 0.074), (2.24, 0.052), (1.92, 0.004)]
+    m.loft([((0, 0.17, z), r, r) for z, r in reversed(secs)], LGREY, 'head', sides=5, phase=math.pi / 2 + math.pi / 5)
+    m.box((0, 0.224, 2.33), (0.024, 0.03, 0.17), BLACK, 'head')
+    m.ell((0, 0.242, 2.37), (0.008, 0.005, 0.012), WHITE, 'head', seg=4, rings=2, eye=1.0, glow=1.0)
+
+    # canvas: long straight strips, split and uneven at the hem
+    def strip(x, y, w, top, bot, col, bone, side=False):
+        X = (0, 1, 0) if side else (1, 0, 0)
+        L = top - bot
+        prism(m, (x, y, top), X, (0, 0, -1), [(-w / 2, 0), (w / 2, 0), (w * 0.44, L * 0.82), (w * 0.12 * hrand(int(x * 97) + int(y * 31), 2), L), (-w * 0.46, L * 0.74)], 0.014, col, bone)
+    for i in range(7):
+        x = -0.36 + 0.12 * i
+        strip(x, -0.13 - 0.02 * (i % 2), 0.135, 2.15, 0.72 + 0.26 * abs(hrand(i, 7)) + 0.3 * abs(x), INK if i % 2 else CHAR, 'cloth_B')
+    for s, sd in ((-1, '_L'), (1, '_R')):
+        for i, (y, bot) in enumerate(((-0.08, 1.12), (0.02, 0.98))):
+            strip(s * (0.35 - 0.012 * i), y, 0.12, 2.15, bot, (CHAR, INK)[i], 'cloth' + sd, side=True)
+        strip(s * 0.29, 0.05, 0.13, 2.15, 1.16 + 0.1 * (s > 0), INK, 'cloth' + sd)
+        strip(s * 0.19, 0.035, 0.1, 2.15, 1.5, CHAR, 'cloth' + sd)
+    for s, sd in ((-1, '_L'), (1, '_R')):
+        for i, (x, y, w, bot) in enumerate(((0.2, 0.125, 0.15, 1.28), (0.3, 0.11, 0.13, 1.08), (0.105, 0.115, 0.08, 1.5))):
+            strip(s * x, y, w, 2.02, bot + 0.07 * hrand(i, s + 3), (INK, CHAR, INK)[i], 'cloth' + sd)
+        for i in range(3):              # rags off the forearm
+            strip(s * 0.41, 0.0 + 0.1 * i, 0.11, 1.64, 1.3 - 0.12 * i + 0.08 * hrand(i, s + 7), (CHAR, INK, CHAR)[i], 'forearm' + sd, side=True)
+    # five nested tubes, 1.25 m each, stowed through the chest
+    for i in range(5):
+        w = 0.1 - 0.01 * i
+        m.box((0, -0.24 + 0.004 * i, 1.58), (w, 1.25, w), (CHAR, INK, GREY, CHAR, LGREY)[i], 'rod_%d' % (i + 1))
+    m.spike((0, 0.38, 1.58), (0, 0.62, 1.58), 0.036, CHALK, 'rod_5', sides=4)
 
     def swing(p, a, b=0.0):
         return p.r('head', x=a, y=b)
 
-    def extend(p, e):  # 0..1 = 0..6 m past the body
+    def drift(p, u, k=1.0):
+        return p.r('cloth_B', x=-2.5 * k + 2 * k * cyc(u, 1, 0.2)).r('cloth_R', x=1.5 * k * cyc(u, 1, 0.4)).r('cloth_L', x=1.5 * k * cyc(u, 1, 0.7))
+
+    def extend(p, e):  # 0..1 = 0..6 m in front of the origin
         for i in range(5):
-            p.l('rod_%d' % (i + 1), y=1.06 * e)
+            p.l('rod_%d' % (i + 1), y=1.08 * e)
         return p
 
-    def clack(u, t0, d=0.08):  # hard, mechanical move with a tiny overshoot
+    def clack(u, t0, d=0.06):  # hard mechanical move, small ring at the end
         x = (u - t0) / d
-        return 0.0 if x <= 0 else (1.0 + 0.06 * math.exp(-4 * (x - 1)) * math.cos(9 * (x - 1)) - 0.06 * math.exp(-4 * (x - 1)) if x >= 1 else x)
+        return 0.0 if x <= 0 else x if x < 1 else 1.0 + 0.05 * math.exp(-3 * (x - 1)) * math.sin(7 * (x - 1))
 
-    def idle(u):
-        return swing(Pose(), 5 * cyc(u), 3 * cyc(u, 1, 0.25)).l('rod_1', y=0.015 * round(cyc(u)))
+    def idle(u):  # dead still except the face; now and then the pins of one hand click shut
+        k = flick(u, 2000, 8)
+        p = drift(swing(Pose(), 4 * cyc(u), 7 * cyc(u, 1, 0.25)), u)
+        return p.r('hand_R', x=9 * (k in (5, 7))).r('hand_L', x=9 * (k == 12))
 
-    def walk(u):  # diagonal pairs slide forward; feet lift straight up
+    def walk(u):  # stilts slide on straight tracks, one lands every third of the cycle; it jerks forward on each
         p = Pose()
-        for k in LEG:
-            ph = 0.0 if k in ('FR', 'BL') else 0.5
-            t = (u + ph) % 1.0
-            y = 0.2 - 0.4 * t / 0.6 if t < 0.6 else -0.2 + 0.4 * sm((t - 0.6) / 0.4)
-            p.l('thigh_' + k, y=y)
-            p.l('shin_' + k, z=0.16 * math.sin(math.pi * (t - 0.6) / 0.4) if t > 0.6 else 0.0)
-        return swing(p, 14 * cyc(u, 2, 0.1)).l('mast', z=-0.03 * abs(cyc(u)))
+        for i, k in enumerate(('R', 'B', 'L')):
+            t = (u + i / 3) % 1.0
+            p.l('thigh_' + k, y=0.21 * (1 - 2 * t / 0.68) if t < 0.68 else 0.21 * (-1 + 2 * sm((t - 0.68) / 0.24)))
+            p.l('shin_' + k, z=0.2 * math.sin(math.pi * min(1.0, (t - 0.68) / 0.3)) if t > 0.68 else 0.0)
+        t = (u * 3) % 1.0 if u < 1 else 0.0
+        jolt = math.exp(-5 * t) * math.sin(math.pi * min(1.0, t * 3))
+        p.l('mast', z=-0.05 * jolt).l('upperarm_R', z=0.05 * jolt).l('upperarm_L', z=0.05 * jolt)
+        p.r('hand_R', x=6 * jolt).r('hand_L', x=6 * jolt)
+        return drift(swing(p, 9 * cyc(u, 3, 0.1), 12 * cyc(u)), u, 2.6)
 
     def cocked(p, a, b, c):
-        p.r('crossarm', z=90 * a)
-        p.l('mast', z=-0.34 * b)
-        p.l('rod_1', y=-0.3 * c)
-        return p
+        """a: pins snap up to point at you. b: it stoops to eye height. c: the rod draws back."""
+        p.r('hand_R', x=90 * a).r('hand_L', x=90 * a)
+        p.l('upperarm_R', x=-0.17 * a, z=0.22 * b).l('upperarm_L', x=0.17 * a, z=0.22 * b)
+        p.l('mast', z=-0.42 * b, y=0.1 * b)
+        return p.l('rod_1', y=-0.32 * c)
 
-    def tell(u):  # clack, clack, clack: arms onto the axis, mast down, rod back
-        p = cocked(Pose(), clack(u, 0.08), clack(u, 0.32), clack(u, 0.56))
-        e = sm((u - 0.55) / 0.35)
-        return swing(p, 24 * e + 16 * math.sin(u * 18) * (1 - e) * sm(u / 0.1))
+    def tell(u):  # clack, clack, clack; then the face swings up level and stops, looking down the axis
+        p = cocked(Pose(), clack(u, 0.06), clack(u, 0.3, 0.09), clack(u, 0.56))
+        e = sm((u - 0.6) / 0.16)
+        return drift(swing(p, 26 * e + 20 * math.sin(u * 20) * (1 - e) * sm(u / 0.1)), u, 1.5 if u < 1 else 0)
 
     def thrust(hold):
         def f(u):
             out = sm(u / 0.4) * (1 - sm((u - hold) / (1 - hold)))
             rel = sm((u - hold) / (1 - hold))
-            p = cocked(Pose(), 1 - rel, 1 - rel, (1 - sm(u / 0.1)))
-            return swing(extend(p, out), 24 * (1 - rel) - 40 * out)
+            p = cocked(Pose(), 1 - rel, 1 - rel, 1 - sm(u / 0.1))
+            p.r('cloth_B', x=-26 * out).r('cloth_R', x=-16 * out).r('cloth_L', x=-16 * out)
+            return swing(extend(p, out), 26 * (1 - rel) - 45 * out)
         return f
 
-    def align(u):  # stops dead and squares itself, one leg at a time
+    def align(u):  # stops dead; the body turns a hard quarter ahead of the legs, which re-plant one by one
         p = Pose()
-        for i, k in enumerate(('FR', 'BR', 'BL', 'FL')):
-            t = (u - 0.08 - 0.2 * i) / 0.18
+        for i, k in enumerate(('R', 'B', 'L')):
+            t = (u - 0.2 - 0.18 * i) / 0.16
             if 0 < t < 1:
-                p.l('shin_' + k, z=0.18 * math.sin(math.pi * t))
-        a = clack(u, 0.1) - clack(u, 0.8)
-        p.r('crossarm', z=90 * a)
-        return swing(p, 0, 20 * math.sin(u * 12.566) * (1 - u))
+                p.l('shin_' + k, z=0.22 * math.sin(math.pi * t))
+        a = clack(u, 0.06) - clack(u, 0.8)
+        p.r('mast', z=90 * a)
+        return drift(swing(p, 0, 24 * math.sin(u * 12.566) * (1 - u)), u, 1.5 * (1 - u))
 
     def stagger(u):
         d, e = decay_shake(u), (1 - u) * sm(u / 0.15)
-        p = Pose().r('hips', y=5 * d, x=5 * e)
-        p.l('mast', z=-0.12 * abs(d)).r('crossarm', z=30 * d)
-        return swing(p, 40 * d, 25 * d)
+        p = Pose().r('hips', y=4 * d, x=5 * e).l('mast', z=-0.16 * abs(d)).r('crossarm', z=26 * d)
+        p.r('hand_R', x=40 * e).r('hand_L', x=25 * e).r('cloth_B', x=-14 * e)
+        return swing(p, 45 * d, 30 * d)
 
-    def death(u):  # every joint lets go: legs slide shut, mast telescopes and goes over
-        a, b = sm(u / 0.45), sm((u - 0.3) / 0.6)
+    def death(u):  # the stilts run up inside themselves, then the whole frame pitches onto its face
+        a, b = sm(u / 0.4), min(1.0, max(0.0, (u - 0.3) / 0.5)) ** 2
         p = Pose()
-        for i, (k, (sx, sy)) in enumerate(LEG.items()):
-            p.l('shin_' + k, z=0.5 * a)
-            p.r('thigh_' + k, y=-sx * 88 * sm((u - 0.3 - 0.05 * i) / 0.45))
-        p.r('mast', x=88 * b).r('crossarm', y=20 * b)
-        return swing(p, -60 * b).r('rod_1', z=35 * b)
+        for i, k in enumerate(LEG):
+            p.l('shin_' + k, z=0.52 * sm((u - 0.06 * i) / 0.35))
+            p.r('thigh_' + k, y=(-1 if k == 'R' else 1) * 86 * b if k != 'B' else 0, x=-86 * b if k == 'B' else 0)
+        p.l('mast', z=-0.1 * a).r('mast', x=-86 * b)
+        p.r('upperarm_R', y=-28 * b).r('upperarm_L', y=16 * b).r('forearm_R', x=80 * b).r('hand_L', x=70 * b)
+        p.r('cloth_B', x=4 * b).l('rod_1', y=-0.05 * a)
+        return swing(p, 60 * b, 20 * b)
 
-    def emerge(u):
-        e = sm(u)
+    def emerge(u):  # hood first, straight up, like a stake pushed from below
+        e = clack(u, 0.0, 0.28) * 0.36 + clack(u, 0.34, 0.2) * 0.34 + clack(u, 0.62, 0.2) * 0.3
+        if u >= 1:
+            e = 1.0
         p = Pose().l('root', z=-2.65 * (1 - e))
-        for k in LEG:
-            p.l('shin_' + k, z=0.4 * (1 - sm((u - 0.5) / 0.4)))
+        p.r('hand_R', x=150 * (1 - sm((u - 0.5) / 0.4))).r('hand_L', x=150 * (1 - sm((u - 0.5) / 0.4)))
         return swing(p, 15 * math.sin(u * 15) * (1 - u))
 
-    m.clip('idle', 1600, ground(m, idle))
-    m.clip('walk', 800, ground(m, walk))
+    m.clip('idle', 2000, ground(m, idle))
+    m.clip('walk', 900, ground(m, walk))
     m.clip('tell', 1200, ground(m, tell))
     m.clip('strike', 200, ground(m, thrust(0.5)))
     m.clip('stagger', 450, ground(m, stagger))
@@ -933,7 +1040,7 @@ def surveyor():
     m.clip('emerge', 900, emerge)
     m.clip('align', 1000, ground(m, align))
     m.clip('thrust', 600, ground(m, thrust(0.6)))
-    m.clip('plumb_swing', 1600, ground(m, lambda u: swing(Pose(), 32 * cyc(u), 10 * cyc(u, 1, 0.25))))
+    m.clip('plumb_swing', 1600, ground(m, lambda u: drift(swing(Pose(), 30 * cyc(u), 14 * cyc(u, 1, 0.25)), u)))
     return m
 
 
