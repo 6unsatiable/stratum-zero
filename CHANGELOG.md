@@ -5,20 +5,41 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## [0.12.21] - 2026-12-21
+## [0.12.24] - 2026-12-21
 
 ### Changed
 - **Cleaner title screen** (`client/src/ui/title.ts`): Play, Co-op, Settings and Help; training, bestiary, logs, achievements, credits and changelog sit behind "More".
 - **Cleaner lobby** (`client/src/ui/lobby.ts`): the main tab shows start, create/join and a one-line run setup; public lobbies, training, rank, stats and starting kit sit under "More".
 
-## [0.12.19] - 2026-12-21
+## [0.12.23] - 2026-12-21
+
+### Added
+- **Monster sounds** (`client/src/audio/`): new sounds for all 19 monsters, plus a `/soundlab.html` listening page. Model budget raised to 24 MB and the remade monster models are included.
+
+## [0.12.22] - 2026-12-21
+
+### Changed
+- **Horror map dressing** (`client/src/world/horrorDressing.ts`, `meshBuilder.ts`, `textures.ts`): more unsettling set dressing in the mine. Visual only.
+
+## [0.12.21] - 2026-12-21
+
+### Changed
+- `shared/meta.test.ts` typecheck (`ITEMS.blast_charge` possibly undefined).
+
+### Added
+- **Proximity voice chat (beta)**: turn it on in Settings > Audio (off by default, uses the microphone). H mutes your mic, a button per teammate mutes them, voices fade with distance and muffle at low lucidity, and talking is noise enemies hear (quiet speech about 6 m, shouting about 24 m; the dead make none). The server relay is now on unless `STRATUM_VOICE=0`. `npm run test:e2e:voice` checks it with two fake-mic browsers. STUN only, so some strict networks cannot connect.
+
+## [0.12.20] - 2026-12-21
+
+### Fixed
+- **Invite links** (`client/src/game/shell.ts`, `client/src/game/game.ts`): the title menu no longer covers the lobby after the photosensitivity warning.
 
 ### Changed
 - **Darker dark** (`client/src/fx/lightTuning.ts`): biome ambient lowered so the headlamp is the main light source.
 - **Synth dread stings** (`client/src/audio/dread.ts`): blackouts, flickers, tremors, whisper storms, ambushes and mini-bosses now have their own synthesized cue.
 - **Fair ambushes** (`server/systems/enemyAI.ts`, `director.ts`): enemies spawned by a director wave cannot land a hit until they have existed for 1.5 s.
 
-## [0.12.17] - 2026-12-21
+## [0.12.19] - 2026-12-21
 
 ### Added
 - **Depth modules** (`shared/`): shaft choice, weapon mods, shortcuts, Dark Run dial, set pieces and survey log data with tests. Not wired into play yet.
@@ -26,10 +47,21 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - **Lobby declutter** (`client/src/ui/lobby.ts`): rank, orders, camp wings and memorial wall moved into a closed "More" drawer.
 - **Voice prototype** (still flagged off): press H to start voice and to mute your mic; per-player mute buttons; talking is noise enemies hear (quiet speech about 6 m, shouting about 24 m; the dead make none); offers lost because the other side had not started yet are re-sent. `npm run test:e2e:voice` runs two fake-mic browsers and checks sound arrival, distance falloff and mute.
+### Added
+- **Light model v1** (`shared/lightModel.ts`, input `lampLow`, key B): the headlamp is BRIGHT (sees far, noticed from 20% farther) or LOW (45% reach, half brightness, noticed from 20% less). No fuel meter.
+- **Lamp Eater** (floor 3+, two from floor 8): lives in the dark, dims lamps within 10 m, will not enter a bright lamp cone or a flare bubble (1.2 m/s in light, 3.0 in dark). Snuff: your lamp gutters for 1.5 s, goes out for 4 s, and it bites for 18. Pierce kills it fast, fire slowly. Stand-in sprite until `monster_lamp_eater.glb` lands.
+- **Hollow Miner** (floor 4+, squads of 2+ only): wears a squad-mate's face, walks with the squad on a locked head with no footsteps, drifts toward wrong turns, counts in Roll Call. Unmask: 1.2 s slack, one strike for 26, then it flees and returns as someone else. No weapon affinity. Stand-in sprite and avatar until `monster_hollow_miner.glb` lands.
+- Journal entries, sounds and `server/test/wave1.ts` for both.
+- **Tessellate** (held back from spawning until its new model lands; `TESSELLATE_LIVE` in `shared/wave2.ts`) (`server/systems/enemyAI.ts`, `shared/wave2.ts`, `client/src/world/entityVisuals.ts`, `client/src/audio/sfx.ts`): a ring of sheet-metal plates that rests folded on the wall, wakes when a miner comes close and mirrors that one miner (advance and it backs off, retreat and it keeps pace, it drifts closer while you stand still). Inside 2.8 m, or pinned against a wall, it fans open for 1.2 s and snaps shut across a 3 m arc (30 damage). Walk at it, flank it with a second miner, or hit it hard to break the fan. Floors 4+. Blunt weapons kill it fast, piercing ones slowly.
+- **Scrivener** (same files): never chases; keeps its distance and writes an ink ring around a miner over 2 s (tell: pen scratch, lines racing inward). Inside the ring when it closes: 20 damage and 6 lucidity. Closed rings stay as slow ground (up to 6, 70 s); a flare or a steady headlamp burns them away, and killing the Scrivener erases all of them. Floors 3+. Fire kills it fast, blunt slowly.
+- **Blender models for Tessellate and Scrivener** (`client/public/models/monsters/`, `client/src/world/monsterModelPlan.ts`, `monsterAnim.ts`): the new `.glb` files load in game (nearest 6 monsters, sprites beyond 25 m). Wave 2 clip names (`folded`, `unfold`, `mirror_step_L/R`, `write_wall`, `write_floor`) are mapped; the other six roster models ship unused until their enemies are built.
+- Stand-in sprites, sounds, bestiary and journal entries for both; weapon kill-speed rows in `shared/weaponAffinity.ts`; `server/test/wave2.ts`.
+
+### Changed
+- **Protocol** (`shared/protocol.ts`): optional `rg` on a snapshot entity (Scrivener rings) and the `ink_ring` / `shutter` fx kinds. Additive.
+- Wave 2 enemies reserve their slots under the shared enemy cap, so on the deepest floors the last classic spawn can give way to them.
 
 ## [0.12.18] - 2026-12-21
-
-
 
 ### Added
 - **Dead-miner view** (`server/systems/splitReality.ts`, `shared/protocol.ts`, `client/src/world/entityVisuals.ts`, `client/src/game/shell.ts`, `server/test/deadView.ts`): a downed or dead player now sees the living players' hallucinations and fake crates, drawn pale green and flagged `unreal`. This is the one exception to the private-hallucination rule; living players still never receive them. `npm run test:leak` now also runs `deadView.ts`, which pins the exception to downed/dead viewers.

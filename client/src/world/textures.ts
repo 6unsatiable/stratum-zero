@@ -9,7 +9,7 @@ export type TexKind =
   | "coal" | "timber" | "concrete" | "rust" | "copper"
   | "floor_dirt" | "floor_mud" | "floor_concrete" | "floor_graphite" | "floor_plate"
   | "ceil_rock" | "ceil_planks" | "ceil_concrete"
-  | "crate" | "chalk" | "hatch" | "mirror" | "hazard" | "water_noise";
+  | "crate" | "gore" | "chalk" | "hatch" | "mirror" | "hazard" | "water_noise";
 
 const S = 128;
 
@@ -314,6 +314,50 @@ const gen: Record<TexKind, (rng: Rng) => HTMLCanvasElement> = {
     for (let k = 0; k < 4; k++) { rect(g, 5, 22 + k * 28, 2, 2, "rgba(135,128,112,0.75)"); rect(g, S - 7, 22 + k * 28, 2, 2, "rgba(135,128,112,0.75)"); }
     return c;
   },
+  gore(rng) {
+    // 2x2 atlas on transparent bg (64x64 cells): claw gouges, dragging handprints, drag smear, tall thin watcher
+    const [c, g] = canvas();
+    g.clearRect(0, 0, S, S);
+    g.lineCap = "round"; g.lineJoin = "round";
+    const stroke = (pts: number[], w: number, col: string) => {
+      g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(pts[0]!, pts[1]!);
+      for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i]!, pts[i + 1]!);
+      g.stroke();
+    };
+    const blob = (x: number, y: number, r: number, col: string) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); };
+    // claws: four raking furrows with a pale scraped edge
+    for (let i = 0; i < 4; i++) {
+      const x = 10 + i * 11 + rng() * 4, y = 5 + rng() * 7;
+      const pts = [x, y, x + 6 + rng() * 3, y + 9, x + 8 + rng() * 2, y + 17, x + 6 + rng() * 5, y + 27, x + 9 + rng() * 6, y + 34 + rng() * 14];
+      stroke(pts.map((v, k) => (k % 2 ? v : v + 1.6)), 2, "rgba(215,196,170,0.85)");
+      stroke(pts.slice(0, 6), 3.6, "rgba(8,4,4,0.95)"); stroke(pts.slice(4), 2.2, "rgba(8,4,4,0.95)");
+    }
+    // handprints that slide downward
+    for (const [hx, hy] of [[84, 18], [106, 30]] as const) {
+      const col = "rgba(122,14,10,0.95)";
+      blob(hx, hy + 10, 6, col);
+      for (let f = 0; f < 4; f++) stroke([hx - 5 + f * 3.4, hy + 6, hx - 8 + f * 5, hy - 6 - (f === 1 || f === 2 ? 3 : 0)], 2.4, col);
+      stroke([hx - 5, hy + 12, hx - 12, hy + 6], 2.6, col);
+      for (let f = 0; f < 3; f++) stroke([hx - 4 + f * 4, hy + 14, hx - 4 + f * 4 + rng() * 2, hy + 24 + rng() * 9], 2, "rgba(70,8,6,0.55)");
+    }
+    // drag smear: ragged dried streaks (cell is stretched along the floor)
+    for (let i = 0; i < 26; i++) {
+      const x = 20 + rng() * 24, y = 68 + rng() * 40;
+      stroke([x, y, x + rng() * 6 - 3, Math.min(125, y + 8 + rng() * 22)], 1.5 + rng() * 4, `rgba(${74 + (rng() * 46 | 0)},8,6,${0.5 + rng() * 0.45})`);
+    }
+    for (let i = 0; i < 22; i++) blob(12 + rng() * 40, 68 + rng() * 56, 0.8 + rng() * 1.8, "rgba(60,7,5,0.8)");
+    // the watcher: starved, too tall, scratched over and over
+    const ink = "rgba(4,3,4,0.9)";
+    for (let k = 0; k < 4; k++) {
+      const j = () => (rng() - 0.5) * 2.6;
+      stroke([96 + j(), 76 + j(), 95 + j(), 98 + j()], 2.6, ink); // spine
+      stroke([95 + j(), 98, 88 + j(), 112, 86 + j(), 127], 1.6, ink); stroke([95 + j(), 98, 102 + j(), 112, 103 + j(), 127], 1.6, ink);
+      stroke([96, 79, 85 + j(), 92, 80 + j(), 112, 77 + j(), 117], 1.3, ink); stroke([96, 79, 108 + j(), 93, 111 + j(), 113, 115 + j(), 118], 1.3, ink);
+      blob(96 + j(), 72 + j(), 5.5, ink);
+    }
+    blob(93.8, 71.5, 1.1, "rgba(235,232,220,1)"); blob(98.4, 71.5, 1.1, "rgba(235,232,220,1)");
+    return c;
+  },
   chalk(rng) {
     // 2x2 atlas of chalk scribbles on transparent bg (each cell 64x64)
     const [c, g] = canvas();
@@ -398,13 +442,29 @@ const gen: Record<TexKind, (rng: Rng) => HTMLCanvasElement> = {
 };
 
 /** Textures that are not tile/colour data (alpha decals) need clamp-friendly settings; all still Nearest. */
-const DECALS = new Set<TexKind>(["chalk", "hatch"]);
+const DECALS = new Set<TexKind>(["chalk", "gore", "hatch"]);
 
 const WALL_KINDS = new Set<TexKind>(["coal", "timber", "concrete", "rust", "copper"]);
 /** Bake ambient-occlusion-style darkening into wall tiles (floor/ceiling seam strongest) so lit walls show form, not a slab. */
-function edgeShade(c: HTMLCanvasElement) {
+function edgeShade(c: HTMLCanvasElement, rng: Rng) {
   const g = c.getContext("2d"); if (!g) return;
   const w = c.width, h = c.height;
+  // rot: black seep running down from the roof, and thin veins crawling up from the floor
+  g.lineCap = "round";
+  for (let i = 0; i < 7; i++) {
+    const x = rng() * w, len = 18 + rng() * 60;
+    rect(g, x, 0, 1 + (rng() * 3 | 0), len, "rgba(6,3,3,0.45)");
+    rect(g, x, len, 1, 4 + rng() * 14, "rgba(6,3,3,0.3)");
+  }
+  for (let i = 0; i < 4; i++) {
+    let x = rng() * w, y = h;
+    for (let s = 0; s < 7; s++) {
+      const nx = x + (rng() - 0.5) * 16, ny = y - 4 - rng() * 9;
+      line(g, x, y, nx, ny, 2.4 - s * 0.28, "rgba(14,3,5,0.7)");
+      if (rng() < 0.4) line(g, nx, ny, nx + (rng() - 0.5) * 22, ny - rng() * 8, 1, "rgba(14,3,5,0.55)");
+      x = nx; y = ny;
+    }
+  }
   let gr = g.createLinearGradient(0, 0, 0, h);
   gr.addColorStop(0, "rgba(0,0,0,0.38)"); gr.addColorStop(0.14, "rgba(0,0,0,0)"); gr.addColorStop(0.8, "rgba(0,0,0,0)"); gr.addColorStop(1, "rgba(0,0,0,0.5)");
   g.fillStyle = gr; g.fillRect(0, 0, w, h);
@@ -417,7 +477,7 @@ export function generateTexture(kind: TexKind, seed = 1): THREE.CanvasTexture {
   let h = seed >>> 0;
   for (let i = 0; i < kind.length; i++) h = (Math.imul(h ^ kind.charCodeAt(i), 16777619)) >>> 0;
   const c = gen[kind](mulberry32(h));
-  if (WALL_KINDS.has(kind)) edgeShade(c);
+  if (WALL_KINDS.has(kind)) edgeShade(c, mulberry32(h ^ 0x5eeb));
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.magFilter = THREE.NearestFilter;

@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 
 const rootPkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
@@ -14,6 +15,7 @@ export default defineConfig({
   build: {
     chunkSizeWarningLimit: 600,
     rollupOptions: {
+      input: { main: fileURLToPath(new URL("index.html", import.meta.url)), soundlab: fileURLToPath(new URL("soundlab.html", import.meta.url)) },
       output: {
         // Vendor chunk: three.js is cached independently of game code, so game updates don't re-download it.
         manualChunks: (id) => (id.includes("node_modules/three/") ? "three" : undefined),

@@ -262,7 +262,7 @@ export class Shell {
   onboardTick(c: { stamina: number; lucidity: number; nearestEnemy: number }) {
     if (c.nearestEnemy < 16) this.hints.trigger("ob_sight", isMobileDevice ? `Something is out there. Tap the big button to swing, back away from the light, and hold the eye button to check if it is real.` : `Something is out there. Swing with left mouse, back away from the light, and hold Right Mouse to check if it is real.`);
     if (c.stamina < 20) this.hints.trigger("ob_stamina", "Out of breath. Sprinting drains stamina and makes noise. Stop to recover.");
-    if (c.lucidity < 85) this.hints.trigger("ob_lamp", isMobileDevice ? "Your headlamp is your nerve. Tap the bulb button to toggle it. Darkness drains Lucidity." : `Your headlamp is your nerve. Press ${keyLabel(prefs.data.bindings.lamp)} to toggle it. Darkness drains Lucidity.`);
+    if (c.lucidity < 85) this.hints.trigger("ob_lamp", isMobileDevice ? "Your headlamp is your nerve. Tap the bulb button to toggle it, double-tap for Low (short sight, quieter) or Bright (see far, noticed from farther). Darkness drains Lucidity." : `Your headlamp is your nerve. Press ${keyLabel(prefs.data.bindings.lamp)} to toggle it, ${keyLabel(prefs.data.bindings.lampLow)} for Low (short sight, quieter) or Bright (see far, noticed from farther). Darkness drains Lucidity.`);
     if (c.lucidity < 60) this.hints.trigger("ob_luc", "Lucidity is slipping. Keep the lamp lit, stay near flares and teammates. Low Lucidity makes the mine lie.");
   }
   /** First Roll Call (pre-lift head count): taught by doing, once. */

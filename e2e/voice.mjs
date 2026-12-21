@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-// Proximity voice prototype (flagged): two real browser clients with fake microphones in one run. Checks the WebRTC mesh connects through the
+// Proximity voice chat (Settings toggle): two real browser clients with fake microphones in one run. Checks the WebRTC mesh connects through the
 // game-socket relay, spatial panners get positioned, the mic level reaches the server as noise, and per-player mute silences one speaker.
-process.env.STRATUM_VOICE = "1";
 import { chromium, BROWSER_ARGS, startStack, check, results, section, newPage, G, openGame, sleep, waitFor } from "./lib.mjs";
 
 const S = await startStack();
@@ -13,11 +12,18 @@ try {
   const { page: B, ctx: ctxB } = await mk();
   const sent = { A: [], B: [] };
   A.on("websocket", (ws) => ws.on("framesent", (f) => { if (String(f.payload).includes('"voice_level"')) sent.A.push(1); }));
-  await openGame(A, S.base, "?voice=1");
+  await openGame(A, S.base);
+  await A.click("#menu-settings"); await sleep(300);
+  await A.click(".set-tabs .tab:has-text('Audio')"); await sleep(200);
+  check("voice chat is off by default", (await A.locator("#s-voice").count()) === 1 && !(await A.evaluate(() => JSON.parse(localStorage.getItem("stratum-zero/prefs/v1")).voiceChat)));
+  await A.click("#s-voice");
+  check("Settings toggle turns voice chat on", await A.evaluate(() => JSON.parse(localStorage.getItem("stratum-zero/prefs/v1")).voiceChat === true));
+  await A.reload(); await openGame(A, S.base);
   await A.click("text=Create Room");
   await waitFor(A, "g.roomCode && g.lobbyPlayers.length===1", 15000, "room created");
   const code = await G(A, "g.roomCode");
-  await openGame(B, S.base, "?voice=1");
+  await B.addInitScript(() => localStorage.setItem("stratum-zero/prefs/v1", JSON.stringify({ photoAck: true, tutorialDone: true, hints: false, voiceChat: true })));
+  await openGame(B, S.base);
   await B.fill("#code-in", code);
   await B.click("text=Join Room");
   await waitFor(B, "g.roomCode && g.lobbyPlayers.length===2", 15000, "B joined");
@@ -26,10 +32,8 @@ try {
   await A.evaluate(() => document.querySelector("#start-btn")?.click());
   await Promise.all([waitFor(A, "g.mode==='run' && !!g.snap", 30000, "A run"), waitFor(B, "g.mode==='run' && !!g.snap", 30000, "B run")]);
   await sleep(600);
-  check("voice object exists behind the flag", await G(A, "!!g.voice") && await G(B, "!!g.voice"));
-  const okA = await A.evaluate(async () => { const g = window.__game; await g.audio.unlock(); return g.startVoice(); });
-  const okB = await B.evaluate(async () => { const g = window.__game; await g.audio.unlock(); return g.startVoice(); });
-  check("both clients get the (fake) microphone", okA === true && okB === true);
+  await waitFor(A, "g.voice.active", 15000, "A voice on"); await waitFor(B, "g.voice.active", 15000, "B voice on");
+  check("voice starts by itself in a room when the setting is on", (await G(A, "g.voice.active")) && (await G(B, "g.voice.active")));
   await waitFor(A, "g.voice.connectedPeers().length===1", 25000, "A hears B");
   await waitFor(B, "g.voice.connectedPeers().length===1", 25000, "B hears A");
   check("WebRTC mesh connected both ways through the relay", (await G(A, "g.voice.connectedPeers().length")) === 1 && (await G(B, "g.voice.connectedPeers().length")) === 1);
@@ -62,6 +66,14 @@ try {
   check("muting one player silences only them", (await gainOf()) === 0 && (await A.locator("#voice-panel button").innerText()).toLowerCase().includes("muted"));
   await pressMute();
   check("unmute restores", (await gainOf()) === 1);
+  // Off and on again mid-run (what the Settings toggle does): the mic is released, then the link is rebuilt.
+  const setVoice = (on) => B.evaluate((v) => window.__game.setVoiceChat(v), on);
+  await setVoice(false); await sleep(800);
+  check("turning it off stops voice and hides the panel", !(await G(B, "g.voice.active")) && (await B.locator("#voice-panel").count()) === 0 && (await G(A, "g.voice.connectedPeers().length")) === 0);
+  await setVoice(true);
+  await waitFor(A, "g.voice.connectedPeers().length===1", 25000, "A reconnects");
+  await waitFor(B, "g.voice.connectedPeers().length===1", 25000, "B reconnects");
+  check("turning it back on reconnects both ways", (await G(A, "g.voice.connectedPeers().length")) === 1 && (await G(B, "g.voice.connectedPeers().length")) === 1);
   check("no console errors", A.errs.length === 0 && B.errs.length === 0, [...A.errs, ...B.errs].join(" | ").slice(0, 300));
   await ctxA.close(); await ctxB.close();
 } catch (e) { check("voice scenario crashed", false, e.stack || String(e)); }
