@@ -16,6 +16,10 @@ declare -A S=(
  [mimic]="ceiling:1:20:2.5 drop:1:20:2.5>0 spider_idle:1:20 idle:1:20 walk:3:35 tell:1:10 strike:1:10 stagger:1:20 death:1:30"
  [grinning_man]="peek:1:15 idle:1:15 walk:2:35 run:3:35 tell:1:10 strike:1:10 stagger:1:20 death:1:30"
  [spiral_hound]="emerge:1:15 idle:1:20 walk:2:50 run:4:50 howl:1:20 tell:2:20 strike:1:20 stagger:1:20 death:1:40"
+ [shadow_tall]="emerge:1:15 idle:1:15 walk:2:35 peek:1:10 tell:1:10 strike:1:10 stagger:1:20 retreat:1:15 death:1:30"
+ [eye_cluster]="emerge:1:0 idle:2:0 idle:1:30 death:1:0"
+ [foreman]="idle:1:15 chain:1:20 walk:2:35 run:3:35 roar:1:10 tell:1:10 strike:1:10 stagger:1:20"
+ [occupant]="folded:2:15 jolt:1:10 retreat:1:10 emerge:1:15 idle:1:15 stagger:1:20"
  [alpha_spiral]="emerge:1:15 idle:1:20 walk:2:50 run:4:50 howl:1:20 tell:2:20 strike:1:20 stagger:1:20 death:1:40"
 )
 if [ "$1" = --one ]; then
@@ -23,4 +27,4 @@ if [ "$1" = --one ]; then
   exit
 fi
 [ $# -gt 0 ] || set -- "${!S[@]}"
-printf '%s\n' "$@" | xargs -P 4 -I{} bash "$self" --one {}
+printf '%s\n' "$@" | xargs -P 2 -I{} bash "$self" --one {}
