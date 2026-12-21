@@ -1,0 +1,20 @@
+#!/bin/bash
+# Moving preview of every new enemy: each clip at real speed, one after the other. Usage: render_motion.sh [id ...]
+self=$(realpath "$0"); cd "$(dirname "$self")/.."
+B="/c/Program Files/Blender Foundation/Blender 5.3/blender.exe"
+declare -A S=(
+ [lamp_eater]="emerge:1:15 idle:1:15 walk:3:35 tell:1:10 strike:1:10 snuff:1:35 recoil_light:1:20 stagger:1:20 death:1:30"
+ [hollow_miner]="emerge:1:15 idle:1:20 walk_with:2:35 unmask:1:10 walk:3:30 strike:1:20 stagger:1:20 death:1:30"
+ [tessellate]="folded:1:20 unfold:1:20 idle:1:20 walk:3:35 mirror_step_L:1:0 mirror_step_R:1:0 tell:1:15 strike:1:20 stagger:1:20 death:1:30"
+ [scrivener]="emerge:1:15 idle:1:20 walk:2:35 write_wall:1:150 tell:1:20 strike:1:20 flinch_light:1:20 stagger:1:20 death:1:30"
+ [surveyor]="emerge:1:15 idle:1:15 walk:3:35 align:1:20 tell:1:10 strike:1:10 thrust:1:35 plumb_swing:1:10 stagger:1:20 death:1:35"
+ [tick_heap]="emerge:1:15 idle:1:20 walk:3:35 seethe:1:20 tell:1:20 strike:1:20 leap:1:40 latched:2:20:1.2 stagger:1:20 death:1:20"
+ [weight]="ceiling_sag:1:20:2.5 tell:1:20:2.5 drop:1:20:2.5>0 pin:1:20 roll_off:1:20 idle:1:20 walk:2:35 strike:1:20 stagger:1:20 death:1:20"
+ [shadowcaster]="emerge:1:15 idle:1:20 walk:2:35 project:1:20 tell:1:20 strike:1:20 rush:1:35 stagger:1:20 lens_break:1:20 death:1:30"
+)
+if [ "$1" = --one ]; then
+  "$B" -b --factory-startup -P tools/turntable.py -- out/models/monster_$2.glb out/motion --motion ${S[$2]} 2>&1 | grep -E "turntable\]|Error|line "
+  exit
+fi
+[ $# -gt 0 ] || set -- "${!S[@]}"
+printf '%s\n' "$@" | xargs -P 4 -I{} bash "$self" --one {}
