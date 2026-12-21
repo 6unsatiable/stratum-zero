@@ -2263,7 +2263,7 @@ export class EnemyManager {
 
   private tickBleed(room: GameRoom, dt: number): void {
     for (const p of this.alive) {
-      if (p.bleedDotMs <= 0) continue;
+      if (p.state !== "alive" || p.bleedDotMs <= 0) continue; // `alive` was listed before this tick's hits
       p.bleedDotMs = Math.max(0, p.bleedDotMs - dt * 1000);
       p.bleedAcc += dt;
       if (p.bleedAcc < 1) continue;
