@@ -28,6 +28,7 @@ export class WsClient {
   rtt = 0;
   /** last notice received before a close (rejection reason: "Room is full", ...) */
   lastNotice = "";
+  private lastNoticeAt = 0;
   onMessage: Listener = () => {};
   onStatus: (s: NetStatus, info?: string) => void = () => {};
 
@@ -146,7 +147,7 @@ export class WsClient {
         this.params = this.params ? { ...this.params, roomCode: m.roomCode } : this.params;
         this.saveSession(m.roomCode);
         this.setStatus("open");
-      } else if (m.t === "notice") this.lastNotice = m.text;
+      } else if (m.t === "notice") { this.lastNotice = m.text; this.lastNoticeAt = Date.now(); }
       this.onMessage(m);
     };
     ws.onclose = (ev) => {
@@ -156,7 +157,9 @@ export class WsClient {
       // 1008/1013: server rejected us (room full, run in progress, rate limit): do not hammer it.
       if (ev.code === 1008 || ev.code === 1013 || this.suppressRetry) {
         this.wantOpen = false; clearSession();
-        this.setStatus("lost", this.lastNotice || ev.reason || "Connection refused");
+        // a rejection sends its notice right before closing; an older notice is just in-game chatter ("Event room spotted")
+        const why = Date.now() - this.lastNoticeAt < 3000 ? this.lastNotice : "";
+        this.setStatus("lost", why || ev.reason || "Connection refused");
         return;
       }
       this.scheduleRetry();
