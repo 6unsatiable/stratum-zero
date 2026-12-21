@@ -397,6 +397,18 @@ export function enemyVoice(a: AudioEngine, kindE: EnemyId | string, kind: EnemyV
       for (let i = 0; i < n; i++) { const f = rr(2600, 6200); a.burst(st, rr(0.03, 0.09), o, { f0: f, f1: f * rr(0.6, 1.5), q: 9, gain: rr(0.15, 0.4), attack: 0.004 }); st += alert ? rr(0.035, 0.08) : rr(0.12, 0.3); }
       if (alert) a.tone(rr(1900, 2400), "sine", t, 0.9, 0.04, o, 3400, 0.4);
       break; }
+    case "lamp_eater": { // a carbide lamp hiss played backwards: a swell that ends in a hard cut; the tell is a wet inhale. Carries (about 25 m).
+      const d = alert ? 1.5 : 1.1, hf = a.out({ pos, rev: 0.5, gain: alert ? 1.2 : 0.9 });
+      a.burst(t, d, hf, { type: "highpass", f0: 2600, f1: 5200, q: 0.8, gain: 0.5, attack: d * 0.92 }); // reversed envelope: slow attack, instant stop
+      a.tone(rr(240, 300), "sine", t, d, 0.12, hf, 120);
+      if (alert) { a.burst(t, d, o, { f0: 700, f1: 380, q: 3, gain: 0.35, attack: d * 0.8 }); a.tone(rr(70, 90), "sine", t + d * 0.7, 0.5, 0.3, o, 50); } // wet inhale into a low gulp
+      break; }
+    case "hollow_miner": { // silent while disguised (the silence is the tell); the unmask is a slack creak, the strike a heavy thud
+      if (kind === "idle") break;
+      if (atk) { a.tone(rr(52, 62), "sine", t, 0.45, 0.8, o, 36); a.burst(t, 0.12, o, { f0: 220, f1: 90, q: 1, gain: 0.5, attack: 0.002 }); break; }
+      a.tone(rr(150, 190), "sawtooth", t, 1.1, 0.12, bp(a, o, 300, 5, "lowpass"), 70, 0.7);
+      for (let i = 0; i < 4; i++) a.burst(t + i * 0.28, 0.05, o, { f0: rr(900, 1700), q: 6, gain: 0.2, attack: 0.002 });
+      break; }
     case "foreman": { // chain drag
       const n = 11; let st = t; const dr = bp(a, o, 600, 0.8, "lowpass");
       a.burst(t, n * 0.17, dr, { type: "bandpass", f0: 300, f1: 900, q: 0.9, gain: 0.35, attack: 0.3 }); // scrape of the drag

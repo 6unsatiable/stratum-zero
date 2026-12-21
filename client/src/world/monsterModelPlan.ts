@@ -7,7 +7,7 @@ import type { AnimKind } from "./monsterAnim";
  */
 
 export type ModelId = EnemyId | "matron_static" | "alpha_spiral";
-export const MODEL_IDS: readonly ModelId[] = ["static_husk", "matron_static", "mimic", "grinning_man", "spiral_hound", "alpha_spiral", "shadow_tall", "eye_cluster", "whisperer", "foreman", "occupant"];
+export const MODEL_IDS: readonly ModelId[] = ["static_husk", "matron_static", "mimic", "grinning_man", "spiral_hound", "alpha_spiral", "shadow_tall", "eye_cluster", "whisperer", "foreman", "occupant", "lamp_eater", "hollow_miner"];
 
 /** Max skinned meshes alive at once (the brief: nearest ~6; a skinned mesh is 1 draw call, so this is also the draw-call budget for monsters). */
 export const MAX_MODELS = 6;

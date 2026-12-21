@@ -3,7 +3,7 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
-    "version": "0.12.14",
+    "version": "0.12.15",
     "date": "2026-12-21",
     "sections": [
       {
@@ -18,8 +18,28 @@ export const CHANGELOG: ChangelogRelease[] = [
         "title": "Changed",
         "items": [
           "**Protocol** (shared/protocol.ts): optional rg on a snapshot entity (Scrivener rings) and the ink_ring / shutter fx kinds. Additive.",
-          "Wave 2 enemies reserve their slots under the shared enemy cap, so on the deepest floors the last classic spawn can give way to them.",
-          "shared/meta.test.ts typecheck fix; bestiary check now expects the wave 2 entries."
+          "Wave 2 enemies reserve their slots under the shared enemy cap, so on the deepest floors the last classic spawn can give way to them."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.14",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Light model v1** (shared/lightModel.ts, input lampLow, key B): the headlamp is BRIGHT (sees far, noticed from 20% farther) or LOW (45% reach, half brightness, noticed from 20% less). No fuel meter.",
+          "**Lamp Eater** (floor 3+, two from floor 8): lives in the dark, dims lamps within 10 m, will not enter a bright lamp cone or a flare bubble (1.2 m/s in light, 3.0 in dark). Snuff: your lamp gutters for 1.5 s, goes out for 4 s, and it bites for 18. Pierce kills it fast, fire slowly. Stand-in sprite until monster_lamp_eater.glb lands.",
+          "**Hollow Miner** (floor 4+, squads of 2+ only): wears a squad-mate's face, walks with the squad on a locked head with no footsteps, drifts toward wrong turns, counts in Roll Call. Unmask: 1.2 s slack, one strike for 26, then it flees and returns as someone else. No weapon affinity. Stand-in sprite and avatar until monster_hollow_miner.glb lands.",
+          "Journal entries, sounds and server/test/wave1.ts for both."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "shared/meta.test.ts typecheck (ITEMS.blast_charge possibly undefined)."
         ]
       }
     ]

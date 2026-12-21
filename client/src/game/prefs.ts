@@ -5,7 +5,7 @@
  */
 
 import { DEFAULT_PAD_MAP, sanitizePadMap, type PadAction, type PadPreset } from "./padProfile";
-export type ActionId = "forward" | "back" | "left" | "right" | "sprint" | "crouch" | "lamp" | "interact" | "use" | "ping" | "chat" | "scoreboard" | "slot1" | "slot2" | "slot3" | "slot4" | "drop";
+export type ActionId = "forward" | "back" | "left" | "right" | "sprint" | "crouch" | "lamp" | "lampLow" | "interact" | "use" | "ping" | "chat" | "scoreboard" | "slot1" | "slot2" | "slot3" | "slot4" | "drop";
 export type ColorMode = "off" | "deuteranopia" | "protanopia" | "tritanopia" | "mono";
 /** Scares: 0 full, 1 soft, 2 off. Mirrors shared `ScarePref`; the server applies it per player (`prefs` message + `join.scare`). */
 export type ScareLevel = 0 | 1 | 2;
@@ -22,14 +22,14 @@ export type CaptionMode = "off" | "hallucinations" | "all";
 
 export const ACTIONS: Array<{ id: ActionId; label: string }> = [
   { id: "forward", label: "Move forward" }, { id: "back", label: "Move back" }, { id: "left", label: "Strafe left" }, { id: "right", label: "Strafe right" },
-  { id: "sprint", label: "Sprint" }, { id: "crouch", label: "Crouch" }, { id: "lamp", label: "Headlamp" }, { id: "interact", label: "Interact / loot / revive" },
+  { id: "sprint", label: "Sprint" }, { id: "crouch", label: "Crouch" }, { id: "lamp", label: "Headlamp" }, { id: "lampLow", label: "Lamp low / bright" }, { id: "interact", label: "Interact / loot / revive" },
   { id: "use", label: "Use item" }, { id: "ping", label: "Ping" }, { id: "chat", label: "Quick-chat wheel (hold)" }, { id: "scoreboard", label: "Squad scoreboard (hold)" },
   { id: "slot1", label: "Hotbar 1" }, { id: "slot2", label: "Hotbar 2" }, { id: "slot3", label: "Hotbar 3" }, { id: "slot4", label: "Hotbar 4" },
   { id: "drop", label: "Drop item (Shift = pack)" },
 ];
 
 export const DEFAULT_BINDINGS: Record<ActionId, string> = {
-  forward: "KeyW", back: "KeyS", left: "KeyA", right: "KeyD", sprint: "ShiftLeft", crouch: "KeyC", lamp: "KeyF", interact: "KeyE", use: "KeyQ", ping: "KeyV",
+  forward: "KeyW", back: "KeyS", left: "KeyA", right: "KeyD", sprint: "ShiftLeft", crouch: "KeyC", lamp: "KeyF", lampLow: "KeyB", interact: "KeyE", use: "KeyQ", ping: "KeyV",
   chat: "KeyG", scoreboard: "Tab", slot1: "Digit1", slot2: "Digit2", slot3: "Digit3", slot4: "Digit4", drop: "KeyZ",
 };
 

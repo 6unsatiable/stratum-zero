@@ -57,6 +57,8 @@ const SPECS: Record<EnemyId, Spec> = {
   spiral_hound: { w: 1.8, h: 1.2, cw: 128, ch: 128, frames: 6, fps: 8, jitter: 0.05 },
   foreman: { w: 1.9, h: 3.4, cw: 128, ch: 256, frames: 5, fps: 4, jitter: 0.025 },
   occupant: { w: 1.5, h: 2.6, cw: 128, ch: 256, frames: 5, fps: 9, jitter: 0.06 },
+  lamp_eater: { w: 1.2, h: 1.6, cw: 128, ch: 128, frames: 6, fps: 6, jitter: 0.03 },
+  hollow_miner: { w: 0.8, h: 1.8, cw: 128, ch: 256, frames: 4, fps: 4, jitter: 0.004 },
   tessellate: { w: 1.8, h: 2.2, cw: 144, ch: 176, frames: 6, fps: 6, jitter: 0.02 },
   scrivener: { w: 0.9, h: 1.5, cw: 96, ch: 160, frames: 6, fps: 5, jitter: 0.025 },
 };
@@ -182,6 +184,34 @@ function drawGrinner(g: G, f: number, base: Rng, j: Rng) {
   jl(g, [[fx - 30, fy + 3], [fx + 30, fy + 3]], 1.2, INK, j, 0.8);
 }
 
+/** Lamp Eater stand-in sprite (final: monster_lamp_eater.glb): squat, round-backed, tiny head, a reflector mouth and a throat sac packed with small flame marks. The sac is the only light. */
+function drawLampEater(g: G, f: number, base: Rng, j: Rng) {
+  const br = Math.sin(f * 1.1) * 2;
+  g.fillStyle = INK; g.beginPath(); ellipsePath(g, 64, 74 + br, 44, 36); g.fill(); // round back
+  for (const s of [-1, 1]) { jl(g, [[64 + s * 26, 98], [64 + s * 34, 112], [64 + s * (36 + (f % 2) * 3), 124]], 5, INK, j, 1.2); jl(g, [[64 + s * 12, 104], [64 + s * 14, 116], [64 + s * 16, 126]], 5, INK, j, 1.2); }
+  g.beginPath(); ellipsePath(g, 64, 38 + br, 11, 10); g.fill(); // tiny head
+  g.fillStyle = CHAR; g.beginPath(); g.moveTo(52, 44 + br); g.lineTo(76, 44 + br); g.lineTo(86, 62 + br); g.lineTo(42, 62 + br); g.closePath(); g.fill(); // reflector mouth
+  jl(g, [[44, 61 + br], [84, 61 + br]], 1.4, LGREY, j, 0.6);
+  // swallowed-light sac: the one lit part, packed edge to edge with repeated flame marks
+  g.fillStyle = CHALK; g.beginPath(); ellipsePath(g, 64, 82 + br, 22, 17); g.fill();
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 7; c++) {
+    const x = 47 + c * 5 + (r % 2) * 2.5, y = 72 + r * 7 + br;
+    jl(g, [[x, y + 3.2], [x - 1.4, y], [x, y - 3.2], [x + 1.4, y]], 0.9, INK, j, 0.3);
+  }
+  void base;
+}
+
+/** Hollow Miner, unmasked stand-in sprite (final: monster_hollow_miner.glb): a plain, rigid, frontal figure. Straight lines only. */
+function drawHollowMiner(g: G, f: number, base: Rng, j: Rng) {
+  g.fillStyle = INK; g.fillRect(50, 62, 28, 90); // torso
+  g.fillRect(53, 150, 9, 96); g.fillRect(66, 150, 9, 96); // legs
+  g.fillRect(36, 64, 10, 84); g.fillRect(82, 64, 10, 84); // arms hang straight
+  g.fillRect(56, 26, 16, 22); // head, never turned
+  g.fillStyle = CHALK; g.fillRect(58, 34, 12, 3); g.fillRect(63, 34, 2, 10); // a flat chalk cross where a face would be
+  for (let i = 0; i < 6; i++) jl(g, [[52, 70 + i * 13], [76, 70 + i * 13]], 1, GREY, j, 0.2); // hatching
+  void f; void base;
+}
+
 function drawHound(g: G, f: number, base: Rng, j: Rng) {
   const wob = Math.sin(f * 1.7) * 3;
   for (const s of [-1, 1]) for (let k = 0; k < 2; k++) { // legs
@@ -289,7 +319,7 @@ function drawMarks(g: G, f: number, base: Rng, j: Rng) {
 const DRAW: Record<EnemyId, (g: G, f: number, base: Rng, j: Rng) => void> = {
   shadow_tall: drawShadowTall, eye_cluster: drawEyeCluster, static_husk: drawHusk, mimic: drawSpider,
   whisperer: drawMarks, grinning_man: drawGrinner, spiral_hound: drawHound, foreman: drawForeman,
-  occupant: drawOccupant, tessellate: drawTessellate, scrivener: drawScrivener,
+  occupant: drawOccupant, lamp_eater: drawLampEater, hollow_miner: drawHollowMiner, tessellate: drawTessellate, scrivener: drawScrivener,
 };
 
 /** Draw one frame of an archetype's ink sketch onto a fresh canvas (journal / bestiary UI reuses the in-game art). */
@@ -711,8 +741,9 @@ export class EntityRenderer {
       seen.add(e.id);
       let v = this.ents.get(e.id);
       const spec = SPECS[e.archetype];
-      const broken = e.archetype === "mimic" && !!e.anim && /spider|broken|reveal|unmask/.test(e.anim);
-      if (v && ((v.kind === "avatar" && broken) || (v.kind === "sprite" && v.arch === "mimic" && !broken) || (v.kind === "sprite" && v.arch !== e.archetype))) { this.removeEntity(e.id, false); v = undefined; }
+      const disg = e.archetype === "mimic" || e.archetype === "hollow_miner";
+      const broken = disg && (e.archetype === "hollow_miner" ? !e.disguise : !!e.anim && /spider|broken|reveal|unmask/.test(e.anim));
+      if (v && ((v.kind === "avatar" && broken) || (v.kind === "sprite" && (v.arch === "mimic" || v.arch === "hollow_miner") && !broken) || (v.kind === "sprite" && v.arch !== e.archetype))) { this.removeEntity(e.id, false); v = undefined; }
       if (!v) v = this.spawn(e, broken);
       v.lastPos = [e.pos[0], e.pos[1], e.pos[2]];
       const age = this.t - v.born;
@@ -728,7 +759,7 @@ export class EntityRenderer {
         const cfg = this.players.get(cfgKey) ?? DEFAULT_CFG;
         if (v.cfgKey !== cfgKey + JSON.stringify(cfg)) { v.avatar.dispose(); const a = new Avatar(cfg, { beam: true }); a.stepFps = 6; a.neckOffset = 0.24; this.group.add(a.group); v.avatar = a; v.cfgKey = cfgKey + JSON.stringify(cfg); }
         const step = Math.floor(this.t * 6);
-        if (step !== v.jit) { v.jit = step; v.avatar.neckOffset = 0.16 + Math.random() * 0.2; }
+        if (step !== v.jit) { v.jit = step; v.avatar.neckOffset = e.archetype === "hollow_miner" ? 0.24 : 0.16 + Math.random() * 0.2; } // the Hollow Miner never turns its head
         v.avatar.update(dt, { pos: e.pos, yaw: e.yaw, pitch: 0.05, headlamp: true, crouch: false, state: "alive", distortion: 0 });
         v.avatar.group.scale.setScalar(Math.min(1, age * 5));
         this.addShadow(e.pos[0], e.pos[1], e.pos[2], 0.42 * Math.min(1, age * 5), 1);
@@ -758,7 +789,7 @@ export class EntityRenderer {
     if (e.archetype === "whisperer") {
       const group = new THREE.Group(); this.group.add(group);
       v = { kind: "whisper", group, marks: [], spawn: 0, lastPos: pos, scope: e.scope ?? "private", born: this.t };
-    } else if (e.archetype === "mimic" && !broken) {
+    } else if ((e.archetype === "mimic" || e.archetype === "hollow_miner") && !broken) {
       const cfg = this.players.get(e.disguise ?? "") ?? DEFAULT_CFG;
       const avatar = new Avatar(cfg); avatar.stepFps = 6; avatar.neckOffset = 0.24; this.group.add(avatar.group);
       v = { kind: "avatar", avatar, cfgKey: (e.disguise ?? "") + JSON.stringify(cfg), born: this.t, lastPos: pos, jit: 0, scope: e.scope ?? "shared" };

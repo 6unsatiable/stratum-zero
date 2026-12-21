@@ -101,7 +101,7 @@ export type ClientMsg =
   | { t: "buy_upgrade"; id: string }                 // server-validated purchase (hub phase)
   | { t: "set_character"; character: CharacterConfig }
   | { t: "journal_sync"; journal: JournalData }       // account players: client-side journal progress (logs, c_* achievements) to persist
-  | { t: "input"; seq: number; dt: number; move: [number, number]; yaw: number; pitch: number; headlamp: boolean; crouch: boolean; sprint: boolean }
+  | { t: "input"; seq: number; dt: number; move: [number, number]; yaw: number; pitch: number; headlamp: boolean; crouch: boolean; sprint: boolean; /** light model v1: lamp on LOW (short sight, quiet) */ lampLow?: boolean }
   | { t: "action"; kind: ActionKind; slot: number; dir: [number, number, number]; targetId?: string }
   | { t: "hotbar"; slot: number }
   /** Per-player settings the server must know (rate limited ~2/s). scare: 0 full, 1 soft, 2 off. */
@@ -157,6 +157,8 @@ export type ServerMsg =
         blurMs?: number; // rx_pills blur
         noise?: number; // 0..1 how loud you currently are (HUD ear meter)
         lamp?: number; // 0..1 headlamp battery
+        /** 0..1 how far something is eating your light (Lamp Eater); omitted when 0 */ lampDim?: number;
+        /** 1 = your lamp is snuffed out right now (forced off client-side); omitted otherwise */ lampOut?: 1;
         /** SOUL B4: owner-only edge indicator (omitted when steady; never sent in players[]). */
         edge?: "steady" | "edge";
       };

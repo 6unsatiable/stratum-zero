@@ -215,6 +215,8 @@ export class Game {
   private shakeT = 0; private rollSm = 0; private heartT = 0; private fovSprint = 0;
   private roarT = 0;
   private flickerT = 6;
+  /** Lamp Eater snuff: server says the lamp is out */
+  private lampOut = false;
   private dustT = 0;
   private watchUntil = 0;
   /** the campaign bottom (floor 12): the elevator offers no PUSH there */
@@ -1310,7 +1312,7 @@ export class Game {
       while (this.acc >= STEP && n++ < 5) {
         this.acc -= STEP;
         this.prevSim = [pred.x, pred.z];
-        const pkt = pred.apply({ move, yaw: this.yaw, pitch: this.pitch, headlamp: s.headlamp, crouch, sprint }, STEP);
+        const pkt = pred.apply({ move, yaw: this.yaw, pitch: this.pitch, headlamp: s.headlamp && !this.lampOut, crouch, sprint, lampLow: s.lampLow }, STEP);
         this.send(pkt);
       }
       if (this.acc > STEP) this.acc = 0;
@@ -1354,7 +1356,10 @@ export class Game {
     this.renderer.setBreathing(snap?.hudOverride?.breathingWallIntensity ?? 0);
     const blurring = (self?.blurMs ?? 0) > 0;
     this.renderer.setBlur(blurring ? 1 : 0); document.body.classList.toggle("room-paused", !!this.roomPause); this.audio.setMuffle(blurring || this.roomPause ? 1 : 0); // a paused room low-passes the music and ambience
-    this.renderer.lamp.setOn(s.headlamp && state !== "dead");
+    this.lampOut = self?.lampOut === 1;
+    this.renderer.lamp.setOn(s.headlamp && state !== "dead" && !this.lampOut);
+    this.renderer.lamp.setLow(s.lampLow);
+    this.renderer.lamp.eaten = self?.lampDim ?? 0;
     this.renderer.lamp.setCold(luc < 25 ? (25 - luc) / 25 * 0.8 : 0);
     this.flickerT -= dt;
     if (this.flickerT <= 0) { this.flickerT = 3 + Math.random() * 7; if (luc < 35 || (snap?.collapse ?? 1) <= 0.0) this.renderer.lamp.flicker(0.25 + Math.random() * 0.4); }

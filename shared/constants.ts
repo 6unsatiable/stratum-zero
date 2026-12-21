@@ -40,6 +40,10 @@ export const ENEMY_STATS = {
   /** Wave 2 (spec values from REFINEMENT_PLAN_v3). Tessellate matches its target up to speed; Scrivener never chases. */
   tessellate: { hp: 120, dmg: 30, speed: 3.2 },
   scrivener: { hp: 60, dmg: 20, speed: 1.4 },
+  /** speed is the DARK speed; in light it drops to 1.2 (LAMP_EATER.lightSpeed) */
+  lamp_eater: { hp: 80, dmg: 18, speed: 3.0 },
+  /** player walk speed; multiplayer only */
+  hollow_miner: { hp: 70, dmg: 26, speed: 3.6 },
   /** Never `Infinity` (JSON turns it into null): the Occupant is a normal-looking entity flagged invulnerable server-side. dmg 0: it only drains lucidity. */
   occupant: { hp: 1e9, dmg: 0, speed: 6.5 },
 } as const;
