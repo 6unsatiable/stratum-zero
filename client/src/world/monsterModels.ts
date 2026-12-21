@@ -50,6 +50,9 @@ function makeMaterial(doubleSided: boolean): { mat: THREE.MeshLambertMaterial; u
 }
 
 /** One live monster mesh. Owned by exactly one entity at a time; returned to the pool on release. */
+/** Server anims that have a clip of their own (brief wave 1). */
+const SPECIAL_CLIPS: ReadonlySet<string> = new Set(["inhale", "snuff", "recoil_light", "unmask"]);
+
 export class MonsterRig {
   readonly root = new THREE.Group();
   readonly mat: THREE.MeshLambertMaterial;
@@ -89,7 +92,14 @@ export class MonsterRig {
    * Pose the rig for server anim `kind`. Looping clips free-run (stalk is slowed); one-shot clips are scrubbed from the server's own phase
    * (`tMs` of `durMs`), so a tell always ends exactly when the strike lands and the Occupant's jolt / retreat hold their end pose.
    */
-  pose(dt: number, kind: AnimKind, tMs: number, durMs: number) {
+  pose(dt: number, kind: AnimKind, tMs: number, durMs: number, raw = "") {
+    // Wave 1 special clips are named after the server anim itself; a model without one falls through to the generic kind.
+    const special = SPECIAL_CLIPS.has(raw) ? this.clips.get(raw) : undefined;
+    if (special) {
+      const clipMs = special.duration * 1000;
+      if (raw !== "recoil_light" || tMs < clipMs) { this.setClip(dt, raw, 1, tMs, raw === "recoil_light" || raw === "snuff" ? clipMs : durMs); return; }
+      this.setClip(dt, clipFor("walk", this.id, (n) => this.clips.has(n))?.clip ?? null, 0.5, tMs, durMs); return; // flinched once, now it creeps away
+    }
     const pick = clipFor(kind, this.id, (n) => this.clips.has(n));
     this.setClip(dt, pick?.clip ?? null, pick?.rate ?? 1, tMs, durMs);
   }

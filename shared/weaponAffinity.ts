@@ -43,6 +43,12 @@ export const WEAPON_AFFINITY: Partial<Record<EnemyId, Record<WeaponClass, Affini
   mimic: { blunt: SLOW, pierce: NORMAL, fire: FAST, blast: NORMAL, shock: SLOW },
   static_husk: { blunt: FAST, pierce: SLOW, fire: NORMAL, blast: NORMAL, shock: FAST },
   grinning_man: { blunt: SLOW, pierce: FAST, fire: NORMAL, blast: NORMAL, shock: NORMAL },
+  /** Wave 2: sheet-metal plates shatter under blunt, shrug off piercing. */
+  tessellate: { blunt: FAST, pierce: SLOW, fire: NORMAL, blast: NORMAL, shock: FAST },
+  /** Wave 2: paper and ink burn fast, soak blunt blows. */
+  scrivener: { blunt: SLOW, pierce: NORMAL, fire: FAST, blast: NORMAL, shock: NORMAL },
+  // wave 1 (plan v3). Hollow Miner has no affinity on purpose, so damage numbers cannot expose it.
+  lamp_eater: { blunt: NORMAL, pierce: FAST, fire: SLOW, blast: NORMAL, shock: SLOW },
 };
 
 /** Damage multiplier for `itemId` against `enemyId`. Unknown weapon or unknown enemy => 1. */

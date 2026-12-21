@@ -57,6 +57,18 @@ export function installAtmosphere() {
     env.entities.dissolve(pos, "chalk", 18);
     env.audio.playAt(pos, "creak");
   });
+  // wave 2: Scrivener ink rings + Tessellate shutter. The in-entity tell sounds come from audio/enemies.ts; these are the discrete beats.
+  registerFx("ink_ring", ({ m, pos, env }) => {
+    if (!pos) return;
+    if (m.text === "write") env.audio.enemy("scrivener", "alert", pos);
+    else if (m.text === "close") { env.entities.dissolve(pos, "graphite", 14); env.audio.playAt(pos, "thud"); }
+    else if (m.text === "burn") { env.entities.dissolve(pos, "spark", 8); env.audio.playAt(pos, "zap"); }
+  });
+  registerFx("shutter", ({ m, pos, env }) => {
+    if (!pos) return;
+    if (m.text === "unfold") env.audio.enemy("tessellate", "alert", pos);
+    else if (m.text === "snap") { env.entities.dissolve(pos, "graphite", 10); env.audio.playAt(pos, "thud"); }
+  });
   // Dead-miner role: a teammate who is down or dead reaches you weakly. Private to you; no ids. Calm modes skip the flicker.
   registerFx("haunt_flicker", ({ env }) => { if (!calm()) env.renderer.lamp.flicker(0.4); });
   registerFx("haunt_knock", ({ pos, env }) => { if (pos) env.audio.playAt(pos, "creak"); });

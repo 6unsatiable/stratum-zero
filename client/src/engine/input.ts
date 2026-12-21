@@ -33,6 +33,8 @@ export interface InputState {
   crouch: boolean;
   /** headlamp state (toggled by F / bulb button) */
   headlamp: boolean;
+  /** light model v1: lamp on LOW (B) */
+  lampLow: boolean;
   /** true only on the poll where the toggle happened (for click sfx) */
   headlampToggled: boolean;
   /** primary pressed this poll (edge) */
@@ -143,7 +145,7 @@ export class Input {
   private secondaryEdge = false; private interactEdge = false; private pingEdge = false;
   private realityDown = false; private realityEdge = false;
   private crouchToggle = false; private crouchHold = false;
-  private lamp = true; private lampEdge = false;
+  private lamp = true; private lampEdge = false; private lampLowOn = false; private lampTapAt = 0;
   private hotbarReq: number | undefined;
   private dropReq: { from: "hotbar" | "pack"; slot?: number } | undefined;
   private hotbarSel = 0;
@@ -168,7 +170,7 @@ export class Input {
     this.element = opts.element;
     this.isMobile = opts.forceMobile ?? isMobileDevice;
     this.sensitivity = opts.sensitivity ?? 0.0022;
-    this.setTuning({ bindings: { forward: "KeyW", back: "KeyS", left: "KeyA", right: "KeyD", sprint: "ShiftLeft", crouch: "KeyC", lamp: "KeyF", interact: "KeyE", use: "KeyQ", ping: "KeyV", slot1: "Digit1", slot2: "Digit2", slot3: "Digit3", slot4: "Digit4", drop: "KeyZ" } });
+    this.setTuning({ bindings: { forward: "KeyW", back: "KeyS", left: "KeyA", right: "KeyD", sprint: "ShiftLeft", crouch: "KeyC", lamp: "KeyF", lampLow: "KeyB", interact: "KeyE", use: "KeyQ", ping: "KeyV", slot1: "Digit1", slot2: "Digit2", slot3: "Digit3", slot4: "Digit4", drop: "KeyZ" } });
     this.element.style.touchAction = "none";
     if (this.isMobile) this.buildTouch(opts.container ?? document.body);
     else this.bindDesktop();
@@ -284,7 +286,7 @@ export class Input {
     const crouch = this.crouchToggle || this.crouchHold;
     if (crouch) sprint = false;
     const s: InputState = {
-      move: [mx, mf], yawDelta: this.yaw, pitchDelta: this.pitch, sprint, crouch, headlamp: this.lamp, headlampToggled: this.lampEdge,
+      move: [mx, mf], yawDelta: this.yaw, pitchDelta: this.pitch, sprint, crouch, headlamp: this.lamp, lampLow: this.lampLowOn, headlampToggled: this.lampEdge,
       primary: this.primaryEdge, primaryHeld: this.primaryDown || !!pad?.primaryHeld, secondary: this.secondaryEdge, interact: this.interactEdge, ping: this.pingEdge,
       hotbar: this.hotbarReq, drop: this.dropReq, realityCheck: this.realityDown || !!pad?.realityHeld, realityCheckPressed: this.realityEdge,
     };
@@ -312,6 +314,7 @@ export class Input {
       this.keys.add(e.code);
       switch (this.codeToAction.get(e.code)) {
         case "lamp": this.lamp = !this.lamp; this.lampEdge = true; break;
+        case "lampLow": this.lampLowOn = !this.lampLowOn; break;
         case "interact": this.interactEdge = true; break;
         case "use": this.secondaryEdge = true; break;
         case "ping": this.pingEdge = true; break;
@@ -425,7 +428,7 @@ export class Input {
       if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) this.dropReq = { from: "hotbar" };
     });
     this.dropBtn.addEventListener("pointercancel", (e) => { e.stopPropagation(); this.dropBtn!.classList.remove("dn"); });
-    this.hold(this.lampBtn, () => { this.lamp = !this.lamp; this.lampEdge = true; this.syncButtons(); });
+    this.hold(this.lampBtn, () => { this.lamp = !this.lamp; this.lampEdge = true; const now = performance.now(); if (now - this.lampTapAt < 350) { this.lampLowOn = !this.lampLowOn; this.lampTapAt = 0; } else this.lampTapAt = now; this.syncButtons(); }); // double-tap = bright/low
     this.hold(this.crouchBtn, () => { this.crouchToggle = !this.crouchToggle; this.syncButtons(); });
 
     // stick + look zone

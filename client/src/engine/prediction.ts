@@ -10,7 +10,7 @@ import { stepPlayer, type BlockFn, type Level, type Vec3 } from "@stratum/shared
  *   pred.reconcile(snap.ackSeq, snap.self.pos);
  *   camera.position.set(pred.x, eye, pred.z)  // use pred.renderPos() for smoothed visuals
  */
-export interface InputFrame { move: [number, number]; yaw: number; pitch: number; headlamp: boolean; crouch: boolean; sprint: boolean }
+export interface InputFrame { move: [number, number]; yaw: number; pitch: number; headlamp: boolean; crouch: boolean; sprint: boolean; lampLow?: boolean }
 export interface PendingInput extends InputFrame { seq: number; dt: number }
 export type InputPacket = PendingInput & { t: "input" };
 
@@ -34,7 +34,7 @@ export class Prediction {
   /** Apply local input immediately; returns the packet to send. dt is clamped to 100ms like the server should. */
   apply(i: InputFrame, dt: number): InputPacket {
     dt = Math.min(dt, 0.1);
-    const p: PendingInput = { seq: ++this.seq, dt, move: [i.move[0], i.move[1]], yaw: i.yaw, pitch: i.pitch, headlamp: i.headlamp, crouch: i.crouch, sprint: i.sprint };
+    const p: PendingInput = { seq: ++this.seq, dt, move: [i.move[0], i.move[1]], yaw: i.yaw, pitch: i.pitch, headlamp: i.headlamp, crouch: i.crouch, sprint: i.sprint, lampLow: i.lampLow };
     const [nx, nz] = stepPlayer(this.level, this.x, this.z, p, dt, this.speedMult, this.blocked);
     this.x = nx; this.z = nz;
     this.pending.push(p);

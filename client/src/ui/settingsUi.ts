@@ -65,6 +65,8 @@ export function settingsPanel(onChange: () => void, opts: { startTab?: TabId } =
     slider("s-music", "Music volume", "Adaptive score", 0, 1, 0.01, () => s.musicVolume, (v) => (s.musicVolume = v), (v) => Math.round(v * 100) + "%", commitMeta),
     slider("s-sfx", "SFX volume", "Effects and ambience", 0, 1, 0.01, () => s.sfxVolume, (v) => (s.sfxVolume = v), (v) => Math.round(v * 100) + "%", commitMeta),
     toggle("s-mute", "Mute all audio", "Also toggled with the M key", () => s.muted, (v) => (s.muted = v), commitMeta),
+    head("Voice chat"),
+    toggle("s-voice", "Proximity voice chat (beta)", "Talk to nearby teammates. Uses your microphone. H mutes you in a run.", () => p.voiceChat, (v) => (p.voiceChat = v), commitPrefs),
     h("div", { class: "hint", id: "settings-audio-extra" }, "Sounds are generated live. Spatial audio works best on headphones."),
   ];
   const controls = () => {

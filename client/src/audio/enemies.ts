@@ -14,7 +14,7 @@ export const BOSS_R = 42, FOREMAN_R = 48;
 export const HEARD_R = 36, UNSEEN_M = 14;
 
 const IDLE: Record<string, [number, number]> = {
-  shadow_tall: [7, 14], eye_cluster: [5, 11], static_husk: [4, 9], mimic: [9, 18], whisperer: [5, 10], grinning_man: [8, 15], spiral_hound: [3, 6], foreman: [2.4, 2.8], occupant: [6, 12],
+  shadow_tall: [7, 14], eye_cluster: [5, 11], static_husk: [4, 9], mimic: [9, 18], whisperer: [5, 10], grinning_man: [8, 15], spiral_hound: [3, 6], foreman: [2.4, 2.8], occupant: [6, 12], lamp_eater: [3, 6], hollow_miner: [1e6, 1e6], tessellate: [9, 16], scrivener: [3, 7],
 };
 interface S { idle: number; alert: number; anim: string; x: number; z: number; step: number; chain: number; voice: number; seen: number }
 
