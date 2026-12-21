@@ -7,16 +7,9 @@ export const CHANGELOG: ChangelogRelease[] = [
     "date": "2026-12-21",
     "sections": [
       {
-        "title": "Changed",
-        "items": [
-          "**Menu and lobby cleanup**: a simpler title screen and lobby."
-        ]
-      },
-      {
         "title": "Fixed",
         "items": [
-          "**Walk speed**, plus a server test for weapon affinities and a work-queue doc refresh.",
-          "**Voice**: the per-teammate button no longer covers the HUD or joystick; friends joining by invite link can now hear others."
+          "**Teammates keep their shading under the headlamp** (client/src/world/characterMesh.ts): strong light now rolls off on characters, so they no longer render as flat pale-yellow silhouettes."
         ]
       }
     ]

@@ -7,12 +7,8 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
 ## [0.12.27] - 2026-12-21
 
-### Changed
-- **Menu and lobby cleanup**: a simpler title screen and lobby.
-
 ### Fixed
-- **Walk speed**, plus a server test for weapon affinities and a work-queue doc refresh.
-- **Voice**: the per-teammate button no longer covers the HUD or joystick; friends joining by invite link can now hear others.
+- **Teammates keep their shading under the headlamp** (`client/src/world/characterMesh.ts`): strong light now rolls off on characters, so they no longer render as flat pale-yellow silhouettes.
 
 ## [0.12.26] - 2026-12-21
 
