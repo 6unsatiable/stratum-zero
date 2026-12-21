@@ -422,7 +422,7 @@ export class Game {
     this.inv.onDrop = (pos, count) => { this.net.drop(pos.i, pos.z, count); };
     this.inv.onClose = () => this.closeInventory();
     this.hud.onOpenInventory = () => this.toggleInventory(true);
-    this.cardDraft.onVote = (id) => this.net.send({ t: "card_vote", id });
+    this.cardDraft.onVote = (id) => this.net.send(this.cardDraft.kind === "shaft" ? { t: "shaft_vote", id } : { t: "card_vote", id });
     this.runEnd.onLobby = () => { this.net.send({ t: "return_hub" }); this.runEnd.hide(); this.clearRun(); this.enterHubView(); this.lobby.setRoom(this.roomView()); this.shell.resetRun(); this.celebrateRewards(); };
     this.runEnd.onLeave = () => { this.leaveRoom(); };
     this.runEnd.canSaveProgress = () => !account.loggedIn && this.net.guestKey !== "";
@@ -682,6 +682,7 @@ export class Game {
         break;
       case "leave_pending": if (m.ms > 0 && m.rollCall) this.shell.hintRollCall(); this.leaveWarn.set(m.ms > 0 ? { kind: m.kind, by: m.by, byId: m.byId, away: m.away, until: performance.now() + m.ms, rollCall: m.rollCall } : null, this.selfId); break;
       case "cards_offer": if (this.mode === "run") this.cardDraft.show(m, this.selfId, new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string]))); break;
+      case "shaft_offer": if (this.mode === "run") this.cardDraft.show({ t: "cards_offer", floor: m.floor, deadlineMs: m.deadlineMs, votes: m.votes, picked: m.picked, offers: m.options.map((o) => ({ id: o.id, name: o.name, desc: o.desc, boon: o.id === "safe" })) }, this.selfId, new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string])), "shaft"); break;
       case "run_end": this.cardDraft.hide(); this.onRunEnd(m); break;
       case "notice":
         if (this.pause.visible && /^(Pause limit|You can pause again|You can't pause)/.test(m.text)) this.pause.note(m.text); // the menu covers the HUD toasts
