@@ -10,8 +10,8 @@ import type { Player } from "../rooms/state";
 
 export const USERNAME_RE = /^[A-Za-z0-9_.-]{3,20}$/;
 /** Sanitise a character and enforce the server-side cosmetic unlock tiers (premium items need the "cosmetics" upgrade). */
-function sanitizeCharacter(raw: unknown, upgrades: Record<string, number>): CharacterConfig {
-  return sanitizeCharacterConfig(raw, upgrades);
+function sanitizeCharacter(raw: unknown, upgrades: Record<string, number>, achievements?: readonly string[]): CharacterConfig {
+  return sanitizeCharacterConfig(raw, upgrades, achievements ?? null);
 }
 
 export type ProfileMsg = Extract<ServerMsg, { t: "profile" }>;
@@ -76,7 +76,7 @@ export class AccountService {
   }
 
   setCharacter(meta: AccountMeta, raw: unknown, persist = true) {
-    const ch = sanitizeCharacter(raw, meta.upgrades);
+    const ch = sanitizeCharacter(raw, meta.upgrades, meta.profile.achievements);
     if (!traitAllowed(meta.profile, ch.trait)) ch.trait = meta.character && traitAllowed(meta.profile, meta.character.trait) ? meta.character.trait : "skeptic"; // trait unlocks are enforced server-side
     meta.character = ch;
     if (persist) this.store.touch();
@@ -86,12 +86,12 @@ export class AccountService {
   /** Bind an in-room player to an account (or a throwaway guest profile). */
   bind(p: Player, a: Account | undefined) {
     if (a && !a.meta.character) a.meta.character = p.character;
-    if (a) { p.accountId = a.id; p.meta = a.meta; p.upgrades = a.meta.upgrades; if (a.meta.character) p.character = sanitizeCharacter(a.meta.character, a.meta.upgrades); }
+    if (a) { p.accountId = a.id; p.meta = a.meta; p.upgrades = a.meta.upgrades; if (a.meta.character) p.character = sanitizeCharacter(a.meta.character, a.meta.upgrades, a.meta.profile.achievements); }
     else { p.accountId = ""; p.meta = emptyMeta(); p.upgrades = p.meta.upgrades; }
     for (const u of UPGRADES) p.meta.upgrades[u.id] ??= 0;
     // the character in a `join` is only shape-checked: apply the same server-side trait + cosmetic unlock gates `set_character` uses
     if (!traitAllowed(p.meta.profile, p.character.trait)) p.character = { ...p.character, trait: "skeptic" };
-    p.character = sanitizeCharacter(p.character, p.meta.upgrades);
+    p.character = sanitizeCharacter(p.character, p.meta.upgrades, p.meta.profile.achievements);
     if (a && a.meta.character && JSON.stringify(a.meta.character) !== JSON.stringify(p.character)) { a.meta.character = p.character; this.store.touch(); }
   }
 
