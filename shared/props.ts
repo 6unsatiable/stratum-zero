@@ -108,6 +108,8 @@ function buildFloorProps(level: Level, biome: Biome): FloorProps {
   for (const st of [midrun.trader, midrun.bench, midrun.altar]) if (st) reserved.add(idx(st.cx, st.cy));
   for (const [nx, ny] of midrun.notes.slice(0, midrun.noteCount)) reserved.add(idx(nx, ny));
   for (const d of dens) reserved.add(idx(d.cx, d.cy));
+  // Keep scatter out of the freight-elevator / spawn lift rooms (plus a 1-cell margin).
+  for (const r of level.rooms) if (r.kind === "exit" || r.kind === "spawn") for (let y = r.y - 1; y <= r.y + r.h; y++) for (let x = r.x - 1; x <= r.x + r.w; x++) reserved.add(idx(x, y));
 
   // World-space clearance check against already-placed solid colliders (pad > 2*PLAYER_RADIUS prevents pinch traps).
   const overlaps = (x: number, z: number, r: number, pad = 0.78): boolean => {
