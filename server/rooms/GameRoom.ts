@@ -1,3 +1,4 @@
+import { SetPieceFight } from "../systems/setPiece";
 import { Objectives } from "../systems/objectives";
 import { DARK_RUN_MAX_LEVEL, STOPS, darkRun, startFloors } from "@stratum/shared";
 import { applyShaft, shaftById, shaftCache, shaftViews } from "../systems/shaft";
@@ -121,6 +122,7 @@ export class GameRoom {
   /** Depth C7: Dark Run dial for this run (0 = off, shared/darkRun.ts). */
   darkRun = 0;
   readonly objectives = new Objectives(this);
+  readonly setPiece = new SetPieceFight(this);
   /** Resume: fraction of the floor's collapse timer left when the host's run was saved (applied once by the next startFloor). */
   /** A squad-dragging descend/extract armed by one player and waiting for a confirming second press (see requestLeave). */
   private leaveReq: { kind: "push" | "extract" | "descend"; byId: string; armedTick: number; untilTick: number } | null = null;
@@ -509,6 +511,7 @@ export class GameRoom {
     prepareFloorEvolution(this); // P3 seam: stash spawn context (runSeed, mode, rank, style) for spawnForFloor
     const safeCells = midrunSafeCells(this.level); // no hostile spawns within 14 m of the trader / bench
     this.enemies.spawnForFloor(this.level, this.floor, this.players.size, (x, y) => secretRooms.some((r) => x >= r.x - 1 && x <= r.x + r.w && y >= r.y - 1 && y <= r.y + r.h) || inSafeZone(safeCells, (x + 0.5) * CELL_SIZE, (y + 0.5) * CELL_SIZE), this.tuning);
+    this.setPiece.startFloor(this.objectives.reachableRoomCells());
     this.split.reset(); this.lucidity.reset();
     this.occupant.reset(); this.midrun.reset();
     this.occupant.onFloorStart(); this.midrun.onFloorStart(); // P4 / P17

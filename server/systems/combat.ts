@@ -87,7 +87,8 @@ function melee(room: GameRoom, p: Player, stackId: string, aim: [number, number]
     e.lastHitBy = p.id;
     const backstab = e.killable && e.alertLevel() === 0 && e.isBehind(p.x, p.z);
     const dealt = (backstab ? damage * NOISE.backstabDmgMult : damage) * affinityMult(stackId, e.archetype); // per-weapon kill speed (docs: REFINEMENT_PLAN v3)
-    const killed = e.takeDamage(dealt, p.x, p.z, knock, room);
+    const struck = e.takeDamage(dealt, p.x, p.z, knock, room);
+    const killed = struck || !!room.setPiece?.hit(stackId, e, p.x, p.z);
     room.emitNoise(e.x, e.z, NOISE.clang * (backstab ? NOISE.backstabMult : 1), p.id, "clang");
     room.fxAll("hit", [e.x, 1.2, e.z], dealt, backstab ? "backstab" : undefined);
     if (killed) room.fxAll("shatter", [e.x, 1.2, e.z]);
@@ -143,7 +144,8 @@ function shoot(room: GameRoom, p: Player, stack: { itemId: string; count: number
     const dmg = Math.round((id === "rusty_revolver" && crit ? (def.crit ?? def.damage ?? 0) : (def.damage ?? 0)) * mod.dmg);
     const knock = (id === "rivet_gun" || id === "rivet_gun_plus") ? 1.4 : id === "rusty_revolver" ? 0.8 : 0.2;
     best.lastHitBy = p.id;
-    const killed = best.takeDamage(dmg * affinityMult(id, best.archetype), p.x, p.z, knock, room);
+    const struck = best.takeDamage(dmg * affinityMult(id, best.archetype), p.x, p.z, knock, room);
+    const killed = struck || !!room.setPiece?.hit(id, best, p.x, p.z);
     if (id === "rivet_gun") best.stagger(1200);
     if (id === "flare_gun") best.stagger(3000);
     room.fxAll("hit", [best.x, 1.2, best.z], dmg, crit ? "crit" : undefined);
