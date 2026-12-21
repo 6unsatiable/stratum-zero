@@ -1254,7 +1254,7 @@ export class Foreman extends Enemy {
         const step = Math.min(l, speed * dt);
         this.lastSpeed = speed;
         [this.x, this.z] = resolveCollision(room.level, this.x + (dx / l) * step, this.z + (dz / l) * step, this.radius);
-        this.anim = "walk";
+        this.anim = speed > 4.2 ? "rush" : "walk"; // flat out: the run clip
         const [cx, cy] = worldToCell(this.x, this.z);
         room.breakBarricadeAt(cx, cy, true);
       }
@@ -1262,14 +1262,15 @@ export class Foreman extends Enemy {
 
     // Fair telegraph: the swing winds up for 400ms (arm rises, chain rattles) and only lands if you are still in reach.
     if (this.windMs > 0) {
-      this.windMs -= dtMs; this.anim = "attack";
+      this.windMs -= dtMs; this.anim = "attack_tell"; this.softTellMs = Math.max(0, this.windMs); // tl drives the tell clip
+      if (this.windMs <= 0) { this.anim = "attack"; this.holdAnim("attack", HOLD_STRIKE_MS); }
       if (this.windMs <= 0 && nearest && Math.hypot(nearest.x - this.x, nearest.z - this.z) < this.radius + 1.3) {
         this.hitCooldownMs = 1500;
         room.damagePlayer(nearest, ENEMY_STATS.foreman.dmg, this.x, this.z, 2.2);
         room.lucidity.drain(nearest, 8);
       } else if (this.windMs <= 0) this.hitCooldownMs = 500;
     } else if (nearest && this.hitCooldownMs <= 0 && this.staggerMs <= 0 && Math.hypot(nearest.x - this.x, nearest.z - this.z) < this.radius + 0.9) {
-      this.windMs = 400; this.anim = "attack";
+      this.windMs = 400; this.anim = "attack_tell"; this.softTellMs = 400;
     }
   }
 }

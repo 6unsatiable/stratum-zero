@@ -13,6 +13,9 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - A Mimic in its spider form now plays its wind-up, strike and flinch, and shows as the spider on the ceiling and while dropping.
 - A watched Grinning Man holds its `freeze` pose.
+- The Foreman now plays its wind-up before a swing and its run when flat out.
+- The Occupant's jolt stops short of the lens, so its face stays in view.
+- Gaunt Shadows no longer walk on the spot while twitching.
 
 ## [0.12.25] - 2026-12-21
 
