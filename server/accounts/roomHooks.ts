@@ -25,7 +25,7 @@ export function bindJoin(room: GameRoom, p: Player, sessionToken: string | undef
     }
     seats.set(a.id, { room, player: p });
   }
-  try { accounts().bind(p, a); }
+  try { accounts().bind(p, a, p.token); }
   catch (err) {
     if (a && seats.get(a.id)?.player === p) seats.delete(a.id);
     console.error("[accounts] bind failed at join:", (err as Error).message);

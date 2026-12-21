@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.9",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Guest upgrade, server half** (server/accounts/*): a guest's cash, upgrades, career and character are remembered by join token (24 h, 500 max); POST /api/register with guestKey (the guest's join token) carries them into the new account."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.8",
     "date": "2026-12-21",
     "sections": [

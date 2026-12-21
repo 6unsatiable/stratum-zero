@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.9] - 2026-12-21
+
+### Added
+- **Guest upgrade, server half** (`server/accounts/*`): a guest's cash, upgrades, career and character are remembered by join token (24 h, 500 max); `POST /api/register` with `guestKey` (the guest's join token) carries them into the new account.
+
 ## [0.12.8] - 2026-12-21
 
 ### Added

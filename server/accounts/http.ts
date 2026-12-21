@@ -88,7 +88,7 @@ export function createAccountsHandler(svc: () => AccountService, limits: Limits 
     switch (path) {
       case "/api/register": {
         if (!rl.allow(`reg:${ip}`, limits.registerMax, limits.registerWindowMs)) return send(res, 429, { error: "Too many attempts, try later" });
-        const r = await s.register(body.username, body.password);
+        const r = typeof body.guestKey === "string" ? await s.registerFromGuest(body.username, body.password, body.guestKey) : await s.register(body.username, body.password);
         return r.ok ? send(res, 200, out(r)) : send(res, r.status, { error: r.error });
       }
       case "/api/login": case "/api/key-login": {
