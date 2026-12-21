@@ -190,6 +190,7 @@ export function tryPickup(room: GameRoom, p: Player, item: WorldItem): boolean {
     room.notice(p, "Pack full, some left on the ground");
     return false;
   }
+  if (item.id.startsWith("obj")) return room.objectives.collect(p, item);
   if (item.kind === "note") return room.midrun.readNote(p, item);
   if (item.kind === "key" || item.kind === "fuse") {
     if (room.world.pickupQuest(p, item)) { room.items.delete(item.id); return true; }

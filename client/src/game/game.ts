@@ -5,6 +5,7 @@ import { track, setErrorContext, deathCauseTag } from "../ops/telemetry";
 import { PointerLock } from "../engine/pointerLock";
 import * as THREE from "three";
 import { isDreadCue, playDreadCue } from "../audio/dread";
+import { SURVEY_LOG } from "@stratum/shared";
 import {
   TWO_ROOMS_COPY, greedFor, ACHIEVEMENTS as SERVER_ACHS, CELL_SIZE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, stackMax, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, nextOpeningBeat, pushMultiplier, themeFor, worldToCell,
   type OpeningBeatId, type RunRewards, type ScarePref,
@@ -422,7 +423,7 @@ export class Game {
     this.inv.onDrop = (pos, count) => { this.net.drop(pos.i, pos.z, count); };
     this.inv.onClose = () => this.closeInventory();
     this.hud.onOpenInventory = () => this.toggleInventory(true);
-    this.cardDraft.onVote = (id) => this.net.send({ t: "card_vote", id });
+    this.cardDraft.onVote = (id) => this.net.send(this.cardDraft.kind === "shaft" ? { t: "shaft_vote", id } : { t: "card_vote", id });
     this.runEnd.onLobby = () => { this.net.send({ t: "return_hub" }); this.runEnd.hide(); this.clearRun(); this.enterHubView(); this.lobby.setRoom(this.roomView()); this.shell.resetRun(); this.celebrateRewards(); };
     this.runEnd.onLeave = () => { this.leaveRoom(); };
     this.runEnd.canSaveProgress = () => !account.loggedIn && this.net.guestKey !== "";
@@ -682,6 +683,7 @@ export class Game {
         break;
       case "leave_pending": if (m.ms > 0 && m.rollCall) this.shell.hintRollCall(); this.leaveWarn.set(m.ms > 0 ? { kind: m.kind, by: m.by, byId: m.byId, away: m.away, until: performance.now() + m.ms, rollCall: m.rollCall } : null, this.selfId); break;
       case "cards_offer": if (this.mode === "run") this.cardDraft.show(m, this.selfId, new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string]))); break;
+      case "shaft_offer": if (this.mode === "run") this.cardDraft.show({ t: "cards_offer", floor: m.floor, deadlineMs: m.deadlineMs, votes: m.votes, picked: m.picked, offers: m.options.map((o) => ({ id: o.id, name: o.name, desc: o.desc, boon: o.id === "safe" })) }, this.selfId, new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string])), "shaft"); break;
       case "run_end": this.cardDraft.hide(); this.onRunEnd(m); break;
       case "notice":
         if (this.pause.visible && /^(Pause limit|You can pause again|You can't pause)/.test(m.text)) this.pause.note(m.text); // the menu covers the HUD toasts
@@ -716,6 +718,14 @@ export class Game {
         if (!isMobileDevice) this.input.exitPointerLock();
         if (journal.noteFound(m.id)) this.audio.playFx("pickup");
         break;
+      case "objective":
+        if (this.mode === "run") this.hud.notice(m.done ? `Side job done: ${m.text}` : `Side job: ${m.text}${m.target > 1 ? ` (${m.progress}/${m.target})` : ""}`, m.done ? "good" : "info");
+        break;
+      case "lore_page": {
+        const page = SURVEY_LOG.find((s) => s.id === m.id);
+        if (page && this.mode === "run") { this.hud.notice(`Survey log, ${page.title}: ${page.text}`, "info"); rankToast({ title: "SURVEY PAGE", sub: page.title, kind: "contract" }); }
+        break;
+      }
       case "contract_done":
         if (this.mode === "run") { this.audio.playFx("banked"); this.hud.notice(`Order complete: ${m.name} (+${money(m.reward)})`, "good"); rankToast({ title: "ORDER COMPLETE", sub: m.name, kind: "contract" }); }
         break;
@@ -948,15 +958,6 @@ export class Game {
     this.audio.setRoomSpace(open <= 18 ? "tunnel" : open <= 34 ? "room" : "cavern");
   }
   private readonly fwdTmp = new THREE.Vector3();
-  /** Metres to the first solid cell straight ahead of the camera (0.25 m march, capped at 4 m). */
-  private wallAhead(): number {
-    const lv = this.level; if (!lv || this.mode !== "run") return 99;
-    const c = this.camera, d = c.getWorldDirection(this.fwdTmp); const hl = Math.hypot(d.x, d.z) || 1;
-    let mate = 99; // a teammate standing in the beam is blown flat yellow by decay 1.5 just like a wall
-    for (const a of this.avatars.values()) { const dx = a.group.position.x - c.position.x, dz = a.group.position.z - c.position.z, dist = Math.hypot(dx, dz); if (dist < 4 && (dx * d.x + dz * d.z) / (dist * hl || 1) > 0.8) mate = Math.min(mate, dist); }
-    for (let m = 0.25; m <= 4; m += 0.25) { const [cx, cy] = worldToCell(c.position.x + (d.x / hl) * m, c.position.z + (d.z / hl) * m); if (!isWalkable(lv, cx, cy)) return Math.min(m, mate); }
-    return mate;
-  }
   /** Rock walls (runs of solid cells) between the listener and a world point: 0 open, 1, 2+. Grid line walk, cached per source cell until the listener moves a cell. */
   private wallsTo(x: number, z: number): number {
     const lv = this.level; if (!lv || this.mode !== "run") return 0;
@@ -1439,7 +1440,6 @@ export class Game {
     if (this.input.isMobile && self) this.input.setHotbar(self.hotbar.map((sl) => ({ itemId: sl.itemId || undefined, count: sl.count })), selIdx);
     if (s.headlampToggled) this.audio.headlampClick(s.headlamp);
     this.entities.setWatchActive(performance.now() < this.watchUntil);
-    this.renderer.lamp.wallDist = this.wallAhead();
     this.entities.setSight(this.renderer.lamp.sightScale, (() => { try { return localStorage.getItem("sz_highvis_enemies") === "1"; } catch { return false; } })());
 
     // ── world: remote players, entities, items ──

@@ -152,6 +152,8 @@ const voteCard = async (page, assertShown = false) => {
   const shown = await waitFor(page, "document.querySelector('.cards:not(.hidden) .cd-card')", 4000, "dread card draft overlay");
   if (assertShown) check("Dread Card draft overlay shows on taking the exit", shown, String(await page.locator(".cd-card").count()));
   if (shown) { await page.keyboard.press("Digit1"); await sleep(300); }
+  // depth C1: from floor 2 the shaft vote follows the draft in the same overlay; key 1 is the safe shaft
+  if (await page.locator(".cards:not(.hidden)[data-kind=shaft] .cd-card:not([disabled])").count()) { await page.keyboard.press("Digit1"); await sleep(300); }
 };
 const pressE = async (page, n = 1) => { for (let i = 0; i < n; i++) { await page.keyboard.press("KeyE"); await sleep(250); } };
 /** longest straight free run (in cells) from the player along an axis, and the yaw that faces it */
@@ -736,7 +738,7 @@ async function scenarioMenu(S, browser) {
   check("persisted settings are re-applied on boot", (await G(page, "g.renderer.ditherStrength")) === 0.4 && (await page.evaluate(() => document.body.classList.contains("cb-deuteranopia"))));
   // bestiary / achievements / logs reachable from the title
   await openExtras(page); await page.click("#menu-bestiary"); await sleep(400);
-  check("bestiary lists all thirteen creatures with art", (await page.locator(".bcard").count()) === 13 && (await page.locator(".bdetail canvas.sketch").count()) >= 1, `cards=${await page.locator(".bcard").count()} art=${await page.locator(".bdetail canvas.sketch").count()}`);
+  check("bestiary lists all seventeen creatures with art", (await page.locator(".bcard").count()) === 17 && (await page.locator(".bdetail canvas.sketch").count()) >= 1, `cards=${await page.locator(".bcard").count()} art=${await page.locator(".bdetail canvas.sketch").count()}`);
   await shot(page, "63-bestiary");
   await page.keyboard.press("Escape"); await sleep(150);
   await page.click("#menu-achievements"); await sleep(250);

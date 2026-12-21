@@ -10,6 +10,30 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Added
 - **Five new weapons:** Nail Gun (four nails a squeeze, jams if spammed), Rebar Crossbow (silent, bolts can be picked back up), Dynamite (2.5 s fuse, hurts you too, cracks walls), Pipe Wrench (fast melee) and Arc Prod (short shocking channel). Each has its own held model, icon and sound, and turns up as floor loot or at the trader.
 
+## [0.12.31] - 2026-12-21
+
+### Added
+- **Side objectives** from floor 2, paid in salvage plus a survey page.
+
+### Fixed
+- **Headlamp washout**: close walls and monsters no longer blow out under the lamp.
+
+## [0.12.30] - 2026-12-21
+
+### Changed
+- **Five remade monsters** (Shadow, Eye Cluster, Whisperer, Foreman, Occupant).
+
+### Fixed
+- The Foreman plays its wind-up and run; the Occupant jolt no longer passes through the camera.
+
+## [0.12.29] - 2026-12-21
+
+### Added
+- **Safe-or-deep shaft vote** at the elevator.
+
+### Fixed
+- Teammates no longer render as flat pale silhouettes under the lamp.
+
 ## [0.12.28] - 2026-12-21
 
 ### Added

@@ -3,6 +3,7 @@ import { LAMP_MODEL, type Biome } from "@stratum/shared";
 import { isMobileDevice } from "./device";
 import { quality, AdaptiveScale } from "../fx/quality";
 import { beamState } from "../fx/beamDust";
+import { clampLampDistance } from "../fx/closeLight";
 import { fogCull, fogReach } from "../fx/fogCull";
 import { getLightTuning, effectiveRange } from "../fx/lightTuning";
 import { sightScale } from "../fx/enemyVisibility";
@@ -17,6 +18,8 @@ import { VM_NEAR, VM_FAR, vmFovFor, fovKickAmount, VM_FOV } from "./vmMath";
  * Camera is added to the scene automatically so that the headlamp (child of camera) and viewmodel work.
  * Lighting rule: keep the number of lights in the scene constant (lamp spot + ambient + 2 level + 2 flare) to avoid recompiles.
  */
+
+clampLampDistance(); // before any material compiles
 
 /** Whisperer lock-on telegraph (set by EntityRenderer): 0..1 ink creeping in from the screen edges + extra wobble. */
 export const inkState = { edge: 0 };
@@ -170,8 +173,6 @@ export class Headlamp {
   }
   /** Trait hypervigilant: +25% cone. */
   setConeScale(m: number) { this.widthMul = m; }
-  /** Metres from the lamp to the wall it faces (set by game each frame). Close walls would be blown out by decay 1.5, so the beam eases off. */
-  wallDist = 99;
   setOn(on: boolean) { this.on = on; }
   setLow(low: boolean) { this.low = low; }
   /** Enemy sight range scale: 1 = stock lamp, larger with upgrades, smaller when dim or off. */
@@ -208,8 +209,7 @@ export class Headlamp {
     // psychosis: cone narrows 0.62 -> 0.45 and goes cold below 35 lucidity
     const psy = Math.max(0, Math.min(1, (0.35 - lucidity01) / 0.35));
     this.light.angle = 0.62 * this.widthMul * (1 - psy * 0.27) * lt.angleMul;
-    const nearK = Math.max(0.1, Math.min(1, (this.wallDist / 3.2) ** 1.5)); // keep wall illumination ~constant inside 3 m instead of flat beige
-    this.light.intensity = this.baseIntensity * k * nearK;
+    this.light.intensity = this.baseIntensity * k; // close range is handled per surface (fx/closeLight)
     this.light.color.copy(this.tint).lerp(COLD_TINT, Math.max(this.cold, psy * 0.5));
     if (this.red > 0) this.light.color.lerp(RED, this.red * 0.7);
   }

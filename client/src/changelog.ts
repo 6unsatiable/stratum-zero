@@ -15,6 +15,60 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.12.31",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Side objectives** from floor 2, paid in salvage plus a survey page."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "**Headlamp washout**: close walls and monsters no longer blow out under the lamp."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.30",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "**Five remade monsters** (Shadow, Eye Cluster, Whisperer, Foreman, Occupant)."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "The Foreman plays its wind-up and run; the Occupant jolt no longer passes through the camera."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.29",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Safe-or-deep shaft vote** at the elevator."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "Teammates no longer render as flat pale silhouettes under the lamp."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.28",
     "date": "2026-12-21",
     "sections": [

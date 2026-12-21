@@ -55,6 +55,8 @@ export interface RunRewards {
 }
 export interface LoadoutView { perks: string[]; startItem: string | null }
 
+/** One shaft choice as shown in the post-floor vote (defs + seeded options live in shared/shaftChoice.ts). */
+export interface ShaftView { id: "safe" | "deep"; name: string; desc: string; enemyMult: number; lootMult: number; lengthMult: number; cache?: boolean }
 /** Dread card as shown in a draft / HUD strip (full defs live in shared/constants CARDS). */
 export interface CardView { id: string; name: string; desc: string; boon?: boolean }
 /** Per-floor contract as shown to clients (defs + seeded picking live in shared/contracts.ts). */
@@ -102,7 +104,7 @@ export type ClientMsg =
   | { t: "kick"; id: string }                        // host only, lobby only
   | { t: "mute"; id: string; muted: boolean }        // per-listener chat mute
   | { t: "room_opts"; public: boolean }              // host only: list room in the public browser
-  | { t: "start"; mode?: RunMode; resume?: boolean; tier?: number /* 0..3 difficulty tier, gated by the host account's career */; mutators?: string[] /* run modifiers (max 3), gated by the host's rank; unknown/locked ids are dropped server-side */; weekly?: boolean /* Foreman's Contract: only with mode "daily" */ } // host only (solo ok): hub -> run. mode defaults to "normal"; resume = continue the host's saved run
+  | { t: "start"; mode?: RunMode; resume?: boolean; tier?: number /* 0..3 difficulty tier, gated by the host account's career */; mutators?: string[] /* run modifiers (max 3), gated by the host's rank; unknown/locked ids are dropped server-side */; weekly?: boolean /* Foreman's Contract: only with mode "daily" */; darkRun?: number /* 0..3 Dark Run dial, shared/darkRun.ts; host only, clamped to what the host has unlocked */; startFloor?: number /* unlocked elevator stop (shared/shortcuts.ts); host only, server drops a locked stop */ } // host only (solo ok): hub -> run. mode defaults to "normal"; resume = continue the host's saved run
   | { t: "buy_upgrade"; id: string }                 // server-validated purchase (hub phase)
   | { t: "set_character"; character: CharacterConfig }
   | { t: "journal_sync"; journal: JournalData }       // account players: client-side journal progress (logs, c_* achievements) to persist
@@ -129,6 +131,8 @@ export type ClientMsg =
   | { t: "inv_sort" }
   | { t: "elevator"; choice: "bank" | "push" | "extract" | "recall"; targetId?: string /* recall: dead mate to bring back */ }
   | { t: "card_vote"; id: string }                   // vote for a Dread Card during the post-floor draft
+  /** Depth C1: vote for the next shaft ("safe" | "deep", shared/shaftChoice.ts) after the card draft. Same rules as card_vote: living players, majority, host breaks ties. */
+  | { t: "shaft_vote"; id: string }
   | { t: "return_hub" }                              // after run_end
   /** Room pause (run phase only): on=true freezes the whole simulation for everyone in the room, on=false asks for a resume (3-2-1 countdown, then the world continues). Any player may resume. */
   | { t: "voice_signal"; to: string; data: VoiceSignal } // voice prototype: relayed to `to` (same room) as { t: "voice_signal", from }, dropped when the server runs with STRATUM_VOICE=0
@@ -151,6 +155,7 @@ export type ServerMsg =
       /** evolution flavour only (tier + squad career rank); carries no spawn info */ evo?: { tier: EvoTier; rank: number };
       /** endless epoch 1..n (floors 13+), 0/absent = campaign */ epoch?: number;
       /** active run mutator ids */ mutators?: string[];
+      /** depth: shaft taken to reach this floor (absent on floor 1 / old clients), Dark Run level 0..3 */ shaft?: "safe" | "deep"; darkRun?: number;
       /** floor-start-fixed salvage quota target (so mid-floor disconnects cannot lower the target) */ quotaTarget?: number }
   | {
       t: "snapshot";
@@ -200,6 +205,12 @@ export type ServerMsg =
       /** SOUL B3: shared pre-lift roll call count (omitted when cleared). */
       rollCall?: { expected: number; counted: number; hasPhantom: boolean } }
   | { t: "cards_offer"; floor: number; offers: CardView[]; deadlineMs: number; votes?: Record<string, string>; picked?: string }
+  /** Depth C1: the two shafts below the floor just finished. picked is set once resolved. Mirrors cards_offer. */
+  | { t: "shaft_offer"; floor: number; options: ShaftView[]; deadlineMs: number; votes?: Record<string, string>; picked?: string }
+  /** Depth C2: this floor's side objective (omitted on floor 1). progress/target count items, glyphs or 0/1. done=true once rewarded. Broadcast. */
+  | { t: "objective"; id: string; kind: "lost_tool" | "glyph_trio" | "rescue_note"; text: string; progress: number; target: number; done?: boolean; reward?: { scrap: number; page?: string } }
+  /** Depth C5: a survey-log page the receiving player just earned (owner only). Text lives in shared/surveyLog.ts. */
+  | { t: "lore_page"; id: string; first: boolean }
   | { t: "contract_progress"; id: string; progress: number; target: number }
   | { t: "contract_done"; id: string; name: string; reward: number }
   | { t: "run_end"; reason: "extract" | "wipe"; floor: number; earned: number; banked: number; carried: number; mode?: RunMode; dailyId?: string; stats?: RunStats; achievements?: string[]; bestiary?: EnemyId[]; testimony?: TestimonyEntry[]; /** private sights, revealed only at run end */ sightings?: PrivateSighting[]; superlatives?: Superlative[]; cards?: string[]; contractsDone?: string[]; killer?: string;
