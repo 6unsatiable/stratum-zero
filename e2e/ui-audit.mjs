@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // UI audit: walks screens at 4 viewports with real CDP touch, measures tap targets / overflow / clipping, saves screenshots.
 //   node e2e/ui-audit.mjs [outdir] [vpFilter]
-import { chromium, BROWSER_ARGS, startStack, sleep, waitFor, G, openGame } from "./lib.mjs";
+import { chromium, BROWSER_ARGS, startStack, sleep, waitFor, G, openGame, openExtras } from "./lib.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 const OUTD = process.argv[2] || "/home/user/sweep/shots"; mkdirSync(OUTD, { recursive: true });
 const VPS = [["d1280", 1280, 720, false], ["p390", 390, 844, true], ["l844", 844, 390, true], ["s360", 360, 640, true]].filter((v) => !process.argv[3] || process.argv[3].split(",").includes(v[0]));
@@ -55,6 +55,7 @@ try {
     await act(page.locator("#warn-ok")); await sleep(400);
     await snap(page, "02-title", vp);
     for (const id of ["settings", "bestiary", "journal", "achievements", "credits", "changelog"]) {
+      if (id !== "settings") await openExtras(page, { tap: touch });
       await act(page.locator("#menu-" + id)); await sleep(600);
       await snap(page, "03-" + id, vp);
       // scroll test of modal body

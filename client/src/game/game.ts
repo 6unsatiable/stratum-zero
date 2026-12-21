@@ -1,4 +1,5 @@
 import { privateVoiceReaction } from "../ui/twoRoomsNote";
+import { showBeam } from "../ui/beamOverlay";
 import { TwoRoomsVisual } from "../world/twoRoomsVisual";
 import { track, setErrorContext, deathCauseTag } from "../ops/telemetry";
 import { PointerLock } from "../engine/pointerLock";
@@ -69,6 +70,8 @@ type View = "hub" | "run" | "ended";
 const CLIENT_BLEED_OUT_MS = 45_000; // mirrors server GameRoom BLEED_OUT_MS (display only)
 const CLIENT_HAND_REVIVE_MS = 6000; // mirrors server HAND_REVIVE_MS (display only)
 const STEP = TICK_MS / 1000; // client sim/input step == server tick
+/** most movement one frame may catch up (5 steps); covers down to 4 fps, matches the server's 0.4 s move budget */
+const MAX_MOVE_CATCHUP = 0.25;
 const ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // unambiguous room code alphabet
 const randCode = (n: number, prefix = "") => prefix + Array.from({ length: n }, () => ALPHA[Math.floor(Math.random() * ALPHA.length)]).join("");
 /** Compact interact label for the touch button so no prompt overflows the square button at 844x390 or 390x844. */
@@ -624,6 +627,7 @@ export class Game {
   }
 
   private clearRun() {
+    showBeam(0, false, false);
     document.body.classList.remove("panel-open"); soul.reset();
     this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null; this.twoRooms?.dispose(); this.twoRooms = null;
     this.chalkVisuals?.dispose(); this.chalkVisuals = null; this.chalkWheel.close(); this.chalkCounts = {}; resetChalkCounts();
@@ -1261,13 +1265,14 @@ export class Game {
 
   private frame(now: number) {
     requestAnimationFrame((t) => this.frame(t));
-    const realDt = Math.min(0.1, Math.max(0.0001, (now - this.lastFrame) / 1000)); this.lastFrame = now;
+    const elapsed = Math.max(0.0001, (now - this.lastFrame) / 1000); this.lastFrame = now;
+    const realDt = Math.min(0.1, elapsed); // animation step: capped so a hitch never teleports visuals
     this.fps += (1 / realDt - this.fps) * 0.05; this.frameCount++;
     const frozen = !!this.roomPause && this.mode === "run"; // room pause: the world stands still on the last snapshot (no animation, interpolation or timers advance)
     const dt = frozen ? 0.0001 : realDt; this.tAbs += dt;
     if (frozen) this.pause.tick();
     try {
-      if (this.mode === "run" && this.pred && this.level && this.fm) { this.chalkVisuals?.setLastLamp(isLastLampActive()); this.runFrame(dt); }
+      if (this.mode === "run" && this.pred && this.level && this.fm) { this.chalkVisuals?.setLastLamp(isLastLampActive()); this.runFrame(dt, frozen ? dt : Math.min(MAX_MOVE_CATCHUP, elapsed)); }
       else this.hubFrame(dt);
     } catch (err) { console.error("frame error", err); }
   }
@@ -1320,7 +1325,7 @@ export class Game {
 
   private send(m: ClientMsg) { this.net.send(m); }
 
-  private runFrame(rawDt: number) {
+  private runFrame(rawDt: number, moveDt: number) {
     const dt = rawDt * juice.timeScale(); // hitstop: visuals only; network accumulator uses rawDt
     const pred = this.pred!, level = this.level!, fm = this.fm!;
     const snap = this.snap;
@@ -1338,7 +1343,7 @@ export class Game {
     const connected = this.net.status === "open";
 
     // ── fixed-step prediction + input packets (20 Hz) ──
-    let move: [number, number] = allow && alive ? s.move : [0, 0];
+    let move: [number, number] = allow && alive && !this.snap?.self?.pinned ? s.move : [0, 0]; // The Weight: pinned miners cannot walk
     let sprint = allow && alive && s.sprint && !this.exhausted && !(self && self.stamina <= 0);
     if (this.auto) {
       const a = this.stepAuto();
@@ -1349,7 +1354,7 @@ export class Game {
     }
     const crouch = allow ? s.crouch : false;
     if (connected) {
-      this.acc += rawDt;
+      this.acc += moveDt; // wall time, not the capped animation step: below 10 fps the player still walks at full speed
       let n = 0;
       while (this.acc >= STEP && n++ < 5) {
         this.acc -= STEP;
@@ -1399,6 +1404,7 @@ export class Game {
     const blurring = (self?.blurMs ?? 0) > 0;
     this.renderer.setBlur(blurring ? 1 : 0); document.body.classList.toggle("room-paused", !!this.roomPause); this.audio.setMuffle(blurring || this.roomPause ? 1 : 0); // a paused room low-passes the music and ambience
     this.lampOut = self?.lampOut === 1;
+    showBeam(self?.exposure ?? 0, !!self?.pinned, prefs.data.reducedFlicker || prefs.data.scare > 0);
     this.renderer.lamp.setOn(s.headlamp && state !== "dead" && !this.lampOut);
     this.renderer.lamp.setLow(s.lampLow);
     this.renderer.lamp.eaten = self?.lampDim ?? 0;
@@ -1627,7 +1633,6 @@ export class Game {
     const v = this.voice; if (!v?.active) return;
     if (!this.voicePanel) {
       const d = document.createElement("div"); d.id = "voice-panel";
-      d.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:9999;display:flex;gap:6px;flex-wrap:wrap;font:12px monospace;pointer-events:auto";
       (document.getElementById("ui") ?? document.body).appendChild(d); this.voicePanel = d;
     }
     const d = this.voicePanel; d.textContent = "";

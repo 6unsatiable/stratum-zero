@@ -33,7 +33,7 @@ export function foremanSpeed(sinceMs: number, squad: number, burst: boolean): nu
 }
 
 /** Telegraph windups (ms) before a strike lands. */
-export const WINDUP_MS: Record<string, number> = { static_husk: 650, grinning_man: 750, mimic: 450, spiral_hound: 320, shadow_tall: 550, lamp_eater: 1500, hollow_miner: 1200, tessellate: 1200, scrivener: 2000 };
+export const WINDUP_MS: Record<string, number> = { static_husk: 650, grinning_man: 750, mimic: 450, spiral_hound: 320, shadow_tall: 550, lamp_eater: 1500, hollow_miner: 1200, tessellate: 1200, scrivener: 2000, tick_heap: 1200, weight: 2000, shadowcaster: 2000, surveyor: 1200 };
 /** Strike only lands if the target is within this half-angle of the enemy's facing. */
 export const STRIKE_CONE_DEG = 70;
 

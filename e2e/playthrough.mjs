@@ -5,7 +5,7 @@
 //   SHARD=2/3 node e2e/playthrough.mjs   only the 2nd of 3 balanced slices of the scenarios (npm run test:e2e:parallel runs them all)
 //   E2E_SOAK_MS=240000 node e2e/playthrough.mjs soak     long leak/console soak (default 25s)
 // Screenshots land in e2e/out/. Exit code is non-zero when any check fails.
-import { parseShard, shardItems, chromium, BROWSER_ARGS, startStack, check, results, section, newPage, G, shot, waitFor, openGame, skipTitle, registerAccount, passAuthGate, soloRun, self, dbg, sleep, OUT } from "./lib.mjs";
+import { parseShard, shardItems, chromium, BROWSER_ARGS, startStack, check, results, section, newPage, G, shot, waitFor, openGame, skipTitle, registerAccount, passAuthGate, openExtras, soloRun, self, dbg, sleep, OUT } from "./lib.mjs";
 import { WebSocket } from "ws";
 
 const want = new Set(process.argv.slice(2).filter((a) => !a.startsWith("-")));
@@ -75,10 +75,16 @@ async function scenarioSolo(S, browser) {
     } return best;
   });
   await face(page, open.yaw);
-  const p0 = await G(page, "[g.pred.x,g.pred.z]");
+  // time the walk from the page's own key events: a slow (software GL) browser delivers them late, so the sleep length is not the hold length
+  await page.evaluate(() => {
+    const at = () => { const g = window.__game; return [g.pred.x, g.pred.z, performance.now()]; };
+    addEventListener("keydown", (e) => { if (e.code === "KeyW") window.__w0 ??= at(); }, true);
+    addEventListener("keyup", (e) => { if (e.code === "KeyW") window.__w1 ??= at(); }, true);
+  });
+  await waitFor(page, "g.fps > 5", 20000, "frame rate settled after loading"); // the client catches up at most 0.25 s of movement per frame (4 fps)
   await hold(page, "KeyW", 1500);
-  const p1 = await G(page, "[g.pred.x,g.pred.z]");
-  const walkSpeed = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / 1.5;
+  const [p0, p1] = await page.evaluate(() => [window.__w0, window.__w1]);
+  const walkSpeed = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / ((p1[2] - p0[2]) / 1000);
   check("walking moves forward at ~walk speed", walkSpeed > 1.5 && walkSpeed <= 4.2, `${num(walkSpeed)} m/s`);
   const sy = await G(page, "g.eyeY");
   await page.keyboard.down("KeyC"); await page.keyboard.up("KeyC"); await sleep(900);
@@ -703,7 +709,7 @@ async function scenarioMenu(S, browser) {
   await page.click("#warn-reduce"); await sleep(400);
   const prefs0 = await page.evaluate(() => JSON.parse(localStorage.getItem("stratum-zero/prefs/v1")));
   check("reduce-flashing choice is persisted", prefs0.photoAck === true && prefs0.reducedFlicker === true && prefs0.reducedShake === true, JSON.stringify(prefs0));
-  check("title menu is shown with every entry", (await page.locator(".title:not(.hidden)").count()) === 1 && (await page.locator(".tmenu .tbtn").count()) === 9);
+  check("title menu is shown with every entry", (await page.locator(".title:not(.hidden)").count()) === 1 && (await page.locator(".tmenu .tbtn:visible").count()) === 5 && (await page.locator(".tmenu .tbtn").count()) === 11);
   await sleep(1200); await shot(page, "61-title");
   // keyboard navigation of the menu
   await page.keyboard.press("ArrowDown"); await sleep(100);
@@ -731,8 +737,8 @@ async function scenarioMenu(S, browser) {
   check("warning is not shown again after acknowledging", (await page.locator(".warn-screen:not(.hidden)").count()) === 0 && (await page.locator(".title:not(.hidden)").count()) === 1);
   check("persisted settings are re-applied on boot", (await G(page, "g.renderer.ditherStrength")) === 0.4 && (await page.evaluate(() => document.body.classList.contains("cb-deuteranopia"))));
   // bestiary / achievements / logs reachable from the title
-  await page.click("#menu-bestiary"); await sleep(400);
-  check("bestiary lists all nine creatures with art", (await page.locator(".bcard").count()) === 9 && (await page.locator(".bdetail canvas.sketch").count()) >= 1);
+  await openExtras(page); await page.click("#menu-bestiary"); await sleep(400);
+  check("bestiary lists all thirteen creatures with art", (await page.locator(".bcard").count()) === 13 && (await page.locator(".bdetail canvas.sketch").count()) >= 1, `cards=${await page.locator(".bcard").count()} art=${await page.locator(".bdetail canvas.sketch").count()}`);
   await shot(page, "63-bestiary");
   await page.keyboard.press("Escape"); await sleep(150);
   await page.click("#menu-achievements"); await sleep(250);
@@ -761,8 +767,8 @@ async function scenarioMenu(S, browser) {
   const afterL = await G(page, "g.lastInput && g.lastInput.headlamp");
   check("rebound headlamp key (L) works and the old key (F) is free", lamp0 === true && afterF === true && afterL === false, `${lamp0} ${afterF} ${afterL}`);
   // quick chat wheel
-  await page.keyboard.down("KeyG"); await sleep(250);
-  check("holding the chat key opens the quick-chat wheel", (await page.locator(".cwheel:not(.hidden)").count()) === 1 && (await page.locator(".cbtn").count()) === 8);
+  await page.keyboard.down("KeyG"); await waitFor(page, "!!document.querySelector('.cwheel:not(.hidden)')", 3000, "chat wheel").catch(() => {});
+  check("holding the chat key opens the quick-chat wheel", (await page.locator(".cwheel:not(.hidden)").count()) === 1 && (await page.locator(".cbtn").count()) === 9);
   await page.evaluate(() => window.dispatchEvent(new MouseEvent("mousemove", { movementX: 0, movementY: -40 })));
   await sleep(150); await shot(page, "65-chat-wheel");
   await page.keyboard.up("KeyG"); await sleep(300);

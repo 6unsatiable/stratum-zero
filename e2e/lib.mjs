@@ -176,6 +176,12 @@ export async function registerAccount(S, username, password = "e2e-password-1") 
   return { username: j.username, sessionToken: j.sessionToken, accountKey: j.accountKey, password };
 }
 
+/** Title entries beyond Play / Co-op / Settings / Help sit behind "More": open it before pressing one. */
+export async function openExtras(page, { tap = false } = {}) {
+  if (await page.locator("#menu-training").isVisible().catch(() => false)) return;
+  if (tap) await page.tap("#menu-more"); else await page.click("#menu-more");
+}
+
 /** If the account gate shows (Play pressed while signed out), continue as a guest. No-op when already signed in. */
 export async function passAuthGate(page, { timeout = 1500 } = {}) {
   try { await page.waitForSelector(".auth:not(.hidden)", { timeout }); } catch { return false; }
