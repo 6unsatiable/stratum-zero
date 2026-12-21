@@ -50,3 +50,4 @@ export * from "./weaponAffinity";
 export * from "./shaftChoice";
 export * from "./weaponMods";
 export * from "./shortcuts";
+export * from "./darkRun";
