@@ -1,4 +1,5 @@
 import type { CharacterConfig, ServerMsg } from "@stratum/shared";
+import { meta } from "../game/meta";
 
 /** Account API client. Only the opaque session token lives in localStorage; cash/upgrades are server-owned. */
 export type Profile = Extract<ServerMsg, { t: "profile" }>;
@@ -67,3 +68,6 @@ class AccountClient {
 }
 
 export const account = new AccountClient();
+
+/** The name this player goes by in a room: the signed-in username, else the stored random "Guest NNNN". */
+export function playerName(): string { return (account.loggedIn ? account.username : meta.data.name || "Guest").slice(0, 16); }

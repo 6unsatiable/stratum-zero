@@ -2,7 +2,7 @@
 .is-creator .hub-content { overflow: hidden; display: flex; flex-direction: column; padding: .55em; touch-action: auto; }
 .cr { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: .45em; position: relative; }
 .cr-top { display: flex; gap: .4em; align-items: center; }
-.cr-name { flex: 1; min-width: 0; padding: .4em .55em; font-size: .9em; }
+.cr-name { flex: 1; min-width: 0; padding: .4em .55em; font-size: .9em; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cr-acts { display: flex; gap: .3em; }
 .cr-acts .btn { min-height: 0; padding: .4em .55em; font-size: .75em; }
 .btn.armed { border-color: var(--amber); color: var(--amber); background: #2a2208; animation: crpulse 1s steps(2) infinite; }

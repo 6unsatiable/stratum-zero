@@ -3,7 +3,7 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
-    "version": "0.12.1",
+    "version": "0.12.3",
     "date": "2026-12-20",
     "sections": [
       {
@@ -23,6 +23,36 @@ export const CHANGELOG: ChangelogRelease[] = [
         "items": [
           "**Mobile .ob-t objective chip clipping & e2e/squad-a2.mjs rewrite (gemini/fix-squad-a2-obt)** (client/src/ui/screens.css, e2e/squad-a2.mjs): gave .objective full width on portrait phones (<= 1/1) and stacked .collapse / .pack / .roster cleanly below so \"Find the breaker fuses\" (.ob-t) never clips at 360/390 px; rewrote e2e/squad-a2.mjs on real e2e/lib.mjs helpers (startStack, newPage, openGame, skipTitle, waitFor, check, S.T) with 360/390/844 overlap & .ob-t clipping checks.",
           "**Squad card no longer sits on the PACK/BAG chip in phone portrait** (client/src/ui/screens.css, e2e/squad-a2.mjs): the portrait .roster offset lived in a media block that came BEFORE the base mobile roster rule (same specificity), so it never applied at 360x740 / 390x844; moved after it. squad-a2.mjs now drives the real lobby flow with real phone contexts and caught it."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.2",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Balance (docs/BALANCE_REPORT.md sim): floor 7 blackout chance 0.70 -> 0.62 (duo wipe 17% -> 8%). Floor 8 left unchanged: collapse timers must not grow with depth (shared/meta test) and the Foreman 0.55 threshold is asserted by several tests; needs a design call."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.1",
+    "date": "2026-12-20",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "**Player name is the signed-in username (no more \"Miner name\")** (client/src/ui/lobby.ts, client/src/ui/creator.ts, client/src/net/account.ts, server/accounts/roomHooks.ts): removed the editable Miner name inputs from the lobby and character creator. Signed-in players are always shown and joined as their account username (the server overrides the join name on account bind, so it cannot be spoofed); guests get a fixed random Guest NNNN name."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "**Flaky event-room exit-distance test** (server/rooms/GameRoom.ts): placeEventRoom measured the 10 m exit margin from the room's exact centre but placed the event on the snapped cell centre; the margin is now measured from the placement point."
         ]
       }
     ]

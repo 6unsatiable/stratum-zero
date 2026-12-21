@@ -8,6 +8,7 @@ import { traitHint, traitLocked } from "../game/traitProgress";
 import type { HubScene, StageFocus } from "../game/hubScene";
 import { h, clear } from "./dom";
 import { thumbs, type ThumbView } from "./creatorThumbs";
+import { playerName } from "../net/account";
 import { ColorPicker } from "./colorPicker";
 
 export const TRAITS: Array<{ id: CharacterConfig["trait"]; name: string; pro: string; con: string; blurb: string }> = [
@@ -70,15 +71,13 @@ export class Creator {
   private hub: HubScene | null = null;
   private picker: ColorPicker;
   private saving = false;
-  private nameIn = h("input", { class: "inp cr-name", type: "text", maxLength: 16, placeholder: "Miner name", autocomplete: "off", spellcheck: false });
+  private nameIn = h("div", { class: "cr-name" }, playerName());
   private scroll = 0;
   private flipped = false;
 
-  constructor(cfg: CharacterConfig, private upgrades: () => Record<string, number>, private onChange: (c: CharacterConfig) => void, private onNeedShop?: () => void, private onName?: (n: string) => void) {
+  constructor(cfg: CharacterConfig, private upgrades: () => Record<string, number>, private onChange: (c: CharacterConfig) => void, private onNeedShop?: () => void) {
     this.cfg = sanitizeCharacterConfig(cfg, null);
     this.picker = new ColorPicker((hx) => this.setColor(this.target, hx));
-    this.nameIn.value = meta.data.name;
-    this.nameIn.addEventListener("input", () => { const v = this.nameIn.value.replace(/[^\p{L}\p{N} _.\-]/gu, ""); meta.setName(v); this.onName?.(v); });
     this.render();
   }
 
@@ -86,7 +85,7 @@ export class Creator {
   attachHub(hub: HubScene) { this.hub = hub; this.applyFocus(); }
   setConfig(c: CharacterConfig) { this.cfg = sanitizeCharacterConfig(c, null); this.history = []; this.render(); }
   setLocked(locked: boolean, msg = "") { if (locked === this.locked && msg === this.lockMsg) return; this.locked = locked; this.lockMsg = msg; this.render(); }
-  refresh() { this.cfg = sanitizeCharacterConfig(this.cfg, this.upgrades()); this.nameIn.value = meta.data.name; this.render(); }
+  refresh() { this.cfg = sanitizeCharacterConfig(this.cfg, this.upgrades()); this.nameIn.textContent = playerName(); this.render(); }
   /** called when the creator tab becomes visible/hidden */
   setActive(on: boolean) { if (!this.hub) return; this.hub.setCreatorMode(on && !this.locked); if (on) this.applyFocus(); else thumbs.cancel(); }
 
@@ -263,7 +262,6 @@ export class Creator {
     thumbs.cancel();
     this.el.classList.toggle("locked", this.locked);
     const tab = TABS.find((t) => t.id === this.tab) ?? TABS[0]!;
-    this.nameIn.disabled = false;
     const body = h("div", { class: "cr-body" });
     if (tab.id === "colors") body.append(...this.colorsTab());
     else if (tab.id === "trait") body.append(this.traitsSec());
