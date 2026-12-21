@@ -11,6 +11,7 @@ export const CHANGELOG: ChangelogRelease[] = [
         "items": [
           "**Horror pass: enemies obey the dark** (client/src/fx/enemyVisibility.ts, client/src/world/entityVisuals.ts): monsters now follow a distance curve. Within about 8 m they are fully clear; they fade to a near-invisible silhouette by about 18 m, and the pale rim and glow are gone by mid range. The lamp sets the ranges (upgrades push them out; a dim or off lamp pulls them in). Hallucinations use the same curve. Accessibility: localStorage sz_highvis_enemies=1 restores the readable look.",
           "**Hear before you see** (client/src/audio/enemies.ts): enemy signature sounds now carry to 36 m (was 30) and repeat faster once the enemy is beyond about 14 m.",
+          "**Lamp no longer blows out close walls** (engine/renderer.ts, game/game.ts): the beam eases off when a wall is within about 3 m ahead (decay 1.5 made close walls flat beige).",
           "Fixed a stale typecheck error in shared/meta.test.ts."
         ]
       }

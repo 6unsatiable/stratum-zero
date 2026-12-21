@@ -165,6 +165,8 @@ export class Headlamp {
   }
   /** Trait hypervigilant: +25% cone. */
   setConeScale(m: number) { this.widthMul = m; }
+  /** Metres from the lamp to the wall it faces (set by game each frame). Close walls would be blown out by decay 1.5, so the beam eases off. */
+  wallDist = 99;
   setOn(on: boolean) { this.on = on; }
   /** Enemy sight range scale: 1 = stock lamp, larger with upgrades, smaller when dim or off. */
   get sightScale() { return sightScale(this.on, this.light.distance * (this.light.intensity > 1 ? 1 : 0.6)); }
@@ -199,7 +201,8 @@ export class Headlamp {
     // psychosis: cone narrows 0.62 -> 0.45 and goes cold below 35 lucidity
     const psy = Math.max(0, Math.min(1, (0.35 - lucidity01) / 0.35));
     this.light.angle = 0.62 * this.widthMul * (1 - psy * 0.27) * lt.angleMul;
-    this.light.intensity = this.baseIntensity * k;
+    const nearK = Math.max(0.1, Math.min(1, (this.wallDist / 3.2) ** 1.5)); // keep wall illumination ~constant inside 3 m instead of flat beige
+    this.light.intensity = this.baseIntensity * k * nearK;
     this.light.color.copy(this.tint).lerp(COLD_TINT, Math.max(this.cold, psy * 0.5));
     if (this.red > 0) this.light.color.lerp(RED, this.red * 0.7);
   }
