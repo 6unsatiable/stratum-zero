@@ -47,3 +47,4 @@ export * from "./floorRules";
 export * from "./openingBeat";
 export * from "./weaponAffinity";
 export * from "./shaftChoice";
+export * from "./weaponMods";
