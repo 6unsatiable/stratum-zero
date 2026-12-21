@@ -3,6 +3,24 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.30",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "**Five remade monsters** (Shadow, Eye Cluster, Whisperer, Foreman, Occupant)."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "The Foreman plays its wind-up and run; the Occupant jolt no longer passes through the camera."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.29",
     "date": "2026-12-21",
     "sections": [
