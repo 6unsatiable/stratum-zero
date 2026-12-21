@@ -1,3 +1,4 @@
+import { critBonus, modStats } from "./mods";
 import { CELL_SIZE, ITEMS, affinityMult, NOISE, TICK_MS, MAX_LUCIDITY, type ActionKind, type Vec3 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { EMPTY_SLOT, medChannelMs, medHeal, type Player } from "../rooms/state";
@@ -68,10 +69,12 @@ export function handleAction(room: GameRoom, p: Player, msg: ActionMsg): void {
 // ───────────── Melee ─────────────
 function melee(room: GameRoom, p: Player, stackId: string, aim: [number, number], damage: number, knock: number, arcDeg: number, cdMs: number, heavy: boolean): void {
   const def = ITEMS[stackId]!;
-  p.nextActionTick = room.tick + msToTicks(cdMs);
-  const range = def.range ?? 2.4;
+  const mod = modStats(p, stackId);
+  damage *= mod.dmg;
+  p.nextActionTick = room.tick + msToTicks(cdMs * mod.cooldown);
+  const range = (def.range ?? 2.4) * mod.range;
   const cosLimit = Math.cos((arcDeg * Math.PI) / 180);
-  noteNoise(room, p, def.noise * (heavy ? 1.3 : 1), "melee");
+  noteNoise(room, p, def.noise * mod.noise * (heavy ? 1.3 : 1), "melee");
   room.fxAll("swing", [p.x + aim[0] * 0.8, 1.2, p.z + aim[1] * 0.8], heavy ? 1 : 0);
 
   for (const e of room.enemies.getHittable()) {
@@ -115,12 +118,13 @@ function shoot(room: GameRoom, p: Player, stack: { itemId: string; count: number
     room.notice(p, "Click. Empty.");
     return;
   }
-  p.nextActionTick = room.tick + msToTicks(cd);
+  const mod = modStats(p, id);
+  p.nextActionTick = room.tick + msToTicks(cd * mod.cooldown);
   stack.count -= 1;
   void slot;
   if (def.lucidityCost) room.lucidity.drain(p, def.lucidityCost);
-  room.emitNoise(p.x, p.z, def.noise, p.id, "gunshot");
-  const range = def.range ?? 20;
+  room.emitNoise(p.x, p.z, def.noise * mod.noise, p.id, "gunshot");
+  const range = (def.range ?? 20) * mod.range;
   const wallT = room.rayDistance(p.x, p.z, aim[0], aim[1], range, false);
   let best: Enemy | null = null, bestT = wallT, crit = false;
   for (const e of room.enemies.getHittable()) {
@@ -130,12 +134,12 @@ function shoot(room: GameRoom, p: Player, stack: { itemId: string; count: number
     const perp = Math.abs(rx * aim[1] - rz * aim[0]);
     if (perp > e.radius) continue;
     const t = Math.max(0, proj - Math.sqrt(e.radius * e.radius - perp * perp));
-    if (t <= bestT) { bestT = t; best = e; crit = perp < e.radius * 0.3; }
+    if (t <= bestT) { bestT = t; best = e; crit = perp < e.radius * (0.3 + critBonus(p, id)); }
   }
   const ex = p.x + aim[0] * bestT, ez = p.z + aim[1] * bestT;
   room.fxAll("gunshot", [p.x, 1.4, p.z], def.noise, id);
   if (best) {
-    const dmg = id === "rusty_revolver" && crit ? (def.crit ?? def.damage ?? 0) : (def.damage ?? 0);
+    const dmg = Math.round((id === "rusty_revolver" && crit ? (def.crit ?? def.damage ?? 0) : (def.damage ?? 0)) * mod.dmg);
     const knock = (id === "rivet_gun" || id === "rivet_gun_plus") ? 1.4 : id === "rusty_revolver" ? 0.8 : 0.2;
     best.lastHitBy = p.id;
     const killed = best.takeDamage(dmg * affinityMult(id, best.archetype), p.x, p.z, knock, room);

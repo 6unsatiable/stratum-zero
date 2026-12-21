@@ -14,6 +14,8 @@ export interface RunStats {
   killsTotal: number;
   bossesKilled: number;
   floorReached: number;
+  /** elevator stop the run started from (omitted for floor 1); skipped floors earn nothing */
+  startFloor?: number;
   extracted: boolean;
   /** cash earned by this player this run (banked + extracted payout) */
   lootValue: number;
@@ -230,7 +232,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: "exterminator", name: "Exterminator", description: "Kill 25 creatures in one run.", scope: "run", condition: (s) => s.killsTotal >= 25 },
   { id: "first_descent", name: "Going Down", description: "Reach floor 2.", scope: "run", condition: (s) => s.floorReached >= 2 },
   { id: "deep_diver", name: "Deep Diver", description: "Reach floor 6.", scope: "run", tier: 2, family: "depth", condition: (s) => s.floorReached >= 6 },
-  { id: "the_bottom", name: "The Bottom", description: "Extract from floor 12.", scope: "run", condition: (s) => s.mode !== "endless" && s.floorReached >= 12 && s.extracted },
+  { id: "the_bottom", name: "The Bottom", description: "Extract from floor 12.", scope: "run", condition: (s) => !s.startFloor && s.mode !== "endless" && s.floorReached >= 12 && s.extracted },
   { id: "abyss_walker", name: "Abyss Walker", description: "Reach floor 15 in Endless.", scope: "run", condition: (s) => s.mode === "endless" && s.floorReached >= 15 },
   { id: "card_shark", name: "Card Shark", description: "Take 3 Dread Cards in one run.", scope: "run", condition: (s) => (s.cards?.length ?? 0) >= 3 },
   { id: "contractor", name: "Contractor", description: "Complete 3 contracts in one run.", scope: "run", condition: (s) => (s.contractsDone ?? 0) >= 3 },
@@ -248,8 +250,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: "reality_anchor", name: "Reality Anchor", description: "Dissolve 50 hallucinations over your career.", scope: "meta", condition: (_s, p) => p.totalDissolved >= 50 },
   { id: "boss_slayer", name: "Giant Killer", description: "Kill a mini-boss.", scope: "run", condition: (s) => s.bossesKilled >= 1 },
   { id: "deep_breath", name: "Deep Breath", description: "Spend 15 seconds in toxic gas wearing a mask.", scope: "run", condition: (s) => s.gasMaskSeconds >= 15 },
-  { id: "pacifist", name: "Quiet Footsteps", description: "Extract from floor 4 or deeper without killing anything.", scope: "run", secret: true, condition: (s) => s.extracted && s.floorReached >= 4 && s.killsTotal === 0 },
-  { id: "deathless", name: "Deathless", description: "Extract from floor 6 or deeper without dying.", scope: "run", condition: (s) => s.extracted && s.floorReached >= 6 && s.deaths === 0 },
+  { id: "pacifist", name: "Quiet Footsteps", description: "Extract from floor 4 or deeper without killing anything.", scope: "run", secret: true, condition: (s) => !s.startFloor && s.extracted && s.floorReached >= 4 && s.killsTotal === 0 },
+  { id: "deathless", name: "Deathless", description: "Extract from floor 6 or deeper without dying.", scope: "run", condition: (s) => !s.startFloor && s.extracted && s.floorReached >= 6 && s.deaths === 0 },
   { id: "lights_out_survivor", name: "Eyes Adjusted", description: "Live through 3 scripted events in one run.", scope: "run", condition: (s) => s.eventsSurvived >= 3 },
   { id: "daily_driver", name: "Daily Driver", description: "Extract from a Daily run.", scope: "run", condition: (s) => s.mode === "daily" && s.extracted },
   { id: "field_guide", name: "Field Guide", description: "Discover 7 creatures in the bestiary.", scope: "meta", condition: (_s, p) => seenCount(p) >= 7 },
@@ -266,10 +268,10 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: "daily_streak_3", name: "Three Days Running", description: "Complete Daily runs 3 days in a row.", scope: "meta", tier: 1, family: "streak", condition: (_s, p) => (p.streak?.best ?? 0) >= 3, progress: (_s, p) => [Math.min(p.streak?.best ?? 0, 3), 3] },
   { id: "daily_streak_7", name: "A Full Shift Week", description: "Complete Daily runs 7 days in a row.", scope: "meta", tier: 3, family: "streak", condition: (_s, p) => (p.streak?.best ?? 0) >= 7, progress: (_s, p) => [Math.min(p.streak?.best ?? 0, 7), 7] },
   { id: "weekly_clear", name: "Foreman's Contract", description: "Complete a Weekly contract run.", scope: "meta", tier: 2, condition: (_s, p) => Object.keys(p.weeklyBest ?? {}).length >= 1 },
-  { id: "ghost", name: "Ghost", description: "Extract from floor 8 or deeper without alerting a single hunter.", scope: "run", tier: 3, condition: (s) => s.extracted && s.floorReached >= 8 && s.alerts === 0 },
+  { id: "ghost", name: "Ghost", description: "Extract from floor 8 or deeper without alerting a single hunter.", scope: "run", tier: 3, condition: (s) => !s.startFloor && s.extracted && s.floorReached >= 8 && s.alerts === 0 },
   { id: "outrun_foreman", name: "Outrun the Count", description: "Survive a Foreman chase all the way to the lift.", scope: "run", tier: 2, condition: (s) => s.foremanEscapes >= 1 },
   { id: "dead_eye", name: "Dead Eye", description: "Land 5 ranged hits in a row.", scope: "run", tier: 2, condition: (s) => s.bestHitStreak >= 5, progress: (s) => [Math.min(s.bestHitStreak, 5), 5] },
-  { id: "hands_off", name: "Hands Off", description: "Extract from floor 6 or deeper with only thrown or trap kills.", scope: "run", tier: 2, condition: (s) => s.extracted && s.floorReached >= 6 && s.thrownKills >= 1 && s.thrownKills >= s.killsTotal },
+  { id: "hands_off", name: "Hands Off", description: "Extract from floor 6 or deeper with only thrown or trap kills.", scope: "run", tier: 2, condition: (s) => !s.startFloor && s.extracted && s.floorReached >= 6 && s.thrownKills >= 1 && s.thrownKills >= s.killsTotal },
   { id: "speedrunner", name: "Clocked In Early", description: "Reach floor 4 in under 12 minutes.", scope: "run", tier: 2, condition: (s) => s.floor4Ms !== undefined && s.floor4Ms > 0 && s.floor4Ms < 12 * 60_000 },
   { id: "cardholder", name: "Cardholder", description: "Take 12 different Dread Cards over your career.", scope: "meta", tier: 2, condition: (_s, p) => Object.keys(p.cardsTaken ?? {}).length >= 12, progress: (_s, p) => [Math.min(Object.keys(p.cardsTaken ?? {}).length, 12), 12] },
   { id: "lorekeeper", name: "Lorekeeper", description: "Read 40 wall notes and logs.", scope: "meta", tier: 2, condition: (_s, p) => (p.totalNotes ?? 0) >= 40, progress: (_s, p) => [Math.min(p.totalNotes ?? 0, 40), 40] },
@@ -278,7 +280,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: "smith", name: "Bench Smith", description: "Craft 5 items in one run.", scope: "run", tier: 1, condition: (s) => s.crafted >= 5 },
   { id: "rich_vault", name: "Cracked Open", description: "Open a Sealed Vault.", scope: "run", tier: 2, condition: (s) => s.vaultsOpened >= 1 },
   { id: "lamp_out", name: "Eyes Closed", description: "Survive a full blackout with your lamp off.", scope: "run", tier: 1, condition: (s) => s.blackoutsLampOff >= 1 },
-  { id: "last_one_out", name: "Last One Out", description: "Extract alone from floor 8 or deeper.", scope: "run", secret: true, tier: 3, condition: (s) => s.extracted && s.floorReached >= 8 && (s.squadSize ?? 1) <= 1 },
+  { id: "last_one_out", name: "Last One Out", description: "Extract alone from floor 8 or deeper.", scope: "run", secret: true, tier: 3, condition: (s) => !s.startFloor && s.extracted && s.floorReached >= 8 && (s.squadSize ?? 1) <= 1 },
   { id: "bad_trade", name: "Bad Trade", description: "Take the cursed idol.", scope: "run", secret: true, tier: 1, condition: (s) => s.cursedBuys >= 1 },
   { id: "friendly_fire", name: "Friendly Fire", description: "Hit a squadmate with a pickaxe.", scope: "run", secret: true, tier: 1, condition: (s) => s.friendlyHits >= 1 },
   // ───────────── enemies batch ─────────────

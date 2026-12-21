@@ -1,3 +1,4 @@
+import { sanitizeMods } from "../systems/mods";
 import { UPGRADES, sanitizeCharacterConfig, MAX_LUCIDITY, applyRunResult, pruneEchoes, type CharacterConfig, type EchoRecord, type InventorySlot, type RunMode, type RunStats, type ServerMsg } from "@stratum/shared";
 import { applyProgression, progressionFields, traitAllowed } from "./progression";
 import {
@@ -161,7 +162,7 @@ export class AccountService {
     const copy = (l: InventorySlot[]) => l.map((s) => (s.value === undefined ? { itemId: s.itemId, count: s.count } : { itemId: s.itemId, count: s.count, value: s.value }));
     const swf = sanitizeSecondWindFloor(p.secondWindUsedFloor);
     const scars = sanitizeLastStandScars(p.lastStandScars);
-    a.run = { runId, runSeed, floor, mode, dailyId, hp: Math.round(p.hp), lucidity: Math.round(p.lucidity), hotbar: copy(p.hotbar), pack: copy(p.pack), banked: p.banked, carried, cards: cards.length ? [...cards] : undefined, tier: tier || undefined, mutators: mutators.length ? [...mutators] : undefined, collapseLeft: collapseLeft < 1 ? Math.round(Math.max(0, collapseLeft) * 1000) / 1000 : undefined, ...(swf !== undefined ? { secondWindUsedFloor: swf } : {}), ...(scars > 0 ? { lastStandScars: scars } : {}), savedAt: Date.now() };
+    a.run = { runId, runSeed, floor, mode, dailyId, hp: Math.round(p.hp), lucidity: Math.round(p.lucidity), hotbar: copy(p.hotbar), pack: copy(p.pack), banked: p.banked, carried, mods: Object.keys(p.mods).length ? { ...p.mods } : undefined, cards: cards.length ? [...cards] : undefined, tier: tier || undefined, mutators: mutators.length ? [...mutators] : undefined, collapseLeft: collapseLeft < 1 ? Math.round(Math.max(0, collapseLeft) * 1000) / 1000 : undefined, ...(swf !== undefined ? { secondWindUsedFloor: swf } : {}), ...(scars > 0 ? { lastStandScars: scars } : {}), savedAt: Date.now() };
     this.store.touch();
   }
 
@@ -172,6 +173,7 @@ export class AccountService {
     p.hotbar = r.hotbar.map((s) => ({ ...s }));
     p.pack = r.pack.map((s) => ({ ...s }));
     p.banked = r.banked;
+    p.mods = sanitizeMods(r.mods);
     p.hp = Math.min(p.maxHp, r.hp > 0 ? r.hp : 25);
     p.lucidity = Math.max(0, Math.min(MAX_LUCIDITY, r.lucidity));
     p.state = "alive"; p.bleedMs = 0;

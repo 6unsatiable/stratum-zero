@@ -51,7 +51,7 @@ export const streakBonus = (n: number): number => (n > 1 ? Math.min(STREAK_BONUS
  * the streak bonus are applied to the total.
  */
 export function xpForRun(s: RunStats, mutatorMult = 1, achievementXp = 0, streakDays = 0): XpBreakdown {
-  const floor = XP_FLOOR(s.floorReached);
+  const floor = XP_FLOOR(s.floorReached) - (s.startFloor ? XP_FLOOR(s.startFloor) : 0);
   const loot = Math.round(Math.max(0, s.lootValue) / 8);
   const kills = Math.min(XP_KILL_CAP, Math.max(0, s.killsTotal)) * XP_KILL;
   const contracts = Math.max(0, s.contractsDone ?? 0) * XP_CONTRACT;

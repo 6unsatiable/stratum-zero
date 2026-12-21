@@ -1,4 +1,5 @@
 import { Objectives } from "../systems/objectives";
+import { DARK_RUN_MAX_LEVEL, STOPS, darkRun, startFloors } from "@stratum/shared";
 import { applyShaft, shaftById, shaftCache, shaftViews } from "../systems/shaft";
 import type { ShaftOption } from "@stratum/shared";
 import { CollapseChase } from "../systems/collapseChase.js";
@@ -116,6 +117,8 @@ export class GameRoom {
   /** Depth C1: the open safe-or-deep vote, and the shaft that led to the current floor (null: no choice was offered). */
   shaftDraft: { votes: Map<string, string>; deadlineTick: number } | null = null;
   shaft: ShaftOption | null = null;
+  /** Depth C7: Dark Run dial for this run (0 = off, shared/darkRun.ts). */
+  darkRun = 0;
   readonly objectives = new Objectives(this);
   /** Resume: fraction of the floor's collapse timer left when the host's run was saved (applied once by the next startFloor). */
   /** A squad-dragging descend/extract armed by one player and waiting for a confirming second press (see requestLeave). */
@@ -133,14 +136,15 @@ export class GameRoom {
   /** The floor's full tuning (table + cards + tier + mutators + beat + epoch mix/scaling + floor rule lootMult). */
   get tuning(): FloorTuning {
     const ruleId = this.activeFloorRule?.id ?? "";
-    const key = `${this.floor}|${this.cards.join(",")}|${this.tier}|${this.mutators.join(",")}|${ruleId}|${this.shaft?.id ?? ""}`;
+    const key = `${this.floor}|${this.cards.join(",")}|${this.tier}|${this.mutators.join(",")}|${ruleId}|${this.shaft?.id ?? ""}|${this.darkRun}`;
     if (this.tuningMemo?.key !== key) {
       const base = roomTuning(this.floor, this.cards, this.tier, this.mutators);
       const r = this.activeFloorRule;
       const ruled = r && r.lootMult !== 1
         ? { ...base, lootMult: Math.min(LOOT_MULT_CAP, Math.round(base.lootMult * r.lootMult * 100) / 100) }
         : base;
-      const t = this.shaft ? applyShaft(ruled, this.shaft, LOOT_MULT_CAP) : ruled;
+      const shafted = this.shaft ? applyShaft(ruled, this.shaft, LOOT_MULT_CAP) : ruled;
+      const t = this.darkRun ? { ...shafted, lootMult: Math.min(LOOT_MULT_CAP, Math.round(shafted.lootMult * darkRun(this.darkRun).lootMult * 100) / 100) } : shafted;
       this.tuningMemo = { key, t };
     }
     return this.tuningMemo.t;
@@ -361,7 +365,7 @@ export class GameRoom {
         this.fxAll("chalk_mark", [m.x, 1.2, m.z]);
         return;
       }
-      case "start": this.handleStart(p, msg.mode, msg.resume === true, msg.tier ?? 0, msg.mutators, msg.weekly === true); return;
+      case "start": this.handleStart(p, msg.mode, msg.resume === true, msg.tier ?? 0, msg.mutators, msg.weekly === true, msg.darkRun ?? 0, msg.startFloor ?? 1); return;
       case "buy_upgrade": case "set_character": case "journal_sync": handleProfileMsg(this, p, msg); return;
       case "return_hub": this.handleReturnHub(); return;
       case "input": this.handleInput(p, msg); return;
@@ -414,7 +418,7 @@ export class GameRoom {
     });
   }
 
-  private handleStart(p: Player, mode: RunMode = "normal", resume = false, tier = 0, mutators: readonly string[] = [], weekly = false) {
+  private handleStart(p: Player, mode: RunMode = "normal", resume = false, tier = 0, mutators: readonly string[] = [], weekly = false, dark = 0, stop = 1) {
     if (p.id !== this.hostId) { this.notice(p, "Only the host can start the run"); return; }
     if (this.phase !== "hub") return;
     if (!canStart(this, p)) return;
@@ -428,6 +432,10 @@ export class GameRoom {
     // run mutators: unknown / locked (host account rank) / conflicting ids are dropped; daily/weekly runs use the day's fixed set (P6 seam)
     this.mutators = resolveRunMutators(this, saved ? saved.mutators ?? [] : mutators, p.accountId ? profileRank(p.meta.profile) : 0);
     this.mutatorFlags = mutatorFlagsFor(this.mutators);
+    this.darkRun = saved || this.mode === "daily" ? 0 : Math.max(0, Math.min(DARK_RUN_MAX_LEVEL, dark));
+    // Depth C4: a campaign may start at an elevator stop the host has already reached
+    const from = !saved && this.mode === "normal" && p.accountId && startFloors(STOPS.filter((f) => f <= p.meta.profile.bestFloor)).includes(stop) ? stop : 1;
+    if (from > 1) { this.floor = from; for (const q of this.players.values()) q.stats.startFloor = from; }
     for (const q of this.players.values()) { q.stats.tier = this.tier; /* beginRun stamped the PREVIOUS run's tier: Dread achievements and the maxTier unlock gate read this */ q.stats.mutators = [...this.mutators]; q.stats.squadSize = this.players.size; q.stats.weekly = this.weekly || undefined; }
     resetEvolution(this);
     this.phase = "run";
@@ -511,6 +519,8 @@ export class GameRoom {
     this.elevatorOpen = false; this.elevatorDirty = true; this.leaveReq = null; this.greedWarned = false;
     this.director.reset(); this.soul.reset();
     startMutators(this); // P6
+    // Depth C7: the lamp dies sooner on a Dark Run (startMutators rebuilt the flags, so this never compounds)
+    if (this.darkRun) this.mutatorFlags = { ...this.mutatorFlags, lampDrainMult: this.mutatorFlags.lampDrainMult / darkRun(this.darkRun).lampMult };
     if (this.activeFloorRule) {
       const r = this.activeFloorRule;
       this.mutatorFlags = {
@@ -601,7 +611,7 @@ export class GameRoom {
       gridW: this.level.w, gridH: this.level.h, spawn: [sx, sy, sz],
       collapseTotalMs: this.collapseTotalMs, hasElevator: hasFreightElevator(this.floor),
       mode: this.mode, dailyId: this.dailyId, final: isFinalFloor(this.floor, this.mode), breaker: needsBreaker(this.floor),
-      miniBoss: this.tuning.miniBoss ?? undefined, shaft: this.shaft?.id,
+      miniBoss: this.tuning.miniBoss ?? undefined, shaft: this.shaft?.id, darkRun: this.darkRun || undefined,
       theme: theme.id, title: theme.title, contracts: this.meta.contractViews(), cards: [...this.cards], tier: this.tier || undefined,
       evo: evoInfoFor(this), epoch: epochFor(this.floor) || undefined, mutators: this.mutators.length ? [...this.mutators] : undefined,
       quotaTarget: this.floorQuotaTarget || undefined,
