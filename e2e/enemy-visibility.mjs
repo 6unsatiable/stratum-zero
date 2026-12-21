@@ -21,9 +21,12 @@ try {
     await page.goto(`http://127.0.0.1:${port}/sandbox.html?floor=1&seed=7&shadows=0`);
     await page.waitForFunction("window.__s", null, { timeout: 90000 });
     await page.waitForTimeout(800);
+    const dir = await page.evaluate((n) => window.__s.placeOnRun(n), Number(process.env.RUN ?? 7)); // a straight open run so the enemy is actually in view at 25 m
+    if (!dir) { console.log("FAIL no straight run found"); fail++; await page.close(); continue; }
+    await page.waitForTimeout(400);
     const lum = {};
     for (const d of [5, 12, 25]) {
-      await page.evaluate(([a, d]) => { const s = window.__s, c = s.camera.position; s.setDemoEnts([{ id: "t0", archetype: a, scope: "shared", pos: [c.x, 0, c.z - d], yaw: 0 }]); }, [a, d]);
+      await page.evaluate(([a, d, dir]) => { const s = window.__s, c = s.camera.position; s.setDemoEnts([{ id: "t0", archetype: a, scope: "shared", pos: [c.x + dir[0] * d, 0, c.z + dir[1] * d], yaw: 0 }]); }, [a, d, dir]);
       await page.waitForTimeout(500);
       lum[d] = await page.evaluate(() => { let best = 0; window.__s.entities.group.traverse((m) => { const mat = m.material; if (m.isMesh && m.visible && mat && mat.isMeshLambertMaterial) best = Math.max(best, mat.color.r + mat.color.g + mat.color.b); }); return best; });
       await page.screenshot({ path: join(OUT, `vis-${a}-${d}m.png`) });

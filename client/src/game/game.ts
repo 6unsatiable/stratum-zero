@@ -3,6 +3,7 @@ import { TwoRoomsVisual } from "../world/twoRoomsVisual";
 import { track, setErrorContext, deathCauseTag } from "../ops/telemetry";
 import { PointerLock } from "../engine/pointerLock";
 import * as THREE from "three";
+import { isDreadCue, playDreadCue } from "../audio/dread";
 import {
   TWO_ROOMS_COPY, greedFor, ACHIEVEMENTS as SERVER_ACHS, CELL_SIZE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, stackMax, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, nextOpeningBeat, pushMultiplier, themeFor, worldToCell,
   type OpeningBeatId, type RunRewards, type ScarePref,
@@ -676,6 +677,7 @@ export class Game {
         else { this.lobby.setError(m.text); if (this.shell.screens.isActive && !this.autoStart) void this.shell.screens.reveal(300); }
         break;
       case "event":
+        if (isDreadCue(m.kind) && (m.ms > 0 || m.kind === "ambush" || m.kind === "mini_boss")) playDreadCue(this.audio, m.kind);
         if (m.kind === "blackout" && m.ms > 0) soul.emit({ k: "blackout" }); else if (m.kind === "ambush") soul.emit({ k: "ambush" }); else if (m.kind === "held_breath") { if (m.ms <= 0) this.renderer.lamp.flicker(0.35); /* the tell: the lamp ticks, the swell follows in ~3 s */ soul.emit({ k: "held_breath", ms: m.ms }); }
         if (m.kind === "lull" || m.kind === "swell") dispatchFx({ t: "fx", kind: m.kind as never, value: m.ms, text: m.text }, this.fxEnv(), 99); this.feat.onMsg(m); break;
       case "floor_state": case "achievement": this.feat.onMsg(m); break;

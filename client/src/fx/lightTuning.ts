@@ -11,7 +11,7 @@ export interface LightTuning {
   /** 0..1 chance weight of dropout flicker (0 = steady) */
   flicker: number;
 }
-export const AMBIENT_BASE: Record<string, number> = { timber_shafts: 4.3, seepage: 5.0, sub_basalt: 4.5, scribble_core: 3.9 };
+export const AMBIENT_BASE: Record<string, number> = { timber_shafts: 3.6, seepage: 3.0, sub_basalt: 2.6, scribble_core: 3.4 }; // horror pass: without the lamp a room is near black (was 3.9-5.0)
 export const LOW_BATTERY = 0.3;
 export const HARD_RANGE_MIN = 3.5;
 export const HARD_RANGE_AT_LOW = 6;

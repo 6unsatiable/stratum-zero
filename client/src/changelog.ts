@@ -14,6 +14,9 @@ export const CHANGELOG: ChangelogRelease[] = [
           "**Lamp no longer blows out close walls** (engine/renderer.ts, game/game.ts): the beam eases off when a wall or teammate is within about 3 m ahead (decay 1.5 made them flat beige or yellow).",
           "**Dread log** (shared/dreadLog.ts, server/systems/director.ts): the director now records blackouts, whisper storms, flickers, tremors, ambushes, mini-bosses, rest stops and the elevator relief in one structured timeline with a calm/build/release phase (director.dread), for the recap and tuning.",
           "e2e/enemy-visibility.mjs: regression that enemy brightness falls with range (5/12/25 m) and saves screenshots.",
+          "**Darker dark** (client/src/fx/lightTuning.ts): biome ambient lowered so the headlamp is the main light source.",
+          "**Synth dread stings** (client/src/audio/dread.ts): blackouts, flickers, tremors, whisper storms, ambushes and mini-bosses now have their own synthesized cue.",
+          "**Fair ambushes** (server/systems/enemyAI.ts, director.ts): enemies spawned by a director wave cannot land a hit until they have existed for 1.5 s.",
           "Fixed a stale typecheck error in shared/meta.test.ts."
         ]
       }
