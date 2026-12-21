@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.10] - 2026-12-21
+
+### Added
+- **Save your progress** (`client/src/ui/recap.ts`, `client/src/ui/auth.ts`, `client/src/game/game.ts`): after a run, guests get a button that opens account creation; the new account keeps the cash, upgrades and career they earned as a guest.
+
 ## [0.12.9] - 2026-12-21
 
 ### Added

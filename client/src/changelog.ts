@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.10",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Save your progress** (client/src/ui/recap.ts, client/src/ui/auth.ts, client/src/game/game.ts): after a run, guests get a button that opens account creation; the new account keeps the cash, upgrades and career they earned as a guest."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.9",
     "date": "2026-12-21",
     "sections": [

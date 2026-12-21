@@ -112,6 +112,9 @@ export class RecapPanel {
   onLobby: () => void = () => {};
   onLeave: () => void = () => {};
   onSpectate: () => void = () => {};
+  /** set by the game: when it returns true the guest sees a "Save your progress" button that opens account creation. */
+  canSaveProgress: () => boolean = () => false;
+  onSaveProgress: () => void = () => {};
   private raf = 0;
   private xpRaf = 0;
   private kind: RecapData["kind"] | null = null;
@@ -213,6 +216,7 @@ export class RecapPanel {
       h("div", { class: "rbtns" },
         died ? h("button", { class: "btn primary big", type: "button", id: "recap-spectate", "data-autofocus": "1", on: { click: () => this.onSpectate() } }, "Spectate squad") : null,
         !died && canLobby ? h("button", { class: "btn primary big", type: "button", id: "back-lobby", "data-autofocus": "1", on: { click: () => this.onLobby() } }, "DESCEND AGAIN") : null,
+        this.canSaveProgress() ? h("button", { class: "btn primary", type: "button", id: "save-progress", on: { click: () => this.onSaveProgress() } }, "Save your progress") : null,
         h("button", { class: "btn", type: "button", id: "leave-hub", on: { click: () => this.onLeave() } }, died ? "Leave run" : "Surface Hub (Shop)"),
         shareBtn),
       details));

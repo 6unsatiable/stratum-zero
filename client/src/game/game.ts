@@ -367,6 +367,14 @@ export class Game {
     if (p.career) journal.bindServer(p.career, p.journal); else journal.unbind();
   }
 
+  /** Guest finished a run: create an account that adopts the guest's cash/upgrades/career (server keyed by join token), then reload as that account. */
+  private async saveGuestProgress() {
+    const o = await this.auth.show(this.net.guestKey);
+    if (o.guest) return;
+    this.applyAuth(o);
+    location.reload();
+  }
+
   private async logout() {
     if (this.roomCode) this.leaveRoom();
     await account.logout();
@@ -398,6 +406,8 @@ export class Game {
     this.cardDraft.onVote = (id) => this.net.send({ t: "card_vote", id });
     this.runEnd.onLobby = () => { this.net.send({ t: "return_hub" }); this.runEnd.hide(); this.clearRun(); this.enterHubView(); this.lobby.setRoom(this.roomView()); this.shell.resetRun(); this.celebrateRewards(); };
     this.runEnd.onLeave = () => { this.leaveRoom(); };
+    this.runEnd.canSaveProgress = () => !account.loggedIn && this.net.guestKey !== "";
+    this.runEnd.onSaveProgress = () => { void this.saveGuestProgress(); };
     this.runEnd.onSpectate = () => { this.runEnd.hide(); this.updateBlocking(); };
     this.pause.onResume = () => this.resume();
     this.pause.onSettings = () => this.openSettings();
