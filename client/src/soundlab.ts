@@ -19,6 +19,9 @@ for (const [id, label] of ENEMIES) {
   }
 }
 async function play(id: string, kind: "idle" | "alert" | "attack") {
-  await audio.unlock(); audio.setListener([0, 1.6, 0], 0);
+  await audio.unlock();
+  // hear the voice alone: silence the cave drone and music
+  const g = audio as unknown as { ambG: GainNode; musicG: GainNode }; g.ambG.gain.value = 0; g.musicG.gain.value = 0;
+  audio.setListener([0, 1.6, 0], 0);
   audio.enemy(id, kind, [0, 1.2, -Number(dist.value)]);
 }

@@ -38,16 +38,19 @@ export function rosterVoice(a: AudioEngine, id: string, kind: RosterKind, pos?: 
   if (!a.ready()) return true;
   const c = a.ctx!, t = c.currentTime, atk = kind === "attack", alert = kind === "alert";
   switch (id) {
-    case "lamp_eater": { // a carbide lamp hiss played backwards, a wet inhale, then the light is swallowed
+    case "lamp_eater": { // a starved crawler: claws dragging, a loose jaw knocking, and a lamp hiss played backwards as it rears
       const o = a.out({ pos, rev: 0.8, gain: atk ? 1.2 : alert ? 1.1 : 0.85 });
-      if (kind === "idle") { reversed(a, t, 1.4, o, 2400, 5200, 5, 0.5); a.tone(rr(58, 66), "sine", t + 0.2, 1.2, 0.18, o, 50, 0.6); }
-      else if (alert) { // 1.5 s wet inhale: the hiss sucks inward, throat clicks, a rattle in the sac
+      if (kind === "idle") {
+        reversed(a, t, 1.4, o, 2400, 5200, 5, 0.45); a.tone(rr(58, 66), "sine", t + 0.2, 1.2, 0.18, o, 50, 0.6);
+        for (let i = 0; i < 4; i++) a.burst(t + i * 0.28 + rr(0, 0.08), 0.12, o, { f0: rr(1400, 2600), f1: 700, q: 3, gain: 0.18, attack: 0.03 }); // claw drag
+        tick(a, t + 1.25, 520, 9, 0.35, o, 130); // the hanging jaw knocks
+      } else if (alert) { // 1.5 s: joints crack as it rears up, then the wet inhale sucks inward
+        for (let i = 0; i < 6; i++) tick(a, t + i * 0.11 + rr(0, 0.04), 900 + i * 180, 10, 0.4, o, 110 + i * 22);
         reversed(a, t, 1.5, o, 1800, 7000, 4, 0.75); reversed(a, t + 0.1, 1.4, o, 300, 900, 2, 0.5);
-        for (let i = 0; i < 7; i++) tick(a, t + 0.2 + i * 0.19 + rr(0, 0.05), rr(600, 1400), 7, 0.28, o, rr(180, 260));
-      } else { // snuff: everything is sucked out, dead stop, then a bite in the dark
+      } else { // snuff: everything is sucked out, dead stop, then the lunge and the jaw claps shut in the dark
         const sw = filt(a, o, 2600, 2); a.burst(t, 0.22, sw, { f0: 6500, f1: 400, q: 1.2, gain: 0.8, attack: 0.005 });
         a.tone(rr(52, 60), "sine", t + 0.24, 0.5, 0.9, o, 30); a.burst(t + 0.25, 0.1, shaper(a, o, crushC()), { f0: 700, q: 1.5, gain: 0.7, attack: 0.002 });
-        for (let i = 0; i < 4; i++) tick(a, t + 0.3 + i * 0.07, rr(900, 1700), 6, 0.35, o);
+        for (let i = 0; i < 4; i++) tick(a, t + 0.3 + i * 0.07, rr(900, 1700), 6, 0.35, o, 150);
       }
       break; }
     case "hollow_miner": { // unmask: no breath, no voice, just a rigid frame letting go, then one heavy even blow
@@ -71,7 +74,7 @@ export function rosterVoice(a: AudioEngine, id: string, kind: RosterKind, pos?: 
       }
       break; }
     case "scrivener": { // fast pen scratch on paper; the more it writes the faster it gets
-      const o = a.out({ pos, rev: 0.35, gain: atk ? 1.1 : alert ? 0.95 : 0.5 });
+      const o = a.out({ pos, rev: 0.35, gain: atk ? 2.2 : alert ? 2.8 : 1.8 });
       const n = atk ? 26 : alert ? 30 : 9; let st = t, gap = kind === "idle" ? 0.2 : 0.09;
       for (let i = 0; i < n; i++) {
         const f = rr(3800, 8200); a.burst(st, rr(0.03, 0.09), o, { f0: f, f1: f * rr(0.6, 1.5), q: 6, gain: rr(0.15, 0.4), attack: 0.004 });
@@ -80,15 +83,20 @@ export function rosterVoice(a: AudioEngine, id: string, kind: RosterKind, pos?: 
       }
       if (atk) { ring(a, st, 1500, 0.7, 0.35, o); tick(a, st, 2600, 3, 0.8, o, 160); a.tone(66, "sine", st, 0.4, 0.7, o, 38); } // the ring closes: nib stab
       break; }
-    case "surveyor": { // rods clack square, perfectly evenly: the evenness is what is wrong
-      const o = a.out({ pos, rev: 0.5, gain: atk ? 1.2 : alert ? 1.0 : 0.6 });
-      const step = 0.16, n = kind === "idle" ? 3 : 8;
-      for (let i = 0; i < n; i++) { const st = t + i * step; tick(a, st, 1500, 12, 0.5, o, 380 + (alert ? i * 25 : 0)); if (i % 2) a.burst(st + 0.02, 0.06, o, { f0: 5200, q: 4, gain: 0.12 }); }
-      if (alert) { const st = t + n * step + 0.1; a.burst(st, 0.04, shaper(a, o, crushC()), { type: "highpass", f0: 3500, gain: 0.9, attack: 0.001 }); a.tone(2200, "square", st, 0.05, 0.12, o, 1700); } // chalk-line snap along the axis
-      if (atk) { a.burst(t, 0.28, o, { type: "bandpass", f0: 500, f1: 3000, q: 1.5, gain: 0.5, attack: 0.15 }); tick(a, t + 0.28, 900, 2, 0.9, o, 140); } // rod thrust, hard stop
+    case "surveyor": { // tall on iron stilts: perfectly even spike strikes on stone, hard mechanical snaps (the evenness is what is wrong)
+      const o = a.out({ pos, rev: 0.9, gain: atk ? 1.2 : alert ? 1.0 : 0.75 });
+      const spike = (st: number, lift: number) => { a.burst(st, 0.03, o, { type: "highpass", f0: 2600, gain: 0.55, attack: 0.001 }); ring(a, st, 700 + lift, 0.28, 0.1, o); tick(a, st, 1500, 12, 0.45, o, 190 + lift); };
+      if (kind === "idle") for (let i = 0; i < 3; i++) spike(t + i * 0.42, 0);
+      else if (alert) { // it stoops: ratchet steps down, a long joint groan, then the chalk line snaps along the axis
+        for (let i = 0; i < 8; i++) tick(a, t + i * 0.13, 1900 - i * 130, 12, 0.5, o, 420 - i * 30);
+        a.tone(230, "sawtooth", t, 1.05, 0.14, filt(a, o, 700, 6), 90, 0.2);
+        const st = t + 1.14; a.burst(st, 0.04, shaper(a, o, crushC()), { type: "highpass", f0: 3500, gain: 0.9, attack: 0.001 }); a.tone(2200, "square", st, 0.05, 0.12, o, 1700);
+      } else { // the rod fires and stops dead
+        a.burst(t, 0.28, o, { type: "bandpass", f0: 500, f1: 3000, q: 1.5, gain: 0.5, attack: 0.15 }); tick(a, t + 0.28, 900, 2, 0.9, o, 140); spike(t + 0.29, -300);
+      }
       break; }
     case "tick_heap": { // hundreds of tiny shells ticking: sparse when it is calm, a frantic drum when it rears
-      const o = a.out({ pos, rev: 0.4, gain: atk ? 1.1 : alert ? 0.95 : 0.55 });
+      const o = a.out({ pos, rev: 0.4, gain: atk ? 3.5 : alert ? 4 : 2.8 });
       const dur = kind === "idle" ? 1.6 : alert ? 1.3 : 0.6, n = kind === "idle" ? 14 : alert ? 60 : 36;
       for (let i = 0; i < n; i++) { const u = i / n, st = t + (alert ? dur * Math.pow(u, 1.7) : dur * u) + rr(0, 0.03); tick(a, st, rr(2500, 7000), rr(5, 11), rr(0.1, 0.32) * (alert ? 0.6 + u : 1), o); }
       if (atk) { a.burst(t, 0.3, filt(a, o, 900, 1.5), { f0: 700, f1: 1500, q: 1, gain: 0.5, attack: 0.01 }); a.tone(rr(95, 120), "sine", t, 0.2, 0.5, o, 55); }
