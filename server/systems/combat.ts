@@ -56,6 +56,7 @@ export function handleAction(room: GameRoom, p: Player, msg: ActionMsg): void {
     case "shovel": if (!isUse) melee(room, p, "shovel", aim, def.damage ?? 20, 2.4, 65, 450, false); return;
     case "flare_gun": if (!isUse) shoot(room, p, stack, slot, aim, "flare_gun"); return;
     case "rivet_gun": if (!isUse) shoot(room, p, stack, slot, aim, "rivet_gun"); return;
+    case "rivet_gun_plus": if (!isUse) shoot(room, p, stack, slot, aim, "rivet_gun_plus"); return;
     case "rusty_revolver": if (!isUse) shoot(room, p, stack, slot, aim, "rusty_revolver"); return;
     case "road_flare": dropRoadFlare(room, p, slot, aim); return;
     case "rx_pills": takePills(room, p, slot); return;
@@ -108,7 +109,7 @@ function melee(room: GameRoom, p: Player, stackId: string, aim: [number, number]
 // ───────────── Ranged ─────────────
 function shoot(room: GameRoom, p: Player, stack: { itemId: string; count: number }, slot: number, aim: [number, number], id: string): void {
   const def = ITEMS[id]!;
-  const cd = id === "rusty_revolver" ? 900 : id === "rivet_gun" ? 550 : 800;
+  const cd = id === "rusty_revolver" ? 900 : (id === "rivet_gun" || id === "rivet_gun_plus") ? 550 : 800;
   if (stack.count <= 0) {
     p.nextActionTick = room.tick + msToTicks(300);
     room.notice(p, "Click. Empty.");
@@ -135,7 +136,7 @@ function shoot(room: GameRoom, p: Player, stack: { itemId: string; count: number
   room.fxAll("gunshot", [p.x, 1.4, p.z], def.noise, id);
   if (best) {
     const dmg = id === "rusty_revolver" && crit ? (def.crit ?? def.damage ?? 0) : (def.damage ?? 0);
-    const knock = id === "rivet_gun" ? 1.4 : id === "rusty_revolver" ? 0.8 : 0.2;
+    const knock = (id === "rivet_gun" || id === "rivet_gun_plus") ? 1.4 : id === "rusty_revolver" ? 0.8 : 0.2;
     best.lastHitBy = p.id;
     const killed = best.takeDamage(dmg, p.x, p.z, knock, room);
     if (id === "rivet_gun") best.stagger(1200);
