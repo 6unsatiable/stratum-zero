@@ -27,7 +27,7 @@ export const FAIR_HEARD_MS = 1500;
 export abstract class Enemy {
   x = 0; z = 0; yaw = 0;
   /** Fairness (Horror Pass): how long this enemy has existed, so it cannot land a blow before it could be heard or seen. */
-  ageMs = 1500; // director waves reset this to 0 (they appear near players mid-floor)
+  seenMs = 1500; // mid-floor arrivals (add, spawnForeman) reset this to 0
   hp: number;
   maxHp: number;
   radius = 0.5;
@@ -269,7 +269,7 @@ abstract class Walker extends Enemy {
       }
       return true;
     }
-    if (this.atkCd <= 0 && d <= o.reach && t.state === "alive" && this.ageMs + (WINDUP_MS[this.archetype] ?? o.windMs) >= FAIR_HEARD_MS) { this.atkWind = WINDUP_MS[this.archetype] ?? o.windMs; this.anim = "attack_tell"; return true; }
+    if (this.atkCd <= 0 && d <= o.reach && t.state === "alive" && this.seenMs + (WINDUP_MS[this.archetype] ?? o.windMs) >= FAIR_HEARD_MS) { this.atkWind = WINDUP_MS[this.archetype] ?? o.windMs; this.anim = "attack_tell"; return true; }
     return false;
   }
 }
@@ -405,7 +405,7 @@ export class ShadowTall extends Hallucination {
         if (!tgt || tgt.state !== "alive") { this.gState = "retreat"; this.gMs = 2500; return; }
         if (!gauntIsPrey(tgt)) { this.gState = "retreat"; this.gMs = 2500; return; }
         this.gMs -= dtMs; this.anim = "lunge"; this.walkTo(room, tgt.x, tgt.z, sp(GAUNT.lungeSpeed), dt);
-        if (this.ageMs >= FAIR_HEARD_MS && Math.hypot(tgt.x - this.x, tgt.z - this.z) < this.radius + 0.9 && room.lineClear(this.x, this.z, tgt.x, tgt.z, false)) {
+        if (this.seenMs >= FAIR_HEARD_MS && Math.hypot(tgt.x - this.x, tgt.z - this.z) < this.radius + 0.9 && room.lineClear(this.x, this.z, tgt.x, tgt.z, false)) {
           room.damagePlayer(tgt, ENEMY_STATS.shadow_tall.dmg * this.dmgScale, this.x, this.z, 1.4);
           room.lucidity.drain(tgt, 6);
           this.gState = "retreat"; this.gMs = GAUNT.retreatMs; this.anim = "attack"; this.holdAnim("attack", HOLD_STRIKE_MS);
@@ -1146,7 +1146,7 @@ export class Foreman extends Enemy {
   private windMs = 0;
   private roarMs = 2200;
   /** ms since the roar finished (drives the speed ramp). */
-  ageMs = 1500; // director waves reset this to 0 (they appear near players mid-floor)
+  ageMs = 0;
   sniffLeftMs: number = FOREMAN.sniffMs;
   private lostMs = 0;
   private burstLeftMs = 0;
@@ -2203,6 +2203,7 @@ export class EnemyManager {
     if (this.populated && e.scope === "shared" && e.killable && e.archetype !== "foreman") {
       if (this.evoCtx && !e.evolved) applyEvolution(e, this.evoCtx, 200 + this.lateSlot++);
       e.spawnMs = EMERGE_MS;
+      e.seenMs = 0; // fairness: anything arriving mid-floor is heard or seen before it can hit
     }
     this.enemies.push(e);
   }
@@ -2227,6 +2228,7 @@ export class EnemyManager {
     }
     const f = new Foreman(newId());
     [f.x, f.z] = cellCenter(best[0], best[1]);
+    f.seenMs = 0;
     this.enemies.push(f);
     room.fxAll("foreman_roar", [f.x, 0, f.z]);
     room.fxAll("blackout", [f.x, 0, f.z], FOREMAN.blackoutMs);
@@ -2244,8 +2246,8 @@ export class EnemyManager {
       e.flinchImmuneMs = Math.max(0, e.flinchImmuneMs - dtMs);
       if (e.animHoldMs > 0) e.animHoldMs = Math.max(0, e.animHoldMs - dtMs);
       if (room.director.holdsHostile?.(e)) { e.anim = "idle"; continue; } // B07 newbie grace: hostiles dormant
+      e.seenMs += dtMs; // counts the climb out: it is visible and audible then
       if (e.spawnMs > 0) { e.spawnMs -= dtMs; e.anim = "emerge"; continue; } // no AI, no strikes while it climbs out
-      e.ageMs += dt * 1000;
       e.update(room, dt);
     }
     for (let i = this.enemies.length - 1; i >= 0; i--) {
