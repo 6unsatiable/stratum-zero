@@ -52,7 +52,7 @@ export function pickModelEntities(cands: readonly ModelCand[], max = MAX_MODELS)
   return new Set(ok.slice(0, max).map((c) => c.id));
 }
 
-export const LOOP_CLIPS: ReadonlySet<string> = new Set(["idle", "walk", "run", "stare", "spider_idle", "ceiling", "folded", "chain"]);
+export const LOOP_CLIPS: ReadonlySet<string> = new Set(["idle", "walk", "walk_with", "run", "stare", "spider_idle", "ceiling", "folded", "chain"]);
 export const isLoopClip = (name: string) => LOOP_CLIPS.has(name);
 
 export interface ClipChoice { clip: string; /** playback rate for looping clips (stalk is a slowed walk) */ rate: number }
