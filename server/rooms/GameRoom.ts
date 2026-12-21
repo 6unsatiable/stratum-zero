@@ -3,6 +3,7 @@ import { DARK_RUN_MAX_LEVEL, STOPS, darkRun, startFloors } from "@stratum/shared
 import { applyShaft, shaftById, shaftCache, shaftViews } from "../systems/shaft";
 import type { ShaftOption } from "@stratum/shared";
 import { CollapseChase } from "../systems/collapseChase.js";
+import { resetNewWeapons, updateNewWeapons } from "../systems/newWeapons";
 import { ChalkBoard } from "../systems/chalk.js";
 import { randomUUID } from "node:crypto";
 import type { WebSocket } from "ws";
@@ -485,6 +486,7 @@ export class GameRoom {
   // ───────────── Floors ─────────────
   private startFloor() {
     this.pause.onFloorStart();
+    resetNewWeapons(this);
     this.chalk.reset();
     this.chase.reset(this.runSeed, this.floor);
     this.split.clearFakeChalk();
@@ -1174,6 +1176,7 @@ export class GameRoom {
     }
     if (this.collapseMsLeft <= 0 && !this.enemies.hasForeman) this.enemies.spawnForeman(this);
     this.world.update();
+    updateNewWeapons(this);
     this.director.update();
     tickMutators(this, TICK_S);
     this.enemies.update(this, TICK_S);

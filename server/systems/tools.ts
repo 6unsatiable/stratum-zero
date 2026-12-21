@@ -1,6 +1,7 @@
 import { ITEMS, TICK_MS, affinityMult, type ActionKind } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { EMPTY_SLOT, type Player } from "../rooms/state";
+import { fireCrossbow, fireNailGun, startArc, throwDynamite } from "./newWeapons";
 
 const msToTicks = (ms: number) => Math.max(1, Math.ceil(ms / TICK_MS));
 
@@ -73,6 +74,10 @@ export function handleToolAction(room: GameRoom, p: Player, stack: { itemId: str
       blast(room, p, stack, aim);
       return true;
     }
+    case "nail_gun": if (kind === "primary") fireNailGun(room, p, stack, aim); return true;
+    case "rebar_crossbow": if (kind === "primary") fireCrossbow(room, p, stack, aim); return true;
+    case "dynamite": if (kind === "primary") throwDynamite(room, p, stack, aim); return true;
+    case "arc_prod": if (kind === "primary") startArc(room, p, stack); return true;
     default: return false;
   }
 }
