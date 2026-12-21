@@ -5,10 +5,18 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.20] - 2026-12-21
+
+### Added
+- **Proximity voice chat (beta)**: turn it on in Settings > Audio (off by default, uses the microphone). H mutes your mic, a button per teammate mutes them, voices fade with distance and muffle at low lucidity, and talking is noise enemies hear (quiet speech about 6 m, shouting about 24 m; the dead make none). The server relay is now on unless `STRATUM_VOICE=0`. `npm run test:e2e:voice` checks it with two fake-mic browsers. STUN only, so some strict networks cannot connect.
+
 ## [0.12.19] - 2026-12-21
 
+### Added
+- **Depth modules** (`shared/`): shaft choice, weapon mods, shortcuts, Dark Run dial, set pieces and survey log data with tests. Not wired into play yet.
+
 ### Changed
-- **Voice prototype** (still flagged off): press H to start voice and to mute your mic; per-player mute buttons; talking is noise enemies hear (quiet speech about 6 m, shouting about 24 m; the dead make none); offers lost because the other side had not started yet are re-sent. `npm run test:e2e:voice` runs two fake-mic browsers and checks sound arrival, distance falloff and mute.
+- **Lobby declutter** (`client/src/ui/lobby.ts`): rank, orders, camp wings and memorial wall moved into a closed "More" drawer.
 
 ## [0.12.18] - 2026-12-21
 
