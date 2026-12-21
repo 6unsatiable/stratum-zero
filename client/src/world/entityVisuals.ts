@@ -544,6 +544,7 @@ export class EntityRenderer {
 
   constructor() {
     this.group.name = "entities";
+    this.group.userData.fogCull = true;
     { const c = document.createElement("canvas"); c.width = c.height = 32; const g = c.getContext("2d")!; const gr = g.createRadialGradient(16, 16, 1, 16, 16, 16); gr.addColorStop(0, "rgba(0,0,0,0.85)"); gr.addColorStop(0.55, "rgba(0,0,0,0.5)"); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
       this.shTex = new THREE.CanvasTexture(c); this.shGeo = new THREE.PlaneGeometry(1, 1);
       this.shMat = new THREE.MeshBasicMaterial({ map: this.shTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, fog: false });
