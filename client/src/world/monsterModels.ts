@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { AnimKind } from "./monsterAnim";
+import { DIM_ENEMY_GLSL } from "../fx/closeLight";
 import { clipFor, isLoopClip, WHISPER_MARKS, type ModelId } from "./monsterModelPlan";
 
 /**
@@ -43,13 +44,16 @@ function makeMaterial(doubleSided: boolean): { mat: THREE.MeshLambertMaterial; u
       // stipple fade (no blending, matches the dithered look and the sprite material)
       .replace("#include <alphatest_fragment>", "#include <alphatest_fragment>\nif (uFade < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > uFade) discard;")
       // masks: _glow = self-lit (the lamp must not shade it), _ember = slag seams, _eye = recolourable eyes (elite / apex red)
-      .replace("#include <opaque_fragment>", "float fl = 0.78 + 0.22 * sin(uTime * 13.0) * sin(uTime * 5.3);\noutgoingLight = mix(outgoingLight, diffuseColor.rgb * 1.15, clamp(vMask.z * uGlowK, 0.0, 1.0));\noutgoingLight = mix(outgoingLight, vec3(1.0, 0.46, 0.16) * fl * 1.1, clamp(vMask.y * uEmberK, 0.0, 1.0));\noutgoingLight = mix(outgoingLight, uEyeCol, clamp(vMask.x * uEyeMix, 0.0, 1.0));\n#include <opaque_fragment>");
+      .replace("#include <opaque_fragment>", DIM_ENEMY_GLSL + "\nfloat fl = 0.78 + 0.22 * sin(uTime * 13.0) * sin(uTime * 5.3);\noutgoingLight = mix(outgoingLight, diffuseColor.rgb * 1.15, clamp(vMask.z * uGlowK, 0.0, 1.0));\noutgoingLight = mix(outgoingLight, vec3(1.0, 0.46, 0.16) * fl * 1.1, clamp(vMask.y * uEmberK, 0.0, 1.0));\noutgoingLight += diffuseColor.rgb * 0.35 * clamp(vMask.x, 0.0, 1.0);\noutgoingLight = mix(outgoingLight, uEyeCol, clamp(vMask.x * uEyeMix, 0.0, 1.0));\n#include <opaque_fragment>");
   };
   mat.customProgramCacheKey = () => (doubleSided ? "monster2" : "monster");
   return { mat, u };
 }
 
 /** One live monster mesh. Owned by exactly one entity at a time; returned to the pool on release. */
+/** Server anims that have a clip of their own (brief wave 1). */
+const SPECIAL_CLIPS: ReadonlySet<string> = new Set(["inhale", "snuff", "recoil_light", "unmask"]);
+
 export class MonsterRig {
   readonly root = new THREE.Group();
   readonly mat: THREE.MeshLambertMaterial;
@@ -89,7 +93,14 @@ export class MonsterRig {
    * Pose the rig for server anim `kind`. Looping clips free-run (stalk is slowed); one-shot clips are scrubbed from the server's own phase
    * (`tMs` of `durMs`), so a tell always ends exactly when the strike lands and the Occupant's jolt / retreat hold their end pose.
    */
-  pose(dt: number, kind: AnimKind, tMs: number, durMs: number) {
+  pose(dt: number, kind: AnimKind, tMs: number, durMs: number, raw = "") {
+    // Wave 1 special clips are named after the server anim itself; a model without one falls through to the generic kind.
+    const special = SPECIAL_CLIPS.has(raw) ? this.clips.get(raw) : undefined;
+    if (special) {
+      const clipMs = special.duration * 1000;
+      if (raw !== "recoil_light" || tMs < clipMs) { this.setClip(dt, raw, 1, tMs, raw === "recoil_light" || raw === "snuff" ? clipMs : durMs); return; }
+      this.setClip(dt, clipFor("walk", this.id, (n) => this.clips.has(n))?.clip ?? null, 0.5, tMs, durMs); return; // flinched once, now it creeps away
+    }
     const pick = clipFor(kind, this.id, (n) => this.clips.has(n));
     this.setClip(dt, pick?.clip ?? null, pick?.rate ?? 1, tMs, durMs);
   }

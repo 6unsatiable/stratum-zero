@@ -236,6 +236,7 @@ body { margin: 0; -webkit-tap-highlight-color: transparent; }
 .marker { position: absolute; left: 0; top: 0; } .marker i { position: absolute; left: -.6em; top: -.6em; width: 1.2em; height: 1.2em; background: var(--amber); transform: rotate(45deg); border: 2px solid #000; animation: pulse 1s steps(2) infinite; }
 .marker span { position: absolute; left: 0; top: 1.1em; transform: translateX(-50%); color: var(--amber); white-space: nowrap; font-size: .8em; }
 .marker.reality i { background: transparent; border: 2px solid var(--cold); border-radius: 50%; width: 2.4em; height: 2.4em; left: -1.2em; top: -1.2em; transform: none; } .marker.reality span { color: var(--cold); top: 1.4em; }
+.marker.mate i { border-radius: 50%; background: #7ddc8a; transform: none; animation: none; } .marker.mate span { color: #7ddc8a; }
 .hud.mobile .hotbar, .hud.mobile .itemname { display: none; }
 
 /* ───── modals / panels ───── */

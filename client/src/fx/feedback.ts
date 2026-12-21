@@ -40,8 +40,8 @@ export function installFeedback() {
   registerFx("hit", ({ m, pos, d, env }) => {
     const barricade = m.text === "barricade";
     if (pos) { env.audio.playFx("hit", pos); env.entities.dissolve(pos, barricade ? "graphite" : "spark", barricade ? 10 : 7); }
-    if (d >= 14) return;
     const own = env.recentOwnAction(), crit = m.text === "crit" || m.text === "backstab", k = juice.intensity();
+    if (d >= (own ? 45 : 14)) return; // your own long shots (crossbow, revolver) still confirm
     if (own && !barricade) env.hud.hitMarker(crit ? "crit" : "hit"); // a teammate's hit is not yours
     if (pos && !barricade && (m.value ?? 0) > 0) {
       floatText(env, String(Math.round(m.value!)), [pos[0], pos[1] + 0.3, pos[2]], crit ? "crit" : "dmg");

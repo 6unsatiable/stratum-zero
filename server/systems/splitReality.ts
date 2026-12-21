@@ -409,6 +409,7 @@ export class SplitReality {
     p.nextActionTick = room.tick + 12;
     this.resolveTwoRoomsCheck(p);
     this.resolvePrivateVoice(p);
+    if (p.lucidity >= REALITY_VERIFY_LUCIDITY) room.lucidity.clearLies?.(p);
     let dx = dir[0], dz = dir[2];
     let l = Math.hypot(dx, dz);
     if (l < 0.05) { dx = -Math.sin(p.yaw); dz = -Math.cos(p.yaw); l = 1; }

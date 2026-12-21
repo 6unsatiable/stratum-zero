@@ -26,6 +26,10 @@ export type FxKind =
   // S21 chalk social / S23 collapse chase. chalk_mark: broadcast scrape sound at pos. chalk_dissolve: private to the Reality Check owner, text = mark id.
   // lamp_pop: broadcast, pos = the lamp that died, value = sequence idx. last_lamp: broadcast, text "start"|"end", value = ms. cave_arm: broadcast, pos = rubble drop point, value = ms until it falls (>= 2000).
   | "chalk_mark" | "chalk_dissolve" | "lamp_pop" | "last_lamp" | "cave_arm"
+  // wave 2. ink_ring: broadcast, pos=ring centre, text="write"|"close"|"burn" (scratch / snap / hiss). shutter: broadcast, pos=Tessellate, text="unfold"|"open"|"snap" (wakes / fan opens for Shutter / clap).
+  | "ink_ring" | "shutter"
+  // wave 3 discrete beats. broadcast, pos = where, text = "<archetype>:<event>" (the sound hook: client/src/fx/atmosphere.ts "cue").
+  | "cue"
   // haunt (dead-miner role): PRIVATE to the one living player a dead or downed teammate reached. haunt_flicker: no pos. haunt_knock: pos = a faint knock a few metres off, no ids.
   | "haunt_flicker" | "haunt_knock";
 
@@ -51,6 +55,8 @@ export interface RunRewards {
 }
 export interface LoadoutView { perks: string[]; startItem: string | null }
 
+/** One shaft choice as shown in the post-floor vote (defs + seeded options live in shared/shaftChoice.ts). */
+export interface ShaftView { id: "safe" | "deep"; name: string; desc: string; enemyMult: number; lootMult: number; lengthMult: number; cache?: boolean }
 /** Dread card as shown in a draft / HUD strip (full defs live in shared/constants CARDS). */
 export interface CardView { id: string; name: string; desc: string; boon?: boolean }
 /** Per-floor contract as shown to clients (defs + seeded picking live in shared/contracts.ts). */
@@ -98,11 +104,11 @@ export type ClientMsg =
   | { t: "kick"; id: string }                        // host only, lobby only
   | { t: "mute"; id: string; muted: boolean }        // per-listener chat mute
   | { t: "room_opts"; public: boolean }              // host only: list room in the public browser
-  | { t: "start"; mode?: RunMode; resume?: boolean; tier?: number /* 0..3 difficulty tier, gated by the host account's career */; mutators?: string[] /* run modifiers (max 3), gated by the host's rank; unknown/locked ids are dropped server-side */; weekly?: boolean /* Foreman's Contract: only with mode "daily" */ } // host only (solo ok): hub -> run. mode defaults to "normal"; resume = continue the host's saved run
+  | { t: "start"; mode?: RunMode; resume?: boolean; tier?: number /* 0..3 difficulty tier, gated by the host account's career */; mutators?: string[] /* run modifiers (max 3), gated by the host's rank; unknown/locked ids are dropped server-side */; weekly?: boolean /* Foreman's Contract: only with mode "daily" */; darkRun?: number /* 0..3 Dark Run dial, shared/darkRun.ts; host only, clamped to what the host has unlocked */; startFloor?: number /* unlocked elevator stop (shared/shortcuts.ts); host only, server drops a locked stop */ } // host only (solo ok): hub -> run. mode defaults to "normal"; resume = continue the host's saved run
   | { t: "buy_upgrade"; id: string }                 // server-validated purchase (hub phase)
   | { t: "set_character"; character: CharacterConfig }
   | { t: "journal_sync"; journal: JournalData }       // account players: client-side journal progress (logs, c_* achievements) to persist
-  | { t: "input"; seq: number; dt: number; move: [number, number]; yaw: number; pitch: number; headlamp: boolean; crouch: boolean; sprint: boolean }
+  | { t: "input"; seq: number; dt: number; move: [number, number]; yaw: number; pitch: number; headlamp: boolean; crouch: boolean; sprint: boolean; /** light model v1: lamp on LOW (short sight, quiet) */ lampLow?: boolean }
   | { t: "action"; kind: ActionKind; slot: number; dir: [number, number, number]; targetId?: string }
   | { t: "hotbar"; slot: number }
   /** Per-player settings the server must know (rate limited ~2/s). scare: 0 full, 1 soft, 2 off. */
@@ -125,18 +131,20 @@ export type ClientMsg =
   | { t: "inv_sort" }
   | { t: "elevator"; choice: "bank" | "push" | "extract" | "recall"; targetId?: string /* recall: dead mate to bring back */ }
   | { t: "card_vote"; id: string }                   // vote for a Dread Card during the post-floor draft
+  /** Depth C1: vote for the next shaft ("safe" | "deep", shared/shaftChoice.ts) after the card draft. Same rules as card_vote: living players, majority, host breaks ties. */
+  | { t: "shaft_vote"; id: string }
   | { t: "return_hub" }                              // after run_end
   /** Room pause (run phase only): on=true freezes the whole simulation for everyone in the room, on=false asks for a resume (3-2-1 countdown, then the world continues). Any player may resume. */
-  | { t: "voice_signal"; to: string; data: VoiceSignal } // voice prototype: relayed to `to` (same room) as { t: "voice_signal", from }, dropped unless the server runs with STRATUM_VOICE=1
-  | { t: "voice_level"; level: number } // voice prototype: how loud this player is talking right now (0..1, sent ~4/s while speaking). Feeds the noise system: enemies hear shouting. Dropped unless STRATUM_VOICE=1
+  | { t: "voice_signal"; to: string; data: VoiceSignal } // voice prototype: relayed to `to` (same room) as { t: "voice_signal", from }, dropped when the server runs with STRATUM_VOICE=0
+  | { t: "voice_level"; level: number } // voice prototype: how loud this player is talking right now (0..1, sent ~4/s while speaking). Feeds the noise system: enemies hear shouting. Dropped when STRATUM_VOICE=0
   | { t: "haunt"; kind: "flicker" | "knock"; targetId: string } // dead/downed only: a weak nudge to one living teammate (lamp flicker or a faint knock); 20 s cooldown, server checked
   | { t: "chalk_mark"; kind: ChalkKind; x: number; z: number; face: number } // S21: place a wall mark (server checks reach, rate, cap)
   | { t: "pause"; on: boolean }
   | { t: "ping_keepalive"; ts: number };
 
 // ───────────── Server -> Client ─────────────
-/** Proximity voice prototype (flagged, STRATUM_VOICE=1 on the server): WebRTC signalling only. The server relays it between two players in one room and never sees audio. */
-export type VoiceSignal = { kind: "offer" | "answer"; sdp: string } | { kind: "ice"; candidate: string; sdpMid?: string | null; sdpMLineIndex?: number | null };
+/** Proximity voice prototype (player opt-in in Settings; STRATUM_VOICE=0 turns the relay off): WebRTC signalling only. The server relays it between two players in one room and never sees audio. */
+export type VoiceSignal = { kind: "bye" } | { kind: "offer" | "answer"; sdp: string } | { kind: "ice"; candidate: string; sdpMid?: string | null; sdpMLineIndex?: number | null };
 export type ServerMsg =
   | { t: "joined"; id: string; token: string; roomCode: string; hostId: string }
   | { t: "profile"; cash: number; upgrades: Record<string, number>; character: CharacterConfig | null; hasRunSave: boolean; resumeFloor?: number; resumeMode?: RunMode; username?: string; /** persisted career: stats, achievements, bestiary (accounts only) */ career?: ProfileData; journal?: JournalData;
@@ -147,6 +155,7 @@ export type ServerMsg =
       /** evolution flavour only (tier + squad career rank); carries no spawn info */ evo?: { tier: EvoTier; rank: number };
       /** endless epoch 1..n (floors 13+), 0/absent = campaign */ epoch?: number;
       /** active run mutator ids */ mutators?: string[];
+      /** depth: shaft taken to reach this floor (absent on floor 1 / old clients), Dark Run level 0..3 */ shaft?: "safe" | "deep"; darkRun?: number;
       /** floor-start-fixed salvage quota target (so mid-floor disconnects cannot lower the target) */ quotaTarget?: number }
   | {
       t: "snapshot";
@@ -163,16 +172,23 @@ export type ServerMsg =
         blurMs?: number; // rx_pills blur
         noise?: number; // 0..1 how loud you currently are (HUD ear meter)
         lamp?: number; // 0..1 headlamp battery
+        /** 0..1 how far something is eating your light (Lamp Eater); omitted when 0 */ lampDim?: number;
+        /** 1 = your lamp is snuffed out right now (forced off client-side); omitted otherwise */ lampOut?: 1;
+        /** 1 = The Weight is on you: you cannot walk (look, lamp and swing still work) */ pinned?: 1;
+        /** 0..1 how washed out your view is in a Shadowcaster beam; omitted when 0 */ exposure?: number;
         /** SOUL B4: owner-only edge indicator (omitted when steady; never sent in players[]). */
         edge?: "steady" | "edge";
       };
-      hudOverride?: { fakeAmmo?: number; fakeTeammateHp?: Record<string, number>; breathingWallIntensity?: number; fakeTeammateState?: Record<string, "down"> };
+      hudOverride?: { fakeAmmo?: number; fakeTeammateHp?: Record<string, number>; breathingWallIntensity?: number; fakeTeammateState?: Record<string, "down">; fakeTeammateDot?: { name: string; x: number; z: number }; fakeFuses?: number };
       players: Array<{ id: string; pos: Vec3; yaw: number; pitch: number; headlamp: boolean; crouch: boolean; state: "alive" | "down" | "dead"; distortion?: number; /** 1 = you clasped hands with this player in the last 60 s (handprint on their pip; pair-specific) */ hand?: 1; /** currently selected hotbar itemId (real shared inventory only; omitted when empty) */ held?: string }>;
       entities: Array<{ id: string; archetype: EnemyId; scope: RealityScope; pos: Vec3; yaw: number; anim: string; frame: number; hp?: number; maxHp?: number; boss?: boolean; disguise?: string /* mimic: player id it imitates */; alert?: number /* 0..1 */; staggered?: boolean;
         /** dead-miner view ONLY: this is another player's private hallucination, sent to a dead/downed spectator and marked unreal. Never set for a living viewer. */ unreal?: true;
         /** mutation bitmask (bit = shared/evolution mutation idx, idx <= 30); omitted when 0 */ mu?: number;
         /** 1 elite, 2 apex; omitted when 0 */ el?: 1 | 2;
-        /** ms of tell / windup remaining (0..2000, quantised to 50); omitted when 0; only inside the 48 m interest radius */ tl?: number }>;
+        /** ms of tell / windup remaining (0..2000, quantised to 50); omitted when 0; only inside the 48 m interest radius */ tl?: number;
+        /** Scrivener only: its ink rings, flat groups of RG_STRIDE numbers [x, z, radius, msToClose (0 = closed slow ground)] (shared/wave2.ts) */ rg?: number[];
+        /** Shadowcaster only: beam length in metres while aiming/holding/rushing */ bm?: number;
+        /** Shadowcaster only: the shadow shape it is throwing on a wall, [x, z, facingYaw, shapeIndex 0..3] */ sw?: number[] }>;
       /** Full item list when `itemsFull`; otherwise empty and the delta below applies (wsClient rebuilds the full list). */
       items: ItemView[];
       /** private per-viewer feature overrides (never broadcast) */
@@ -189,6 +205,12 @@ export type ServerMsg =
       /** SOUL B3: shared pre-lift roll call count (omitted when cleared). */
       rollCall?: { expected: number; counted: number; hasPhantom: boolean } }
   | { t: "cards_offer"; floor: number; offers: CardView[]; deadlineMs: number; votes?: Record<string, string>; picked?: string }
+  /** Depth C1: the two shafts below the floor just finished. picked is set once resolved. Mirrors cards_offer. */
+  | { t: "shaft_offer"; floor: number; options: ShaftView[]; deadlineMs: number; votes?: Record<string, string>; picked?: string }
+  /** Depth C2: this floor's side objective (omitted on floor 1). progress/target count items, glyphs or 0/1. done=true once rewarded. Broadcast. */
+  | { t: "objective"; id: string; kind: "lost_tool" | "glyph_trio" | "rescue_note"; text: string; progress: number; target: number; done?: boolean; reward?: { scrap: number; page?: string } }
+  /** Depth C5: a survey-log page the receiving player just earned (owner only). Text lives in shared/surveyLog.ts. */
+  | { t: "lore_page"; id: string; first: boolean }
   | { t: "contract_progress"; id: string; progress: number; target: number }
   | { t: "contract_done"; id: string; name: string; reward: number }
   | { t: "run_end"; reason: "extract" | "wipe"; floor: number; earned: number; banked: number; carried: number; mode?: RunMode; dailyId?: string; stats?: RunStats; achievements?: string[]; bestiary?: EnemyId[]; testimony?: TestimonyEntry[]; /** private sights, revealed only at run end */ sightings?: PrivateSighting[]; superlatives?: Superlative[]; cards?: string[]; contractsDone?: string[]; killer?: string;

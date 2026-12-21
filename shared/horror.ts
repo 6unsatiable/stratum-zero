@@ -33,7 +33,7 @@ export function foremanSpeed(sinceMs: number, squad: number, burst: boolean): nu
 }
 
 /** Telegraph windups (ms) before a strike lands. */
-export const WINDUP_MS: Record<string, number> = { static_husk: 650, grinning_man: 750, mimic: 450, spiral_hound: 320, shadow_tall: 550 };
+export const WINDUP_MS: Record<string, number> = { static_husk: 650, grinning_man: 750, mimic: 450, spiral_hound: 320, shadow_tall: 550, lamp_eater: 1500, hollow_miner: 1200, tessellate: 1200, scrivener: 2000, tick_heap: 1200, weight: 2000, shadowcaster: 2000, surveyor: 1200 };
 /** Strike only lands if the target is within this half-angle of the enemy's facing. */
 export const STRIKE_CONE_DEG = 70;
 
@@ -134,4 +134,15 @@ export const JOLT = {
   lucDrain: 8, softDrain: 4,
   maxTellsPerDen: 2, primedHoldMs: 20_000,
   rewardMult: 1.5, rewardMedKitChance: 0.25,
+} as const;
+
+/** Lamp Eater tuning (plan v3 wave 1). */
+export const LAMP_EATER = {
+  /** spawns it and lists it in the journal */
+  released: true as boolean,
+  lightSpeed: 1.2, auraM: 10, senseM: 26, tellMs: 1500, snuffMs: 4000, cdMs: 5500, bite: 18, startFloor: 3, twoFromFloor: 8,
+} as const;
+/** Hollow Miner tuning (plan v3 wave 1). */
+export const HOLLOW_MINER = {
+  minPlayers: 2, startFloor: 4, unmaskMs: 1200, dmg: 26, fleeMs: 7000, restMs: 30_000, firstStrikeMs: [45_000, 90_000] as const,
 } as const;

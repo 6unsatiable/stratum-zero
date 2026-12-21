@@ -236,7 +236,7 @@ export class Director {
       const frac = room.collapseMsLeft / room.collapseTotalMs;
       if (frac <= 0.1) room.soul?.radio("collapse_final"); else if (frac <= 0.25) room.soul?.radio("collapse_quarter"); else if (frac <= 0.5) room.soul?.radio("collapse_half");
     }
-    if (room.collapseTotalMs > 0 && !room.draft) { // S23 collapse chase: honest broadcast tells only
+    if (room.collapseTotalMs > 0 && !room.draft && !room.shaftDraft) { // S23 collapse chase: honest broadcast tells only
       const squad = [...room.players.values()].filter((p) => p.state === "alive" && p.connected);
       for (const ev of room.chase?.step(room.tick, TICK_MS, room.floor, room.collapseMsLeft / room.collapseTotalMs, squad) ?? []) {
         if (ev.kind === "lamp_pop") room.fxAll("lamp_pop", [ev.x, 2.2, ev.z], ev.idx);
@@ -389,7 +389,6 @@ export class Director {
         // keep a wave from stacking on one cell
         band = band.filter(([x, y]) => Math.abs(x - cx) + Math.abs(y - cy) >= 3);
         this.place(arch, cx, cy); budget--; spawned++;
-        const fresh = room.enemies.enemies[room.enemies.enemies.length - 1]; if (fresh) fresh.ageMs = 0; // fairness: heard or seen before it can hit
       }
     }
     if (spawned > 0) room.emitNoise(pos.x, pos.z, 45, "", "wave");

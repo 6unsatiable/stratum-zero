@@ -1,0 +1,31 @@
+/**
+ * Keeps things dark and detailed at arm's length under the headlamp.
+ *  - the lamp (the only spot light) stops getting brighter inside LAMP_MIN_M, so walls, props and teammates never blow out;
+ *  - monsters take a capped amount of light and darken as their faces turn away, so they keep their own tones
+ *    while its eyes and self-lit parts keep their full punch.
+ */
+import * as THREE from "three";
+
+export const LAMP_MIN_M = 3;
+
+const SPOT = "getDistanceAttenuation( lightDistance, spotLight.distance, spotLight.decay )";
+
+/** Call once, before the first shader compiles. Returns false if three.js changed the chunk (covered by a test). */
+export function clampLampDistance(): boolean {
+  const chunk = THREE.ShaderChunk.lights_pars_begin;
+  if (!chunk.includes(SPOT)) return chunk.includes("max( lightDistance");
+  THREE.ShaderChunk.lights_pars_begin = chunk.replace(SPOT, SPOT.replace("lightDistance,", `max( lightDistance, ${LAMP_MIN_M.toFixed(1)} ),`));
+  return true;
+}
+
+/**
+ * GLSL: cap how much light an enemy takes (not how bright the pixel ends up), so the model's own value steps survive at any
+ * range: black stays black, pale stops at a dim tone, and faces that turn away fall off. Insert before <opaque_fragment>.
+ */
+export const DIM_ENEMY_GLSL = `{
+  vec3 refl = max(outgoingLight - totalEmissiveRadiance, vec3(0.0));
+  float taken = dot(refl, vec3(0.333)) / max(dot(diffuseColor.rgb, vec3(0.333)), 0.004);
+  float facing = abs(dot(normalize(vViewPosition), normal));
+  refl *= (0.2 + 0.8 * facing * facing) / (1.0 + taken / 0.36);
+  outgoingLight = refl + totalEmissiveRadiance;
+}`;

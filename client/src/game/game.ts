@@ -1,11 +1,13 @@
 import { privateVoiceReaction } from "../ui/twoRoomsNote";
 import { pickAimed, assistYaw, ASSIST_CONE, ASSIST_RANGE } from "./aim";
 import { encodePingHint, type PingKind } from "@stratum/shared";
+import { showBeam } from "../ui/beamOverlay";
 import { TwoRoomsVisual } from "../world/twoRoomsVisual";
 import { track, setErrorContext, deathCauseTag } from "../ops/telemetry";
 import { PointerLock } from "../engine/pointerLock";
 import * as THREE from "three";
 import { isDreadCue, playDreadCue } from "../audio/dread";
+import { SURVEY_LOG } from "@stratum/shared";
 import {
   TWO_ROOMS_COPY, greedFor, ACHIEVEMENTS as SERVER_ACHS, CELL_SIZE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, stackMax, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, nextOpeningBeat, pushMultiplier, themeFor, worldToCell,
   type OpeningBeatId, type RunRewards, type ScarePref,
@@ -38,7 +40,7 @@ import { h, money } from "../ui/dom";
 import { chat } from "./chat";
 import { HubScene } from "./hubScene";
 import { FeatureLayer, setDenList } from "./featureLayer";
-import { selectedMode, selectedMutators, selectedTier } from "../ui/modeSelect";
+import { selectedDarkRun, selectedStartFloor, selectedMode, selectedMutators, selectedTier } from "../ui/modeSelect";
 import { rankToast, rankUpToast, clearRankToasts } from "../ui/rankToast";
 import { revealUnlocks } from "../ui/unlockReveal";
 import { quality } from "../fx/quality";
@@ -59,7 +61,7 @@ import { ChalkWheel } from "../ui/chalkWheel";
 import { noteChalkPlaced, resetChalkCounts } from "../ui/recap";
 import { THEMES, type ChalkKind } from "@stratum/shared";
 import { Objective } from "../ui/objective";
-import { ProximityVoice, voiceFlagOn } from "../audio/voice";
+import { ProximityVoice } from "../audio/voice";
 
 import { DEFAULT_CHARACTER, meta, rankTitle, sanitizeCharacter, type Settings } from "./meta";
 
@@ -70,6 +72,8 @@ type View = "hub" | "run" | "ended";
 const CLIENT_BLEED_OUT_MS = 45_000; // mirrors server GameRoom BLEED_OUT_MS (display only)
 const CLIENT_HAND_REVIVE_MS = 6000; // mirrors server HAND_REVIVE_MS (display only)
 const STEP = TICK_MS / 1000; // client sim/input step == server tick
+/** most movement one frame may catch up (5 steps); covers down to 4 fps, matches the server's 0.4 s move budget */
+const MAX_MOVE_CATCHUP = 0.25;
 const ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // unambiguous room code alphabet
 const randCode = (n: number, prefix = "") => prefix + Array.from({ length: n }, () => ALPHA[Math.floor(Math.random() * ALPHA.length)]).join("");
 /** Compact interact label for the touch button so no prompt overflows the square button at 844x390 or 390x844. */
@@ -105,8 +109,9 @@ const shortPrompt = (raw: string): string | null => {
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 /** Client-side action cooldowns (ms) mirroring the server so we don't spam animations the server will drop. */
-const COOLDOWN: Record<string, number> = { pickaxe: 600, shovel: 450, flare_gun: 800, rivet_gun: 550, rusty_revolver: 900, road_flare: 800, rx_pills: 1000, med_kit: 400, pocket_watch: 300 };
+const COOLDOWN: Record<string, number> = { pickaxe: 600, shovel: 450, flare_gun: 800, rivet_gun: 550, rusty_revolver: 900, road_flare: 800, rx_pills: 1000, med_kit: 400, pocket_watch: 300, nail_gun: 350, rebar_crossbow: 2000, dynamite: 900, arc_prod: 1500, pipe_wrench: 320 };
 
+const LATE_HITS: Record<string, [number, number]> = { dynamite: [2300, 3300], arc_prod: [0, 1600] };
 const PING_LABEL: Record<PingKind, string> = { here: "", danger: ": danger", loot: ": loot", door: ": door" };
 interface Ping { id: string; label: string; pos: Vec3; until: number; kind: "ping" | "reality"; tone?: string }
 
@@ -220,6 +225,8 @@ export class Game {
   private shakeT = 0; private rollSm = 0; private heartT = 0; private fovSprint = 0;
   private roarT = 0;
   private flickerT = 6;
+  /** Lamp Eater snuff: server says the lamp is out */
+  private lampOut = false;
   private dustT = 0;
   private watchUntil = 0;
   /** the campaign bottom (floor 12): the elevator offers no PUSH there */
@@ -260,14 +267,13 @@ export class Game {
     this.plock = new PointerLock(canvas, this.input, () => this.wantsLock(), (show) => this.lockHint.classList.toggle("hidden", !show), !isMobileDevice);
     (window as unknown as { __plock?: PointerLock }).__plock = this.plock;
     this.audio.attachUnlock();
-    if (voiceFlagOn()) { // proximity voice prototype: H starts it (needs the mic prompt, so a key press), then toggles mute
-      this.voice = new ProximityVoice((m) => this.net.send(m), () => this.audio.ctx);
-      window.addEventListener("keydown", (e) => {
-        if (e.code !== "KeyH" || e.repeat || !this.voice || (e.target as HTMLElement | null)?.closest?.("input,textarea")) return;
-        if (!this.voice.active) void this.startVoice();
-        else { this.voice.setMuted(!this.voice.muted); this.hud.notice(this.voice.muted ? "Mic muted" : "Mic live", "info"); }
-      });
-    }
+    // proximity voice: built always, running only while the Settings toggle is on and we are in a room. H mutes your mic.
+    this.voice = new ProximityVoice((m) => this.net.send(m), () => this.audio.ctx);
+    prefs.subscribe(() => this.syncVoice());
+    window.addEventListener("keydown", (e) => {
+      if (e.code !== "KeyH" || e.repeat || !this.voice?.active || (e.target as HTMLElement | null)?.closest?.("input,textarea")) return;
+      this.voice.setMuted(!this.voice.muted); this.hud.notice(this.voice.muted ? "Mic muted" : "Mic live", "info");
+    });
     setFullscreenNotice((m) => this.hud.notice(m, "info"));
     installFullscreen(() => this.mode !== "hub" || this.joining || !!this.roomCode);
     setItemIconResolver(itemIconHtml);
@@ -293,7 +299,7 @@ export class Game {
       canSaveProgress: () => !account.loggedIn && this.net.guestKey !== "",
       create: () => this.startRoom(randCode(5), false, this.social.createPublic),
       join: (code) => this.startRoom(code, false),
-      start: () => this.net.startRun({ mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators() }),
+      start: () => this.net.startRun({ mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators(), darkRun: selectedDarkRun(), startFloor: selectedStartFloor() }),
       leave: () => this.leaveRoom(),
       openSettings: () => this.openSettings(),
       openHelp: () => this.openHelp(),
@@ -421,7 +427,7 @@ export class Game {
     this.inv.onDrop = (pos, count) => { this.net.drop(pos.i, pos.z, count); };
     this.inv.onClose = () => this.closeInventory();
     this.hud.onOpenInventory = () => this.toggleInventory(true);
-    this.cardDraft.onVote = (id) => this.net.send({ t: "card_vote", id });
+    this.cardDraft.onVote = (id) => this.net.send(this.cardDraft.kind === "shaft" ? { t: "shaft_vote", id } : { t: "card_vote", id });
     this.runEnd.onLobby = () => { this.net.send({ t: "return_hub" }); this.runEnd.hide(); this.clearRun(); this.enterHubView(); this.lobby.setRoom(this.roomView()); this.shell.resetRun(); this.celebrateRewards(); };
     this.runEnd.onLeave = () => { this.leaveRoom(); };
     this.runEnd.canSaveProgress = () => !account.loggedIn && this.net.guestKey !== "";
@@ -574,6 +580,7 @@ export class Game {
 
   private toHubOffline(err: string) {
     this.selfId = ""; this.roomCode = ""; this.hostId = ""; this.lobbyPlayers = []; this.lobbyMutators = undefined; this.lobbyPhase = "hub"; this.autoStart = false; this.autoResume = false; this.joining = false;
+    this.syncVoice();
     this.social.reset(); this.runEnd.hide(); this.pause.show(false); this.dropRoomPause(); this.elevator.update(null); this.leaveWarn.set(null, ""); this.hud.show(false); this.input.exitPointerLock();
     this.shell.tutorial.stop(); this.shell.resetRun(); this.shell.endScreen.hide(); this.shell.confirm.dismiss(); this.deathCard = false;
     if (this.shell.screens.isActive) void this.shell.screens.reveal(300);
@@ -624,6 +631,7 @@ export class Game {
   }
 
   private clearRun() {
+    showBeam(0, false, false);
     document.body.classList.remove("panel-open"); soul.reset();
     this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null; this.twoRooms?.dispose(); this.twoRooms = null;
     this.chalkVisuals?.dispose(); this.chalkVisuals = null; this.chalkWheel.close(); this.chalkCounts = {}; resetChalkCounts();
@@ -679,6 +687,7 @@ export class Game {
         break;
       case "leave_pending": if (m.ms > 0 && m.rollCall) this.shell.hintRollCall(); this.leaveWarn.set(m.ms > 0 ? { kind: m.kind, by: m.by, byId: m.byId, away: m.away, until: performance.now() + m.ms, rollCall: m.rollCall } : null, this.selfId); break;
       case "cards_offer": if (this.mode === "run") this.cardDraft.show(m, this.selfId, new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string]))); break;
+      case "shaft_offer": if (this.mode === "run") this.cardDraft.show({ t: "cards_offer", floor: m.floor, deadlineMs: m.deadlineMs, votes: m.votes, picked: m.picked, offers: m.options.map((o) => ({ id: o.id, name: o.name, desc: o.desc, boon: o.id === "safe" })) }, this.selfId, new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string])), "shaft"); break;
       case "run_end": this.cardDraft.hide(); this.onRunEnd(m); break;
       case "notice":
         if (this.pause.visible && /^(Pause limit|You can pause again|You can't pause)/.test(m.text)) this.pause.note(m.text); // the menu covers the HUD toasts
@@ -713,6 +722,14 @@ export class Game {
         if (!isMobileDevice) this.input.exitPointerLock();
         if (journal.noteFound(m.id)) this.audio.playFx("pickup");
         break;
+      case "objective":
+        if (this.mode === "run") this.hud.notice(m.done ? `Side job done: ${m.text}` : `Side job: ${m.text}${m.target > 1 ? ` (${m.progress}/${m.target})` : ""}`, m.done ? "good" : "info");
+        break;
+      case "lore_page": {
+        const page = SURVEY_LOG.find((s) => s.id === m.id);
+        if (page && this.mode === "run") { this.hud.notice(`Survey log, ${page.title}: ${page.text}`, "info"); rankToast({ title: "SURVEY PAGE", sub: page.title, kind: "contract" }); }
+        break;
+      }
       case "contract_done":
         if (this.mode === "run") { this.audio.playFx("banked"); this.hud.notice(`Order complete: ${m.name} (+${money(m.reward)})`, "good"); rankToast({ title: "ORDER COMPLETE", sub: m.name, kind: "contract" }); }
         break;
@@ -745,9 +762,10 @@ export class Game {
   private dropRoomPause() { this.roomPause = null; this.pausedSince = 0; this.pauseReq = false; this.pause.setRoom(null); }
 
   private onLobby(m: Extract<ServerMsg, { t: "lobby" }>) {
-    this.voice?.syncPeers(m.players.map((p) => p.id)); this.refreshVoicePanel();
+    this.voice?.syncPeers(m.players.map((p) => p.id));
     this.hostId = m.hostId; this.lobbyPlayers = m.players; this.lobbyPhase = m.phase; this.roomPublic = !!m.public; this.lobbyMutators = m.mutators;
     this.tracker.setNames(new Map(m.players.map((p) => [p.id, p.name] as [string, string])));
+    this.syncVoice(); this.refreshVoicePanel();
     this.shell.screens.setProgress(0.8);
     const me = m.players.find((p) => p.id === this.selfId);
     if (me) this.myCfg = me.character;
@@ -759,7 +777,7 @@ export class Game {
       if (this.autoStart && m.hostId === this.selfId) { this.autoStart = false; 
         // solo / training: honour the hub picker (mode, Dread tier, mutators); training and resume stay plain. The server re-validates tier + mutators against rank.
         const plain = this.forceTutorial || this.autoResume;
-        this.net.startRun(plain ? { mode: "normal", resume: this.autoResume } : { mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators() }); this.autoResume = false;
+        this.net.startRun(plain ? { mode: "normal", resume: this.autoResume } : { mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators(), darkRun: selectedDarkRun(), startFloor: selectedStartFloor() }); this.autoResume = false;
       }
     } else if (m.phase === "ended" && this.mode === "hub") {
       this.net.send({ t: "return_hub" }); // we missed the run_end (reconnect); just go back to the lobby
@@ -944,15 +962,6 @@ export class Game {
     this.audio.setRoomSpace(open <= 18 ? "tunnel" : open <= 34 ? "room" : "cavern");
   }
   private readonly fwdTmp = new THREE.Vector3();
-  /** Metres to the first solid cell straight ahead of the camera (0.25 m march, capped at 4 m). */
-  private wallAhead(): number {
-    const lv = this.level; if (!lv || this.mode !== "run") return 99;
-    const c = this.camera, d = c.getWorldDirection(this.fwdTmp); const hl = Math.hypot(d.x, d.z) || 1;
-    let mate = 99; // a teammate standing in the beam is blown flat yellow by decay 1.5 just like a wall
-    for (const a of this.avatars.values()) { const dx = a.group.position.x - c.position.x, dz = a.group.position.z - c.position.z, dist = Math.hypot(dx, dz); if (dist < 4 && (dx * d.x + dz * d.z) / (dist * hl || 1) > 0.8) mate = Math.min(mate, dist); }
-    for (let m = 0.25; m <= 4; m += 0.25) { const [cx, cy] = worldToCell(c.position.x + (d.x / hl) * m, c.position.z + (d.z / hl) * m); if (!isWalkable(lv, cx, cy)) return Math.min(m, mate); }
-    return mate;
-  }
   /** Rock walls (runs of solid cells) between the listener and a world point: 0 open, 1, 2+. Grid line walk, cached per source cell until the listener moves a cell. */
   private wallsTo(x: number, z: number): number {
     const lv = this.level; if (!lv || this.mode !== "run") return 0;
@@ -1046,6 +1055,8 @@ export class Game {
 
   private fxEnvCache?: FxEnv;
   private lastActionAt = 0;
+  /** When hits from a fused or channelled weapon land, so they still count as your own (matches server newWeapons.ts). */
+  private lateHits: Array<[number, number]> = [];
   private theme: AtmoFrame["theme"] = null;
   private fxEnv(): FxEnv {
     return this.fxEnvCache ??= {
@@ -1058,7 +1069,10 @@ export class Game {
         const w = this.canvas.clientWidth, hh = this.canvas.clientHeight;
         return [(v.x * 0.5 + 0.5) * w, (-v.y * 0.5 + 0.5) * hh];
       },
-      recentOwnAction: () => performance.now() - this.lastActionAt < 500,
+      recentOwnAction: () => {
+        const now = performance.now();
+        return now - this.lastActionAt < 500 || this.lateHits.some(([from, to]) => now >= from && now <= to);
+      },
       addPing: (who: string, pos: Vec3, ping: PingKind) => {
         const name = this.lobbyPlayers.find((p) => p.id === who)?.name ?? "Ping";
         this.pings = this.pings.filter((p) => !p.id.startsWith(`ping${who}:`));
@@ -1251,13 +1265,14 @@ export class Game {
 
   private frame(now: number) {
     requestAnimationFrame((t) => this.frame(t));
-    const realDt = Math.min(0.1, Math.max(0.0001, (now - this.lastFrame) / 1000)); this.lastFrame = now;
+    const elapsed = Math.max(0.0001, (now - this.lastFrame) / 1000); this.lastFrame = now;
+    const realDt = Math.min(0.1, elapsed); // animation step: capped so a hitch never teleports visuals
     this.fps += (1 / realDt - this.fps) * 0.05; this.frameCount++;
     const frozen = !!this.roomPause && this.mode === "run"; // room pause: the world stands still on the last snapshot (no animation, interpolation or timers advance)
     const dt = frozen ? 0.0001 : realDt; this.tAbs += dt;
     if (frozen) this.pause.tick();
     try {
-      if (this.mode === "run" && this.pred && this.level && this.fm) { this.chalkVisuals?.setLastLamp(isLastLampActive()); this.runFrame(dt); }
+      if (this.mode === "run" && this.pred && this.level && this.fm) { this.chalkVisuals?.setLastLamp(isLastLampActive()); this.runFrame(dt, frozen ? dt : Math.min(MAX_MOVE_CATCHUP, elapsed)); }
       else this.hubFrame(dt);
     } catch (err) { console.error("frame error", err); }
   }
@@ -1342,7 +1357,7 @@ export class Game {
     this.send({ t: "action", kind: "ping", slot, dir: this.forward(), targetId });
   }
 
-  private runFrame(rawDt: number) {
+  private runFrame(rawDt: number, moveDt: number) {
     const dt = rawDt * juice.timeScale(); // hitstop: visuals only; network accumulator uses rawDt
     const pred = this.pred!, level = this.level!, fm = this.fm!;
     const snap = this.snap;
@@ -1360,7 +1375,7 @@ export class Game {
     const connected = this.net.status === "open";
 
     // ── fixed-step prediction + input packets (20 Hz) ──
-    let move: [number, number] = allow && alive ? s.move : [0, 0];
+    let move: [number, number] = allow && alive && !this.snap?.self?.pinned ? s.move : [0, 0]; // The Weight: pinned miners cannot walk
     let sprint = allow && alive && s.sprint && !this.exhausted && !(self && self.stamina <= 0);
     if (this.auto) {
       const a = this.stepAuto();
@@ -1371,12 +1386,12 @@ export class Game {
     }
     const crouch = allow ? s.crouch : false;
     if (connected) {
-      this.acc += rawDt;
+      this.acc += moveDt; // wall time, not the capped animation step: below 10 fps the player still walks at full speed
       let n = 0;
       while (this.acc >= STEP && n++ < 5) {
         this.acc -= STEP;
         this.prevSim = [pred.x, pred.z];
-        const pkt = pred.apply({ move, yaw: this.yaw, pitch: this.pitch, headlamp: s.headlamp, crouch, sprint }, STEP);
+        const pkt = pred.apply({ move, yaw: this.yaw, pitch: this.pitch, headlamp: s.headlamp && !this.lampOut, crouch, sprint, lampLow: s.lampLow }, STEP);
         this.send(pkt);
       }
       if (this.acc > STEP) this.acc = 0;
@@ -1404,7 +1419,7 @@ export class Game {
     for (const k of this.feat.floorState?.keys ?? []) this.guideKeys.add(k);
     if (this.objective.crumbVer !== this.crumbVer) { this.crumbVer = this.objective.crumbVer; this.crumbs.set(this.objective.crumbs); }
     this.objective.update(rawDt, this.level && this.snap ? {
-      level: this.level, floorState: this.feat.floorState, needsBreaker: this.needsBreaker, hasElevator: this.hasElevator, px, pz, yaw: this.yaw, elevOpen: this.elevatorOpen, floorTime: this.floorT, alive,
+      level: this.level, floorState: this.snap.hudOverride?.fakeFuses !== undefined && this.feat.floorState ? { ...this.feat.floorState, fuses: this.snap.hudOverride.fakeFuses } : this.feat.floorState, needsBreaker: this.needsBreaker, hasElevator: this.hasElevator, px, pz, yaw: this.yaw, elevOpen: this.elevatorOpen, floorTime: this.floorT, alive,
       keys: this.guideKeys, blockers: this.barricades, fuseGone: this.fuseGone, hasPickaxe: !!self && (self.hotbar.some((sl) => sl.itemId === "pickaxe") || self.pack.some((p) => p.itemId === "pickaxe")),
       panelOpen: this.tradeOpen || this.modal.isOpen || this.hud.packOpen, newPlayer: this.floor === 1 && meta.runStats().runs < 3,
     } : null);
@@ -1420,7 +1435,11 @@ export class Game {
     this.renderer.setBreathing(snap?.hudOverride?.breathingWallIntensity ?? 0);
     const blurring = (self?.blurMs ?? 0) > 0;
     this.renderer.setBlur(blurring ? 1 : 0); document.body.classList.toggle("room-paused", !!this.roomPause); this.audio.setMuffle(blurring || this.roomPause ? 1 : 0); // a paused room low-passes the music and ambience
-    this.renderer.lamp.setOn(s.headlamp && state !== "dead");
+    this.lampOut = self?.lampOut === 1;
+    showBeam(self?.exposure ?? 0, !!self?.pinned, prefs.data.reducedFlicker || prefs.data.scare > 0);
+    this.renderer.lamp.setOn(s.headlamp && state !== "dead" && !this.lampOut);
+    this.renderer.lamp.setLow(s.lampLow);
+    this.renderer.lamp.eaten = self?.lampDim ?? 0;
     this.renderer.lamp.setCold(luc < 25 ? (25 - luc) / 25 * 0.8 : 0);
     this.flickerT -= dt;
     if (this.flickerT <= 0) { this.flickerT = 3 + Math.random() * 7; if (luc < 35 || (snap?.collapse ?? 1) <= 0.0) this.renderer.lamp.flicker(0.25 + Math.random() * 0.4); }
@@ -1462,7 +1481,6 @@ export class Game {
     if (this.input.isMobile && self) this.input.setHotbar(self.hotbar.map((sl) => ({ itemId: sl.itemId || undefined, count: sl.count })), selIdx);
     if (s.headlampToggled) this.audio.headlampClick(s.headlamp);
     this.entities.setWatchActive(performance.now() < this.watchUntil);
-    this.renderer.lamp.wallDist = this.wallAhead();
     this.entities.setSight(this.renderer.lamp.sightScale, (() => { try { return localStorage.getItem("sz_highvis_enemies") === "1"; } catch { return false; } })());
 
     // ── world: remote players, entities, items ──
@@ -1537,6 +1555,8 @@ export class Game {
       else {
         this.cooldownUntil = nowMs + (COOLDOWN[item] ?? 300);
         this.send({ t: "action", kind: "primary", slot: sel, dir }); this.lastActionAt = nowMs;
+        const late = LATE_HITS[item];
+        if (late) this.lateHits = [...this.lateHits.filter(([, to]) => to > nowMs), [nowMs + late[0], nowMs + late[1]]];
         if (def?.category === "melee") { this.view3d.trigger("swing"); this.audio.weapon(item, "swing"); }
         else if (ranged) { this.view3d.trigger("fire"); this.audio.weapon(item, "fire"); this.renderer.flashScreen(item === "rusty_revolver" ? 0.3 : 0.15, "#ffd890"); this.shake = Math.max(this.shake, item === "rusty_revolver" ? 0.35 : 0.15); if ((stack?.count ?? 0) <= 1) haptic("last_round"); }
         else { this.view3d.trigger("use"); this.audio.weapon(item, "use"); }
@@ -1623,20 +1643,29 @@ export class Game {
   }
   private voice: ProximityVoice | null = null;
   private voicePanel: HTMLDivElement | null = null;
-  /** Voice prototype entry point (key H; also called by e2e/voice.mjs): mic prompt, connections to the room, mute panel. */
-  async startVoice(): Promise<boolean> {
-    if (!this.voice) return false;
-    const ok = await this.voice.start(this.selfId, this.lobbyPlayers.map((p) => p.id));
-    this.hud.notice(ok ? "Voice on. H mutes your mic." : "Microphone unavailable", ok ? "good" : "warn");
-    if (ok) this.refreshVoicePanel();
-    return ok;
+  setVoiceChat(on: boolean) { prefs.set("voiceChat", on); }
+  private voiceStarting = false;
+  private voiceDenied = false;
+  /** Match voice to the Settings toggle and the room: start when on and in a room, stop otherwise. A refused mic is not asked again until the toggle is flipped. */
+  private syncVoice() {
+    const v = this.voice; if (!v) return;
+    if (!prefs.data.voiceChat) this.voiceDenied = false;
+    const want = prefs.data.voiceChat && !!this.selfId;
+    if (!want) { if (v.active) v.stop(); this.voicePanel?.remove(); this.voicePanel = null; return; }
+    if (v.active || this.voiceStarting || this.voiceDenied) return;
+    this.voiceStarting = true;
+    void v.start(this.selfId, this.lobbyPlayers.map((p) => p.id)).then((ok) => {
+      this.voiceStarting = false; this.voiceDenied = !ok;
+      this.hud.notice(ok ? "Voice chat on. H mutes your mic." : "Microphone unavailable, voice chat is off", ok ? "good" : "warn");
+      this.syncVoice(); // the toggle or the room may have changed while the mic prompt was open
+      if (v.active) this.refreshVoicePanel();
+    });
   }
   /** Voice prototype: one button per other player to silence just them (local only). */
   private refreshVoicePanel() {
     const v = this.voice; if (!v?.active) return;
     if (!this.voicePanel) {
       const d = document.createElement("div"); d.id = "voice-panel";
-      d.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:9999;display:flex;gap:6px;flex-wrap:wrap;font:12px monospace;pointer-events:auto";
       (document.getElementById("ui") ?? document.body).appendChild(d); this.voicePanel = d;
     }
     const d = this.voicePanel; d.textContent = "";
@@ -1763,6 +1792,11 @@ export class Game {
     for (const p of this.pings) {
       const [x, y, on] = this.project(p.pos);
       markers.push({ id: p.id, label: p.label, x: clamp(x, 20, this.renderer.width - 20), y: clamp(y, 20, this.renderer.height - 20), onScreen: on, kind: p.kind, tone: p.tone });
+    }
+    const dot = snap.hudOverride?.fakeTeammateDot;
+    if (dot && Math.sin(nowMs / 90) > -0.6) { // the tell: a real teammate's marker never stutters
+      const [x, y, on] = this.project([dot.x, 1.7, dot.z]);
+      markers.push({ id: "lie-mate", label: dot.name, x: clamp(x, 20, this.renderer.width - 20), y: clamp(y, 20, this.renderer.height - 20), onScreen: on, kind: "mate" });
     }
     const hs: HudState = {
       hp: self.hp, maxHp: self.maxHp, stamina: self.stamina, lucidity: self.lucidity, state, bleedMs: self.bleedMs ?? 0,

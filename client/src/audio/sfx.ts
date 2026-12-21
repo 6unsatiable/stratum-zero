@@ -1,6 +1,8 @@
 import type { EnemyId } from "@stratum/shared";
 import type { AudioEngine, XYZ } from "../engine/audio";
 import { crushCurve, satCurve } from "./dsp";
+import { rosterVoice } from "./rosterVoices";
+import { dreadLayer } from "./dreadLayers";
 import {
   ITEM_SFX_PROFILES, ACTION_SFX_IDS, depthMetersForFloor, depthPressureGain,
   roomReverbProfile, wallOcclusionCutoff, distantMineSchedule,
@@ -144,8 +146,10 @@ export function breath(a: AudioEngine, intensity: number) {
 export function weapon(a: AudioEngine, id: string, kind: string, pos?: XYZ): boolean {
   const c = a.ctx!, t = c.currentTime, o = a.out({ pos, rev: 0.4 });
   switch (id) {
-    case "pickaxe": case "shovel": case "sledgehammer": {
+    case "pickaxe": case "shovel": case "sledgehammer": case "pipe_wrench": {
       const heavy = id === "sledgehammer";
+      // the wrench ratchets as it swings
+      if (id === "pipe_wrench" && kind === "swing") for (let i = 0; i < 3; i++) a.burst(t + i * 0.035, 0.015, o, { type: "highpass", f0: 2600, gain: 0.2, attack: 0.001 });
       if (kind === "swing" || kind === "charge") a.burst(t, kind === "charge" || heavy ? 0.34 : 0.22, o, { f0: heavy ? 170 : 250, f1: heavy ? 1100 : 1800, q: 0.9, gain: kind === "charge" ? 0.38 : 0.27, attack: 0.08 });
       else if (kind === "hit") {
         impact(a, id === "shovel" ? "dust" : "stone", pos, id);
@@ -187,6 +191,26 @@ export function weapon(a: AudioEngine, id: string, kind: string, pos?: XYZ): boo
       a.burst(t, 0.14, o, { type: "lowpass", f0: 6400, f1: 680, gain: 0.8, attack: 0.001 });
       a.tone(145, "square", t, 0.12, 0.48, o, 58); ring(a, t + 0.01, 2100, 0.45, 0.18, o); a.tone(58, "sine", t, 0.28, 0.82, o, 28);
       a.burst(t + 0.12, 1.0, a.out({ pos, rev: 1.3, gain: 0.4 }), { f0: 820, f1: 240, q: 0.5, gain: 0.35 });
+      return true;
+    case "nail_gun":
+      if (kind !== "fire") return false;
+      for (let i = 0; i < 4; i++) { a.burst(t + i * 0.035, 0.03, o, { type: "highpass", f0: 2600, gain: 0.55, attack: 0.001 }); a.tone(230, "square", t + i * 0.035, 0.03, 0.22, o, 90); }
+      return true;
+    case "rebar_crossbow":
+      if (kind !== "fire") return false;
+      a.tone(310, "triangle", t, 0.22, 0.45, o, 120); a.burst(t, 0.05, o, { type: "bandpass", f0: 1400, q: 2, gain: 0.45, attack: 0.001 }); ring(a, t + 0.02, 900, 0.2, 0.06, o);
+      return true;
+    case "arc_prod":
+      if (kind !== "fire") return false;
+      a.tone(1200, "sawtooth", t, 1.2, 0.08, o, 2400);
+      for (let i = 0; i < 24; i++) a.burst(t + rr(0, 1.15), 0.02, o, { type: "highpass", f0: rr(3000, 8000), gain: rr(0.15, 0.45), attack: 0.001 });
+      return true;
+    case "dynamite": // the concussion shares the shotgun's low end, longer
+      if (kind !== "fire" && kind !== "use") return false;
+      a.duck(0.9, 0.9);
+      a.tone(70, "sine", t, 1.1, 1, o, 18);
+      a.burst(t, 1.2, o, { type: "lowpass", f0: 2600, f1: 90, q: 0.5, gain: 1, attack: 0.002 });
+      for (let i = 0; i < 9; i++) a.burst(t + 0.2 + rr(0, 0.9), 0.05, o, { f0: rr(600, 2600), q: 2, gain: rr(0.12, 0.26) });
       return true;
     case "blast_charge":
       if (kind !== "fire" && kind !== "use") return false;
@@ -347,7 +371,9 @@ export function distantMineSound(a: AudioEngine, kind: DistantMineKind, pos?: XY
 
 // ───────────────────────── enemies ─────────────────────────
 export function enemyVoice(a: AudioEngine, kindE: EnemyId | string, kind: EnemyVoiceKind, pos?: XYZ) {
+  if (rosterVoice(a, kindE, kind, pos)) return;
   if (!a.ready()) return;
+  dreadLayer(a, kindE, kind, pos);
   const c = a.ctx!, t = c.currentTime, atk = kind === "attack", alert = kind === "alert" || atk;
   const o = a.out({ pos, rev: 0.7, gain: atk ? 1 : alert ? 0.8 : 0.55 });
   switch (kindE) {
@@ -386,6 +412,28 @@ export function enemyVoice(a: AudioEngine, kindE: EnemyId | string, kind: EnemyV
       const n = alert ? 22 : 12; let st = t, gap = 0.12;
       for (let i = 0; i < n; i++) { a.burst(st, 0.025, o, { type: "highpass", f0: rr(3000, 6500), gain: rr(0.2, 0.45), attack: 0.001 }); if (i % 2 === 0) a.tone(rr(130, 190), "sine", st, 0.04, 0.12, o, 80); st += gap * rr(0.7, 1.2); gap = Math.max(0.045, gap * 0.93); }
       if (alert) { const f = bp(a, o, 320, 3); const am = c.createGain(); am.gain.value = 0.6; const lf = c.createOscillator(); lf.frequency.value = 28; const lg = c.createGain(); lg.gain.value = 0.4; lf.connect(lg); lg.connect(am.gain); lf.start(t); lf.stop(t + 1.2); am.connect(f); a.tone(rr(66, 80), "sawtooth", t, 1.1, 0.5, am, 55, 0.1); }
+      break; }
+    case "tessellate": { // sheet metal ringing and clattering: plates fanning open (alert/attack) or a lone shiver of tin (idle)
+      const n = alert ? 14 : 3; let st = t;
+      for (let i = 0; i < n; i++) { const f = rr(520, 1500); a.burst(st, 0.05, o, { f0: rr(2200, 5200), q: 5, gain: rr(0.2, 0.4), attack: 0.001 }); ring(a, st, f, alert ? 1.1 : 0.7, alert ? 0.14 : 0.08, o); st += alert ? rr(0.04, 0.09) : rr(0.2, 0.5); }
+      if (atk) { a.tone(rr(70, 90), "sine", t + 0.05, 0.25, 0.7, o, 40); a.burst(t, 0.12, o, { f0: 900, f1: 300, q: 0.6, gain: 0.6, attack: 0.002 }); }
+      break; }
+    case "scrivener": { // pen scratch: fast bandpassed strokes, quicker and higher while it writes a ring
+      const n = alert ? 26 : 7; let st = t;
+      for (let i = 0; i < n; i++) { const f = rr(2600, 6200); a.burst(st, rr(0.03, 0.09), o, { f0: f, f1: f * rr(0.6, 1.5), q: 9, gain: rr(0.15, 0.4), attack: 0.004 }); st += alert ? rr(0.035, 0.08) : rr(0.12, 0.3); }
+      if (alert) a.tone(rr(1900, 2400), "sine", t, 0.9, 0.04, o, 3400, 0.4);
+      break; }
+    case "lamp_eater": { // a carbide lamp hiss played backwards: a swell that ends in a hard cut; the tell is a wet inhale. Carries (about 25 m).
+      const d = alert ? 1.5 : 1.1, hf = a.out({ pos, rev: 0.5, gain: alert ? 1.2 : 0.9 });
+      a.burst(t, d, hf, { type: "highpass", f0: 2600, f1: 5200, q: 0.8, gain: 0.5, attack: d * 0.92 }); // reversed envelope: slow attack, instant stop
+      a.tone(rr(240, 300), "sine", t, d, 0.12, hf, 120);
+      if (alert) { a.burst(t, d, o, { f0: 700, f1: 380, q: 3, gain: 0.35, attack: d * 0.8 }); a.tone(rr(70, 90), "sine", t + d * 0.7, 0.5, 0.3, o, 50); } // wet inhale into a low gulp
+      break; }
+    case "hollow_miner": { // silent while disguised (the silence is the tell); the unmask is a slack creak, the strike a heavy thud
+      if (kind === "idle") break;
+      if (atk) { a.tone(rr(52, 62), "sine", t, 0.45, 0.8, o, 36); a.burst(t, 0.12, o, { f0: 220, f1: 90, q: 1, gain: 0.5, attack: 0.002 }); break; }
+      a.tone(rr(150, 190), "sawtooth", t, 1.1, 0.12, bp(a, o, 300, 5, "lowpass"), 70, 0.7);
+      for (let i = 0; i < 4; i++) a.burst(t + i * 0.28, 0.05, o, { f0: rr(900, 1700), q: 6, gain: 0.2, attack: 0.002 });
       break; }
     case "foreman": { // chain drag
       const n = 11; let st = t; const dr = bp(a, o, 600, 0.8, "lowpass");

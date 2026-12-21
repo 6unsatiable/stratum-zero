@@ -1,8 +1,22 @@
 export type EnemyId =
   | "shadow_tall" | "eye_cluster" | "static_husk" | "mimic"
   | "whisperer" | "grinning_man" | "spiral_hound" | "foreman"
+  /** Wave 1 (REFINEMENT_PLAN_v3): eats light; a squad-mate that is not */
+  | "lamp_eater" | "hollow_miner"
   /** The Occupant: rare shared-reality jump-scare figure that lives in dens (lockers/vents). Invulnerable, never lethal. */
-  | "occupant";
+  | "occupant"
+  /** Wave 2 (REFINEMENT_PLAN_v3): mirrors its target; fan of sheet-metal plates. */
+  | "tessellate"
+  /** Wave 2: never chases; writes ink rings on the floor. */
+  | "scrivener"
+  /** Wave 3: blind heap of riveted shells that hunts noise and latches on. */
+  | "tick_heap"
+  /** Wave 3: waits on the ceiling, drops and pins one miner. */
+  | "weight"
+  /** Wave 3: carries its own light; holds a miner in its beam, then rushes. */
+  | "shadowcaster"
+  /** Wave 3: walks and strikes only along the grid axes. */
+  | "surveyor";
 
 export type Vec3 = [number, number, number];
 

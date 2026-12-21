@@ -4,6 +4,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { applyPS1 } from "../engine/renderer";
 import { dressAvatar, gloveColor, sleeveInfo, col as colA, type DressResult, type Sway } from "./avatarParts";
 import type { MirrorPlane } from "./meshBuilder";
+import { addNewWeaponParts } from "./newWeaponModels";
 
 /**
  * Low-poly modular avatar + first-person viewmodel. Everything is procedural and dispose-able.
@@ -22,6 +23,22 @@ import type { MirrorPlane } from "./meshBuilder";
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const DISTORT_TINT = new THREE.Color("#6dffb4");
 const col = (hex: string | undefined, fallback: string) => new THREE.Color(hex && HEX.test(hex) ? hex : fallback);
+
+
+/** Characters are bright flat colours: under the headlamp they clip to a pale silhouette. Roll strong light off so faces keep their shading. */
+function softenLamp(m: THREE.Material) {
+  const prev = m.onBeforeCompile.bind(m), ps1 = m.customProgramCacheKey();
+  m.onBeforeCompile = (shader, renderer) => {
+    prev(shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", `{
+      vec3 lw = vec3(0.299, 0.587, 0.114);
+      float lit = dot(outgoingLight, lw) / max(dot(diffuseColor.rgb, lw), 0.02);
+      outgoingLight *= 1.0 / (1.0 + 0.9 * max(lit - 0.3, 0.0));
+    }
+    #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => ps1 + "|softLamp";
+}
 
 // ───────────────────────── Kit: owned resources ─────────────────────────
 export class Kit {
@@ -51,6 +68,7 @@ export class Kit {
     } else {
       m = new THREE.MeshLambertMaterial({ color: c, emissive: c.clone().multiplyScalar(o.emissive ?? 0.07), ...common });
       if (this.ps1) applyPS1(m, { breathe: false });
+      softenLamp(m);
     }
     this.mats.set(key, m);
     return m;
@@ -443,7 +461,9 @@ export function buildItemModel(itemId: string, opts: { overlay?: boolean } = {})
       kit.box(g, 0.012, 0.012, 0.004, kit.mat("#000", { basic: true }), [0, 0.1, -0.04]);
       break; }
     default: {
-      kit.box(g, 0.1, 0.1, 0.1, kit.mat("#777777"));
+      const extra = addNewWeaponParts(itemId, kit, g);
+      if (extra) { muzzle = extra.muzzle; tick = extra.tick; }
+      else kit.box(g, 0.1, 0.1, 0.1, kit.mat("#777777"));
     }
   }
   return {
@@ -473,6 +493,11 @@ const GRIPS: Record<string, Grip> = {
   rivet_gun_plus: { at: [0, -0.09, 0.03], pos: [0, 0.01, -0.04], rot: [0.05, 0.12, -0.04], scale: 1.12 },
   rusty_revolver: { at: [0, -0.05, 0.05], pos: [0, 0.03, -0.04], rot: [0.06, 0.18, -0.05], scale: 1.38 },
   blast_charge: { at: [0.02, -0.03, 0.08], pos: [0, 0.03, -0.04], rot: [0.06, 0.18, -0.04], scale: 1.12, two: [0.02, -0.04, -0.26], lq: 0.25, root: [0.02, 0.02, 0] },
+  nail_gun: { at: [0, -0.09, 0.02], pos: [0, 0.01, -0.04], rot: [0.05, 0.12, -0.04], scale: 1.05 },
+  rebar_crossbow: { at: [0, -0.07, 0.03], pos: [0, 0.02, -0.04], rot: [0.08, 0.16, -0.04], scale: 0.95, two: [0, -0.04, -0.24], lq: 0.25, root: [0.02, 0.02, 0] },
+  dynamite: { at: [0, -0.02, 0.02], pos: [0, 0.04, -0.04], rot: [0.5, 0.25, -0.1], scale: 1.0 },
+  pipe_wrench: { at: [0, 0, 0.04], pos: [0.01, -0.01, -0.04], rot: [0.55, -0.3, -0.14], scale: 0.95 },
+  arc_prod: { at: [0, 0, 0.02], pos: [0, 0.01, -0.04], rot: [0.22, 0.14, -0.05], scale: 1.0 },
   road_flare: { at: [0, 0, 0.06], pos: [0, 0.02, -0.04], rot: [0.55, -0.2, -0.1], scale: 1.15 },
   smoke_flare: { at: [0, 0, 0.04], pos: [0, 0.02, -0.04], rot: [0.55, -0.2, -0.1], scale: 1.15 },
   rx_pills: { at: [0, 0, 0], pos: [0, 0.06, -0.05], rot: [0.12, PI - 0.2, -0.05], scale: 1.45 },

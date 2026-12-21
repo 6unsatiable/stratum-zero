@@ -10,7 +10,7 @@ eq(modelIdFor("static_husk", 2), "matron_static", "apex husk");
 eq(modelIdFor("spiral_hound", 2), "alpha_spiral", "apex hound");
 eq(modelIdFor("static_husk", 1), "static_husk", "elite husk");
 eq(modelIdFor("foreman", 2), "foreman", "no other apex mesh");
-ok(MODEL_IDS.length === 11, "11 models");
+ok(MODEL_IDS.length >= 13 && MODEL_IDS.includes("lamp_eater") && MODEL_IDS.includes("hollow_miner"), "13+ models");
 
 // gate: Scares Off => sprites; Soft / reduce-flicker => no Occupant mesh; low tier => sprites; toggle off => sprites
 const g = { enabled: true, lowTier: false, scare: 0, reducedFlicker: false };

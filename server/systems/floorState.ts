@@ -350,6 +350,18 @@ export class FloorState {
     for (const o of [...this.ore.values()]) { const w = veinWorld(o.v); if (inCone(w.x, w.z, 0.8)) this.breakOre(p, o.v); }
   }
 
+  /** An all-round blast centred away from the thrower (dynamite). */
+  blastAt(p: Player, x: number, z: number, range: number): void {
+    this.blastWorld(Object.assign(Object.create(p) as Player, { x, z }), [1, 0], range, -1);
+  }
+
+  /** A fired crossbow bolt, left where it landed. Returns the world item id. */
+  dropBolt(x: number, z: number): string {
+    const before = new Set(this.room.items.keys());
+    this.spawnItem({ itemId: "rebar_crossbow", kind: "tool", count: 1, x, y: 0.3, z });
+    return [...this.room.items.keys()].find((k) => !before.has(k)) ?? "";
+  }
+
   // ───────────── Deployables ─────────────
   place(p: Player, kind: Deployable["kind"], x: number, z: number): Deployable {
     const same = this.deploy.filter((d) => d.kind === kind);

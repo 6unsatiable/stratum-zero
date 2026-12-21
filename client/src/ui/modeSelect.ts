@@ -1,3 +1,4 @@
+import { DARK_RUN_MAX_LEVEL, STOPS, darkRun, startFloors } from "@stratum/shared";
 import { RUN_MODES, TIER_NAMES, dailyId, type RunMode } from "@stratum/shared";
 import { h } from "./dom";
 import { meta, mutatorCatalog, scoreMultOf, tierGate } from "../game/meta";
@@ -16,6 +17,18 @@ const LABEL: Record<RunMode, [string, string]> = {
   normal: ["Campaign", "12 floors. Reach the bottom and extract."],
   endless: ["Endless", "No bottom. The mine keeps getting worse."],
   daily: ["Daily", "Today's mine, the same for everyone."],
+};
+
+let dark = 0;
+let stop = 1;
+export const selectedDarkRun = (): number => (mode === "daily" ? 0 : dark);
+/** Campaign only: an elevator stop already reached, else floor 1. */
+export const selectedStartFloor = (): number => (mode === "normal" && stop <= (meta.career?.bestFloor ?? 0) ? stop : 1);
+
+/** One-line recap of the current setup, shown while the panel is collapsed. */
+export const runSummary = (): string => {
+  const terms = selectedMutators().length;
+  return [LABEL[mode][0], mode === "daily" ? "" : TIER_NAMES[selectedTier()], terms ? `${terms} term${terms > 1 ? "s" : ""}` : "", selectedDarkRun() ? `Dark ${dark}` : "", selectedStartFloor() > 1 ? `from F${stop}` : ""].filter(Boolean).join(" \u00b7 ");
 };
 
 export function modeSelectEl(): HTMLElement {
@@ -38,6 +51,24 @@ export function modeSelectEl(): HTMLElement {
   const tierNote = h("div", { class: "hint" }, "");
   const mutHost = h("div", { class: "mutwrap", style: { width: "100%" } });
   const contractSummary = h("div", { class: "hint" }, "");
+  const darkRow = h("div", { class: "tiersel" });
+  const stopRow = h("div", { class: "tiersel" });
+  const stopHead = h("span", { class: "k" }, "ELEVATOR STOP");
+  const paintDepth = () => {
+    darkRow.textContent = ""; stopRow.textContent = "";
+    for (let i = 0; i <= DARK_RUN_MAX_LEVEL; i++) darkRow.append(h("button", {
+      class: `btn small${i === selectedDarkRun() ? " primary" : ""}`, type: "button", disabled: mode === "daily", "aria-pressed": String(i === selectedDarkRun()),
+      title: i ? `Lamp burns out faster, loot worth x${darkRun(i).lootMult}` : "Normal lamp",
+      on: { click: () => { dark = i; paint(); } },
+    }, i ? `Dark ${i}` : "Off"));
+    const stops = startFloors(STOPS.filter((f) => f <= (meta.career?.bestFloor ?? 0)));
+    const show = mode === "normal" && stops.length > 1;
+    stopHead.style.display = stopRow.style.display = show ? "" : "none";
+    if (show) for (const f of stops) stopRow.append(h("button", {
+      class: `btn small${f === selectedStartFloor() ? " primary" : ""}`, type: "button", "aria-pressed": String(f === selectedStartFloor()),
+      on: { click: () => { stop = f; paint(); } },
+    }, `Floor ${f}`));
+  };
   const paintContracts = () => {
     const picked = pickedMutators();
     const mult = scoreMultOf(picked, mutatorCatalog());
@@ -78,10 +109,12 @@ export function modeSelectEl(): HTMLElement {
     mutHost.textContent = "";
     if (mode !== "daily") mutHost.append(mutatorPicker(() => paintContracts()));
     paintContracts();
+    paintDepth();
   };
   paint();
   return h("div", { class: "modesel", style: { display: "flex", flexDirection: "column", gap: "6px", alignItems: "center", margin: ".5em 0" } },
     h("span", { class: "k" }, "RUN MODE"), row, desc, board,
     h("span", { class: "k" }, "DREAD"), tierRow, tierNote,
+    h("span", { class: "k" }, "DARK RUN"), darkRow, stopHead, stopRow,
     h("span", { class: "k" }, "CONTRACTS (HAZARD TERMS)"), contractSummary, mutHost);
 }

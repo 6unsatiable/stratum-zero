@@ -35,7 +35,7 @@ function ensureCss() {
 }
 
 export interface TagView { id: string; name: string; x: number; y: number; state: "alive" | "down" | "dead"; fakeHp?: number; dist: number }
-export interface MarkerView { id: string; label: string; x: number; y: number; onScreen: boolean; kind: "ping" | "reality"; tone?: string }
+export interface MarkerView { id: string; label: string; x: number; y: number; onScreen: boolean; kind: "ping" | "reality" | "mate"; tone?: string }
 export interface HudState {
   hp: number; maxHp: number; stamina: number; lucidity: number;
   state: "alive" | "down" | "dead"; bleedMs: number;

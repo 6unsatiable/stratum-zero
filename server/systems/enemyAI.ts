@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
 import {
   CELL_SIZE, TICK_MS, ENEMY_STATS, FLINCH, FOREMAN, STRIKE_CONE_DEG, WINDUP_MS, flinchMs, foremanSpeed, ITEMS, LOOT_WEIGHTS, MAX_SHARED_ENEMIES, bfs, isWalkable, mulberry32, resolveCollision, rngShuffle, scaledCount, squadHpMult, tuningFor, type FloorTuning,
-  SPRINT_SPEED, APEX_DEFS, apexForFloor, worldToCell, type EnemyId, type Level, type SpawnArch, type Vec3,
+  SPRINT_SPEED, LAMP_EATER, HOLLOW_MINER, lampShieldM, lampIsBright, APEX_DEFS, apexForFloor, worldToCell, type EnemyId, type Level, type SpawnArch, type Vec3,
+  TESSELLATE, SCRIVENER, wave2Counts, TICK_HEAP, WEIGHT, SHADOWCASTER, SURVEYOR, wave3Picks, type Wave3Arch,
 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { applyApex, applyEvolution, memoryOf, takeSpawnCtx, type SpawnCtx } from "./evolution";
@@ -26,7 +27,7 @@ export const FAIR_HEARD_MS = 1500;
 export abstract class Enemy {
   x = 0; z = 0; yaw = 0;
   /** Fairness (Horror Pass): how long this enemy has existed, so it cannot land a blow before it could be heard or seen. */
-  ageMs = 1500; // director waves reset this to 0 (they appear near players mid-floor)
+  seenMs = 1500; // mid-floor arrivals (add, spawnForeman) reset this to 0
   hp: number;
   maxHp: number;
   radius = 0.5;
@@ -268,7 +269,7 @@ abstract class Walker extends Enemy {
       }
       return true;
     }
-    if (this.atkCd <= 0 && d <= o.reach && t.state === "alive" && this.ageMs + (WINDUP_MS[this.archetype] ?? o.windMs) >= FAIR_HEARD_MS) { this.atkWind = WINDUP_MS[this.archetype] ?? o.windMs; this.anim = "attack_tell"; return true; }
+    if (this.atkCd <= 0 && d <= o.reach && t.state === "alive" && this.seenMs + (WINDUP_MS[this.archetype] ?? o.windMs) >= FAIR_HEARD_MS) { this.atkWind = WINDUP_MS[this.archetype] ?? o.windMs; this.anim = "attack_tell"; return true; }
     return false;
   }
 }
@@ -404,7 +405,7 @@ export class ShadowTall extends Hallucination {
         if (!tgt || tgt.state !== "alive") { this.gState = "retreat"; this.gMs = 2500; return; }
         if (!gauntIsPrey(tgt)) { this.gState = "retreat"; this.gMs = 2500; return; }
         this.gMs -= dtMs; this.anim = "lunge"; this.walkTo(room, tgt.x, tgt.z, sp(GAUNT.lungeSpeed), dt);
-        if (this.ageMs >= FAIR_HEARD_MS && Math.hypot(tgt.x - this.x, tgt.z - this.z) < this.radius + 0.9 && room.lineClear(this.x, this.z, tgt.x, tgt.z, false)) {
+        if (this.seenMs >= FAIR_HEARD_MS && Math.hypot(tgt.x - this.x, tgt.z - this.z) < this.radius + 0.9 && room.lineClear(this.x, this.z, tgt.x, tgt.z, false)) {
           room.damagePlayer(tgt, ENEMY_STATS.shadow_tall.dmg * this.dmgScale, this.x, this.z, 1.4);
           room.lucidity.drain(tgt, 6);
           this.gState = "retreat"; this.gMs = GAUNT.retreatMs; this.anim = "attack"; this.holdAnim("attack", HOLD_STRIKE_MS);
@@ -885,7 +886,7 @@ export class Mimic extends Walker {
   get onCeiling(): boolean { return this.ceil === "crawl" || this.ceil === "hold"; }
   protected override decorate(e: SnapshotEntity): void {
     if (this.disguise && !this.spider) e.disguise = this.disguise;
-    if (this.spider) e.anim = "spider";
+    if (this.spider && !/attack|stagger/.test(e.anim)) e.anim = "spider"; // keep its tell, strike and flinch readable
     if (this.ceil === "crawl" || this.ceil === "hold") { e.anim = "ceiling"; e.pos = [e.pos[0], CEIL.y, e.pos[2]]; }
     else if (this.ceil === "drop") e.anim = "drop";
   }
@@ -1145,7 +1146,7 @@ export class Foreman extends Enemy {
   private windMs = 0;
   private roarMs = 2200;
   /** ms since the roar finished (drives the speed ramp). */
-  ageMs = 1500; // director waves reset this to 0 (they appear near players mid-floor)
+  ageMs = 0;
   sniffLeftMs: number = FOREMAN.sniffMs;
   private lostMs = 0;
   private burstLeftMs = 0;
@@ -1253,7 +1254,7 @@ export class Foreman extends Enemy {
         const step = Math.min(l, speed * dt);
         this.lastSpeed = speed;
         [this.x, this.z] = resolveCollision(room.level, this.x + (dx / l) * step, this.z + (dz / l) * step, this.radius);
-        this.anim = "walk";
+        this.anim = speed > 4.2 ? "rush" : "walk"; // flat out: the run clip
         const [cx, cy] = worldToCell(this.x, this.z);
         room.breakBarricadeAt(cx, cy, true);
       }
@@ -1261,16 +1262,779 @@ export class Foreman extends Enemy {
 
     // Fair telegraph: the swing winds up for 400ms (arm rises, chain rattles) and only lands if you are still in reach.
     if (this.windMs > 0) {
-      this.windMs -= dtMs; this.anim = "attack";
+      this.windMs -= dtMs; this.anim = "attack_tell"; this.softTellMs = Math.max(0, this.windMs); // tl drives the tell clip
+      if (this.windMs <= 0) { this.anim = "attack"; this.holdAnim("attack", HOLD_STRIKE_MS); }
       if (this.windMs <= 0 && nearest && Math.hypot(nearest.x - this.x, nearest.z - this.z) < this.radius + 1.3) {
         this.hitCooldownMs = 1500;
         room.damagePlayer(nearest, ENEMY_STATS.foreman.dmg, this.x, this.z, 2.2);
         room.lucidity.drain(nearest, 8);
       } else if (this.windMs <= 0) this.hitCooldownMs = 500;
     } else if (nearest && this.hitCooldownMs <= 0 && this.staggerMs <= 0 && Math.hypot(nearest.x - this.x, nearest.z - this.z) < this.radius + 0.9) {
-      this.windMs = 400; this.anim = "attack";
+      this.windMs = 400; this.anim = "attack_tell"; this.softTellMs = 400;
     }
   }
+}
+
+// ───────────────────────────── Wave 1: Lamp Eater and Hollow Miner (plan v3) ─────────────────────────────
+/** Lamp Eater: lives in the dark, dims lamps near it, will not enter a bright lamp cone or flare bubble. "Snuff": your lamp gutters for 1.5 s, goes out for 4 s, and it bites in the dark. */
+export class LampEater extends Walker {
+  private mode: "prowl" | "tell" | "recoil" = "prowl";
+  private modeMs = 0;
+  private target = "";
+  private hungerMs = 0;
+  private shielded = false;
+  constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "lamp_eater", hpScale); this.radius = 0.55; this.dmgScale = dmgScale; this.checkRadius = 0.9; }
+
+  /** Source of light that keeps it out: a flare bubble, or a bright lamp shining on it. Returns the light's position or null. */
+  private lightSource(room: GameRoom): [number, number] | null {
+    const z = litBy(room, this.x, this.z, 1.5);
+    if (z) return [z.x, z.z];
+    for (const p of this.alive_(room)) {
+      const shield = lampShieldM(p);
+      if (shield > 0 && isLookingAt(room, p, this.x, this.z, 30, shield)) return [p.x, p.z];
+    }
+    return null;
+  }
+  private alive_(room: GameRoom): Player[] { return room.enemies.alive; }
+
+  override update(room: GameRoom, dt: number): void {
+    const dtMs = dt * 1000;
+    const alive = room.enemies.alive;
+    this.hungerMs += dtMs;
+    // The aura: lamps within auraM dim as it nears (read by GameRoom snapshot as self.lampDim; the manager zeroes it each tick).
+    for (const p of alive) {
+      const d = Math.hypot(p.x - this.x, p.z - this.z);
+      if (d < LAMP_EATER.auraM) p.lampDim = Math.max(p.lampDim, ((LAMP_EATER.auraM - d) / LAMP_EATER.auraM) * 0.7);
+    }
+    if (this.stunned()) { if (this.mode === "tell") { this.mode = "prowl"; this.atkWind = 0; this.softTellMs = 0; } return; }
+    if (alive.length === 0) { this.anim = "idle"; return; }
+
+    if (this.mode === "tell") {
+      const t = room.players.get(this.target);
+      this.modeMs -= dtMs; this.softTellMs = Math.max(0, this.modeMs); this.anim = "inhale";
+      if (!t || t.state !== "alive") { this.mode = "prowl"; this.softTellMs = 0; return; }
+      this.yaw = Math.atan2(-(t.x - this.x), -(t.z - this.z));
+      const ramp = 1 - Math.max(0, this.modeMs) / LAMP_EATER.tellMs;
+      t.lampDim = Math.max(t.lampDim, 0.7 + 0.3 * ramp); // your lamp gutters
+      if (this.modeMs > 0) return;
+      // Snuff: the lamp goes out for snuffMs and it bites in the dark.
+      t.snuffUntilTick = room.tick + Math.ceil(LAMP_EATER.snuffMs / TICK_MS); t.headlamp = false;
+      this.hungerMs = 0; this.anim = "snuff"; this.holdAnim("snuff", 400); this.atkCd = LAMP_EATER.cdMs;
+      const dd = Math.hypot(t.x - this.x, t.z - this.z);
+      if (dd <= this.radius + 1.8 && room.lineClear(this.x, this.z, t.x, t.z, false)) {
+        room.damagePlayer(t, LAMP_EATER.bite * this.dmgScale * (room.director.graceDamageScale?.() ?? 1), this.x, this.z, 1.2);
+        room.lucidity.drain(t, 5);
+      }
+      room.fx(t, "lamp_pop", [round2(t.x), 1.6, round2(t.z)], 0, "snuff");
+      this.mode = "prowl"; this.softTellMs = 0;
+      return;
+    }
+
+    this.atkCd = Math.max(0, this.atkCd - dtMs);
+    // It will not stand in light: back off from the source, slowly.
+    const src = this.lightSource(room);
+    this.shielded = !!src;
+    if (src) {
+      const dx = this.x - src[0], dz = this.z - src[1], l = Math.hypot(dx, dz) || 1;
+      this.anim = "recoil_light"; this.resetPath();
+      this.walkTo(room, this.x + (dx / l) * 5, this.z + (dz / l) * 5, LAMP_EATER.lightSpeed, dt);
+      return;
+    }
+    // Prey: whoever it can sense, preferring the dark (a low or dead lamp, or a lamp-less miner).
+    let prey: Player | null = null, best = Infinity;
+    for (const p of alive) {
+      const d = Math.hypot(p.x - this.x, p.z - this.z);
+      if (d > senseRange(LAMP_EATER.senseM, p)) continue;
+      const score = d + (lampIsBright(p) ? 6 : 0) + (p.headlamp ? 0 : -3);
+      if (score < best) { best = score; prey = p; }
+    }
+    if (!prey) { this.wander(room, this.spd(room, 1.6), dt, 7); return; }
+    const d = Math.hypot(prey.x - this.x, prey.z - this.z);
+    if (d < 2.2 && this.atkCd <= 0 && room.lineClear(this.x, this.z, prey.x, prey.z, false)) {
+      this.mode = "tell"; this.modeMs = LAMP_EATER.tellMs; this.target = prey.id; this.softTellMs = this.modeMs; this.anim = "inhale"; this.resetPath();
+      return;
+    }
+    this.anim = "walk";
+    this.walkTo(room, prey.x, prey.z, this.spd(room, ENEMY_STATS.lamp_eater.speed), dt);
+  }
+  /** alert = how fed it is (1 = glowing sac, 0 = hungry and dim) */
+  protected override decorate(e: SnapshotEntity): void { e.alert = round2(Math.max(0, 1 - this.hungerMs / 40_000)); }
+}
+
+/** Hollow Miner (multiplayer only): wears a teammate's face, walks with the squad, drifts toward wrong turns. Unmask: 1.2 s slack, one heavy strike, then it flees and returns as someone else. */
+export class HollowMiner extends Walker {
+  disguise: string | null = null;
+  private state: "walk_with" | "unmask" | "flee" | "rest" = "walk_with";
+  private stateMs = 0;
+  private stalkMs = 0;
+  private detour: [number, number] | null = null;
+  private detourMs = 0;
+  private victim = "";
+  constructor(id: string, hpScale = 1, dmgScale = 1) {
+    super(id, "hollow_miner", hpScale); this.radius = 0.4; this.dmgScale = dmgScale;
+    this.stalkMs = HOLLOW_MINER.firstStrikeMs[0] + Math.random() * (HOLLOW_MINER.firstStrikeMs[1] - HOLLOW_MINER.firstStrikeMs[0]);
+  }
+  get disguised(): boolean { return this.state === "walk_with" || this.state === "rest"; }
+  /** A hit on the disguise breaks it: it is unmasked on the spot and runs. */
+  override takeDamage(amount: number, fromX: number, fromZ: number, knockback: number, room: GameRoom): boolean {
+    if (this.disguised) { this.state = "flee"; this.stateMs = HOLLOW_MINER.fleeMs; this.resetPath(); }
+    return super.takeDamage(amount, fromX, fromZ, knockback, room);
+  }
+
+  private pickDisguise(alive: Player[]): void {
+    const others = alive.filter((p) => p.id !== this.disguise);
+    const pick = others[Math.floor(Math.random() * others.length)] ?? alive[0];
+    this.disguise = pick ? pick.id : null;
+  }
+
+  override update(room: GameRoom, dt: number): void {
+    const dtMs = dt * 1000;
+    const alive = room.enemies.alive;
+    if (alive.length < HOLLOW_MINER.minPlayers) { this.removed = true; return; } // a lone miner has no squad to hide in
+    if (!this.disguise || !alive.some((p) => p.id === this.disguise)) this.pickDisguise(alive);
+    if (this.stunned()) { if (this.state === "unmask") { this.state = "flee"; this.stateMs = HOLLOW_MINER.fleeMs; this.atkWind = 0; this.softTellMs = 0; } return; }
+    const cx = alive.reduce((a, p) => a + p.x, 0) / alive.length, cz = alive.reduce((a, p) => a + p.z, 0) / alive.length;
+    const near = nearestOf(alive, this.x, this.z)!;
+    const nd = Math.hypot(near.x - this.x, near.z - this.z);
+
+    if (this.state === "unmask") {
+      const t = room.players.get(this.victim);
+      this.stateMs -= dtMs; this.atkWind = Math.max(0, this.stateMs); this.softTellMs = this.atkWind; this.anim = "unmask";
+      if (t && t.state === "alive") this.yaw = Math.atan2(-(t.x - this.x), -(t.z - this.z));
+      if (this.stateMs > 0) return;
+      this.atkWind = 0; this.softTellMs = 0;
+      if (t && t.state === "alive") {
+        const dd = Math.hypot(t.x - this.x, t.z - this.z);
+        this.anim = "attack"; this.holdAnim("attack", HOLD_STRIKE_MS);
+        if (dd <= this.radius + 1.9 && room.lineClear(this.x, this.z, t.x, t.z, false)) {
+          room.damagePlayer(t, HOLLOW_MINER.dmg * this.dmgScale * (room.director.graceDamageScale?.() ?? 1), this.x, this.z, 2);
+          room.lucidity.drain(t, 8);
+        }
+      }
+      this.state = "flee"; this.stateMs = HOLLOW_MINER.fleeMs; this.resetPath();
+      return;
+    }
+    if (this.state === "flee") {
+      this.stateMs -= dtMs; this.anim = "flee";
+      const dx = this.x - near.x, dz = this.z - near.z, l = Math.hypot(dx, dz) || 1;
+      this.walkTo(room, this.x + (dx / l) * 8, this.z + (dz / l) * 8, ENEMY_STATS.hollow_miner.speed * 1.15, dt);
+      if (this.stateMs <= 0) { this.state = "rest"; this.stateMs = HOLLOW_MINER.restMs; this.disguise = null; this.pickDisguise(alive); } // back as someone else
+      return;
+    }
+    // disguised: walks with the squad. No footsteps (the client plays none), a locked head, wrong turns.
+    if (this.state === "rest") { this.stateMs -= dtMs; if (this.stateMs <= 0) { this.state = "walk_with"; this.stalkMs = HOLLOW_MINER.firstStrikeMs[0] * 0.6 + Math.random() * 30_000; } }
+    else this.stalkMs -= dtMs;
+    this.detourMs -= dtMs;
+    if (this.detourMs <= 0) {
+      this.detourMs = 7000 + Math.random() * 6000; this.detour = null;
+      if (Math.random() < 0.4) { // a wrong turn: a walkable cell off to one side of the squad
+        const [ccx, ccy] = worldToCell(cx, cz);
+        for (let i = 0; i < 10 && !this.detour; i++) {
+          const nx = ccx + Math.round((Math.random() * 2 - 1) * 9), ny = ccy + Math.round((Math.random() * 2 - 1) * 9);
+          if (isWalkable(room.level, nx, ny) && !room.blockFn(nx, ny)) this.detour = cellCenter(nx, ny);
+        }
+      }
+    }
+    if (this.state === "walk_with" && this.stalkMs <= 0 && nd < 2.2 && room.lineClear(this.x, this.z, near.x, near.z, false)) {
+      this.state = "unmask"; this.stateMs = HOLLOW_MINER.unmaskMs; this.victim = near.id; this.atkWind = this.stateMs; this.softTellMs = this.stateMs; this.anim = "unmask"; this.resetPath();
+      return;
+    }
+    const ready = this.state === "walk_with" && this.stalkMs <= 0; // closes on the nearest miner to arm's length
+    const gx = ready ? near.x : this.detour ? this.detour[0] : cx, gz = ready ? near.z : this.detour ? this.detour[1] : cz;
+    const dGoal = Math.hypot(gx - this.x, gz - this.z);
+    if (dGoal < 3 && !this.detour && !ready) { this.anim = "idle"; return; }
+    this.anim = "walk_with";
+    this.walkTo(room, gx, gz, dGoal > 12 ? 4.4 : 3.3, dt);
+  }
+  protected override decorate(e: SnapshotEntity): void {
+    if (this.disguised && this.disguise) e.disguise = this.disguise;
+  }
+}
+
+// ───────────────────────────── Wave 2: Tessellate + Scrivener ─────────────────────────────
+const R2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * Tessellate: rests folded flat like a patterned panel; once a miner comes close it unfolds and MIRRORS that one target
+ * (step left and it steps its left, back away and it advances, advance and it backs off), drifting a little closer every second.
+ * Inside strike range, or when pinned against a wall, it fans open for 1.2 s and snaps shut across a 3 m arc ("Shutter").
+ * It can only mirror one miner: everybody else is ignored, so a second player simply walks up to it.
+ */
+export class Tessellate extends Walker {
+  private state: "folded" | "unfold" | "mirror" | "shutter" | "recover" = "folded";
+  private stateMs = 0;
+  private cdMs = 0;
+  private targetId = "";
+  private prev: [number, number] | null = null;
+  private cornerMs = 0;
+  private perched = false;
+  /** outward normal of the wall it is folded against, and how far it must still step out to stand */
+  private wall: [number, number] | null = null;
+  private off = 0;
+  constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "tessellate", hpScale); this.radius = 0.7; this.checkRadius = 1.0; this.dmgScale = dmgScale; }
+
+  private lockOn(t: Player): void { this.targetId = t.id; this.prev = [t.x, t.z]; this.cornerMs = 0; }
+
+  /** Flatten against the nearest wall (model origin 0.25 m out, facing into the room). Open ground: fold where it is. */
+  private perch(room: GameRoom): void {
+    this.perched = true;
+    const cx = Math.floor(this.x / CELL_SIZE), cy = Math.floor(this.z / CELL_SIZE);
+    for (let k = 1; k <= 2; k++) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      if (isWalkable(room.level, cx + dx * k, cy + dy * k)) continue;
+      if (k === 2 && !isWalkable(room.level, cx + dx, cy + dy)) continue;
+      if (dx) this.x = (dx > 0 ? (cx + k) * CELL_SIZE - 0.25 : (cx - k + 1) * CELL_SIZE + 0.25);
+      else this.z = (dy > 0 ? (cy + k) * CELL_SIZE - 0.25 : (cy - k + 1) * CELL_SIZE + 0.25);
+      this.wall = [-dx, -dy]; this.off = this.radius + 0.1 - 0.25;
+      this.yaw = Math.atan2(dx, dy);
+      return;
+    }
+  }
+
+  override update(room: GameRoom, dt: number): void {
+    const dtMs = dt * 1000;
+    this.cdMs = Math.max(0, this.cdMs - dtMs);
+    if (this.stunned()) { if (this.state === "shutter") { this.state = "mirror"; this.cdMs = Math.max(this.cdMs, 1500); } return; }
+    const alive = room.enemies.alive;
+    if (alive.length === 0) { this.state = "folded"; this.anim = "folded"; return; }
+    const near = nearestOf(alive, this.x, this.z);
+    const nd = near ? Math.hypot(near.x - this.x, near.z - this.z) : Infinity;
+
+    if (this.state === "folded") {
+      this.anim = "folded"; this.atkWind = 0;
+      if (!this.perched) this.perch(room);
+      if (near && nd <= TESSELLATE.wakeRange && room.lineClear(this.x, this.z, near.x, near.z, false)) {
+        this.state = "unfold"; this.stateMs = TESSELLATE.unfoldMs; this.lockOn(near);
+        this.yaw = Math.atan2(-(near.x - this.x), -(near.z - this.z));
+        room.fxAll("shutter", [R2(this.x), 1.2, R2(this.z)], 0, "unfold");
+      }
+      return;
+    }
+    if (this.state === "unfold") {
+      this.anim = "unfold"; this.stateMs -= dtMs;
+      if (this.wall && this.off > 0) { const k = Math.min(this.off, ((this.radius - 0.15) * dtMs) / TESSELLATE.unfoldMs); this.x += this.wall[0] * k; this.z += this.wall[1] * k; this.off -= k; }
+      if (this.stateMs <= 0) this.state = "mirror";
+      return;
+    }
+    if (this.state === "shutter") {
+      this.anim = "attack_tell";
+      const t = room.players.get(this.targetId);
+      if (t && this.atkWind > 350) this.yaw = Math.atan2(-(t.x - this.x), -(t.z - this.z)); // tracks, then commits to the heading
+      this.atkWind -= dtMs;
+      if (this.atkWind <= 0) {
+        this.atkWind = 0; this.anim = "attack"; this.holdAnim("attack", 400);
+        const [fx, fz] = [-Math.sin(this.yaw), -Math.cos(this.yaw)];
+        for (const p of alive) {
+          const dx = p.x - this.x, dz = p.z - this.z, d = Math.hypot(dx, dz) || 1;
+          if (d > TESSELLATE.shutterReach + this.radius || (dx * fx + dz * fz) / d < Math.cos(TESSELLATE.shutterHalfDeg * DEG)) continue;
+          if (!room.lineClear(this.x, this.z, p.x, p.z, false)) continue;
+          room.damagePlayer(p, ENEMY_STATS.tessellate.dmg * this.dmgScale * (room.director.graceDamageScale?.() ?? 1), this.x, this.z, 2.0);
+          room.lucidity.drain(p, TESSELLATE.lucidity);
+        }
+        room.fxAll("shutter", [R2(this.x), 1.2, R2(this.z)], 0, "snap");
+        this.state = "recover"; this.stateMs = 900; this.cdMs = TESSELLATE.cooldownMs;
+      }
+      return;
+    }
+    if (this.state === "recover") {
+      this.stateMs -= dtMs;
+      if (this.stateMs <= 0) this.state = "mirror";
+      return;
+    }
+
+    // mirror
+    if (!near || nd > TESSELLATE.restRange) { this.state = "folded"; this.targetId = ""; return; }
+    let tgt = room.players.get(this.targetId);
+    if (!tgt || tgt.state !== "alive") { this.lockOn(near); tgt = near; }
+    const dx = tgt.x - this.x, dz = tgt.z - this.z, gap = Math.hypot(dx, dz) || 1;
+    const ax = dx / gap, az = dz / gap;                       // unit vector Tessellate -> target
+    const pdx = tgt.x - this.prev![0], pdz = tgt.z - this.prev![1];
+    this.prev = [tgt.x, tgt.z];
+    const r = pdx * ax + pdz * az;                            // target motion along the axis (+ = backing away)
+    const tx = pdx - r * ax, tz = pdz - r * az;               // target motion across the axis
+    let mx = r * ax - tx, mz = r * az - tz;                   // radial copied (keeps the gap), lateral mirrored
+    // drift closer unless the target is walking at it; far gaps close faster
+    const walkingAtIt = r < -0.01;
+    let close = walkingAtIt ? 0 : TESSELLATE.drift;
+    if (gap > TESSELLATE.holdDist) close += Math.min(ENEMY_STATS.tessellate.speed * 0.6, (gap - TESSELLATE.holdDist) * 0.8);
+    mx += ax * close * dt; mz += az * close * dt;
+    const cap = this.spd(room, ENEMY_STATS.tessellate.speed, 1) * dt, ml = Math.hypot(mx, mz);
+    if (ml > cap) { mx = (mx / ml) * cap; mz = (mz / ml) * cap; }
+    const ox = this.x, oz = this.z;
+    if (ml > 1e-4) [this.x, this.z] = resolveCollision(room.level, ox + mx, oz + mz, this.radius, room.blockFn);
+    const moved = Math.hypot(this.x - ox, this.z - oz);
+    this.yaw = Math.atan2(-(tgt.x - this.x), -(tgt.z - this.z));
+    // animation: lateral steps read as the mirror steps, axial ones as a walk
+    if (moved < 0.004) this.anim = "idle";
+    else {
+      const lat = (this.x - ox) * -az + (this.z - oz) * ax;   // + = to Tessellate's own left (it faces the target)
+      this.anim = Math.abs(lat) > moved * 0.6 ? (lat > 0 ? "mirror_step_L" : "mirror_step_R") : "walk";
+    }
+    // pinned: the target is advancing and a wall stops the retreat
+    this.cornerMs = walkingAtIt && ml > cap * 0.5 && moved < ml * 0.35 && gap < TESSELLATE.holdDist ? this.cornerMs + dtMs : Math.max(0, this.cornerMs - dtMs * 2);
+    if (this.cdMs <= 0 && tgt.state === "alive" && (gap <= TESSELLATE.strikeDist || this.cornerMs > 600) && room.lineClear(this.x, this.z, tgt.x, tgt.z, false)) {
+      this.state = "shutter"; this.atkWind = TESSELLATE.shutterMs; this.anim = "attack_tell"; this.cornerMs = 0;
+      room.fxAll("shutter", [R2(this.x), 1.2, R2(this.z)], 0, "open");
+    }
+  }
+  protected override decorate(e: SnapshotEntity): void { e.alert = this.state === "folded" ? 0 : this.state === "shutter" ? 1 : 0.5; }
+}
+
+interface InkRing { x: number; z: number; r: number; closeMs: number; lifeMs: number; burnMs: number }
+
+/**
+ * Scrivener: never chases. Shuffles about keeping its distance, then writes a ring of ink around a miner over 2 s ("Ledger ring").
+ * Anyone inside when the ring closes is hurt; closed rings stay as slow ground, so the safe floor shrinks the longer it lives.
+ * A flare or a held headlamp burns script away; killing the Scrivener erases every ring (they live on it).
+ */
+export class Scrivener extends Walker {
+  private rings: InkRing[] = [];
+  private castCd: number = SCRIVENER.firstDelayMs;
+  private writing: InkRing | null = null;
+  constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "scrivener", hpScale); this.radius = 0.4; this.checkRadius = 0.8; this.dmgScale = dmgScale; }
+
+  get ringCount(): number { return this.rings.length; }
+  /** test hook */
+  ringsView(): ReadonlyArray<Readonly<InkRing>> { return this.rings; }
+
+  private dropRing(room: GameRoom, r: InkRing, fx = true): void {
+    const i = this.rings.indexOf(r);
+    if (i >= 0) this.rings.splice(i, 1);
+    if (this.writing === r) { this.writing = null; this.atkWind = 0; }
+    if (fx) room.fxAll("ink_ring", [R2(r.x), 0.1, R2(r.z)], r.r, "burn");
+  }
+
+  private tickRings(room: GameRoom, dt: number): void {
+    const dtMs = dt * 1000;
+    for (const r of [...this.rings]) {
+      if (r.closeMs > 0) {
+        if (litBy(room, r.x, r.z, 0)) { this.dropRing(room, r); continue; } // a flare ruins the page mid-line
+        r.closeMs -= dtMs;
+        if (r.closeMs > 0) continue;
+        r.closeMs = 0; r.lifeMs = SCRIVENER.ringLifeMs;
+        if (this.writing === r) { this.writing = null; this.atkWind = 0; this.holdAnim("attack", 300); }
+        for (const p of room.enemies.alive) {
+          if (Math.hypot(p.x - r.x, p.z - r.z) > r.r + 0.1) continue;
+          room.damagePlayer(p, SCRIVENER.dmg * this.dmgScale * (room.director.graceDamageScale?.() ?? 1), r.x, r.z, 0.8);
+          room.lucidity.drain(p, SCRIVENER.lucidity);
+        }
+        room.fxAll("ink_ring", [R2(r.x), 0.1, R2(r.z)], r.r, "close");
+        continue;
+      }
+      r.lifeMs -= dtMs;
+      if (r.lifeMs <= 0 || litBy(room, r.x, r.z, r.r * 0.5)) { this.dropRing(room, r, true); continue; }
+      let lit = false;
+      for (const p of room.enemies.alive) {
+        if (p.headlamp && isLookingAt(room, p, r.x, r.z, 22, 7)) lit = true;
+        if (Math.hypot(p.x - r.x, p.z - r.z) <= r.r) { // slow ground
+          p.slowK = p.slowUntilTick > room.tick ? Math.max(p.slowK, SCRIVENER.slowK) : SCRIVENER.slowK;
+          p.slowUntilTick = Math.max(p.slowUntilTick, room.tick + 4);
+        }
+      }
+      r.burnMs = lit ? r.burnMs + dtMs : Math.max(0, r.burnMs - dtMs * 0.5);
+      if (r.burnMs >= SCRIVENER.lampBurnMs) this.dropRing(room, r, true);
+    }
+  }
+
+  override update(room: GameRoom, dt: number): void {
+    const dtMs = dt * 1000;
+    this.tickRings(room, dt);
+    if (this.writing && this.atkWind > 0) this.atkWind = Math.max(1, this.writing.closeMs);
+    // light on its page: it recoils, and the half-written line is lost
+    if (this.staggerMs <= 0 && litBy(room, this.x, this.z, 1)) { this.staggerMs = 800; this.flinchMs = 800; }
+    if (this.stunned()) { if (this.writing) this.dropRing(room, this.writing); if (this.staggerMs > 0 && this.anim === "stagger" && litBy(room, this.x, this.z, 1.5)) this.anim = "flinch_light"; return; }
+    if (this.writing) { this.anim = "write_floor"; return; }
+    this.castCd = Math.max(0, this.castCd - dtMs);
+    const alive = room.enemies.alive;
+    const t = nearestOf(alive, this.x, this.z);
+    if (!t) { this.wander(room, this.spd(room, ENEMY_STATS.scrivener.speed, 1), dt, 5); if (this.anim === "walk") this.anim = "write_wall"; return; }
+    const d = Math.hypot(t.x - this.x, t.z - this.z);
+    if (this.castCd <= 0 && d <= SCRIVENER.castRange && this.rings.length < SCRIVENER.maxRings && room.lineClear(this.x, this.z, t.x, t.z, false)) {
+      const ring: InkRing = { x: t.x, z: t.z, r: SCRIVENER.ringR, closeMs: SCRIVENER.writeMs, lifeMs: SCRIVENER.ringLifeMs, burnMs: 0 };
+      this.rings.push(ring); this.writing = ring; this.atkWind = SCRIVENER.writeMs; this.castCd = SCRIVENER.cooldownMs;
+      this.anim = "write_floor"; this.yaw = Math.atan2(-(t.x - this.x), -(t.z - this.z)); this.resetPath();
+      room.fxAll("ink_ring", [R2(ring.x), 0.1, R2(ring.z)], ring.r, "write");
+      return;
+    }
+    const spd = this.spd(room, ENEMY_STATS.scrivener.speed, 1);
+    if (d < SCRIVENER.keepAway) { // keeps its distance: shuffles away along whatever wall it can reach
+      const dx = this.x - t.x, dz = this.z - t.z, l = Math.hypot(dx, dz) || 1;
+      this.walkTo(room, this.x + (dx / l) * 6, this.z + (dz / l) * 6, spd * 1.15, dt); this.anim = "write_wall";
+    } else {
+      this.wander(room, spd, dt, 6); if (this.anim === "walk") this.anim = "write_wall";
+    }
+  }
+  protected override decorate(e: SnapshotEntity): void {
+    if (!this.rings.length) return;
+    const rg: number[] = [];
+    for (const r of this.rings) rg.push(R2(r.x), R2(r.z), R2(r.r), Math.max(0, Math.round(r.closeMs / 50) * 50));
+    e.rg = rg;
+  }
+}
+
+// ───────────────────────────── Wave 3: Tick Heap, The Weight, Shadowcaster ─────────────────────────────
+const cue = (room: GameRoom, x: number, z: number, text: string, value = 0) => room.fxAll("cue", [R2(x), 1, R2(z)], value, text);
+/** Grace-scaled damage, same rule as every melee. */
+const hurt = (room: GameRoom, p: Player, amt: number, x: number, z: number, knock = 0) => room.damagePlayer(p, amt * (room.director.graceDamageScale?.() ?? 1), x, z, knock);
+
+/**
+ * Tick Heap: blind. It goes to the loudest recent noise, rears for 1.2 s beside whoever made it and leaps onto their back.
+ * Latched it slows them and clicks (drawing others), then bites. A teammate's hit or a flare knocks it off; it lets go eventually.
+ */
+export class TickHeap extends Walker {
+  private state: "hunt" | "rear" | "leap" | "latched" = "hunt";
+  private stateMs = 0;
+  private cdMs = 0;
+  private victim = "";
+  private heard = 0;
+  private lure: [number, number] | null = null;
+  private freshMs = 0;
+  private clickMs = 0;
+  private biteAcc = 0;
+  constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "tick_heap", hpScale); this.radius = 0.55; this.checkRadius = 0.9; this.dmgScale = dmgScale; }
+  override get canHear(): boolean { return true; }
+  override summon(x: number, z: number): void { this.lure = [x, z]; this.freshMs = TICK_HEAP.freshMs; }
+  get latchedOn(): string { return this.state === "latched" ? this.victim : ""; }
+
+  private letGo(room: GameRoom): void {
+    this.state = "hunt"; this.victim = ""; this.cdMs = TICK_HEAP.cooldownMs; this.lure = null; this.freshMs = 0; this.heard = room.tick;
+    cue(room, this.x, this.z, "tick_heap:off");
+  }
+
+  override takeDamage(amount: number, fromX: number, fromZ: number, knockback: number, room: GameRoom): boolean {
+    if (this.state === "latched") {
+      if (this.lastHitBy === this.victim) return false; // you cannot reach your own back
+      const dead = super.takeDamage(amount, fromX, fromZ, knockback, room);
+      this.letGo(room); this.stagger(700);
+      return dead;
+    }
+    return super.takeDamage(amount, fromX, fromZ, knockback, room);
+  }
+
+  override update(room: GameRoom, dt: number): void {
+    const dtMs = dt * 1000;
+    this.cdMs = Math.max(0, this.cdMs - dtMs);
+    this.freshMs = Math.max(0, this.freshMs - dtMs);
+    if (this.state === "latched") { this.tickLatched(room, dt); return; }
+    if (this.stunned()) { if (this.state !== "hunt") this.state = "hunt"; return; }
+    const n = loudestNoise(room, this.x, this.z, this.heard, TICK_HEAP.hearing);
+    if (n) { this.heard = n.tick; this.lure = [n.x, n.z]; this.freshMs = TICK_HEAP.freshMs; }
+
+    if (this.state === "rear" || this.state === "leap") {
+      this.stateMs -= dtMs;
+      const t = room.players.get(this.victim);
+      if (this.state === "rear") {
+        this.anim = "attack_tell"; this.atkWind = Math.max(1, this.stateMs);
+        if (t) this.yaw = Math.atan2(-(t.x - this.x), -(t.z - this.z));
+        if (this.stateMs <= 0) { this.state = "leap"; this.stateMs = TICK_HEAP.leapMs; this.atkWind = 0; cue(room, this.x, this.z, "tick_heap:leap"); }
+        return;
+      }
+      this.anim = "leap";
+      if (t) { const k = Math.min(1, dtMs / Math.max(dtMs, this.stateMs + dtMs)); this.x += (t.x - this.x) * k; this.z += (t.z - this.z) * k; }
+      if (this.stateMs > 0) return;
+      if (t && t.state === "alive" && Math.hypot(t.x - this.x, t.z - this.z) <= TICK_HEAP.latchReach && !room.enemies.enemies.some((e) => e !== this && e instanceof TickHeap && e.latchedOn === t.id)) {
+        this.state = "latched"; this.stateMs = 0; this.clickMs = 400; this.biteAcc = 0; cue(room, t.x, t.z, "tick_heap:latch");
+      } else { this.state = "hunt"; this.cdMs = 1500; }
+      return;
+    }
+
+    // hunt: walk to the noise, or shuffle about when it is quiet
+    if (this.lure) {
+      const fast = this.freshMs > 0;
+      const d = this.walkTo(room, this.lure[0], this.lure[1], this.spd(room, fast ? TICK_HEAP.rushSpeed : ENEMY_STATS.tick_heap.speed, 1), dt);
+      this.anim = "walk";
+      if (d < 0.9) this.lure = null;
+    } else {
+      this.wander(room, this.spd(room, ENEMY_STATS.tick_heap.speed * 0.6, 1), dt, 5);
+      if (this.anim === "idle") this.anim = "seethe";
+    }
+    // it can only find someone it has just heard, and only up close
+    if (this.cdMs <= 0 && this.freshMs > 0) {
+      const t = nearestOf(room.enemies.alive, this.x, this.z);
+      if (t && Math.hypot(t.x - this.x, t.z - this.z) <= TICK_HEAP.rearReach && room.lineClear(this.x, this.z, t.x, t.z, false)) {
+        this.state = "rear"; this.stateMs = TICK_HEAP.rearMs; this.victim = t.id; this.atkWind = TICK_HEAP.rearMs; this.anim = "attack_tell"; this.resetPath();
+        cue(room, this.x, this.z, "tick_heap:rear");
+      }
+    }
+  }
+
+  private tickLatched(room: GameRoom, dt: number): void {
+    const dtMs = dt * 1000;
+    const t = room.players.get(this.victim);
+    if (!t || t.state !== "alive" || litBy(room, t.x, t.z, 0)) { this.letGo(room); return; }
+    this.stateMs += dtMs; this.anim = "latched"; this.atkWind = 0;
+    this.x = t.x + Math.sin(t.yaw) * 0.25; this.z = t.z + Math.cos(t.yaw) * 0.25; this.yaw = t.yaw; // on their back
+    t.slowK = t.slowUntilTick > room.tick ? Math.max(t.slowK, TICK_HEAP.slowK) : TICK_HEAP.slowK;
+    t.slowUntilTick = Math.max(t.slowUntilTick, room.tick + 4);
+    this.clickMs -= dtMs;
+    if (this.clickMs <= 0) { this.clickMs = TICK_HEAP.clickMs; room.emitNoise(t.x, t.z, TICK_HEAP.clickRadius, this.id, "tick_click"); cue(room, t.x, t.z, "tick_heap:click"); }
+    if (this.stateMs >= TICK_HEAP.biteAfterMs) {
+      this.biteAcc += dt;
+      if (this.biteAcc >= 1) { this.biteAcc -= 1; hurt(room, t, ENEMY_STATS.tick_heap.dmg * this.dmgScale, this.x, this.z); }
+    }
+    if (this.stateMs >= TICK_HEAP.giveUpMs) this.letGo(room);
+  }
+  protected override decorate(e: SnapshotEntity): void {
+    if (this.state === "latched") { e.pos = [e.pos[0], 1.05, e.pos[2]]; e.anim = "latched"; }
+  }
+}
+
+/**
+ * The Weight: waits on the ceiling. Stop or pass beneath it and dust trickles for over two seconds, then it drops and pins one miner.
+ * They can look, lamp and swing but not walk; a breath meter runs out, then it crushes. A teammate lifts it, a flare rolls it off.
+ */
+export class Weight extends Walker {
+  private state: "ceiling" | "tell" | "drop" | "pin" | "roll" | "crawl" = "ceiling";
+  private stateMs = 0;
+  private victim = "";
+  private liftMs = 0;
+  private breathMs = 0;
+  private acc = 0;
+  constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "weight", hpScale); this.radius = 0.8; this.checkRadius = 1.1; this.dmgScale = dmgScale; }
+  get pinning(): string { return this.state === "pin" ? this.victim : ""; }
+  get onCeiling(): boolean { return this.state === "ceiling" || this.state === "tell"; }
+
+  private release(room: GameRoom): void {
+    const t = room.players.get(this.victim);
+    if (t) t.pinnedUntilTick = 0;
+    this.victim = ""; this.state = "roll"; this.stateMs = WEIGHT.rollMs; cue(room, this.x, this.z, "weight:roll");
+  }
+  override takeDamage(amount: number, fromX: number, fromZ: number, knockback: number, room: GameRoom): boolean {
+    const dead = super.takeDamage(amount, fromX, fromZ, this.state === "pin" || this.onCeiling ? 0 : knockback, room);
+    if (dead) { const t = room.players.get(this.victim); if (t) t.pinnedUntilTick = 0; }
+    return dead;
+  }
+
+  override update(room: GameRoom, dt: number): void {
+    const dtMs = dt * 1000;
+    if (this.state === "pin") { this.tickPin(room, dt); return; }
+    if (this.state !== "drop" && this.stunned()) { if (this.state === "tell") { this.state = "ceiling"; this.atkWind = 0; } return; }
+    const alive = room.enemies.alive;
+    if (this.state === "ceiling") {
+      this.anim = "ceiling_sag"; this.atkWind = 0;
+      const t = nearestOf(alive, this.x, this.z);
+      if (t && Math.hypot(t.x - this.x, t.z - this.z) <= WEIGHT.triggerM) { this.state = "tell"; this.stateMs = WEIGHT.tellMs; this.atkWind = WEIGHT.tellMs; cue(room, this.x, this.z, "weight:creak", WEIGHT.tellMs); }
+      return;
+    }
+    if (this.state === "tell") {
+      this.anim = "attack_tell"; this.stateMs -= dtMs; this.atkWind = Math.max(1, this.stateMs);
+      if (this.stateMs <= 0) { this.state = "drop"; this.stateMs = WEIGHT.dropMs; this.atkWind = 0; }
+      return;
+    }
+    if (this.state === "drop") {
+      this.anim = "drop"; this.stateMs -= dtMs;
+      if (this.stateMs > 0) return;
+      cue(room, this.x, this.z, "weight:land");
+      const t = nearestOf(alive, this.x, this.z);
+      const busy = room.enemies.enemies.some((e) => e !== this && e instanceof Weight && e.pinning !== "");
+      if (t && !busy && Math.hypot(t.x - this.x, t.z - this.z) <= WEIGHT.pinReach) {
+        this.state = "pin"; this.victim = t.id; this.liftMs = 0; this.acc = 0; this.stateMs = 0;
+        this.breathMs = WEIGHT.breathMs * (t.scarePref === 1 ? 0.5 : 1);
+        this.x = t.x; this.z = t.z; this.holdAnim("attack", 250);
+      } else { this.state = "crawl"; this.stateMs = WEIGHT.exposedMs; }
+      return;
+    }
+    if (this.state === "roll") { this.anim = "roll_off"; this.stateMs -= dtMs; if (this.stateMs <= 0) { this.state = "crawl"; this.stateMs = WEIGHT.exposedMs; } return; }
+    // crawl: slow and exposed, then it climbs back up where it is
+    this.stateMs -= dtMs;
+    this.wander(room, ENEMY_STATS.weight.speed, dt, 3); if (this.anim === "walk") this.anim = "crawl";
+    if (this.stateMs <= 0) { this.state = "ceiling"; cue(room, this.x, this.z, "weight:climb"); }
+  }
+
+  private tickPin(room: GameRoom, dt: number): void {
+    const dtMs = dt * 1000;
+    const t = room.players.get(this.victim);
+    if (!t || t.state !== "alive" || litBy(room, this.x, this.z, 0)) { this.release(room); return; }
+    this.anim = "pin"; this.x = t.x; this.z = t.z; this.stateMs += dtMs;
+    t.pinnedUntilTick = room.tick + 4;
+    const helpers = room.enemies.alive.filter((p) => p !== t && Math.hypot(p.x - t.x, p.z - t.z) <= WEIGHT.liftReach).length;
+    if (helpers > 0) this.liftMs += dtMs * (helpers >= 2 ? WEIGHT.liftMs / WEIGHT.liftMsTwo : 1); else this.liftMs = Math.max(0, this.liftMs - dtMs);
+    if (this.liftMs >= WEIGHT.liftMs || this.stateMs >= WEIGHT.maxPinMs) { this.release(room); return; }
+    this.breathMs -= dtMs;
+    if (this.breathMs <= 0) {
+      this.acc += dt;
+      if (this.acc >= 1) { this.acc -= 1; hurt(room, t, ENEMY_STATS.weight.dmg * this.dmgScale, this.x, this.z); cue(room, this.x, this.z, "weight:crush"); }
+    }
+  }
+  protected override decorate(e: SnapshotEntity): void {
+    // ceiling origin, then it travels down to the floor during the 350 ms drop
+    const y = this.onCeiling ? CEIL.y : this.state === "drop" ? CEIL.y * Math.max(0, this.stateMs / WEIGHT.dropMs) : 0;
+    if (y) e.pos = [e.pos[0], R2(y), e.pos[2]];
+    if (this.state === "ceiling") e.anim = "ceiling_sag";
+  }
+}
+
+/**
+ * Shadowcaster: a lamp for a head. It aims (2 s, your shadow stretches ahead of you), holds you in the beam while your view
+ * washes out, then rushes down it. Break line of sight or hit it hard to crack the lens. It throws shared, harmless shadow shapes on walls.
+ */
+export class Shadowcaster extends Walker {
+  private state: "roam" | "aim" | "hold" | "rush" | "broken" = "roam";
+  private stateMs = 0;
+  private cdMs = 2500;
+  private victim = "";
+  private beam = 0;
+  private shadow: number[] | null = null;
+  private shadowMs = 0;
+  private spin = 0;
+  constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "shadowcaster", hpScale); this.radius = 0.45; this.checkRadius = 0.9; this.dmgScale = dmgScale; }
+
+  private cancel(cooldown: number): void { this.state = "roam"; this.victim = ""; this.beam = 0; this.atkWind = 0; this.cdMs = cooldown; }
+
+  override takeDamage(amount: number, fromX: number, fromZ: number, knockback: number, room: GameRoom): boolean {
+    const beaming = this.state === "aim" || this.state === "hold";
+    const dead = super.takeDamage(amount, fromX, fromZ, knockback, room);
+    if (!dead && beaming && amount >= this.maxHp * SHADOWCASTER.breakDmgFrac) {
+      this.cancel(SHADOWCASTER.cooldownMs); this.state = "broken"; this.stateMs = SHADOWCASTER.breakMs; this.stagger(SHADOWCASTER.breakStaggerMs);
+      cue(room, this.x, this.z, "shadowcaster:break");
+    }
+    return dead;
+  }
+
+  /** Cast a ray from the lamp to the first wall and put a shape there. */
+  private throwShadow(room: GameRoom): void {
+    this.spin += 1.9;
+    const a = this.spin, dx = Math.sin(a), dz = Math.cos(a);
+    let d = 1;
+    while (d < SHADOWCASTER.shadowRangeM && room.lineClear(this.x, this.z, this.x + dx * d, this.z + dz * d, false)) d += 0.4;
+    if (d >= SHADOWCASTER.shadowRangeM || d < 2.5) { this.shadow = null; return; }
+    const r = d - 0.5;
+    this.shadow = [R2(this.x + dx * r), R2(this.z + dz * r), R2(Math.atan2(-dx, -dz)), Math.floor(Math.abs(this.spin * 7)) % 4];
+  }
+
+  override update(room: GameRoom, dt: number): void {
+    const dtMs = dt * 1000;
+    this.cdMs = Math.max(0, this.cdMs - dtMs);
+    this.shadowMs -= dtMs;
+    if (this.shadowMs <= 0) { this.shadowMs = 3500; this.throwShadow(room); }
+    if (this.state === "broken") { this.stateMs -= dtMs; this.anim = "lens_break"; if (this.stateMs <= 0) this.state = "roam"; return; }
+    if (this.stunned()) { if (this.state !== "roam") this.cancel(SHADOWCASTER.cooldownMs); return; }
+    const alive = room.enemies.alive;
+    if (this.state === "aim" || this.state === "hold") {
+      const t = room.players.get(this.victim);
+      const d = t ? Math.hypot(t.x - this.x, t.z - this.z) : Infinity;
+      if (!t || t.state !== "alive" || d > SHADOWCASTER.sightM + 2 || !room.lineClear(this.x, this.z, t.x, t.z, false)) { this.cancel(2500); cue(room, this.x, this.z, "shadowcaster:lost"); return; }
+      this.yaw = Math.atan2(-(t.x - this.x), -(t.z - this.z)); this.beam = d;
+      this.stateMs -= dtMs; this.anim = "aim";
+      if (this.state === "aim") {
+        this.atkWind = Math.max(1, this.stateMs);
+        if (this.stateMs <= 0) { this.state = "hold"; this.stateMs = SHADOWCASTER.holdMs; this.atkWind = 0; cue(room, t.x, t.z, "shadowcaster:expose"); }
+        return;
+      }
+      const k = Math.min(1, 1 - this.stateMs / SHADOWCASTER.holdMs);
+      t.exposure = Math.max(t.exposedUntilTick && t.exposedUntilTick > room.tick ? t.exposure ?? 0 : 0, k); t.exposedUntilTick = room.tick + 6;
+      room.lucidity.drain(t, SHADOWCASTER.drainPerS * dt);
+      if (this.stateMs <= 0) { this.state = "rush"; this.stateMs = SHADOWCASTER.rushMaxMs; cue(room, this.x, this.z, "shadowcaster:rush"); }
+      return;
+    }
+    if (this.state === "rush") {
+      const t = room.players.get(this.victim);
+      this.stateMs -= dtMs; this.anim = "rush";
+      if (!t || t.state !== "alive" || this.stateMs <= 0) { this.cancel(SHADOWCASTER.cooldownMs); return; }
+      const d = Math.hypot(t.x - this.x, t.z - this.z); this.beam = d;
+      t.exposure = 1; t.exposedUntilTick = room.tick + 6;
+      if (d <= SHADOWCASTER.strikeReach && room.lineClear(this.x, this.z, t.x, t.z, false)) {
+        this.holdAnim("attack", 250); hurt(room, t, ENEMY_STATS.shadowcaster.dmg * this.dmgScale, this.x, this.z, 1.6);
+        this.cancel(SHADOWCASTER.cooldownMs);
+        return;
+      }
+      this.walkTo(room, t.x, t.z, SHADOWCASTER.rushSpeed, dt);
+      return;
+    }
+    // roam, projecting; keeps its body behind its light
+    const t = nearestOf(alive, this.x, this.z);
+    const d = t ? Math.hypot(t.x - this.x, t.z - this.z) : Infinity;
+    if (t && this.cdMs <= 0 && d <= SHADOWCASTER.sightM && d > SHADOWCASTER.strikeReach && room.lineClear(this.x, this.z, t.x, t.z, false)) {
+      this.state = "aim"; this.stateMs = SHADOWCASTER.aimMs; this.victim = t.id; this.atkWind = SHADOWCASTER.aimMs; this.anim = "aim"; this.resetPath();
+      this.yaw = Math.atan2(-(t.x - this.x), -(t.z - this.z)); cue(room, this.x, this.z, "shadowcaster:aim");
+      return;
+    }
+    if (t && d < SHADOWCASTER.keepM) {
+      const dx = this.x - t.x, dz = this.z - t.z, l = Math.hypot(dx, dz) || 1;
+      this.walkTo(room, this.x + (dx / l) * 6, this.z + (dz / l) * 6, this.spd(room, ENEMY_STATS.shadowcaster.speed, 1), dt); this.anim = "walk";
+    } else {
+      this.wander(room, this.spd(room, ENEMY_STATS.shadowcaster.speed * 0.7, 1), dt, 6);
+      if (this.anim === "idle") this.anim = "project";
+    }
+  }
+  protected override decorate(e: SnapshotEntity): void {
+    if (this.beam && (this.state === "aim" || this.state === "hold" || this.state === "rush")) e.bm = R2(this.beam);
+    if (this.shadow) e.sw = this.shadow;
+    e.alert = this.state === "roam" ? 0.2 : 1;
+  }
+}
+
+/**
+ * Surveyor: a walking frame of rods that only moves and strikes along the grid axes, like a rook. Line up with it and it snaps a
+ * chalk line down the floor and thrusts 6 m along it. Stand on the diagonal and it has to stop and re-align.
+ */
+export class Surveyor extends Walker {
+  private state: "walk" | "align" | "tell" | "thrust" = "walk";
+  private stateMs = 0;
+  private cdMs = 1500;
+  private axis: 0 | 1 = 0; // 0 = along x, 1 = along z
+  constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "surveyor", hpScale); this.radius = 0.45; this.checkRadius = 0.9; this.dmgScale = dmgScale; }
+  private face(dx: number, dz: number): void {
+    this.yaw = this.axis === 0 ? Math.atan2(-Math.sign(dx || 1), 0) : Math.atan2(0, -Math.sign(dz || 1));
+  }
+
+  override update(room: GameRoom, dt: number): void {
+    const dtMs = dt * 1000;
+    this.cdMs = Math.max(0, this.cdMs - dtMs);
+    if (this.stunned()) { if (this.state !== "walk") { this.state = "walk"; this.cdMs = Math.max(this.cdMs, 1200); } return; }
+    if (this.state === "tell") {
+      this.anim = "attack_tell"; this.stateMs -= dtMs; this.atkWind = Math.max(1, this.stateMs);
+      if (this.stateMs > 0) return;
+      this.atkWind = 0; this.state = "thrust"; this.stateMs = SURVEYOR.thrustMs + SURVEYOR.recoverMs;
+      const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+      for (const p of room.enemies.alive) {
+        const dx = p.x - this.x, dz = p.z - this.z, along = dx * fx + dz * fz;
+        if (along < -0.2 || along > SURVEYOR.reach || Math.abs(dx * fz - dz * fx) > SURVEYOR.halfWidth || !room.lineClear(this.x, this.z, p.x, p.z, false)) continue;
+        hurt(room, p, ENEMY_STATS.surveyor.dmg * this.dmgScale, this.x, this.z, 1.4);
+      }
+      cue(room, this.x, this.z, "surveyor:thrust");
+      return;
+    }
+    if (this.state === "thrust") {
+      this.stateMs -= dtMs; this.anim = this.stateMs > SURVEYOR.recoverMs ? "attack" : "idle";
+      if (this.stateMs <= 0) { this.state = "walk"; this.cdMs = SURVEYOR.cooldownMs; }
+      return;
+    }
+    if (this.state === "align") {
+      this.anim = "align"; this.stateMs -= dtMs;
+      if (this.stateMs <= 0) this.state = "walk";
+      return;
+    }
+    const t = nearestOf(room.enemies.alive, this.x, this.z);
+    const d = t ? Math.hypot(t.x - this.x, t.z - this.z) : Infinity;
+    if (!t || d > SURVEYOR.sightM) { this.wander(room, ENEMY_STATS.surveyor.speed * 0.5, dt, 6); if (this.anim === "idle") this.anim = "plumb_swing"; return; }
+    const dx = t.x - this.x, dz = t.z - this.z, ax = Math.abs(dx), az = Math.abs(dz);
+    // the rook picks the axis with the longer leg; flipping it costs a full second of standing still
+    const want: 0 | 1 = this.axis === 0 ? (az > ax + 0.6 ? 1 : 0) : (ax > az + 0.6 ? 0 : 1);
+    if (want !== this.axis) {
+      this.axis = want; this.face(dx, dz);
+      if (d < 10) { this.state = "align"; this.stateMs = SURVEYOR.alignMs; this.anim = "align"; cue(room, this.x, this.z, "surveyor:align"); return; }
+    }
+    const along = this.axis === 0 ? ax : az, across = this.axis === 0 ? az : ax;
+    const clear = room.lineClear(this.x, this.z, t.x, t.z, false);
+    if (this.cdMs <= 0 && clear && across <= SURVEYOR.halfWidth && along <= SURVEYOR.reach - 0.3) {
+      this.face(dx, dz); this.state = "tell"; this.stateMs = SURVEYOR.tellMs; this.atkWind = SURVEYOR.tellMs; this.anim = "attack_tell";
+      cue(room, this.x, this.z, "surveyor:line");
+      return;
+    }
+    const speed = this.spd(room, ENEMY_STATS.surveyor.speed, 1);
+    if (!clear) { this.walkTo(room, t.x, t.z, speed, dt); this.anim = "walk"; return; }
+    // one axis at a time: first close up along the long leg, then slide across to line up
+    const step = speed * dt;
+    const onLong = along > 3.5;
+    const useX = onLong ? this.axis === 0 : this.axis === 1;
+    const delta = useX ? dx : dz;
+    const move = Math.sign(delta) * Math.min(step, Math.abs(delta));
+    const ox = this.x, oz = this.z;
+    [this.x, this.z] = resolveCollision(room.level, ox + (useX ? move : 0), oz + (useX ? 0 : move), this.radius, room.blockFn);
+    this.face(dx, dz);
+    this.anim = Math.hypot(this.x - ox, this.z - oz) > 0.01 ? "walk" : "plumb_swing";
+  }
+  protected override decorate(e: SnapshotEntity): void { if (this.state === "tell") e.bm = SURVEYOR.reach; }
 }
 
 // ───────────────────────────── Manager / spawn tables ─────────────────────────────
@@ -1317,8 +2081,13 @@ export class EnemyManager {
     const taken: Array<[number, number]> = [];
     const t = tuning ?? tuningFor(floor);
     const hpScale = t.hpMult * squadHpMult(playerCount), dmgScale = t.dmgMult; // a bigger squad brings more guns: creatures soak a little more per extra miner
+    // waves 1 and 2 reserve their slots under the shared cap so the deepest floors never squeeze them out
+    const wave: Array<"lamp_eater" | "hollow_miner"> = [];
+    if (LAMP_EATER.released && floor >= LAMP_EATER.startFloor) { wave.push("lamp_eater"); if (floor >= LAMP_EATER.twoFromFloor) wave.push("lamp_eater"); }
+    if (floor >= HOLLOW_MINER.startFloor && playerCount >= HOLLOW_MINER.minPlayers) wave.push("hollow_miner");
+    const w2 = wave2Counts(floor), w3 = wave3Picks(floor, level.seed), reserve = wave.length + w2.scrivener + w2.tessellate + w3.length + 1; // +1: the floor boss slot
     for (const { arch, count } of spawnPlan(floor, playerCount, t)) {
-      for (let k = 0; k < count && this.enemies.length < MAX_SHARED_ENEMIES; k++) {
+      for (let k = 0; k < count && this.enemies.length < MAX_SHARED_ENEMIES - reserve; k++) {
         const c = cells.find(([x, y]) => taken.every(([tx, ty]) => Math.abs(tx - x) + Math.abs(ty - y) >= 5));
         if (!c) break;
         taken.push(c);
@@ -1346,6 +2115,39 @@ export class EnemyManager {
         if (ctx) applyEvolution(e, ctx, 100 + floor, { isMiniBoss: true, bossK: husk ? 3.0 : 2.6 });
         this.enemies.push(e);
       }
+    }
+    // Wave 1 (plan v3): placed after the table with their own rng so existing floors keep their layout.
+    for (const arch of wave) {
+      if (this.enemies.length >= MAX_SHARED_ENEMIES) break;
+      const c = cells.find(([x, y]) => taken.every(([tx, ty]) => Math.abs(tx - x) + Math.abs(ty - y) >= 5));
+      if (!c) break;
+      taken.push(c);
+      const e = this.make(arch, hpScale, dmgScale);
+      [e.x, e.z] = cellCenter(c[0], c[1]);
+      this.enemies.push(e);
+    }
+    // wave 2: Scrivener and Tessellate, same rule (after everything, never shifts earlier placements)
+    for (const arch of ["scrivener", "tessellate"] as const) {
+      for (let k = 0; k < w2[arch] && this.enemies.length < MAX_SHARED_ENEMIES; k++) {
+        const c = cells.find(([x, y]) => taken.every(([tx, ty]) => Math.abs(tx - x) + Math.abs(ty - y) >= 5))
+          ?? cells.find(([x, y]) => taken.every(([tx, ty]) => Math.abs(tx - x) + Math.abs(ty - y) >= 3)); // crowded floor: tighter, never dropped
+        if (!c) break;
+        taken.push(c);
+        const e = this.make(arch, hpScale, dmgScale);
+        [e.x, e.z] = cellCenter(c[0], c[1]);
+        this.enemies.push(e);
+      }
+    }
+    // wave 3: one of Tick Heap / Weight / Shadowcaster from floor 5, two from floor 8 (picked by the level seed)
+    for (const arch of w3) {
+      if (this.enemies.length >= MAX_SHARED_ENEMIES) break;
+      const c = cells.find(([x, y]) => taken.every(([tx, ty]) => Math.abs(tx - x) + Math.abs(ty - y) >= 5))
+        ?? cells.find(([x, y]) => taken.every(([tx, ty]) => Math.abs(tx - x) + Math.abs(ty - y) >= 3));
+      if (!c) break;
+      taken.push(c);
+      const e = this.make(arch, hpScale, dmgScale);
+      [e.x, e.z] = cellCenter(c[0], c[1]);
+      this.enemies.push(e);
     }
     this.populated = true;
   }
@@ -1377,13 +2179,21 @@ export class EnemyManager {
     return e;
   }
 
-  make(arch: SpawnPlan["arch"], hpScale: number, dmgScale: number): Enemy {
+  make(arch: SpawnPlan["arch"] | "lamp_eater" | "hollow_miner" | "tessellate" | "scrivener" | Wave3Arch, hpScale: number, dmgScale: number): Enemy {
     const id = newId();
     switch (arch) {
       case "static_husk": return new StaticHusk(id, hpScale, dmgScale);
       case "spiral_hound": return new SpiralHound(id, hpScale, dmgScale);
       case "mimic": return new Mimic(id, hpScale, dmgScale);
       case "grinning_man": return new GrinningMan(id, hpScale, dmgScale);
+      case "lamp_eater": return new LampEater(id, hpScale, dmgScale);
+      case "hollow_miner": return new HollowMiner(id, hpScale, dmgScale);
+      case "tick_heap": return new TickHeap(id, hpScale, dmgScale);
+      case "weight": return new Weight(id, hpScale, dmgScale);
+      case "shadowcaster": return new Shadowcaster(id, hpScale, dmgScale);
+      case "surveyor": return new Surveyor(id, hpScale, dmgScale);
+      case "tessellate": return new Tessellate(id, hpScale, dmgScale);
+      case "scrivener": return new Scrivener(id, hpScale, dmgScale);
       default: { const s = new ShadowTall(id, "shared", "", hpScale); s.dmgScale = dmgScale; return s; }
     }
   }
@@ -1394,6 +2204,7 @@ export class EnemyManager {
     if (this.populated && e.scope === "shared" && e.killable && e.archetype !== "foreman") {
       if (this.evoCtx && !e.evolved) applyEvolution(e, this.evoCtx, 200 + this.lateSlot++);
       e.spawnMs = EMERGE_MS;
+      e.seenMs = 0; // fairness: anything arriving mid-floor is heard or seen before it can hit
     }
     this.enemies.push(e);
   }
@@ -1418,6 +2229,7 @@ export class EnemyManager {
     }
     const f = new Foreman(newId());
     [f.x, f.z] = cellCenter(best[0], best[1]);
+    f.seenMs = 0;
     this.enemies.push(f);
     room.fxAll("foreman_roar", [f.x, 0, f.z]);
     room.fxAll("blackout", [f.x, 0, f.z], FOREMAN.blackoutMs);
@@ -1427,7 +2239,7 @@ export class EnemyManager {
 
   update(room: GameRoom, dt: number): void {
     this.alive = [];
-    for (const p of room.players.values()) if (p.state === "alive") this.alive.push(p);
+    for (const p of room.players.values()) { p.lampDim = 0; if (p.state === "alive") this.alive.push(p); } // Lamp Eaters raise it again below
     const dtMs = dt * 1000;
     for (const e of this.enemies) {
       if (e.removed || e.inert) continue;
@@ -1435,8 +2247,8 @@ export class EnemyManager {
       e.flinchImmuneMs = Math.max(0, e.flinchImmuneMs - dtMs);
       if (e.animHoldMs > 0) e.animHoldMs = Math.max(0, e.animHoldMs - dtMs);
       if (room.director.holdsHostile?.(e)) { e.anim = "idle"; continue; } // B07 newbie grace: hostiles dormant
+      e.seenMs += dtMs; // counts the climb out: it is visible and audible then
       if (e.spawnMs > 0) { e.spawnMs -= dtMs; e.anim = "emerge"; continue; } // no AI, no strikes while it climbs out
-      e.ageMs += dt * 1000;
       e.update(room, dt);
     }
     for (let i = this.enemies.length - 1; i >= 0; i--) {
@@ -1451,7 +2263,7 @@ export class EnemyManager {
 
   private tickBleed(room: GameRoom, dt: number): void {
     for (const p of this.alive) {
-      if (p.bleedDotMs <= 0) continue;
+      if (p.state !== "alive" || p.bleedDotMs <= 0) continue; // `alive` was listed before this tick's hits
       p.bleedDotMs = Math.max(0, p.bleedDotMs - dt * 1000);
       p.bleedAcc += dt;
       if (p.bleedAcc < 1) continue;
@@ -1512,6 +2324,14 @@ export class EnemyManager {
       case "grinning_man": drop(lootRoll(), "loot"); if (Math.random() < 0.35) drop("med_kit", "tool"); break;
       case "mimic": if (Math.random() < 0.5) drop(lootRoll(), "loot"); break;
       case "shadow_tall": if (Math.random() < 0.25) drop("rx_pills", "tool"); break;
+      case "lamp_eater": if (Math.random() < 0.5) drop("battery", "tool"); else if (Math.random() < 0.4) drop("road_flare", "tool"); break;
+      case "hollow_miner": if (Math.random() < 0.3) drop(lootRoll(), "loot"); break;
+      case "tessellate": drop(lootRoll(), "loot"); break;
+      case "tick_heap": if (Math.random() < 0.35) drop("road_flare", "tool"); break;
+      case "weight": drop(lootRoll(), "loot"); if (Math.random() < 0.5) drop("med_kit", "tool"); break;
+      case "surveyor": drop(lootRoll(), "loot"); break;
+      case "shadowcaster": drop(lootRoll(), "loot"); if (Math.random() < 0.4) drop("battery", "tool"); break;
+      case "scrivener": if (Math.random() < 0.5) drop("mine_log", "loot"); break;
       default: break;
     }
     room.fxAll("dust_pop", [round2(e.x), 1, round2(e.z)]);

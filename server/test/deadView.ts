@@ -135,7 +135,7 @@ async function main() {
   check(!b.snap!.entities.some((e) => e.id === aShadow.id) && !b.snap!.items.some((i) => i.id === aCrate.id), "living B still sees none of it");
   check(!a.snap!.entities.some((e) => e.unreal), "the owner's stream never carries unreal");
   check(!a.rawText().includes('"unreal"') && !b.rawText().includes('"unreal"'), "no living player's raw frames ever contain unreal");
-  check(!b.rawText().includes(aShadow.id) && !b.rawText().includes(aCrate.id), "B's raw frames never contain A's private ids");
+  check(!b.rawText().includes(`"${aShadow.id}"`) && !b.rawText().includes(`"${aCrate.id}"`), "B's raw frames never contain A's private ids");
 
   console.log("Haunt");
   c.send({ t: "haunt", kind: "flicker", targetId: b.id });

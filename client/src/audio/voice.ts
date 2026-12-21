@@ -2,17 +2,13 @@
  * Proximity voice PROTOTYPE (plan P1c item 11). Audio-only WebRTC mesh between the players of one room (max 4 => 3 peers each), signalled through the
  * game websocket (`voice_signal`). Each remote voice is spatialised with a PannerNode at that player's position, muffled by the LISTENER's lucidity.
  *
- * FLAGGED OFF: enable with `?voice=1` in the URL or localStorage `sz_voice = "1"` (and the server needs STRATUM_VOICE=1). Nothing here runs otherwise.
+ * Off until the player turns on "Proximity voice chat" in Settings > Audio. The server relay is on unless STRATUM_VOICE=0.
  * Network: Google's public STUN only. Strict NATs need a TURN relay, which is a running cost and is NOT set up (needs the owner's sign-off).
  * Not done yet: voice volume feeding the noise/director system, per-player mute UI, echo/AGC tuning on phones.
  */
 import type { ClientMsg, VoiceSignal } from "@stratum/shared";
 
-export function voiceFlagOn(): boolean {
-  try { return new URLSearchParams(location.search).get("voice") === "1" || localStorage.getItem("sz_voice") === "1"; } catch { return false; }
-}
-
-interface Peer {
+interface Peer { stream?: MediaStream;
   id: string; pc: RTCPeerConnection; polite: boolean; makingOffer: boolean; offerAt: number; pending: RTCIceCandidateInit[]; remoteSet: boolean;
   el?: HTMLAudioElement; src?: MediaStreamAudioSourceNode; filter?: BiquadFilterNode; panner?: PannerNode; gain?: GainNode;
 }
@@ -59,6 +55,8 @@ export class ProximityVoice {
   }
 
   stop() {
+    // tell the others to drop their side, so that turning voice back on negotiates a fresh connection
+    for (const id of this.peers.keys()) this.send({ t: "voice_signal", to: id, data: { kind: "bye" } });
     this.started = false; this.meter = null; this.level = 0;
     for (const id of [...this.peers.keys()]) this.drop(id);
     this.local?.getTracks().forEach((t) => t.stop());
@@ -113,6 +111,7 @@ export class ProximityVoice {
   /** Perfect-negotiation signalling handler (the higher id is the polite peer and yields on an offer collision). */
   async onSignal(from: string, data: VoiceSignal) {
     if (!this.started) return;
+    if (data.kind === "bye") { if (this.peers.has(from)) { this.drop(from); this.open(from); } return; }
     const p = this.peers.get(from) ?? this.open(from);
     const pc = p.pc;
     try {
@@ -134,6 +133,8 @@ export class ProximityVoice {
   }
 
   private attach(p: Peer, stream: MediaStream) {
+    // an invite-link joiner has no AudioContext until their first tap: keep the stream and let update() wire it then
+    p.stream = stream;
     const ctx = this.ctx(); if (!ctx || p.panner) return;
     // Chromium only pumps a remote stream while it is attached to a media element; the element stays muted, the Web Audio graph does the playing.
     const el = new Audio(); el.srcObject = stream; el.muted = true; void el.play().catch(() => {});
@@ -148,6 +149,7 @@ export class ProximityVoice {
   /** Per frame: listener pose and each speaker's position. `peers` are the other players' world positions; unknown players keep their last place. */
   update(listener: { x: number; z: number; yaw: number; lucidity: number }, peers: Array<{ id: string; x: number; z: number }>) {
     const ctx = this.ctx(); if (!ctx || !this.started) return;
+    for (const p of this.peers.values()) if (!p.panner && p.stream) this.attach(p, p.stream);
     const L = ctx.listener, t = ctx.currentTime;
     const fx = -Math.sin(listener.yaw), fz = -Math.cos(listener.yaw); // yaw 0 faces -Z (matches the rest of the renderer)
     if (L.positionX) { L.positionX.value = listener.x; L.positionY.value = 1.6; L.positionZ.value = listener.z; L.forwardX.value = fx; L.forwardY.value = 0; L.forwardZ.value = fz; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
