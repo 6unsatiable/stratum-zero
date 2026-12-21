@@ -227,6 +227,7 @@ export class GameRoom {
           this.sendFloorInit(existing);
           this.sendChalk(existing); // floor_init starts the client with an empty wall
           if (this.draft) this.sendOffer(undefined, existing);
+          if (this.shaftDraft) this.sendShaftOffer(undefined, existing);
           if (this.pause.on) { this.pause.sendTo(existing); this.send(existing, this.buildSnapshot(existing)); } // no snapshot is coming while frozen: hand over the frozen world
         }
         return existing;
@@ -429,6 +430,7 @@ export class GameRoom {
     this.mutators = resolveRunMutators(this, saved ? saved.mutators ?? [] : mutators, p.accountId ? profileRank(p.meta.profile) : 0);
     this.mutatorFlags = mutatorFlagsFor(this.mutators);
     for (const q of this.players.values()) { q.stats.tier = this.tier; /* beginRun stamped the PREVIOUS run's tier: Dread achievements and the maxTier unlock gate read this */ q.stats.mutators = [...this.mutators]; q.stats.squadSize = this.players.size; q.stats.weekly = this.weekly || undefined; }
+    this.shaft = saved?.shaft ? shaftById(this.runSeed, this.floor, saved.shaft) : null;
     resetEvolution(this);
     this.phase = "run";
     this.split.resetRun();
@@ -728,11 +730,12 @@ export class GameRoom {
     this.sendShaftOffer();
   }
 
-  private sendShaftOffer(picked?: string) {
+  private sendShaftOffer(picked?: string, only?: Player) {
     const d = this.shaftDraft;
     if (!d) return;
     const left = Math.max(0, (d.deadlineTick - this.tick) * TICK_MS);
-    this.broadcast({ t: "shaft_offer", floor: this.floor, options: shaftViews(this.runSeed, this.floor), deadlineMs: left, votes: Object.fromEntries(d.votes), picked });
+    const msg: ServerMsg = { t: "shaft_offer", floor: this.floor, options: shaftViews(this.runSeed, this.floor), deadlineMs: left, votes: Object.fromEntries(d.votes), picked };
+    if (only) this.send(only, msg); else this.broadcast(msg);
   }
 
   private handleShaftVote(p: Player, id: string) {
