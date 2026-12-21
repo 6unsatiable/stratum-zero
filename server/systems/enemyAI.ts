@@ -20,8 +20,13 @@ import {
  * ticks them and drops loot on death. Shared enemies are hittable and damage players; private ones (hallucinations)
  * live in the same list but are only ever serialized to their `ownerId` (see systems/splitReality.ts).
  */
+/** No enemy lands a blow before it has been around (audible or visible) this long. */
+export const FAIR_HEARD_MS = 1500;
+
 export abstract class Enemy {
   x = 0; z = 0; yaw = 0;
+  /** Fairness (Horror Pass): how long this enemy has existed, so it cannot land a blow before it could be heard or seen. */
+  ageMs = 1500; // director waves reset this to 0 (they appear near players mid-floor)
   hp: number;
   maxHp: number;
   radius = 0.5;
@@ -263,7 +268,7 @@ abstract class Walker extends Enemy {
       }
       return true;
     }
-    if (this.atkCd <= 0 && d <= o.reach && t.state === "alive") { this.atkWind = WINDUP_MS[this.archetype] ?? o.windMs; this.anim = "attack_tell"; return true; }
+    if (this.atkCd <= 0 && d <= o.reach && t.state === "alive" && this.ageMs + (WINDUP_MS[this.archetype] ?? o.windMs) >= FAIR_HEARD_MS) { this.atkWind = WINDUP_MS[this.archetype] ?? o.windMs; this.anim = "attack_tell"; return true; }
     return false;
   }
 }
@@ -399,7 +404,7 @@ export class ShadowTall extends Hallucination {
         if (!tgt || tgt.state !== "alive") { this.gState = "retreat"; this.gMs = 2500; return; }
         if (!gauntIsPrey(tgt)) { this.gState = "retreat"; this.gMs = 2500; return; }
         this.gMs -= dtMs; this.anim = "lunge"; this.walkTo(room, tgt.x, tgt.z, sp(GAUNT.lungeSpeed), dt);
-        if (Math.hypot(tgt.x - this.x, tgt.z - this.z) < this.radius + 0.9 && room.lineClear(this.x, this.z, tgt.x, tgt.z, false)) {
+        if (this.ageMs >= FAIR_HEARD_MS && Math.hypot(tgt.x - this.x, tgt.z - this.z) < this.radius + 0.9 && room.lineClear(this.x, this.z, tgt.x, tgt.z, false)) {
           room.damagePlayer(tgt, ENEMY_STATS.shadow_tall.dmg * this.dmgScale, this.x, this.z, 1.4);
           room.lucidity.drain(tgt, 6);
           this.gState = "retreat"; this.gMs = GAUNT.retreatMs; this.anim = "attack"; this.holdAnim("attack", HOLD_STRIKE_MS);
@@ -1140,7 +1145,7 @@ export class Foreman extends Enemy {
   private windMs = 0;
   private roarMs = 2200;
   /** ms since the roar finished (drives the speed ramp). */
-  ageMs = 0;
+  ageMs = 1500; // director waves reset this to 0 (they appear near players mid-floor)
   sniffLeftMs: number = FOREMAN.sniffMs;
   private lostMs = 0;
   private burstLeftMs = 0;
@@ -1431,6 +1436,7 @@ export class EnemyManager {
       if (e.animHoldMs > 0) e.animHoldMs = Math.max(0, e.animHoldMs - dtMs);
       if (room.director.holdsHostile?.(e)) { e.anim = "idle"; continue; } // B07 newbie grace: hostiles dormant
       if (e.spawnMs > 0) { e.spawnMs -= dtMs; e.anim = "emerge"; continue; } // no AI, no strikes while it climbs out
+      e.ageMs += dt * 1000;
       e.update(room, dt);
     }
     for (let i = this.enemies.length - 1; i >= 0; i--) {

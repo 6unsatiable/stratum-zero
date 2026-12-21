@@ -7,7 +7,7 @@
  * [ ] change floor, - = lucidity, B blur, G spawn demo entities, T toggle watch.
  */
 import * as THREE from "three";
-import { biomeForFloor, generateLevel, renderAscii, hasFreightElevator, EYE_HEIGHT, EYE_HEIGHT_CROUCH, spawnWorldPos, type CharacterConfig, type EnemyId, type ItemView, type Level } from "@stratum/shared";
+import { biomeForFloor, generateLevel, isWalkable, CELL_SIZE, renderAscii, hasFreightElevator, EYE_HEIGHT, EYE_HEIGHT_CROUCH, spawnWorldPos, type CharacterConfig, type EnemyId, type ItemView, type Level } from "@stratum/shared";
 import { Renderer } from "./engine/renderer";
 import { Input } from "./engine/input";
 import { Prediction } from "./engine/prediction";
@@ -179,6 +179,15 @@ requestAnimationFrame(frame);
   ascii: () => renderAscii(level),
   load, camera, renderer, scene, entities, view, audio, input, interp: new Interpolator(),
   place,
+  /** Test helper: stand at the start of the first straight open run of `cells` cells (4 m each) and face along it. Returns the unit view direction. */
+  placeOnRun(cells: number) {
+    const dirs: Array<[number, number, number]> = [[0, -1, 0], [-1, 0, Math.PI / 2], [0, 1, Math.PI], [1, 0, -Math.PI / 2]];
+    for (let cy = 0; cy < level.h; cy++) for (let cx = 0; cx < level.w; cx++) for (const [dx, dy, yw] of dirs) {
+      let ok = true; for (let i = 0; i < cells && ok; i++) ok = isWalkable(level, cx + dx * i, cy + dy * i);
+      if (ok) { place((cx + 0.5) * CELL_SIZE, (cy + 0.5) * CELL_SIZE, yw); camera.position.x = (cx + 0.5) * CELL_SIZE; camera.position.z = (cy + 0.5) * CELL_SIZE; return [dx, dy]; }
+    }
+    return null;
+  },
   setDemoEnts: (e: EntityView[]) => { demoOn = true; demoEnts.length = 0; demoEnts.push(...e); },
   setDemoItems: (items: ItemView[]) => { demoOn = true; demoItems = items; },
   memory: () => ({ geometries: renderer.gl.info.memory.geometries, textures: renderer.gl.info.memory.textures }),
