@@ -730,7 +730,7 @@ async function scenarioMenu(S, browser) {
   check("persisted settings are re-applied on boot", (await G(page, "g.renderer.ditherStrength")) === 0.4 && (await page.evaluate(() => document.body.classList.contains("cb-deuteranopia"))));
   // bestiary / achievements / logs reachable from the title
   await openExtras(page); await page.click("#menu-bestiary"); await sleep(400);
-  check("bestiary lists all twelve creatures with art", (await page.locator(".bcard").count()) === 12 && (await page.locator(".bdetail canvas.sketch").count()) >= 1);
+  check("bestiary lists all thirteen creatures with art", (await page.locator(".bcard").count()) === 13 && (await page.locator(".bdetail canvas.sketch").count()) >= 1, `cards=${await page.locator(".bcard").count()} art=${await page.locator(".bdetail canvas.sketch").count()}`);
   await shot(page, "63-bestiary");
   await page.keyboard.press("Escape"); await sleep(150);
   await page.click("#menu-achievements"); await sleep(250);
