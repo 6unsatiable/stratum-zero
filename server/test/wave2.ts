@@ -6,7 +6,7 @@ import "./seed.js";
  *  - weapon kill-speed classes, spawn plan, snapshot field
  *   npx tsx server/test/wave2.ts
  */
-import { Cell, ENEMY_STATS, SCRIVENER, TESSELLATE, TICK_MS, WINDUP_MS, wave2Counts, affinityMult, RG_STRIDE, type Level } from "@stratum/shared";
+import { Cell, ENEMY_STATS, SCRIVENER, TESSELLATE, TICK_MS, WINDUP_MS, wave2Counts, TESSELLATE_LIVE, affinityMult, RG_STRIDE, type Level } from "@stratum/shared";
 import { Tessellate, Scrivener, EnemyManager } from "../systems/enemyAI";
 
 const check = (c: unknown, m: string) => { if (!c) { console.error("FAIL: " + m); process.exit(1); } console.log("  ok  " + m); };
@@ -39,7 +39,7 @@ check((WINDUP_MS.tessellate ?? 0) >= 1200 && (WINDUP_MS.scrivener ?? 0) >= 1200,
 check(TESSELLATE.shutterMs >= 1200 && SCRIVENER.writeMs >= 1200, "tell constants >= 1.2 s");
 check(ENEMY_STATS.tessellate.speed < 5.0, "tessellate below sprint");
 check(wave2Counts(1).tessellate === 0 && wave2Counts(1).scrivener === 0, "none on floor 1");
-check(wave2Counts(4).tessellate === 1 && wave2Counts(3).scrivener === 1 && wave2Counts(9).tessellate === 2, "floor gates");
+check(wave2Counts(4).tessellate === (TESSELLATE_LIVE ? 1 : 0) && wave2Counts(3).scrivener === 1 && wave2Counts(9).tessellate === (TESSELLATE_LIVE ? 2 : 0), "floor gates");
 for (const [id, soft] of [["tessellate", "pierce"], ["scrivener", "blunt"]] as const) {
   const w = soft === "pierce" ? "pickaxe" : "shovel";
   check(affinityMult(w, id) === 0.5, `${id} resists ${w}`);
@@ -175,7 +175,7 @@ console.log("Scrivener");
   const lvl = { ...level, floor: 9 } as Level;
   mgr.spawnForFloor(lvl, 9, 2);
   const n = (a: string) => mgr.enemies.filter((e) => e.archetype === a).length;
-  check(n("tessellate") === 2 && n("scrivener") === 2, "floor 9 spawns two of each");
+  check(n("tessellate") === (TESSELLATE_LIVE ? 2 : 0) && n("scrivener") === 2, "floor 9 spawns two of each");
   mgr.spawnForFloor(lvl, 1, 1);
   check(n("tessellate") === 0 && n("scrivener") === 0, "floor 1 spawns neither");
 }

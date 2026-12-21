@@ -3,12 +3,15 @@
  * Pure data shared by the server AI, the client tells and the tests. All numbers are starting (spec) values.
  */
 
+/** Held back from spawning until its replacement model lands (the first one read as a flower). Flip to true to release. */
+export const TESSELLATE_LIVE: boolean = false;
+
 /** Extra shared enemies per floor, placed on top of the classic spawn table. Counts at 1 player; see wave2Counts. */
 export function wave2Counts(floor: number): { tessellate: number; scrivener: number } {
   if (!(floor >= 1)) return { tessellate: 0, scrivener: 0 };
   return {
     scrivener: floor >= 8 ? 2 : floor >= 3 ? 1 : 0,
-    tessellate: floor >= 9 ? 2 : floor >= 4 ? 1 : 0,
+    tessellate: !TESSELLATE_LIVE ? 0 : floor >= 9 ? 2 : floor >= 4 ? 1 : 0,
   };
 }
 
