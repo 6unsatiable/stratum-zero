@@ -329,6 +329,8 @@ export class Input {
       if (this.locked && (e.code === "ControlLeft" || e.code.startsWith("Arrow"))) e.preventDefault();
     });
     on("keyup", (e) => { this.keys.delete(e.code); });
+    // Ctrl is hold-to-crouch and Ctrl+W (crouch-walking forward) closes the tab; the page cannot swallow it, but it can ask first.
+    on("beforeunload", (e) => { if (this.enabled && (this.keys.has("ControlLeft") || this.keys.has("ControlRight"))) { e.preventDefault(); e.returnValue = ""; } });
     const el = this.element;
     on("mousedown", (e) => {
       if (!this.enabled) return;
