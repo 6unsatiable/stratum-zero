@@ -664,9 +664,10 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
   // ── horror set dressing (visual only) ──
   dressFloor({
     level, biome, H, wallFaces, faceCenter, cellRng, lamp,
-    add: (key, geo, pos, scale, rot) => B(key, pos[0], pos[2], { reflect: false }).add(geo, pos, scale, rot, 1.5),
+    // dressing is sparse, so it batches into chunks twice as wide as the shell's to stay inside the phone draw-call budget
+    add: (key, geo, pos, scale, rot) => B(key, pos[0] / 2, pos[2] / 2, { reflect: false, name: `dress-${key}` }).add(geo, pos, scale, rot, 1.5),
     decal(o, u, v, cell) {
-      const g = B("gore", o[0], o[2], { reflect: false, order: 2 });
+      const g = B("gore", o[0] / 2, o[2] / 2, { reflect: false, order: 2 });
       const base = g.p.length / 3;
       const n = new THREE.Vector3(...u).cross(new THREE.Vector3(...v)).normalize();
       const u0 = (cell % 2) * 0.5, v0 = cell < 2 ? 0.5 : 0;
