@@ -3,6 +3,24 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.22",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**HUD lies** (server/systems/lucidity.ts, client/src/game/game.ts): in psychosis a teammate dot can appear where nobody is, and the fuse count can read one too high. Private to that player. Tell: the dot stutters. Check: Reality Check ends the lie. Scares Off removes all HUD lies; Soft skips the false dot."
+        ]
+      },
+      {
+        "title": "Changed",
+        "items": [
+          "**Fairness for every mid-floor arrival** (server/systems/enemyAI.ts): anything that spawns during a floor, the Foreman included, cannot hit until it has existed for 1.5 s. Also fixes the Foreman speed ramp running twice as fast since 0.12.18."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.21",
     "date": "2026-12-21",
     "sections": [
