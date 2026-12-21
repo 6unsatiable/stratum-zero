@@ -5,6 +5,14 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.31] - 2026-12-21
+
+### Added
+- **Side objectives** from floor 2, paid in salvage plus a survey page.
+
+### Fixed
+- **Headlamp washout**: close walls and monsters no longer blow out under the lamp.
+
 ## [0.12.30] - 2026-12-21
 
 ### Changed
