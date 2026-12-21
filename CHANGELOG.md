@@ -5,6 +5,14 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.29] - 2026-12-21
+
+### Added
+- **Safe-or-deep shaft vote** at the elevator.
+
+### Fixed
+- Teammates no longer render as flat pale silhouettes under the lamp.
+
 ## [0.12.28] - 2026-12-21
 
 ### Added
