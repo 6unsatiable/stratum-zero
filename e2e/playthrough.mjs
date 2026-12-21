@@ -146,6 +146,8 @@ const voteCard = async (page, assertShown = false) => {
   const shown = await waitFor(page, "document.querySelector('.cards:not(.hidden) .cd-card')", 4000, "dread card draft overlay");
   if (assertShown) check("Dread Card draft overlay shows on taking the exit", shown, String(await page.locator(".cd-card").count()));
   if (shown) { await page.keyboard.press("Digit1"); await sleep(300); }
+  // depth C1: from floor 2 the shaft vote follows the draft in the same overlay; key 1 is the safe shaft
+  if (await page.locator(".cards:not(.hidden)[data-kind=shaft] .cd-card:not([disabled])").count()) { await page.keyboard.press("Digit1"); await sleep(300); }
 };
 const pressE = async (page, n = 1) => { for (let i = 0; i < n; i++) { await page.keyboard.press("KeyE"); await sleep(250); } };
 /** longest straight free run (in cells) from the player along an axis, and the yaw that faces it */

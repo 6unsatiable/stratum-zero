@@ -9,6 +9,8 @@ type Offer = Extract<ServerMsg, { t: "cards_offer" }>;
 export class CardDraft {
   readonly el = h("div", { class: "cards hidden", role: "dialog", "aria-label": "Choose a Dread Card" });
   onVote: (id: string) => void = () => {};
+  /** Depth C1: the same overlay runs the safe-or-deep shaft vote. */
+  kind: "card" | "shaft" = "card";
   private offer: Offer | null = null;
   private mine = "";
   private timer: HTMLElement | null = null;
@@ -28,9 +30,13 @@ export class CardDraft {
 
   private vote(id: string) { this.mine = id; this.onVote(id); this.render(); }
 
-  show(m: Offer, selfId: string, names: Map<string, string>) {
+  show(m: Offer, selfId: string, names: Map<string, string>, kind: "card" | "shaft" = "card") {
     window.clearTimeout(this.hideT);
-    if (!this.offer || this.offer.floor !== m.floor || this.el.classList.contains("hidden")) this.mine = "";
+    const switched = this.kind !== kind;
+    this.kind = kind;
+    this.el.dataset.kind = kind;
+    this.el.setAttribute("aria-label", kind === "card" ? "Choose a Dread Card" : "Choose a shaft");
+    if (switched || !this.offer || this.offer.floor !== m.floor || this.el.classList.contains("hidden")) this.mine = "";
     this.offer = m;
     if (m.votes?.[selfId]) this.mine = m.votes[selfId]!;
     this.deadlineAt = performance.now() + m.deadlineMs;
@@ -61,12 +67,12 @@ export class CardDraft {
     const cards = m.offers.map((c, i) => h("button", {
       class: `cd-card${c.boon ? " boon" : " curse"}${this.mine === c.id ? " mine" : ""}${m.picked === c.id ? " picked" : ""}${m.picked && m.picked !== c.id ? " lost" : ""}`,
       type: "button", disabled: !!m.picked, on: { click: () => this.vote(c.id) },
-    }, h("span", { class: "cd-k" }, String(i + 1)), renderCardArt(c.id, !!c.boon), h("b", { class: "cd-n" }, c.name), h("span", { class: "cd-d" }, c.desc),
+    }, h("span", { class: "cd-k" }, String(i + 1)), this.kind === "card" ? renderCardArt(c.id, !!c.boon) : null, h("b", { class: "cd-n" }, c.name), h("span", { class: "cd-d" }, c.desc),
       h("span", { class: "cd-v" }, tally.get(c.id) ? `${tally.get(c.id)} vote${tally.get(c.id)! > 1 ? "s" : ""}` : "")));
     this.el.append(h("div", { class: "px cd-box" },
-      h("div", { class: "cd-h" }, h("span", { class: "k" }, "DREAD CARD"), h("b", null, m.picked ? "The squad has chosen" : "Choose what follows you down"), this.timer),
+      h("div", { class: "cd-h" }, h("span", { class: "k" }, this.kind === "card" ? "DREAD CARD" : "THE SHAFT"), h("b", null, m.picked ? "The squad has chosen" : this.kind === "card" ? "Choose what follows you down" : "Choose the way down"), this.timer),
       h("div", { class: "cd-row" }, ...cards),
-      h("div", { class: "cd-f" }, m.picked ? "Descending..." : this.mine ? "Vote cast. Majority wins, the host breaks ties." : "Press 1-3 or tap a card. No vote picks the first.")));
+      h("div", { class: "cd-f" }, m.picked ? "Descending..." : this.mine ? "Vote cast. Majority wins, the host breaks ties." : this.kind === "card" ? "Press 1-3 or tap a card. No vote picks the first." : "Press 1-2 or tap a shaft. No vote takes the safe one.")));
     this.tick();
   }
 }
