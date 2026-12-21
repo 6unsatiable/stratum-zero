@@ -3,6 +3,24 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.19",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Depth modules** (shared/): shaft choice, weapon mods, shortcuts, Dark Run dial, set pieces and survey log data with tests. Not wired into play yet."
+        ]
+      },
+      {
+        "title": "Changed",
+        "items": [
+          "**Lobby declutter** (client/src/ui/lobby.ts): rank, orders, camp wings and memorial wall moved into a closed \"More\" drawer."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.18",
     "date": "2026-12-21",
     "sections": [

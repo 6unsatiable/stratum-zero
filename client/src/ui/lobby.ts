@@ -311,10 +311,8 @@ export class Lobby {
         : h("div", { class: "waiting" }, h("span", { class: "spin" }), "Waiting for the host to start..."),
       this.cb.social.chatPanel(),
       h("button", { class: "btn small ghost", type: "button", on: { click: () => this.cb.leave() } }, "Leave Room"),
-      this.moreDrawer(
-        rankChip(account.loggedIn),
-        isHost ? modeSelectEl() : mutatorChips(r.mutators),
-      ),
+      isHost ? modeSelectEl() : mutatorChips(r.mutators),
+      this.moreDrawer(rankChip(account.loggedIn)),
     );
   }
 

@@ -327,3 +327,6 @@ body.mobile .ivoice { bottom: 34vmin; max-width: 40vw; }
 .iv-radio { font-family: monospace; color: #cfe8e0; border-left-color: #7cc0a0; }
 .iv-crew { color: #e8e0c8; border-left-color: #8a8a8a; }
 body.scare-window .ivoice, body.panel-open .ivoice, body.inv-open .ivoice, body.room-paused .ivoice { opacity: 0 !important; visibility: hidden !important; }
+
+details.more { margin-top: 8px; }
+details.more > summary { cursor: pointer; opacity: .8; padding: 8px 0; min-height: 32px; }
