@@ -5,6 +5,7 @@ import { track, setErrorContext, deathCauseTag } from "../ops/telemetry";
 import { PointerLock } from "../engine/pointerLock";
 import * as THREE from "three";
 import { isDreadCue, playDreadCue } from "../audio/dread";
+import { SURVEY_LOG } from "@stratum/shared";
 import {
   TWO_ROOMS_COPY, greedFor, ACHIEVEMENTS as SERVER_ACHS, CELL_SIZE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, stackMax, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, nextOpeningBeat, pushMultiplier, themeFor, worldToCell,
   type OpeningBeatId, type RunRewards, type ScarePref,
@@ -717,6 +718,14 @@ export class Game {
         if (!isMobileDevice) this.input.exitPointerLock();
         if (journal.noteFound(m.id)) this.audio.playFx("pickup");
         break;
+      case "objective":
+        if (this.mode === "run") this.hud.notice(m.done ? `Side job done: ${m.text}` : `Side job: ${m.text}${m.target > 1 ? ` (${m.progress}/${m.target})` : ""}`, m.done ? "good" : "info");
+        break;
+      case "lore_page": {
+        const page = SURVEY_LOG.find((s) => s.id === m.id);
+        if (page && this.mode === "run") { this.hud.notice(`Survey log, ${page.title}: ${page.text}`, "info"); rankToast({ title: "SURVEY PAGE", sub: page.title, kind: "contract" }); }
+        break;
+      }
       case "contract_done":
         if (this.mode === "run") { this.audio.playFx("banked"); this.hud.notice(`Order complete: ${m.name} (+${money(m.reward)})`, "good"); rankToast({ title: "ORDER COMPLETE", sub: m.name, kind: "contract" }); }
         break;

@@ -1,3 +1,4 @@
+import { Objectives } from "../systems/objectives";
 import { applyShaft, shaftById, shaftCache, shaftViews } from "../systems/shaft";
 import type { ShaftOption } from "@stratum/shared";
 import { CollapseChase } from "../systems/collapseChase.js";
@@ -115,6 +116,7 @@ export class GameRoom {
   /** Depth C1: the open safe-or-deep vote, and the shaft that led to the current floor (null: no choice was offered). */
   shaftDraft: { votes: Map<string, string>; deadlineTick: number } | null = null;
   shaft: ShaftOption | null = null;
+  readonly objectives = new Objectives(this);
   /** Resume: fraction of the floor's collapse timer left when the host's run was saved (applied once by the next startFloor). */
   /** A squad-dragging descend/extract armed by one player and waiting for a confirming second press (see requestLeave). */
   private leaveReq: { kind: "push" | "extract" | "descend"; byId: string; armedTick: number; untilTick: number } | null = null;
@@ -404,7 +406,7 @@ export class GameRoom {
     if (p.id !== this.hostId) { this.notice(p, "Only the host can start the run"); return; }
     if (this.phase !== "hub") return;
     if (!canStart(this, p)) return;
-    this.cards = []; this.draft = null; this.shaftDraft = null; this.shaft = null;
+    this.cards = []; this.draft = null; this.shaftDraft = null; this.shaft = null; this.objectives.resetRun();
     this.weekly = !resume && weekly && mode === "daily";
     beginRun(this, p, mode, resume, this.weekly); // mode/seed/floor (or the host's saved run), restored players (+ loadout start item), per-run stats
     this.weekly = this.weekly && this.mode === "daily";
@@ -480,6 +482,7 @@ export class GameRoom {
     for (const b of content.barricades) this.barricades.set(b.cy * this.level.w + b.cx, b);
     this.world.load(this.level, this.runSeed, this.floor);
     this.zones = []; this.noises = [];
+    this.objectives.startFloor(); // depth C2: before floor_init, which carries its message
     const secretRooms = (this.level.features?.secrets ?? []).map((s) => this.level.rooms[s.room]!);
     prepareFloorEvolution(this); // P3 seam: stash spawn context (runSeed, mode, rank, style) for spawnForFloor
     const safeCells = midrunSafeCells(this.level); // no hostile spawns within 14 m of the trader / bench
@@ -593,6 +596,8 @@ export class GameRoom {
     });
     p.itemEnc.invalidate();
     this.sendFloorState(p);
+    const objective = this.objectives.message();
+    if (objective) this.send(p, objective);
   }
 
   private sendFloorState(p?: Player) {
