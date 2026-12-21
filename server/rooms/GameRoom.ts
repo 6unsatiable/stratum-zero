@@ -3,7 +3,7 @@ import { ChalkBoard } from "../systems/chalk.js";
 import { randomUUID } from "node:crypto";
 import type { WebSocket } from "ws";
 import {
-  CELL_SIZE, RECONNECT_GRACE_MS, TICK_MS, biomeForFloor, collapseMsForFloor, dailyId, dailySeed, generateLevel, hasFreightElevator,
+  CELL_SIZE, RECONNECT_GRACE_MS, greedFor, TICK_MS, biomeForFloor, collapseMsForFloor, dailyId, dailySeed, generateLevel, hasFreightElevator,
   hasLineOfSight, isFinalFloor, needsBreaker, pushMultiplier, solidAt, spawnWorldPos, stepPlayer, tuningFor, worldToCell, CARD_BY_ID, CARD_DRAFT_MS, LOOT_MULT_CAP, offerCards, pickFloorRule, themeFor, MAX_TIER,
   type FloorRuleCard,
   DEFAULT_MUTATOR_FLAGS, epochFor, epochRules, mutatorFlagsFor, type EpochRules, type FloorTuning, mutatorScoreMult, profileRank,
@@ -24,6 +24,7 @@ import { allowedTier, beginRun, bindJoin, checkpointAll, checkpointOne, handlePr
 import { maxHpFor } from "./state";
 import { EnemyManager } from "../systems/enemyAI";
 import { handleInventoryMsg } from "../systems/inventory";
+import { placeMemorialEchoes } from "../systems/echoes";
 import { bankCarried, dropCrate, dropItem, dropLootFracCrate, pickupLocked, extractPayout, populateFloor, promptForItem, tryPickup, PICKUP_RANGE } from "../systems/loot";
 import { cancelChannel, handleAction, startHandRevive, updateStatus } from "../systems/combat";
 import { LucidityManager } from "../systems/lucidity";
@@ -98,6 +99,7 @@ export class GameRoom {
   dailyId: string | undefined;
   collapseTotalMs = 0;
   collapseMsLeft = 0;
+  private greedWarned = false;
   elevatorOpen = false;
   /** Dread Cards taken this run, difficulty tier, and the open draft (if any) */
   cards: string[] = [];
@@ -452,7 +454,7 @@ export class GameRoom {
       this.collapseMsLeft = Math.min(this.collapseTotalMs, Math.max(RESUME_GRACE_MS, Math.round(this.collapseTotalMs * this.resumeCollapse)));
       this.resumeCollapse = null;
     }
-    this.elevatorOpen = false; this.elevatorDirty = true; this.leaveReq = null;
+    this.elevatorOpen = false; this.elevatorDirty = true; this.leaveReq = null; this.greedWarned = false;
     this.director.reset(); this.soul.reset();
     startMutators(this); // P6
     if (this.activeFloorRule) {
@@ -485,6 +487,7 @@ export class GameRoom {
     if (this.enemies.apex) this.broadcastNotice("Something enormous walks this floor. It is not hiding.");
     if (this.activeFloorRule) this.broadcastNotice(`${this.activeFloorRule.name}: ${this.activeFloorRule.tagline}`);
     this.placeEventRoom();
+    placeMemorialEchoes(this);
     checkpointAll(this);
   }
 
@@ -1031,7 +1034,13 @@ export class GameRoom {
 
     if (this.leaveReq && this.tick >= this.leaveReq.untilTick) this.clearLeaveReq();
     if (this.draft && this.tick >= this.draft.deadlineTick) this.resolveDraft();
-    if (!this.draft) this.collapseMsLeft = Math.max(0, this.collapseMsLeft - TICK_MS); // the 20 s Dread Card draft is a breather: the timer holds
+    if (!this.draft) {
+      // P2 closing clock: from floor 6 the mine settles faster around the greediest miner (up to +50% drain)
+      let greedLevel = 0;
+      if (this.floor >= 6) for (const q of this.players.values()) if (q.state === "alive") greedLevel = Math.max(greedLevel, greedFor(carriedValue(q), this.floor).level);
+      this.collapseMsLeft = Math.max(0, this.collapseMsLeft - TICK_MS * (1 + 0.5 * greedLevel));
+      if (greedLevel >= 0.5 && !this.greedWarned) { this.greedWarned = true; this.broadcastNotice("The timbers groan under the weight you carry. The mine is closing faster."); }
+    }
     if (this.collapseMsLeft <= 0 && !this.enemies.hasForeman) this.enemies.spawnForeman(this);
     this.world.update();
     this.director.update();
@@ -1061,7 +1070,8 @@ export class GameRoom {
   private processInputs(p: Player) {
     p.moveBudget = Math.min(0.4, p.moveBudget + TICK_S * 1.3);
     let processed = false, moved = false;
-    const mult = (p.channel ? 0.35 : 1) * (this.tick < p.slowUntilTick ? 1 - p.slowK : 1); // slow: server-only (Occupant jolt); the client reconciles
+    const greed = greedFor(carriedValue(p), this.floor);
+    const mult = (p.channel ? 0.35 : 1) * (this.tick < p.slowUntilTick ? 1 - p.slowK : 1) * greed.speedMult; // slow: server-only (Occupant jolt); the client reconciles
     while (p.inputQueue.length) {
       const inp = p.inputQueue.shift()!;
       processed = true;
@@ -1090,7 +1100,7 @@ export class GameRoom {
           let r = sprint ? 9 : 3.5;
           r *= 1 - 0.18 * (p.upgrades.boots ?? 0);
           if (p.character.trait === "quiet_step") r *= 0.6;
-          r *= this.world.noiseMultAt(nx, nz);
+          r *= this.world.noiseMultAt(nx, nz) * greed.noiseMult;
           this.emitNoise(nx, nz, r, p.id, sprint ? "sprint" : "step");
         }
       }

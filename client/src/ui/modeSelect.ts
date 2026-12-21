@@ -20,6 +20,19 @@ const LABEL: Record<RunMode, [string, string]> = {
 
 export function modeSelectEl(): HTMLElement {
   const desc = h("div", { class: "hint" }, "");
+  const board = h("div", { class: "hint" }, "");
+  let boardAt = 0;
+  const paintBoard = () => {
+    board.textContent = "";
+    if (mode !== "daily") return;
+    if (Date.now() - boardAt < 30_000 && board.dataset.ready) { board.textContent = board.dataset.ready; return; }
+    boardAt = Date.now();
+    fetch("/api/daily/board", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j: { rows?: Array<{ name: string; floor: number }> } | null) => {
+      if (mode !== "daily" || !j?.rows) return;
+      const t = j.rows.length ? "Deepest today: " + j.rows.slice(0, 5).map((x) => `${String(x.name).slice(0, 16)} F${Math.round(x.floor)}`).join(" · ") : "Nobody has gone down today's mine yet.";
+      board.dataset.ready = t; board.textContent = t;
+    }).catch(() => {});
+  };
   const row = h("div", { class: "row", style: { display: "flex", gap: "6px", flexWrap: "wrap", justifyContent: "center" } });
   const tierRow = h("div", { class: "tiersel" });
   const tierNote = h("div", { class: "hint" }, "");
@@ -44,6 +57,7 @@ export function modeSelectEl(): HTMLElement {
       }, name));
     }
     const [, d] = LABEL[mode];
+    paintBoard();
     desc.textContent = mode === "daily" ? `${d} (${dailyId()} UTC) Contracts are set for the day.` : d;
     // Dread tier: locked tiers stay visible and say why instead of silently disabling
     tierRow.textContent = ""; tierNote.textContent = "";
@@ -67,7 +81,7 @@ export function modeSelectEl(): HTMLElement {
   };
   paint();
   return h("div", { class: "modesel", style: { display: "flex", flexDirection: "column", gap: "6px", alignItems: "center", margin: ".5em 0" } },
-    h("span", { class: "k" }, "RUN MODE"), row, desc,
+    h("span", { class: "k" }, "RUN MODE"), row, desc, board,
     h("span", { class: "k" }, "DREAD"), tierRow, tierNote,
     h("span", { class: "k" }, "CONTRACTS (HAZARD TERMS)"), contractSummary, mutHost);
 }

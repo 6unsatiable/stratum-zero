@@ -4,7 +4,7 @@ import { track, setErrorContext, deathCauseTag } from "../ops/telemetry";
 import { PointerLock } from "../engine/pointerLock";
 import * as THREE from "three";
 import {
-  TWO_ROOMS_COPY, ACHIEVEMENTS as SERVER_ACHS, CELL_SIZE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, stackMax, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, nextOpeningBeat, pushMultiplier, themeFor, worldToCell,
+  TWO_ROOMS_COPY, greedFor, ACHIEVEMENTS as SERVER_ACHS, CELL_SIZE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, stackMax, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, nextOpeningBeat, pushMultiplier, themeFor, worldToCell,
   type OpeningBeatId, type RunRewards, type ScarePref,
   type Biome, type CharacterConfig, type ClientMsg, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunPhase,
   type ServerMsg, type Vec3,
@@ -890,7 +890,7 @@ export class Game {
     const ox = this.pred.x, oz = this.pred.z;
     this.pred.reconcile(s.ackSeq, s.self.pos);
     this.prevSim[0] += this.pred.x - ox; this.prevSim[1] += this.pred.z - oz; // keep the visual interpolation continuous across corrections
-    this.pred.setSpeedMult(/^(Applying|Stabilising)/.test(s.self.prompt ?? "") ? 0.35 : 1);
+    this.pred.setSpeedMult((/^(Applying|Stabilising)/.test(s.self.prompt ?? "") ? 0.35 : 1) * greedFor(s.self.carried ?? 0, this.floor).speedMult);
     this.tracker.onSnapshot(s, this.lastInput?.headlamp ?? true);
     this.shell.onSnapshot(s, { headlamp: this.lastInput?.headlamp ?? true, dt: STEP, roster: Math.max(0, this.lobbyPlayers.length - 1), exhausted: this.exhausted });
     this.interpP.push(s.players as PlayerSnap[]);
@@ -920,6 +920,14 @@ export class Game {
     this.spaceCell = key; this.occCache.clear();
     let open = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (isWalkable(lv, cx + dx, cy + dy)) open++;
     this.audio.setRoomSpace(open <= 18 ? "tunnel" : open <= 34 ? "room" : "cavern");
+  }
+  private readonly fwdTmp = new THREE.Vector3();
+  /** Metres to the first solid cell straight ahead of the camera (0.25 m march, capped at 4 m). */
+  private wallAhead(): number {
+    const lv = this.level; if (!lv || this.mode !== "run") return 99;
+    const c = this.camera, d = c.getWorldDirection(this.fwdTmp); const hl = Math.hypot(d.x, d.z) || 1;
+    for (let m = 0.25; m <= 4; m += 0.25) { const [cx, cy] = worldToCell(c.position.x + (d.x / hl) * m, c.position.z + (d.z / hl) * m); if (!isWalkable(lv, cx, cy)) return m; }
+    return 99;
   }
   /** Rock walls (runs of solid cells) between the listener and a world point: 0 open, 1, 2+. Grid line walk, cached per source cell until the listener moves a cell. */
   private wallsTo(x: number, z: number): number {
@@ -1401,6 +1409,8 @@ export class Game {
     if (this.input.isMobile && self) this.input.setHotbar(self.hotbar.map((sl) => ({ itemId: sl.itemId || undefined, count: sl.count })), selIdx);
     if (s.headlampToggled) this.audio.headlampClick(s.headlamp);
     this.entities.setWatchActive(performance.now() < this.watchUntil);
+    this.renderer.lamp.wallDist = this.wallAhead();
+    this.entities.setSight(this.renderer.lamp.sightScale, (() => { try { return localStorage.getItem("sz_highvis_enemies") === "1"; } catch { return false; } })());
 
     // ── world: remote players, entities, items ──
     this.updateRemote(dt, px, pz);

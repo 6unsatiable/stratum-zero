@@ -81,6 +81,7 @@ export function createAccountsHandler(svc: () => AccountService, limits: Limits 
       const dayId = dailyId(), weekId = weeklyId();
       return send(res, 200, { dayId, mutators: dailyMutators(dayId), weekId, weeklyMutators: weeklyMutators(weekId) });
     }
+    if (path === "/api/daily/board" && isGet) return send(res, 200, { dayId: dailyId(), rows: s.dailyBoard(dailyId()) }); // public: names and depth only
     if (!isPost) return send(res, 404, { error: "Not found" });
     const body = await readBody(req);
     if (!body) return send(res, 400, { error: "Bad request" });

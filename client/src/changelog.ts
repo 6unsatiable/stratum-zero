@@ -3,13 +3,13 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
-    "version": "0.12.14",
+    "version": "0.12.17",
     "date": "2026-12-21",
     "sections": [
       {
         "title": "Added",
         "items": [
-          "**Light model v1** (shared/lightModel.ts, input lampLow, key B): the headlamp is BRIGHT (sees far, noticed from 20% farther) or LOW (45% reach, half brightness, noticed from 20% less). No fuel meter.",
+          "**Light model v1** (shared/lightModel.ts, input lampLow, key B, double-tap the bulb on phones): the headlamp is BRIGHT (sees far, noticed from 20% farther) or LOW (45% reach, half brightness, noticed from 20% less). No fuel meter.",
           "**Lamp Eater** (floor 3+, two from floor 8): lives in the dark, dims lamps within 10 m, will not enter a bright lamp cone or a flare bubble (1.2 m/s in light, 3.0 in dark). Snuff: your lamp gutters for 1.5 s, goes out for 4 s, and it bites for 18. Pierce kills it fast, fire slowly. Stand-in sprite until monster_lamp_eater.glb lands.",
           "**Hollow Miner** (floor 4+, squads of 2+ only): wears a squad-mate's face, walks with the squad on a locked head with no footsteps, drifts toward wrong turns, counts in Roll Call. Unmask: 1.2 s slack, one strike for 26, then it flees and returns as someone else. No weapon affinity. Stand-in sprite and avatar until monster_hollow_miner.glb lands.",
           "Journal entries, sounds and server/test/wave1.ts for both."
@@ -19,6 +19,49 @@ export const CHANGELOG: ChangelogRelease[] = [
         "title": "Fixed",
         "items": [
           "shared/meta.test.ts typecheck (ITEMS.blast_charge possibly undefined)."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.16",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "**Horror pass: enemies obey the dark** (client/src/fx/enemyVisibility.ts, client/src/world/entityVisuals.ts): monsters now follow a distance curve. Within about 8 m they are fully clear; they fade to a near-invisible silhouette by about 18 m, and the pale rim and glow are gone by mid range. The lamp sets the ranges (upgrades push them out; a dim or off lamp pulls them in). Hallucinations use the same curve. Accessibility: localStorage sz_highvis_enemies=1 restores the readable look.",
+          "**Hear before you see** (client/src/audio/enemies.ts): enemy signature sounds now carry to 36 m (was 30) and repeat faster once the enemy is beyond about 14 m.",
+          "**Lamp no longer blows out close walls** (engine/renderer.ts, game/game.ts): the beam eases off when a wall is within about 3 m ahead (decay 1.5 made close walls flat beige).",
+          "Fixed a stale typecheck error in shared/meta.test.ts.",
+          "**Quick-chat tip toast** (client/src/ui/screens.css): no longer overlaps the objective strip on desktop."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.15",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**False Exit** (server/systems/splitReality.ts): once the real elevator is open, a shaky miner (lucidity 40-70, Scares not Off, floor 4+) may see a private green lamp over a bricked shaft. Using it only costs lucidity and a line from Roll Call. Owner-only, once per floor.",
+          "**Closing clock** (server/rooms/GameRoom.ts): from floor 6 the collapse timer drains up to 50% faster the more loot the greediest living miner carries.",
+          "**Daily board** (server/accounts/*, client/src/ui/modeSelect.ts, GET /api/daily/board): the Daily mode shows the deepest miners on today's shared mine (names and floors only)."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.14",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Extraction greed** (shared/greed.ts, server/rooms/GameRoom.ts, client/src/game/game.ts): from floor 3, carrying over 250 unbanked value slows you (down to 88%) and makes your footsteps louder (up to +30%) by 900. Client prediction uses the same rule.",
+          "**Memorial echoes** (server/systems/echoes.ts, server/accounts/*): a signed-in miner who died on a floor leaves a capped Last Pack crate on that floor in later runs. It pays once, then is marked claimed and never respawns."
         ]
       }
     ]

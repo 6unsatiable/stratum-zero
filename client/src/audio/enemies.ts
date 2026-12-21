@@ -10,6 +10,8 @@ export interface AEnt { id: string; archetype: string; scope?: string; pos: read
  */
 export interface Pressure { threat: number; chase: boolean; boss: boolean; boss2: boolean; foreman: boolean; bossHp01: number }
 export const BOSS_R = 42, FOREMAN_R = 48;
+/** Hear before you see: signature sounds carry past the visible range (fx/enemyVisibility FAR_M = 18 m), and repeat faster once the enemy is beyond sight. */
+export const HEARD_R = 36, UNSEEN_M = 14;
 
 const IDLE: Record<string, [number, number]> = {
   shadow_tall: [7, 14], eye_cluster: [5, 11], static_husk: [4, 9], mimic: [9, 18], whisperer: [5, 10], grinning_man: [8, 15], spiral_hound: [3, 6], foreman: [2.4, 2.8], occupant: [6, 12], lamp_eater: [3, 6], hollow_miner: [1e6, 1e6],
@@ -43,7 +45,7 @@ export class EnemyAudio {
       if (!s) { s = { idle: 1 + Math.random() * 4, alert: al, anim: e.anim ?? "", x: e.pos[0], z: e.pos[2], step: 0, chain: 0, voice: 4, seen: this.frame }; this.st.set(e.id, s); }
       s.seen = this.frame;
       const spd = Math.hypot(e.pos[0] - s.x, e.pos[2] - s.z) / Math.max(dt, 1e-3); s.x = e.pos[0]; s.z = e.pos[2];
-      if (d < 30 && this.cd <= 0) {
+      if (d < HEARD_R && this.cd <= 0) {
         this.pos[0] = e.pos[0]; this.pos[1] = 1.2; this.pos[2] = e.pos[2];
         const anim = e.anim ?? "";
         const atk = anim.includes("attack") && !s.anim.includes("attack");
@@ -52,7 +54,7 @@ export class EnemyAudio {
         else if (tell) { audio.enemy(e.archetype, "alert", this.pos); this.cd = 0.25; }
         else if (al >= 0.5 && s.alert < 0.5) { if (!fore) audio.silence(0.9, 4); audio.enemy(e.archetype, "alert", this.pos); this.cd = 0.3; s.idle = 2; }
         else {
-          s.idle -= dt * (1 + al);
+          s.idle -= dt * (1 + al) * (d > UNSEEN_M ? 1.7 : 1); // beyond sight: the sound is the only warning, so it comes sooner
           if (s.idle <= 0) { const r = IDLE[e.archetype] ?? [6, 12]; s.idle = r[0] + Math.random() * (r[1] - r[0]); audio.enemy(e.archetype, "idle", this.pos); this.cd = 0.25; }
         }
         if (fore && spd > 1 && d < 40) {
