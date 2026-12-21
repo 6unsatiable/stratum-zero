@@ -85,13 +85,13 @@ export class TradePanel {
     const kind = m.kind ?? "trader";
     const title = kind === "trader" ? "THE LAMPLIGHTER" : kind === "bench" ? "WORKBENCH" : "IDOL ALTAR";
     const sub = kind === "trader" ? "Spends banked cash first, then your carried relics. Buys relics at 60%, paid straight into your bank. He leaves when the roof starts to go."
-      : kind === "bench" ? "Free crafting from what you carry. Hammering is heard 8 m away." : "One offering per altar. It gives a Dread Card boon and always takes something.";
+      : kind === "bench" ? "Craft from what you carry, or buy one mod for the weapon in your hand. Hammering is heard 8 m away." : "One offering per altar. It gives a Dread Card boon and always takes something.";
     const lines = m.stock ?? [];
     const keys = "123456789";
     let n = 0;
     const row = (l: TradeLine) => {
       const hot = n < keys.length ? keys[n++]! : "";
-      const price = l.op === "craft" ? (l.soldOut ? "" : "free") : l.op === "sell" ? `+${money(l.price)}` : l.price > 0 ? money(l.price) : "free";
+      const price = l.op === "craft" && !l.id.startsWith("mod:") ? (l.soldOut ? "" : "free") : l.op === "sell" ? `+${money(l.price)}` : l.price > 0 ? money(l.price) : "free";
       const cls = `tline ${l.op === "sell" ? "sell" : ""} ${l.id === "cursed_idol" ? "cursed" : ""}`;
       return h("button", { class: cls, type: "button", disabled: !!l.soldOut, "data-line": l.id, on: { click: () => this.onOp(l.op, l.id) } },
         h("span", { class: "tl-k" }, hot),

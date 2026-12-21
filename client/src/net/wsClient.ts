@@ -97,7 +97,7 @@ export class WsClient {
   /** Reserved: perks + starting item (account players, hub phase). */
   setLoadout(perks: string[], startItem: string | null) { return this.send({ t: "set_loadout", perks, startItem }); }
   /** Host: start a run. mutators (max 3) are checked against the host's rank server-side. */
-  startRun(o: { mode?: RunMode; resume?: boolean; tier?: number; mutators?: string[]; weekly?: boolean } = {}) { return this.send({ t: "start", ...o }); }
+  startRun(o: { mode?: RunMode; resume?: boolean; tier?: number; mutators?: string[]; weekly?: boolean; darkRun?: number; startFloor?: number } = {}) { return this.send({ t: "start", ...o }); }
 
   // social helpers (server validates/limits everything; these are thin typed senders)
   sendChat(text: string) { return this.send({ t: "chat", text: text.slice(0, 120) }); }

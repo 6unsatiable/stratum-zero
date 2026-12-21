@@ -30,6 +30,8 @@ export interface RunSave {
   hp: number; lucidity: number;
   hotbar: InventorySlot[]; pack: InventorySlot[];
   banked: number; carried: number;
+  /** Depth C3 workbench mods */
+  mods?: Record<string, string>;
   /** Dread Card ids the squad took this run (restored on Resume so a resumed run is not easier than the one that was left) */
   cards?: string[]; tier?: number; mutators?: string[];
   /** Fraction (0..1) of the floor's collapse timer still left when the run was last saved. Resume keeps it (no timer reset by leaving and coming back). */
