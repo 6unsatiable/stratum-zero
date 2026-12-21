@@ -349,11 +349,14 @@ export class Game {
     }
     // invite link: ?join=CODE joins that room (after the sign-in / guest choice)
     const invite = this.social.consumeDeepLink();
-    if (invite) { await this.ensureAuth(); this.startRoom(invite, false); }
+    // Friction budget: a friend on a link goes straight in as a guest (no sign-in gate); they can sign in from the lobby or the recap.
+    if (invite) { this.inviteArrived = true; if (!account.loggedIn && !this.authDecided) { this.authDecided = true; this.applyProfile(null); } this.startRoom(invite, false); }
   }
 
   /** Account gate for the Play flow: shown once (login / create / key / guest). Resolves immediately when already decided. */
   private authDecided = false;
+  /** Opened from a ?join= link: the first `joined` reports link-to-lobby time (budget: under 10 s). */
+  private inviteArrived = false;
   private ensureAuth(): Promise<void> {
     if (this.authDecided || account.loggedIn) { this.authDecided = true; return Promise.resolve(); }
     return this.auth.show().then((o) => { this.authDecided = true; this.applyAuth(o); });
@@ -539,7 +542,7 @@ export class Game {
   // ───────────────────────── session control ─────────────────────────
   private startRoom(code: string, solo: boolean, isPublic = false, resume = false) {
     if (this.joining) return;
-    if (autoFullscreen()) void enterFullscreen();
+    if (autoFullscreen() && (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive !== false) void enterFullscreen(); // an invite link has no user gesture yet: the browser would refuse
     if (this.shell.title.visible) { this.shell.title.hide(); this.lobby.show(); this.audio.setMusicState({ biome: "hub" }); } // invite link / deep join straight from the title screen
     this.joining = true; this.autoStart = solo; this.autoResume = resume; this.lastRoomCode = code;
     this.lobby.setBusy(solo ? "Entering the mine..." : "Joining room...");
@@ -640,6 +643,7 @@ export class Game {
       case "joined":
         this.selfId = m.id; this.roomCode = m.roomCode; this.hostId = m.hostId; this.joining = false; this.lastRoomCode = m.roomCode;
         this.boot.classList.add("hidden"); this.lobby.setBusy(null); this.tracker.setSelf(m.id);
+        if (this.inviteArrived) { this.inviteArrived = false; const ms = Math.round(performance.now()); (window as unknown as { __linkToLobbyMs?: number }).__linkToLobbyMs = ms; track("link_to_lobby", { ms }); }
         this.shell.screens.setProgress(0.55);
         if (!this.autoStart && this.shell.screens.isActive) setTimeout(() => void this.shell.screens.reveal(420), Math.max(250, 700 - this.shell.screens.coveredFor));
         break;
@@ -657,7 +661,7 @@ export class Game {
         else if (!m.open && this.elevData?.open) soul.emit({ k: "lift_close" });
         this.elevData = { open: m.open, floor: m.floor, banked: m.banked, carried: m.carried, multiplier: m.multiplier, final: this.floorFinal }; this.elevAt = performance.now();
         break;
-      case "leave_pending": this.leaveWarn.set(m.ms > 0 ? { kind: m.kind, by: m.by, byId: m.byId, away: m.away, until: performance.now() + m.ms, rollCall: m.rollCall } : null, this.selfId); break;
+      case "leave_pending": if (m.ms > 0 && m.rollCall) this.shell.hintRollCall(); this.leaveWarn.set(m.ms > 0 ? { kind: m.kind, by: m.by, byId: m.byId, away: m.away, until: performance.now() + m.ms, rollCall: m.rollCall } : null, this.selfId); break;
       case "cards_offer": if (this.mode === "run") this.cardDraft.show(m, this.selfId, new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string]))); break;
       case "run_end": this.cardDraft.hide(); this.onRunEnd(m); break;
       case "notice":
@@ -1095,7 +1099,7 @@ export class Game {
     for (const id of m.achievements ?? []) journal.onServerMsg({ t: "achievement", id });
     for (const id of m.bestiary ?? []) journal.noteSeen(id, m.floor);
     this.shell.tutorial.stop(); this.shell.hints.clear(); this.shell.wheel.close(); this.shell.scoreboard.show(false); this.shell.spectBarHide();
-    this.runEnd.show({ kind: m.reason, floor: m.floor, earned: m.earned, banked: m.banked, carried: m.carried, stash: meta.data.cash, summary: sm, stats: m.stats, marks: (m.achievements ?? []).map((id) => SERVER_ACHS.find((a) => a.id === id)?.name ?? id), rewards: m.rewards, score: m.score }, true);
+    this.runEnd.show({ kind: m.reason, floor: m.floor, earned: m.earned, banked: m.banked, carried: m.carried, stash: meta.data.cash, summary: sm, stats: m.stats, marks: (m.achievements ?? []).map((id) => SERVER_ACHS.find((a) => a.id === id)?.name ?? id), rewards: m.rewards, score: m.score, sightings: m.sightings, selfId: this.selfId, roomCode: this.roomCode }, true);
     this.updateBlocking();
   }
 

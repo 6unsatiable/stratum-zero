@@ -33,6 +33,7 @@ const VERIFY_TICKS = Math.ceil(REALITY_VERIFY_WINDOW_MS / TICK_MS);
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
 const ENTITY_VIEW_RANGE = 48;
+const SIGHT_LABEL: Record<PrivateArchetype, string> = { shadow_tall: "a tall shadow", eye_cluster: "a cluster of eyes", whisperer: "a small figure whispering" };
 
 export class SplitReality {
   private fakes = new Map<string, FakeCrate>();
@@ -92,6 +93,10 @@ export class SplitReality {
     const a = check.eligibleIds[0]!;
     const b = check.eligibleIds[1] ?? `__solo_${a}`;
     this.twoRooms = assignTwoRoomsFacades(cellX, cellY, a, b, false);
+    for (const id of [a, b]) {
+      const q = this.room.players.get(id), f = q ? facadeForViewer(this.twoRooms, id, this.gameNowMs()) : null;
+      if (q && f) this.room.meta?.sight(q, "room", f === "collapsed_tunnel" ? "a collapsed tunnel" : "an open hall");
+    }
     return check.mode;
   }
 
@@ -141,6 +146,7 @@ export class SplitReality {
     if (!line) return null;
     this.privateVoiceLastMs.set(viewer.id, nowMs);
     this.activePrivateVoice.set(viewer.id, line);
+    this.room.meta?.sight(viewer, "voice", line.kind === "lie" ? "a voice that was not there" : "a voice in the dark");
     // Strictly owner-only delivery via room.notice (never broadcast).
     this.room.notice(viewer, line.text);
     return line;
@@ -228,7 +234,7 @@ export class SplitReality {
     for (let k = 0, n = 1 + Math.floor(Math.random() * 3); k < n; k++) value += ITEMS[LOOT_IDS[Math.floor(Math.random() * 3)]!]!.value ?? 0;
     const crate: FakeCrate = { id: room.nextId("c"), ownerId: owner.id, x, z, value, ownerHint: hint, expireTick: room.tick + Math.round(45_000 / TICK_MS) };
     this.fakes.set(crate.id, crate);
-    room.meta.noteFake(owner);
+    room.meta.noteFake(owner, "a crate of ore", "crate");
     return crate;
   }
 
@@ -333,7 +339,7 @@ export class SplitReality {
       e = this.build(arch, id, owner.id, spot.x, spot.z, spot.yaw);
     }
     room.enemies.add(e);
-    room.meta.noteFake(owner);
+    room.meta.noteFake(owner, SIGHT_LABEL[arch], "entity");
     return e;
   }
 
@@ -469,6 +475,7 @@ export class SplitReality {
     if (verifier.lucidity >= REALITY_VERIFY_LUCIDITY) {
       hit.removed = true;
       room.meta.onDissolved(p, verifier, owner);
+      if (owner) room.meta?.sightCaught(owner);
       if (verifier !== owner) room.meta.noteAnchor(verifier);
       const who = new Set<Player>([p, verifier]);
       if (owner) who.add(owner);

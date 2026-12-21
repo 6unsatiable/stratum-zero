@@ -4,6 +4,7 @@ import type { GameRoom } from "../rooms/GameRoom";
 import { MAX_PLAYERS } from "../rooms/GameRoom";
 import type { Player } from "../rooms/state";
 import { CHAT_MAX_LEN, ChatLimiter, QUICK_CHAT, filterText } from "./chat";
+import { SALUTE_PRESET } from "@stratum/shared";
 
 /** Per-room and per-player social state lives here (WeakMaps) so Player/GameRoom stay untouched by other sessions' edits. */
 interface RoomMeta { isPublic: boolean; kickedIps: Map<string, number> }
@@ -78,6 +79,7 @@ export function handleSocial(r: GameRoom, p: Player, msg: SocialMsg) {
       if (!meta.limiter.allow(text)) { r.notice(p, "You are chatting too fast"); return; }
       const out = { t: "chat" as const, from: p.id, name: p.name, text, preset: typeof msg.preset === "number" ? msg.preset : undefined, ts: Date.now() };
       for (const q of r.players.values()) if (!pm(q).muted.has(p.id)) r.send(q, out);
+      if (msg.preset === SALUTE_PRESET) r.salute(p);
       return;
     }
     case "ready": {

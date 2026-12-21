@@ -14,6 +14,7 @@ import {
   LAST_STAND_LAMP_CAP, LAST_STAND_LINE, LAST_STAND_MAX_SCARS, LAST_STAND_NOISE_RADIUS_M,
   SOLO_SECOND_WIND_HP_FRAC, SOLO_SECOND_WIND_INVULN_S, SOLO_SECOND_WIND_LUCIDITY_MIN,
   canTriggerSoloSecondWind, floorQuotaFor, lastStandLabel, lastStandLootDropFrac, lastStandMaxHpMult,
+  SALUTE_LUCIDITY, SALUTE_RANGE, newSaluteState, registerSalute, reviveReward,
 } from "@stratum/shared";
 import {
   EMPTY_SLOT, carriedValue, createPlayer, packCapFor, pingRange, resetPlayerForRun, round2, sprintCostMult, staminaRegenMult,
@@ -580,6 +581,23 @@ export class GameRoom {
     this.startFloor();
   }
 
+  /** Salute verb ("Raise lamp", quick-chat preset): two lamps raised close together steady both a little. Run phase, alive only. */
+  private readonly saluteState = newSaluteState();
+  salute(p: Player) {
+    if (this.phase !== "run" || p.state !== "alive") return;
+    const now = this.pause.gameNow();
+    const near = [...this.players.values()].filter((o) => o !== p && o.state === "alive" && Math.hypot(o.x - p.x, o.z - p.z) <= SALUTE_RANGE).map((o) => o.id);
+    const out = registerSalute(this.saluteState, p.id, near, now);
+    if (!out.accepted) return;
+    for (const id of out.steadied) {
+      const q = this.players.get(id); if (!q) continue;
+      q.lucidity = Math.min(100, q.lucidity + SALUTE_LUCIDITY);
+      q.stats.salutes = (q.stats.salutes ?? 0) + 1;
+      this.fx(q, "flash", [q.x, 1.5, q.z], 0, "salute");
+    }
+    if (out.steadied.length) this.meta.note("salute", `${p.name} raised a lamp and was answered.`, 4, p.id);
+  }
+
   /** Handshake: +6 lucidity each, a 60s verified ring (mimics can't wear a verified mate), 40s cooldown per pair. */
   private readonly claspRing = new ClaspRing();
   private claspReady(a: Player, b: Player) { return this.claspRing.ready(a.id, b.id, this.tick); }
@@ -673,7 +691,7 @@ export class GameRoom {
         t: "run_end", reason, floor: this.floor, earned, banked: p.banked, carried, mode: this.mode, dailyId: this.dailyId,
         stats, rewards: runRewardsFor(p), score: scoreMult > 1 ? scored : undefined,
         mutators: this.mutators.length ? [...this.mutators] : undefined, weekly: this.weekly || undefined,
-        achievements: [...new Set([...this.meta.achievementIds(p), ...careerMarks])], ...this.meta.testimony(), cards: [...this.cards], contractsDone: this.meta.contracts.filter((c) => c.done).map((c) => c.view.id), bestiary: [...new Set([...stats.seen, ...Object.keys(stats.kills) as typeof stats.seen])],
+        achievements: [...new Set([...this.meta.achievementIds(p), ...careerMarks])], ...this.meta.testimony(), sightings: this.meta.sightingsOut(), cards: [...this.cards], contractsDone: this.meta.contracts.filter((c) => c.done).map((c) => c.view.id), bestiary: [...new Set([...stats.seen, ...Object.keys(stats.kills) as typeof stats.seen])],
       });
     }
     this.enemies.clear(); this.split.reset();
@@ -802,7 +820,11 @@ export class GameRoom {
     target.state = "alive"; target.hp = Math.max(1, hp); target.bleedMs = 0;
     target.lucidity = Math.max(target.lucidity, 30);
     this.fxAll("revive", [target.x, 1, target.z], hp);
-    if (by) by.stats.revives++;
+    if (by) {
+      by.stats.revives++;
+      const rw = reviveReward(this.saluteState, by.id, target.id, this.pause.gameNow());
+      if (rw && by !== target) { this.lucidity.restore(by, rw.lucidity); by.banked += rw.cash; this.notice(by, `You pulled ${target.name} back. +${rw.cash} banked, steadier.`); this.fx(by, "flash", [by.x, 1.5, by.z], 0, "salute"); }
+    }
     if (by) this.broadcastNotice(`${by.name} stabilised ${target.name}.`);
   }
 

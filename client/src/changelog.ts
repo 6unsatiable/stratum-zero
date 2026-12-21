@@ -7,6 +7,28 @@ export const CHANGELOG: ChangelogRelease[] = [
     "date": "2026-12-21",
     "sections": [
       {
+        "title": "Added",
+        "items": [
+          "**\"What did you see?\" recap** (shared/sightings.ts, server/systems/runMeta.ts, client/src/ui/recap.ts, client/src/ui/shareCard.ts): every private sight (fake shadows, eyes, whisperers, fake crates, Two Rooms facades, lying voices) is logged per miner and revealed only in run_end.sightings. The recap lists them (\"You saw a door. Nobody else did.\") and Share Recap now makes an image card with the best mismatch plus the join link (native share sheet, else PNG download and copied text). Other systems log a sight with room.meta.sight(player, kind, label).",
+          "**Salute (\"Raise lamp\")** (shared/salute.ts, quick-chat preset 14, GameRoom.salute): two lamps raised within 10 m and 5 s steady both (+3 Lucidity, 20 s pair cooldown). In the chat wheel.",
+          "**Revive reward**: the rescuer gets +10 Lucidity and +25 banked cash (30 s per-pair cooldown, so it cannot be farmed).",
+          "**Friction budget** (scripts/check-budget.mjs, npm run check:budget): fails if the first-load download passes 540 KB gzip or client/dist passes 6 MB."
+        ]
+      },
+      {
+        "title": "Changed",
+        "items": [
+          "**Invite links skip the sign-in gate**: ?join=CODE goes straight in as a guest; link-to-lobby time is tracked as link_to_lobby.",
+          "The squad-chat tip mentions Raise lamp."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "shared/meta.test.ts typecheck on the Shotgun rename."
+        ]
+      },
+      {
         "title": "Fixed",
         "items": [
           "**Build** (shared/meta.test.ts): the shotgun-name assertion failed tsc under strict indexing (0.12.13 build was red); optional-chained.",
