@@ -1617,7 +1617,6 @@ export class Game {
     const v = this.voice; if (!v?.active) return;
     if (!this.voicePanel) {
       const d = document.createElement("div"); d.id = "voice-panel";
-      d.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:9999;display:flex;gap:6px;flex-wrap:wrap;font:12px monospace;pointer-events:auto";
       (document.getElementById("ui") ?? document.body).appendChild(d); this.voicePanel = d;
     }
     const d = this.voicePanel; d.textContent = "";

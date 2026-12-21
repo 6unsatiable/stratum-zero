@@ -330,3 +330,8 @@ body.scare-window .ivoice, body.panel-open .ivoice, body.inv-open .ivoice, body.
 
 details.more { margin-top: 8px; }
 details.more > summary { cursor: pointer; opacity: .8; padding: 8px 0; min-height: 32px; }
+
+/* per-teammate voice mute buttons: under the squad cards, clear of the vitals (desktop) and the joystick (touch) */
+#voice-panel { position: fixed; right: 8px; top: 150px; z-index: 20; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font: 12px monospace; pointer-events: auto; }
+body.mobile #voice-panel { right: auto; left: max(8px, env(safe-area-inset-left)); top: calc(var(--rowB) + 104px); align-items: flex-start; }
+body.panel-open #voice-panel, body.inv-open #voice-panel { visibility: hidden; }
