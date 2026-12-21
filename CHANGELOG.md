@@ -5,17 +5,25 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.27] - 2026-12-21
+
+### Changed
+- **Five more monsters remade**: Shadow, Eye Cluster, Whisperer, Foreman and Occupant. All 19 monsters now have their new look.
+
+### Fixed
+- The Foreman now plays its wind-up before a swing and its run when flat out.
+- The Occupant's jolt stops short of the lens, so its face stays in view.
+- A twitching Shadow no longer walks on the spot.
+- A watched Grinning Man holds its `freeze` pose.
+
 ## [0.12.26] - 2026-12-21
 
 ### Changed
-- **The original eleven monsters are remade** to be far more frightening: Static Husk, Matron Static, Grinning Man, Mimic, Spiral Hound, Alpha Spiral, Shadow, Eye Cluster, Whisperer, Foreman and Occupant. Warning lengths and hit sizes are unchanged.
+- **Fog culling** (`client/src/fx/fogCull.ts`): far fewer draw calls with no visible change.
+- **Six remade monsters** (Husk, Matron, Grinning Man, Mimic, Spiral Hound, Alpha); the spider Mimic now plays its wind-up, strike and ceiling form.
 
 ### Fixed
-- A Mimic in its spider form now plays its wind-up, strike and flinch, and shows as the spider on the ceiling and while dropping.
-- A watched Grinning Man holds its `freeze` pose.
-- The Foreman now plays its wind-up before a swing and its run when flat out.
-- The Occupant's jolt stops short of the lens, so its face stays in view.
-- Gaunt Shadows no longer walk on the spot while twitching.
+- **Connection lost card** (`client/src/net/wsClient.ts`): no longer shows an old in-game notice as the reason.
 
 ## [0.12.25] - 2026-12-21
 

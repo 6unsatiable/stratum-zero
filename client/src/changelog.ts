@@ -3,23 +3,41 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.27",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "**Five more monsters remade**: Shadow, Eye Cluster, Whisperer, Foreman and Occupant. All 19 monsters now have their new look."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "The Foreman now plays its wind-up before a swing and its run when flat out.",
+          "The Occupant's jolt stops short of the lens, so its face stays in view.",
+          "A twitching Shadow no longer walks on the spot.",
+          "A watched Grinning Man holds its freeze pose."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.26",
     "date": "2026-12-21",
     "sections": [
       {
         "title": "Changed",
         "items": [
-          "**The original eleven monsters are remade** to be far more frightening: Static Husk, Matron Static, Grinning Man, Mimic, Spiral Hound, Alpha Spiral, Shadow, Eye Cluster, Whisperer, Foreman and Occupant. Warning lengths and hit sizes are unchanged."
+          "**Fog culling** (client/src/fx/fogCull.ts): far fewer draw calls with no visible change.",
+          "**Six remade monsters** (Husk, Matron, Grinning Man, Mimic, Spiral Hound, Alpha); the spider Mimic now plays its wind-up, strike and ceiling form."
         ]
       },
       {
         "title": "Fixed",
         "items": [
-          "A Mimic in its spider form now plays its wind-up, strike and flinch, and shows as the spider on the ceiling and while dropping.",
-          "A watched Grinning Man holds its freeze pose.",
-          "The Foreman now plays its wind-up before a swing and its run when flat out.",
-          "The Occupant's jolt stops short of the lens, so its face stays in view.",
-          "Gaunt Shadows no longer walk on the spot while twitching."
+          "**Connection lost card** (client/src/net/wsClient.ts): no longer shows an old in-game notice as the reason."
         ]
       }
     ]
