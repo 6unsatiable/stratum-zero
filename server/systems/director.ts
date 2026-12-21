@@ -236,7 +236,8 @@ export class Director {
       for (const ev of room.chase?.step(room.tick, TICK_MS, room.floor, room.collapseMsLeft / room.collapseTotalMs, squad) ?? []) {
         if (ev.kind === "lamp_pop") room.fxAll("lamp_pop", [ev.x, 2.2, ev.z], ev.idx);
         else if (ev.kind === "last_lamp") room.fxAll("last_lamp", undefined, ev.ms, ev.phase);
-        else room.fxAll("cave_arm", [ev.x, 0, ev.z], ev.ms);
+        else if (ev.kind === "cave_arm") room.fxAll("cave_arm", [ev.x, 0, ev.z], ev.ms);
+        else if (ev.kind === "cave_hit") { for (const p of squad) { if (Math.hypot(p.x - ev.x, p.z - ev.z) <= 3.5) room.damagePlayer(p, 25, ev.x, ev.z, 1.0); } }
       }
     }
     if (!room.enemies.hasForeman && this.spawnsAllowed && room.enemies.alive.length > 0

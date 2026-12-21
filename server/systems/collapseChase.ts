@@ -14,7 +14,8 @@ export const CAVE_TELL_MS = 2500;
 export type ChaseOut =
   | { kind: "lamp_pop"; x: number; z: number; idx: number }
   | { kind: "last_lamp"; phase: "start" | "end"; ms: number }
-  | { kind: "cave_arm"; x: number; z: number; ms: number };
+  | { kind: "cave_arm"; x: number; z: number; ms: number }
+  | { kind: "cave_hit"; x: number; z: number };
 
 export class CollapseChase {
   private rng = mulberry32(1);
@@ -23,10 +24,12 @@ export class CollapseChase {
   private lastLampAt = -1; // tick it started (-1 = not yet)
   private lastLampDone = false;
   private caveDone = false;
+  private caveHit: { at: number; x: number; z: number } | null = null;
 
   reset(runSeed: number, floor: number) {
     this.rng = mulberry32(((runSeed >>> 0) ^ Math.imul(Math.max(1, floor), 0x85ebca6b) ^ 0x1a57) >>> 0);
     this.pops = 0; this.nextPop = 0; this.lastLampAt = -1; this.lastLampDone = false; this.caveDone = false;
+    this.caveHit = null;
   }
 
   get lastLampActive(): boolean { return this.lastLampAt >= 0 && !this.lastLampDone; }
@@ -50,12 +53,15 @@ export class CollapseChase {
     if (this.lastLampAt >= 0 && !this.caveDone && (tick - this.lastLampAt) * tickMs >= 6000) {
       this.caveDone = true; // one pre-armed cave-in tell on the route, mid Last Lamp
       const a = this.rng() * Math.PI * 2;
-      out.push({ kind: "cave_arm", x: Math.round((cx + Math.cos(a) * 7) * 100) / 100, z: Math.round((cz + Math.sin(a) * 7) * 100) / 100, ms: CAVE_TELL_MS });
+      const ax = Math.round((cx + Math.cos(a) * 7) * 100) / 100, az = Math.round((cz + Math.sin(a) * 7) * 100) / 100;
+      out.push({ kind: "cave_arm", x: ax, z: az, ms: CAVE_TELL_MS });
+      this.caveHit = { at: tick + Math.ceil(CAVE_TELL_MS / tickMs), x: ax, z: az };
     }
     if (this.lastLampActive && (tick - this.lastLampAt) * tickMs >= LAST_LAMP_MS) {
       this.lastLampDone = true;
       out.push({ kind: "last_lamp", phase: "end", ms: 0 });
     }
+    if (this.caveHit && tick >= this.caveHit.at) { out.push({ kind: "cave_hit", x: this.caveHit.x, z: this.caveHit.z }); this.caveHit = null; }
     return out;
   }
 }
