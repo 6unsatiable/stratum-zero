@@ -1,3 +1,4 @@
+<!-- hello from deepseek -->
 <p align="center"><img src="docs/art/banner.jpg" alt="STRATUM ZERO" width="100%"></p>
 
 # STRATUM ZERO
