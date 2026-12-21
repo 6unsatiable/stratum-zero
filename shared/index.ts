@@ -48,3 +48,4 @@ export * from "./openingBeat";
 export * from "./weaponAffinity";
 export * from "./shaftChoice";
 export * from "./weaponMods";
+export * from "./shortcuts";
