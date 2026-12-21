@@ -3,7 +3,7 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
-    "version": "0.12.14",
+    "version": "0.12.15",
     "date": "2026-12-21",
     "sections": [
       {
@@ -13,6 +13,19 @@ export const CHANGELOG: ChangelogRelease[] = [
           "**Hear before you see** (client/src/audio/enemies.ts): enemy signature sounds now carry to 36 m (was 30) and repeat faster once the enemy is beyond about 14 m.",
           "**Lamp no longer blows out close walls** (engine/renderer.ts, game/game.ts): the beam eases off when a wall is within about 3 m ahead (decay 1.5 made close walls flat beige).",
           "Fixed a stale typecheck error in shared/meta.test.ts."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.14",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Extraction greed** (shared/greed.ts, server/rooms/GameRoom.ts, client/src/game/game.ts): from floor 3, carrying over 250 unbanked value slows you (down to 88%) and makes your footsteps louder (up to +30%) by 900. Client prediction uses the same rule.",
+          "**Memorial echoes** (server/systems/echoes.ts, server/accounts/*): a signed-in miner who died on a floor leaves a capped Last Pack crate on that floor in later runs. It pays once, then is marked claimed and never respawns."
         ]
       }
     ]
