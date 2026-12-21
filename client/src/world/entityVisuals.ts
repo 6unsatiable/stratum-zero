@@ -720,7 +720,7 @@ export class EntityRenderer {
     rig.root.scale.set(k * look.sx, k * look.sy, k * look.sx);
     const fade = Math.min(pose.alpha, Math.min(1, age * 4));
     if (v.arch === "mimic" && age < 0.3 && rig.hasClip("break")) rig.poseClip(dt, "break", age * 1000, 300); // the disguise bursts open
-    else rig.pose(dt, kind, tMs, v.animDur);
+    else rig.pose(dt, kind, tMs, v.animDur, e.anim);
     // material: same tint / ink-silhouette / emissive lift as the sprite so a mesh and a sprite of one monster read alike
     rig.mat.color.setRGB(look.tint[0] * df * litK * (halluc ? 0.9 : 1), look.tint[1] * df * litK * (1 - pose.tint * 0.5) * (halluc ? 0.9 : 1), look.tint[2] * df * litK * (1 - pose.tint * 0.55) * (halluc ? 0.9 : 1));
     if (e.unreal) rig.mat.color.multiply(UNREAL_TINT);

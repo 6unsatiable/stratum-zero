@@ -144,7 +144,7 @@ export class Input {
   private secondaryEdge = false; private interactEdge = false; private pingEdge = false;
   private realityDown = false; private realityEdge = false;
   private crouchToggle = false; private crouchHold = false;
-  private lamp = true; private lampEdge = false; private lampLowOn = false;
+  private lamp = true; private lampEdge = false; private lampLowOn = false; private lampTapAt = 0;
   private hotbarReq: number | undefined;
   private dropReq: { from: "hotbar" | "pack"; slot?: number } | undefined;
   private hotbarSel = 0;
@@ -427,7 +427,7 @@ export class Input {
       if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) this.dropReq = { from: "hotbar" };
     });
     this.dropBtn.addEventListener("pointercancel", (e) => { e.stopPropagation(); this.dropBtn!.classList.remove("dn"); });
-    this.hold(this.lampBtn, () => { this.lamp = !this.lamp; this.lampEdge = true; this.syncButtons(); });
+    this.hold(this.lampBtn, () => { this.lamp = !this.lamp; this.lampEdge = true; const now = performance.now(); if (now - this.lampTapAt < 350) { this.lampLowOn = !this.lampLowOn; this.lampTapAt = 0; } else this.lampTapAt = now; this.syncButtons(); }); // double-tap = bright/low
     this.hold(this.crouchBtn, () => { this.crouchToggle = !this.crouchToggle; this.syncButtons(); });
 
     // stick + look zone

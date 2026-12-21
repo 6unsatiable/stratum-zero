@@ -114,7 +114,7 @@ export function mutationLook(mu: number | undefined, el: number | undefined): Mu
 const ALIAS: Record<string, AnimKind> = {
   idle: "idle", walk: "walk", mimic_walk: "walk", spider: "walk", skitter: "walk", broken: "walk",
   stalk: "stalk", lurk: "lurk", peek: "peek",
-  tell: "tell", attack_tell: "tell",
+  tell: "tell", attack_tell: "tell", inhale: "tell", unmask: "tell", snuff: "strike", recoil_light: "stagger", walk_with: "walk",
   strike: "strike", attack: "strike", lunge: "strike",
   stagger: "stagger", recoil: "stagger",
   howl: "howl", roar: "howl",
