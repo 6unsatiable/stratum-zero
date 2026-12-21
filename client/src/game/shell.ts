@@ -247,7 +247,7 @@ export class Shell {
     for (const p of s.players) {
       if (p.state === "down" && !this.seenTeammateDown.has(p.id)) { this.seenTeammateDown.add(p.id); hp.trigger("mate_down", `A teammate is down. Stand over them and hold ${keyLabel(prefs.data.bindings.interact)} with a Med Kit to bring them back.`); }
     }
-    if (ctx.roster > 0) hp.trigger("squad_chat", `Teammates around? Hold ${keyLabel(prefs.data.bindings.chat)} for the quick-chat wheel, or press ${keyLabel(prefs.data.bindings.ping)} to ping.`);
+    if (ctx.roster > 0) hp.trigger("squad_chat", `Teammates around? Hold ${keyLabel(prefs.data.bindings.chat)} for the quick-chat wheel (try Raise lamp: if they answer, you both steady), or press ${keyLabel(prefs.data.bindings.ping)} to ping.`);
   }
   hintBreaker() { this.hints.trigger("breaker", isMobileDevice ? "Find the breaker fuse and seat it at the panel to unlock the exit." : `Find the breaker fuse and press ${keyLabel(prefs.data.bindings.interact)} at the panel to unlock the exit.`); }
   /** C4 onboarding: four non-blocking event toasts (first pickup / sighting / low stamina / lucidity < 60). */

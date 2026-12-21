@@ -39,6 +39,8 @@ export * from "./privateVoice";
 export * from "./floorQuota";
 export * from "./eventRooms";
 export * from "./recapCard";
+export * from "./sightings";
+export * from "./salute";
 export * from "./midrunDepth";
 export * from "./floorRules";
 export * from "./openingBeat";
