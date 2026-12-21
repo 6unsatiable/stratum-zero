@@ -3,6 +3,24 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.28",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Tick Heap, The Weight, Shadowcaster and Surveyor**, and Tessellate is now spawning with its new model."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "Enemies letting go or backing off no longer play the attack sound; flaky wave test seeded."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.27",
     "date": "2026-12-21",
     "sections": [
