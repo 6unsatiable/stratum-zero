@@ -1,4 +1,4 @@
-import { modeSelectEl } from "./modeSelect";
+import { modeSelectEl, runSummary } from "./modeSelect";
 
 import { UPGRADES, ITEMS, type CharacterConfig, type LobbyPlayer } from "@stratum/shared";
 import { meta } from "../game/meta";
@@ -16,6 +16,7 @@ import { memorialWallPanel } from "./memorialWall";
 
 /** Hub run-setup disclosure state (module-level so it survives lobby re-renders). */
 let runSetupOpen = false;
+let moreOpen = false;
 
 export interface RoomView { code: string; hostId: string; selfId: string; players: LobbyPlayer[]; public?: boolean; /** mutators the host picked (server echo) */ mutators?: string[] }
 export interface LobbyCallbacks {
@@ -109,7 +110,7 @@ export class Lobby {
       this.acctEl,
       h("div", { class: "top-btns" },
         this.cb.openMenu ? h("button", { class: "btn small", id: "hub-menu", type: "button", on: { click: () => this.cb.openMenu?.() } }, "Menu") : null,
-        h("button", { class: "btn small", type: "button", on: { click: () => this.cb.openHelp() } }, "Controls"),
+        h("button", { class: "btn small hub-controls", type: "button", on: { click: () => this.cb.openHelp() } }, "Controls"),
         h("button", { class: "btn small", type: "button", on: { click: () => this.cb.openSettings() } }, "Settings")));
     this.panel.append(this.tabsEl, this.body);
     this.el.append(top, h("div", { class: "hub-main" }, this.panel, h("div", { class: "hub-right" }, this.stageEl, this.errEl)));
@@ -233,9 +234,18 @@ export class Lobby {
     this.body.scrollTop = keepScroll;
   }
 
+  /** Run setup (mode, Dread, contracts), collapsed to one line that says what is currently picked. */
+  private runSetup(...extra: (HTMLElement | null)[]): HTMLElement {
+    const now = h("b", null, runSummary());
+    const el = h("details", { class: "runsetup", open: runSetupOpen, on: { toggle: (e: Event) => { runSetupOpen = (e.target as HTMLDetailsElement).open; } } },
+      h("summary", null, "Run setup: ", now), modeSelectEl(), ...extra.filter((c): c is HTMLElement => !!c));
+    el.addEventListener("click", () => { now.textContent = runSummary(); });
+    return el;
+  }
+
   /** Collapsed "More" drawer: secondary hub panels (rank, orders, mutators, camp wings, memorial wall). */
   private moreDrawer(...children: (HTMLElement | null)[]): HTMLElement {
-    return h("details", { class: "more" },
+    return h("details", { class: "more", open: moreOpen, on: { toggle: (e: Event) => { moreOpen = (e.target as HTMLDetailsElement).open; } } },
       h("summary", null, "More"),
       ...children.filter((c): c is HTMLElement => !!c));
   }
@@ -244,27 +254,24 @@ export class Lobby {
     const s = meta.runStats();
     const busy = this.busy;
     return h("div", { class: "play" },
-      h("div", { class: "blurb" }, "Nine minutes of rock above your head. Something wrong in the dark beside you. Bank what you can carry and trust your squad - not your eyes."),
-      // Solo starts honour the same run setup as a room host (mode, Dread tier, mutators); without this the solo button could only ever start a plain campaign
-      h("details", { class: "runsetup", open: runSetupOpen, on: { toggle: (e: Event) => { runSetupOpen = (e.target as HTMLDetailsElement).open; } } },
-        h("summary", null, "Run contracts: mode, Dread, hazard terms"), modeSelectEl()),
       busy ? h("div", { class: "busy" }, h("span", { class: "spin" }), busy) : null,
       meta.resume ? h("button", { class: "btn primary big", id: "resume-btn", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.resume(); } } }, `Resume Run (Floor ${meta.resume.floor})`) : null,
       h("button", { class: `btn big${meta.resume ? "" : " primary"}`, type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.solo(); } } }, meta.resume ? "New Solo Descent" : "Solo Descent"),
-      h("div", { class: "split" },
-        h("button", { class: "btn", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.create(); } } }, "Create Room"),
-        this.cb.training ? h("button", { class: "btn small", id: "hub-training", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.training?.(); } } }, "Training (guided first floor)") : null),
+      h("button", { class: "btn", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.create(); } } }, "Create Room"),
       h("div", { class: "joinrow" }, this.codeIn, h("button", { class: "btn", type: "button", disabled: !!busy, on: { click: () => this.doJoin() } }, "Join Room")),
-      busy ? null : this.cb.social.browser(),
-      h("div", { class: "stats" },
-        h("div", null, h("b", null, String(s.runs)), "runs"), h("div", null, h("b", null, String(s.extracts)), "extracted"),
-        h("div", null, h("b", null, String(s.deepest)), "deepest floor"), h("div", null, h("b", null, money(s.totalEarned)), "lifetime")),
-      h("div", { class: "kit" }, h("span", { class: "k" }, "STARTING KIT"), ...this.kitIcons()),
+      // Solo starts honour the same run setup as a room host (mode, Dread tier, mutators)
+      this.runSetup(),
       this.moreDrawer(
+        this.cb.training ? h("button", { class: "btn small", id: "hub-training", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.training?.(); } } }, "Training (guided first floor)") : null,
+        busy ? null : this.cb.social.browser(),
         rankChip(account.loggedIn),
         account.loggedIn ? ordersPanel() : null,
         campWingsPanel(),
         account.loggedIn ? memorialWallPanel(meta.echoes) : null,
+        h("div", { class: "stats" },
+          h("div", null, h("b", null, String(s.runs)), "runs"), h("div", null, h("b", null, String(s.extracts)), "extracted"),
+          h("div", null, h("b", null, String(s.deepest)), "deepest floor"), h("div", null, h("b", null, money(s.totalEarned)), "lifetime")),
+        h("div", { class: "kit" }, h("span", { class: "k" }, "STARTING KIT"), ...this.kitIcons()),
       ),
     );
   }
@@ -293,15 +300,13 @@ export class Lobby {
         h("span", { class: "k" }, "ROOM CODE"), h("div", { class: "code-big", id: "room-code" }, r.code),
         h("div", { class: "row" },
           (cb1 = h("button", { class: "btn small", type: "button", on: { click: () => copy(r.code, cb1) } }, "Copy Code")),
-          (cb2 = h("button", { class: "btn small", type: "button", on: { click: () => copy(url, cb2) } }, "Copy Invite Link"))),
-        h("div", { class: "hint" }, "Share the code. Up to 4 miners.")),
+          (cb2 = h("button", { class: "btn small", type: "button", on: { click: () => copy(url, cb2) } }, "Copy Invite Link")))),
       h("div", { class: "plist-h" }, h("span", { class: "k" }, "SQUAD"), h("span", { class: "cnt" }, `${r.players.length}/4`)),
       h("ul", { class: "plist" }, ...r.players.map((p) => h("li", { class: `pl${p.id === r.selfId ? " self" : ""}${p.connected ? "" : " away"}` },
         portrait(p.character, 44),
         h("div", { class: "pn" }, h("b", null, p.name || "Miner"), h("span", null, `${p.id === r.selfId ? "you" : p.connected ? "here" : "reconnecting..."}`)),
         p.id === r.hostId ? h("span", { class: "host" }, "HOST") : h("span", { class: `rdy${p.ready ? "" : " no"}` }, p.ready ? "READY" : "not ready"),
         isHost && p.id !== r.selfId ? h("button", { class: "btn small kickb", type: "button", title: "Remove from room", on: { click: () => this.cb.kick(p.id) } }, "Kick") : null))),
-      isHost ? h("label", { class: "soc-pub" }, h("input", { type: "checkbox", checked: !!r.public, on: { change: (e) => this.cb.setPublic((e.target as HTMLInputElement).checked) } }), "List room in the public browser") : null,
       !isHost && me ? h("button", { class: `btn ${me.ready ? "" : "primary"}`, id: "ready-btn", type: "button", on: { click: () => this.cb.ready(!me.ready) } }, me.ready ? "Not Ready" : "Ready Up") : null,
       isHost && meta.resume
         ? h("button", { class: "btn primary big", id: "resume-btn", type: "button", on: { click: () => { this.cb.gesture(); this.cb.resume(); } } }, `Resume Run (Floor ${meta.resume.floor}${meta.resume.mode && meta.resume.mode !== "normal" ? `, ${meta.resume.mode}` : ""})`)
@@ -309,10 +314,12 @@ export class Lobby {
       isHost
         ? h("button", { class: `btn big${meta.resume ? "" : " primary"}`, id: "start-btn", type: "button", on: { click: () => { this.cb.gesture(); this.cb.start(); } } }, r.players.length > 1 ? (waiting ? `Start Descent (${waiting} not ready)` : "Start Descent") : "Start Solo Descent")
         : h("div", { class: "waiting" }, h("span", { class: "spin" }), "Waiting for the host to start..."),
+      isHost
+        ? this.runSetup(h("label", { class: "soc-pub" }, h("input", { type: "checkbox", checked: !!r.public, on: { change: (e) => this.cb.setPublic((e.target as HTMLInputElement).checked) } }), "List room in the public browser"))
+        : mutatorChips(r.mutators),
       this.cb.social.chatPanel(),
-      h("button", { class: "btn small ghost", type: "button", on: { click: () => this.cb.leave() } }, "Leave Room"),
-      isHost ? modeSelectEl() : mutatorChips(r.mutators),
       this.moreDrawer(rankChip(account.loggedIn)),
+      h("button", { class: "btn small ghost", type: "button", on: { click: () => this.cb.leave() } }, "Leave Room"),
     );
   }
 

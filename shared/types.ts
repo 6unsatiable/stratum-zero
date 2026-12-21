@@ -8,7 +8,15 @@ export type EnemyId =
   /** Wave 2 (REFINEMENT_PLAN_v3): mirrors its target; fan of sheet-metal plates. */
   | "tessellate"
   /** Wave 2: never chases; writes ink rings on the floor. */
-  | "scrivener";
+  | "scrivener"
+  /** Wave 3: blind heap of riveted shells that hunts noise and latches on. */
+  | "tick_heap"
+  /** Wave 3: waits on the ceiling, drops and pins one miner. */
+  | "weight"
+  /** Wave 3: carries its own light; holds a miner in its beam, then rushes. */
+  | "shadowcaster"
+  /** Wave 3: walks and strikes only along the grid axes. */
+  | "surveyor";
 
 export type Vec3 = [number, number, number];
 

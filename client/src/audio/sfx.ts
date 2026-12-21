@@ -1,6 +1,8 @@
 import type { EnemyId } from "@stratum/shared";
 import type { AudioEngine, XYZ } from "../engine/audio";
 import { crushCurve, satCurve } from "./dsp";
+import { rosterVoice } from "./rosterVoices";
+import { dreadLayer } from "./dreadLayers";
 import {
   ITEM_SFX_PROFILES, ACTION_SFX_IDS, depthMetersForFloor, depthPressureGain,
   roomReverbProfile, wallOcclusionCutoff, distantMineSchedule,
@@ -369,7 +371,9 @@ export function distantMineSound(a: AudioEngine, kind: DistantMineKind, pos?: XY
 
 // ───────────────────────── enemies ─────────────────────────
 export function enemyVoice(a: AudioEngine, kindE: EnemyId | string, kind: EnemyVoiceKind, pos?: XYZ) {
+  if (rosterVoice(a, kindE, kind, pos)) return;
   if (!a.ready()) return;
+  dreadLayer(a, kindE, kind, pos);
   const c = a.ctx!, t = c.currentTime, atk = kind === "attack", alert = kind === "alert" || atk;
   const o = a.out({ pos, rev: 0.7, gain: atk ? 1 : alert ? 0.8 : 0.55 });
   switch (kindE) {

@@ -15,6 +15,116 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.12.28",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Tick Heap, The Weight, Shadowcaster and Surveyor**, and Tessellate is now spawning with its new model."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "Enemies letting go or backing off no longer play the attack sound; flaky wave test seeded."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.27",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "**Menu and lobby cleanup**: a simpler title screen and lobby."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "**Walk speed**, plus a server test for weapon affinities and a work-queue doc refresh.",
+          "**Voice**: the per-teammate button no longer covers the HUD or joystick; friends joining by invite link can now hear others."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.26",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "**Fog culling** (client/src/fx/fogCull.ts): far fewer draw calls with no visible change.",
+          "**Six remade monsters** (Husk, Matron, Grinning Man, Mimic, Spiral Hound, Alpha); the spider Mimic now plays its wind-up, strike and ceiling form."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "**Connection lost card** (client/src/net/wsClient.ts): no longer shows an old in-game notice as the reason."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.25",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**HUD lies** (horror pass): the HUD can mislead a shaky miner, under an extended fairness rule."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "**Foreman** speed ramp counted twice as fast since 0.12.18."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.24",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "**Horror map dressing performance** (client/src/world/): fewer draw calls for the new set dressing."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.23",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Monster sounds** (client/src/audio/): new sounds for all 19 monsters, plus a /soundlab.html listening page. Model budget raised to 24 MB and the remade monster models are included."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.22",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "**Horror map dressing** (client/src/world/horrorDressing.ts, meshBuilder.ts, textures.ts): more unsettling set dressing in the mine. Visual only."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.21",
     "date": "2026-12-21",
     "sections": [

@@ -187,6 +187,10 @@ export const BESTIARY: BestiaryDef[] = [
   { id: "occupant", name: "The Occupant", blurb: "Folded into somewhere too small. It never wants your blood. It wants your nerve.", tip: "Hear the scratching? Look away from the dead ends or hit it when it shows. It cannot kill you." },
   { id: "tessellate", name: "Tessellate", blurb: "Sheet-metal plates in a ring around a dark core. It rests folded flat on the wall like a patterned panel.", tip: "It copies your steps. Walk at it to push it back, or let a teammate come at it from the side." },
   { id: "scrivener", name: "Scrivener", blurb: "A stooped bundle of rolled survey maps and shift ledgers, one long arm ending in a nib. It never chases.", tip: "Step out of the ink ring before it closes. Flares and a steady lamp burn the script away." },
+  { id: "tick_heap", name: "Tick Heap", blurb: "A blind mound of riveted shells that goes to whatever made a noise.", tip: "Stay quiet. If it latches, a teammate hits it off, or strike a flare." },
+  { id: "weight", name: "The Weight", blurb: "A sagging mass on the ceiling that drops and pins one miner.", tip: "Look up. Do not stop under falling dust." },
+  { id: "surveyor", name: "Surveyor", blurb: "A frame of rods that walks and strikes only in straight lines, and looks the same size near or far.", tip: "Step off the chalk line. Fight it on the diagonal." },
+  { id: "shadowcaster", name: "Shadowcaster", blurb: "A lamp-headed thing that holds you in its beam, then rushes down it.", tip: "Break line of sight, or crack the lens with a hard hit." },
 ];
 export const bestiaryDef = (id: string): BestiaryDef | undefined => BESTIARY.find((b) => b.id === id);
 

@@ -10,6 +10,55 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Added
 - **Five new weapons:** Nail Gun (four nails a squeeze, jams if spammed), Rebar Crossbow (silent, bolts can be picked back up), Dynamite (2.5 s fuse, hurts you too, cracks walls), Pipe Wrench (fast melee) and Arc Prod (short shocking channel). Each has its own held model, icon and sound, and turns up as floor loot or at the trader.
 
+## [0.12.28] - 2026-12-21
+
+### Added
+- **Tick Heap, The Weight, Shadowcaster and Surveyor**, and Tessellate is now spawning with its new model.
+
+### Fixed
+- Enemies letting go or backing off no longer play the attack sound; flaky wave test seeded.
+
+## [0.12.27] - 2026-12-21
+
+### Changed
+- **Menu and lobby cleanup**: a simpler title screen and lobby.
+
+### Fixed
+- **Walk speed**, plus a server test for weapon affinities and a work-queue doc refresh.
+- **Voice**: the per-teammate button no longer covers the HUD or joystick; friends joining by invite link can now hear others.
+
+## [0.12.26] - 2026-12-21
+
+### Changed
+- **Fog culling** (`client/src/fx/fogCull.ts`): far fewer draw calls with no visible change.
+- **Six remade monsters** (Husk, Matron, Grinning Man, Mimic, Spiral Hound, Alpha); the spider Mimic now plays its wind-up, strike and ceiling form.
+
+### Fixed
+- **Connection lost card** (`client/src/net/wsClient.ts`): no longer shows an old in-game notice as the reason.
+
+## [0.12.25] - 2026-12-21
+
+### Added
+- **HUD lies** (horror pass): the HUD can mislead a shaky miner, under an extended fairness rule.
+
+### Fixed
+- **Foreman** speed ramp counted twice as fast since 0.12.18.
+
+## [0.12.24] - 2026-12-21
+
+### Changed
+- **Horror map dressing performance** (`client/src/world/`): fewer draw calls for the new set dressing.
+
+## [0.12.23] - 2026-12-21
+
+### Added
+- **Monster sounds** (`client/src/audio/`): new sounds for all 19 monsters, plus a `/soundlab.html` listening page. Model budget raised to 24 MB and the remade monster models are included.
+
+## [0.12.22] - 2026-12-21
+
+### Changed
+- **Horror map dressing** (`client/src/world/horrorDressing.ts`, `meshBuilder.ts`, `textures.ts`): more unsettling set dressing in the mine. Visual only.
+
 ## [0.12.21] - 2026-12-21
 
 ### Changed

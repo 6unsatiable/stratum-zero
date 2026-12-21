@@ -3,6 +3,7 @@ import { LAMP_MODEL, type Biome } from "@stratum/shared";
 import { isMobileDevice } from "./device";
 import { quality, AdaptiveScale } from "../fx/quality";
 import { beamState } from "../fx/beamDust";
+import { fogCull, fogReach } from "../fx/fogCull";
 import { getLightTuning, effectiveRange } from "../fx/lightTuning";
 import { sightScale } from "../fx/enemyVisibility";
 import { rampFor, ditherConfigFor, PALETTE_MIX } from "../fx/biomePalettes";
@@ -351,6 +352,7 @@ export class Renderer {
   private flashColor = new THREE.Color("#ff2a1a");
   private fogBase = 0.09;
   private fog?: THREE.FogExp2;
+  private culled: THREE.Object3D[] = [];
   private gradeLevels = 26;
   private ambBase = 5.4; private ambColor = new THREE.Color(); private ambRed = new THREE.Color("#5a0c08");
   private fogColor = new THREE.Color(); private floorN = 1;
@@ -582,7 +584,10 @@ export class Renderer {
       if (kicked !== 0) { camera.fov += kicked; camera.updateProjectionMatrix(); }
     }
     this.gl.setRenderTarget(this.rt);
+    if (this.fog) fogCull(scene, camera.position, fogReach(this.fog.density), this.culled);
     this.gl.render(scene, camera);
+    for (const o of this.culled) o.visible = true;
+    this.culled.length = 0;
     if (kicked !== 0) { camera.fov -= kicked; camera.updateProjectionMatrix(); }
     if (this.vmCount > 0 && this.vmHasVisible()) {
       this.syncVmCamera();
