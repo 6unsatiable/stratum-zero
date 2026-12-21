@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.24",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "**Horror map dressing performance** (client/src/world/): fewer draw calls for the new set dressing."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.23",
     "date": "2026-12-21",
     "sections": [

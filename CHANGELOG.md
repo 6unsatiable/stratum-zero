@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.24] - 2026-12-21
+
+### Changed
+- **Horror map dressing performance** (`client/src/world/`): fewer draw calls for the new set dressing.
+
 ## [0.12.23] - 2026-12-21
 
 ### Added
