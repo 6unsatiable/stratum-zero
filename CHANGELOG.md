@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.12] - 2026-12-21
+
+### Changed
+- **Blast charge kill speed** (`server/systems/tools.ts`): the blast charge now uses the per-enemy weapon affinity (x1.5 / x1 / x0.5).
+
 ## [0.12.11] - 2026-12-21
 
 ### Changed

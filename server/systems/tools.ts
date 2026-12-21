@@ -1,4 +1,4 @@
-import { ITEMS, TICK_MS, type ActionKind } from "@stratum/shared";
+import { ITEMS, TICK_MS, affinityMult, type ActionKind } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { EMPTY_SLOT, type Player } from "../rooms/state";
 
@@ -99,7 +99,7 @@ function blast(room: GameRoom, p: Player, stack: { itemId: string; count: number
     if (!room.lineClear(p.x, p.z, e.x, e.z, false)) continue;
     const dmg = Math.round((def.damage ?? 100) * Math.max(0.3, 1 - d / (range + 1)));
     e.lastHitBy = p.id;
-    const killed = e.takeDamage(dmg, p.x, p.z, 2.5, room);
+    const killed = e.takeDamage(Math.round(dmg * affinityMult("blast_charge", e.archetype)), p.x, p.z, 2.5, room);
     e.stagger(1500);
     room.fxAll("hit", [e.x, 1.2, e.z], dmg);
     if (killed) room.fxAll("shatter", [e.x, 1.2, e.z]);

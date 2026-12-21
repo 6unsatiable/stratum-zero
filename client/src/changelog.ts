@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.12",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "**Blast charge kill speed** (server/systems/tools.ts): the blast charge now uses the per-enemy weapon affinity (x1.5 / x1 / x0.5)."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.11",
     "date": "2026-12-21",
     "sections": [
