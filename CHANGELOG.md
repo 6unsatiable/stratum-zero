@@ -5,6 +5,14 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.12.25] - 2026-12-21
+
+### Added
+- **HUD lies** (horror pass): the HUD can mislead a shaky miner, under an extended fairness rule.
+
+### Fixed
+- **Foreman** speed ramp counted twice as fast since 0.12.18.
+
 ## [0.12.24] - 2026-12-21
 
 ### Changed

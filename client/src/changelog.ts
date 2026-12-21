@@ -3,6 +3,24 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.12.25",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**HUD lies** (horror pass): the HUD can mislead a shaky miner, under an extended fairness rule."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "**Foreman** speed ramp counted twice as fast since 0.12.18."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.24",
     "date": "2026-12-21",
     "sections": [
