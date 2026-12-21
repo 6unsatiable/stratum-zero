@@ -1,6 +1,6 @@
 """Render the brief's acceptance view for one .glb (re-imported, so it also proves the file loads).
 
-blender -b --factory-startup -P tools/turntable.py -- <glb> <out_dir> [pose_clip:frac ...]
+blender -b --factory-startup -P tools/turntable.py -- <glb> <out_dir> [pose_clip:frac[:lift_m] ...]
 
 640x360, camera at 3 m (eye height 1.6 m, level), 74 deg vertical FOV, one warm spot at the camera,
 then 5 luminance bands + 4x4 Bayer ordered dither + timber_shafts ramp. Writes:
@@ -143,10 +143,15 @@ for k in range(12):
     rest_pose()
     frames.append((shoot(k * 30), 25))
 pose_frames = []
-for clip, frac in poses:
+for clip, frac, *lift in poses:
     rest_pose()
     set_pose(clip, float(frac))
+    dz = float(lift[0]) if lift else 0.0  # ceiling clips hang below the origin
+    for o in tops:
+        o.location.z += dz
     f = shoot(0)
+    for o in tops:
+        o.location.z -= dz
     pose_frames.append(f)
     frames.append((f, 100))
 if os.path.exists(tmp):
