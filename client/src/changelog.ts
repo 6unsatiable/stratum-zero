@@ -3,7 +3,7 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
-    "version": "0.12.22",
+    "version": "0.12.24",
     "date": "2026-12-21",
     "sections": [
       {
@@ -16,6 +16,30 @@ export const CHANGELOG: ChangelogRelease[] = [
         "title": "Changed",
         "items": [
           "**Fairness for every mid-floor arrival** (server/systems/enemyAI.ts): anything that spawns during a floor, the Foreman included, cannot hit until it has existed for 1.5 s. Also fixes the Foreman speed ramp running twice as fast since 0.12.18."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.23",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Monster sounds** (client/src/audio/): new sounds for all 19 monsters, plus a /soundlab.html listening page. Model budget raised to 24 MB and the remade monster models are included."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.12.22",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "**Horror map dressing** (client/src/world/horrorDressing.ts, meshBuilder.ts, textures.ts): more unsettling set dressing in the mine. Visual only."
         ]
       }
     ]
