@@ -96,7 +96,7 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
         move: [clamp(num(mv[0]), -1, 1), clamp(num(mv[1]), -1, 1)],
         yaw: num(o.yaw) % (Math.PI * 200),
         pitch: clamp(num(o.pitch), -1.55, 1.55),
-        headlamp: o.headlamp === true, crouch: o.crouch === true, sprint: o.sprint === true,
+        headlamp: o.headlamp === true, crouch: o.crouch === true, sprint: o.sprint === true, lampLow: o.lampLow === true,
       };
     }
     case "action": {

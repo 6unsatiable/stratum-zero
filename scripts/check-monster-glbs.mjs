@@ -10,9 +10,19 @@ const want = {
   spiral_hound: "idle walk run tell strike stagger death emerge howl", alpha_spiral: "idle walk run tell strike stagger death emerge howl",
   shadow_tall: "idle walk tell strike stagger death emerge peek retreat", eye_cluster: "idle stare emerge death", whisperer: "",
   foreman: "idle walk run tell strike stagger roar chain", occupant: "idle folded jolt retreat stagger emerge",
+  // new roster (docs/monsters/MODELS.md)
+  lamp_eater: "idle walk tell strike stagger death emerge inhale snuff recoil_light",
+  hollow_miner: "idle walk tell strike stagger death emerge walk_with unmask",
+  tessellate: "idle walk tell strike stagger death emerge folded unfold mirror_step_L mirror_step_R",
+  scrivener: "idle walk tell strike stagger death emerge write_wall write_floor flinch_light",
+  surveyor: "idle walk tell strike stagger death emerge align thrust plumb_swing",
+  tick_heap: "idle walk tell strike stagger death emerge seethe rear leap latched",
+  weight: "idle walk tell strike stagger death emerge ceiling_sag drop pin roll_off crawl",
+  shadowcaster: "idle walk tell strike stagger death emerge project aim rush lens_break",
 };
 // live WINDUP_MS (shared/horror.ts) at 30 fps, +-1 frame
-const tellMs = { static_husk: 650, matron_static: 650, mimic: 450, grinning_man: 750, spiral_hound: 320, alpha_spiral: 320, shadow_tall: 550, foreman: 700 };
+const tellMs = { static_husk: 650, matron_static: 650, mimic: 450, grinning_man: 750, spiral_hound: 320, alpha_spiral: 320, shadow_tall: 550, foreman: 700,
+  lamp_eater: 1500, hollow_miner: 1200, tessellate: 1200, scrivener: 2000, surveyor: 1200, tick_heap: 1200, weight: 2000, shadowcaster: 2000 };
 const errs = [];
 const bad = (id, m) => errs.push(`${id}: ${m}`);
 const files = readdirSync(dir).filter((f) => f.endsWith(".glb"));

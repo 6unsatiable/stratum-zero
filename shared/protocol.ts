@@ -26,6 +26,8 @@ export type FxKind =
   // S21 chalk social / S23 collapse chase. chalk_mark: broadcast scrape sound at pos. chalk_dissolve: private to the Reality Check owner, text = mark id.
   // lamp_pop: broadcast, pos = the lamp that died, value = sequence idx. last_lamp: broadcast, text "start"|"end", value = ms. cave_arm: broadcast, pos = rubble drop point, value = ms until it falls (>= 2000).
   | "chalk_mark" | "chalk_dissolve" | "lamp_pop" | "last_lamp" | "cave_arm"
+  // wave 2. ink_ring: broadcast, pos=ring centre, text="write"|"close"|"burn" (scratch / snap / hiss). shutter: broadcast, pos=Tessellate, text="unfold"|"open"|"snap" (wakes / fan opens for Shutter / clap).
+  | "ink_ring" | "shutter"
   // haunt (dead-miner role): PRIVATE to the one living player a dead or downed teammate reached. haunt_flicker: no pos. haunt_knock: pos = a faint knock a few metres off, no ids.
   | "haunt_flicker" | "haunt_knock";
 
@@ -102,7 +104,7 @@ export type ClientMsg =
   | { t: "buy_upgrade"; id: string }                 // server-validated purchase (hub phase)
   | { t: "set_character"; character: CharacterConfig }
   | { t: "journal_sync"; journal: JournalData }       // account players: client-side journal progress (logs, c_* achievements) to persist
-  | { t: "input"; seq: number; dt: number; move: [number, number]; yaw: number; pitch: number; headlamp: boolean; crouch: boolean; sprint: boolean }
+  | { t: "input"; seq: number; dt: number; move: [number, number]; yaw: number; pitch: number; headlamp: boolean; crouch: boolean; sprint: boolean; /** light model v1: lamp on LOW (short sight, quiet) */ lampLow?: boolean }
   | { t: "action"; kind: ActionKind; slot: number; dir: [number, number, number]; targetId?: string }
   | { t: "hotbar"; slot: number }
   /** Per-player settings the server must know (rate limited ~2/s). scare: 0 full, 1 soft, 2 off. */
@@ -163,6 +165,8 @@ export type ServerMsg =
         blurMs?: number; // rx_pills blur
         noise?: number; // 0..1 how loud you currently are (HUD ear meter)
         lamp?: number; // 0..1 headlamp battery
+        /** 0..1 how far something is eating your light (Lamp Eater); omitted when 0 */ lampDim?: number;
+        /** 1 = your lamp is snuffed out right now (forced off client-side); omitted otherwise */ lampOut?: 1;
         /** SOUL B4: owner-only edge indicator (omitted when steady; never sent in players[]). */
         edge?: "steady" | "edge";
       };
@@ -172,7 +176,8 @@ export type ServerMsg =
         /** dead-miner view ONLY: this is another player's private hallucination, sent to a dead/downed spectator and marked unreal. Never set for a living viewer. */ unreal?: true;
         /** mutation bitmask (bit = shared/evolution mutation idx, idx <= 30); omitted when 0 */ mu?: number;
         /** 1 elite, 2 apex; omitted when 0 */ el?: 1 | 2;
-        /** ms of tell / windup remaining (0..2000, quantised to 50); omitted when 0; only inside the 48 m interest radius */ tl?: number }>;
+        /** ms of tell / windup remaining (0..2000, quantised to 50); omitted when 0; only inside the 48 m interest radius */ tl?: number;
+        /** Scrivener only: its ink rings, flat groups of RG_STRIDE numbers [x, z, radius, msToClose (0 = closed slow ground)] (shared/wave2.ts) */ rg?: number[] }>;
       /** Full item list when `itemsFull`; otherwise empty and the delta below applies (wsClient rebuilds the full list). */
       items: ItemView[];
       /** private per-viewer feature overrides (never broadcast) */

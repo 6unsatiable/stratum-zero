@@ -1,4 +1,5 @@
 import type { GameRoom } from "../rooms/GameRoom";
+import { lampNoticeMult } from "@stratum/shared";
 import type { LightZone, NoiseEvent, Player } from "../rooms/state";
 
 /** Unit forward vector (x,z) of where a player is looking (yaw 0 -> -Z). */
@@ -33,7 +34,7 @@ export function litBy(room: GameRoom, x: number, z: number, extra = 0): LightZon
 export function senseRange(base: number, p: Player): number {
   let r = base;
   if (p.crouch) r *= 0.55;
-  if (!p.headlamp) r *= 0.7;
+  if (!p.headlamp) r *= 0.7; else r *= lampNoticeMult(p);
   if (p.inSmoke) r *= 0.3; // smoke flare: monsters lose track
   return r;
 }

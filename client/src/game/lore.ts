@@ -113,6 +113,52 @@ export const BEASTS: BeastEntry[] = [
     hint: "The Foreman cannot be killed. Run for the lift.", danger: 5,
     tell: "An amber searchlight where a face should be, and a chain dragging on stone. The ground shakes.",
   },
+  {
+    id: "tessellate", name: "Tessellate", alias: "The Wall Panel", reality: "Shared",
+    motif: "A ring of overlapping sheet-metal plates around a small dark core. No head, no front. It looks the same from every side.",
+    lore: [
+      "Patterned tin, nailed up to cover a crack. It was there on the left wall at the start of the shift. It was on the right wall at the end.",
+      "It does not run at you. It copies you. Step left and it steps with you, back off and it keeps pace, as if you were walking towards your own reflection.",
+      "It only has one reflection to give. That has to mean something. I have written it down in case it does.",
+    ],
+    counter: ["Walk at it. It backs away from anyone who advances, so push it into a wall or a corner and break the rhythm.", "It can only mirror one miner. Let a teammate come at it from the side.", "Plates clattering open means a 1.2 second wind-up. Step out of the arc in front of it. Blunt tools shatter it, piercing ones barely mark it."],
+    hint: "A wall panel that follows your steps? Do not back away from it. Walk at it.", danger: 3,
+    tell: "Plates clatter open and the pattern rotates, with a ring of sheet metal, just before it snaps shut.",
+  },
+  {
+    id: "scrivener", name: "Scrivener", alias: "The Ledger", reality: "Shared",
+    motif: "A stooped bundle of rolled survey maps and shift ledgers, one very long arm ending in a nib, a paper cone for a head bent over the page.",
+    lore: [
+      "Every shift logged in its own hand. It never learned that the shifts ended.",
+      "It keeps its distance and writes. A fast scratch, then ink racing across the floor, round and round you, until the line meets itself.",
+      "Where a ring has closed the floor stays wrong. Heavy. The longer it writes, the less of the room is yours.",
+    ],
+    counter: ["It never chases. Step out of the ink ring before it closes: the lines visibly converge for 2 seconds.", "A flare, or a headlamp held on the script, burns it away.", "Kill it and every ring it wrote is erased. Fire works fast, blunt tools slowly."],
+    hint: "A pen scratching and ink racing across the floor? Step out of the circle.", danger: 3,
+    tell: "A fast pen scratch and ink lines racing along the floor towards you.",
+  },
+  {
+    id: "lamp_eater", name: "Lamp Eater", alias: "The Wick", reality: "Shared",
+    motif: "Squat and round-backed, with a swollen throat that holds every light it has swallowed. The throat is the only lit thing on it. It dims when it is hungry.",
+    lore: [
+      "It keeps to the unlit drifts and follows the smell of carbide. Your lamp dims a few seconds before you see it.",
+      "It will not step into a bright beam or a flare's circle. Nobody knows why, and nobody who has tried to ask has stayed to hear.",
+    ],
+    counter: ["Keep your lamp bright and pointed at it. It backs away, slowly.", "A flare makes a safe circle. A teammate's light covers you too.", "Pierce weapons find the throat fast. Fire does very little."],
+    hint: "Your lamp is dimming. Something is feeding on the light. Turn the lamp up and face it.", danger: 3,
+    tell: "Lamps near it dim, then gutter for a second and a half. A wet inhale. Then the lamp goes out for four seconds.",
+  },
+  {
+    id: "hollow_miner", name: "Hollow Miner", alias: "The Headcount", reality: "Shared (disguised)",
+    motif: "It wears a squad-mate's face and walks with the squad. The head never turns. The feet make no sound. Underneath it is a plain, rigid, upright figure.",
+    lore: [
+      "It is always in the count. It is never on the squad cards.",
+      "When it stops pretending, the face goes slack for a second, and then it swings once. It leaves afterwards and comes back wearing someone else.",
+    ],
+    counter: ["Roll Call exposes it.", "Watch the head and listen for footsteps. A real miner turns to look at things.", "Strike first if you are sure. There is no friendly fire, so a wrong guess never hurts a real teammate."],
+    hint: "Someone beside you makes no sound when they walk. Count heads.", danger: 3,
+    tell: "No footsteps, a head that never turns, missing from the squad cards. Roll Call counts it.",
+  },
 ];
 
 export const BEAST_BY_ID = new Map(BEASTS.map((b) => [b.id, b]));
@@ -204,4 +250,5 @@ export const SUBTITLE_FX: Record<string, string> = {
   heard: "sharp knock in the shaft", blackout: "breaker clicks out", chalk_note: "chalk scraping", shock_tick: "lamp sputters",
   den_tell: "scraping behind the frame", den_open: "a latch snaps open", drop: "gear hits stone", radio: "radio crackles",
   haunt_flicker: "your lamp stutters", haunt_knock: "a faint knock", chalk_mark: "chalk scraping", chalk_dissolve: "chalk crumbles away", lamp_pop: "a lamp pops behind you", last_lamp: "the lamps go out", cave_arm: "grit trickles overhead",
+  ink_ring: "a pen scratching on stone", shutter: "sheet metal ringing",
 };
