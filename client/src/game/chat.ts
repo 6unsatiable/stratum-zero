@@ -1,4 +1,4 @@
-import { QUICK_CHAT } from "@stratum/shared";
+import { QUICK_CHAT, SALUTE_PRESET } from "@stratum/shared";
 
 /**
  * Quick-chat adapter. The wheel UI talks only to this module; `transport` is wired to the real server chat
@@ -6,8 +6,8 @@ import { QUICK_CHAT } from "@stratum/shared";
  * also fire the existing "ping" action so teammates get a world marker. Without a transport (not connected) lines are echoed locally.
  */
 export interface Phrase { id: string; text: string; /** index into the shared QUICK_CHAT list = wire preset */ preset: number; /** also drop a world ping where the player is looking */ ping: boolean }
-const WHEEL: Array<[string, boolean]> = [["see", true], ["check", true], ["elevator", true], ["danger", true], ["help", false], ["follow", false], ["wait", false], ["clear", false]];
-export const PHRASES: Phrase[] = WHEEL.map(([id, ping], i) => ({ id, text: QUICK_CHAT[i]!, preset: i, ping }));
+const WHEEL: Array<[string, boolean, number]> = [["see", true, 0], ["check", true, 1], ["elevator", true, 2], ["danger", true, 3], ["help", false, 4], ["follow", false, 5], ["wait", false, 6], ["clear", false, 7], ["salute", false, SALUTE_PRESET]];
+export const PHRASES: Phrase[] = WHEEL.map(([id, ping, preset]) => ({ id, text: QUICK_CHAT[preset]!, preset, ping }));
 export const PHRASE_BY_ID = new Map(PHRASES.map((p) => [p.id, p]));
 
 export interface ChatLine { who: string; text: string; self: boolean; at: number }

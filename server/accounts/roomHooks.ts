@@ -100,7 +100,8 @@ export function checkpointOne(room: GameRoom, p: Player): void {
 }
 
 /** Run over: credit cash + persist the career server-side and clear run saves. Returns achievement ids newly unlocked on the account. */
-export function settleRun(_room: GameRoom, p: Player, earned: number, stats: RunStats): string[] {
+export function settleRun(room: GameRoom, p: Player, earned: number, stats: RunStats): string[] {
+  if (room.mode === "daily" && room.dailyId && !room.weekly) accounts().recordDaily(p, room.dailyId, room.floor);
   return accounts().settle(p, earned, stats);
 }
 
