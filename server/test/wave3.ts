@@ -90,6 +90,13 @@ console.log("The Weight");
   b.x = a.x; run(w, WEIGHT.liftMs + 200);
   check(w.pinning === "", "a teammate lifts it off");
 }
+for (const scare of [1, 2] as const) {
+  const { room, ps, at, run } = setup(1); const [a] = ps as [Player];
+  a.scarePref = scare;
+  const w = new Weight("w"); [w.x, w.z] = at; room.enemies.enemies.push(w);
+  run(w, 3000);
+  const hp = a.hp; run(w, 6500); check(w.pinning === a.id && a.hp === hp, `Scares ${scare}: breath holds as long as on Full`);
+}
 console.log("Shadowcaster");
 {
   const { room, ps, at, run } = setup(1); const [a] = ps as [Player];

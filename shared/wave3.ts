@@ -26,7 +26,7 @@ export const TICK_HEAP = {
 export const WEIGHT = {
   /** dust and creak before it drops (>= 2 s), drop time, and how close under it you must be */
   triggerM: 3.2, tellMs: 2200, dropMs: 350, pinReach: 1.6,
-  /** pin: breath drains, then damage; a teammate within reach lifts it (two lift faster); soft scares halve the breath */
+  /** pin: breath drains, then damage; a teammate within reach lifts it (two lift faster) */
   breathMs: 8000, liftMs: 3000, liftMsTwo: 1500, liftReach: 2.2, maxPinMs: 26_000,
   rollMs: 900, exposedMs: 8000,
 } as const;
