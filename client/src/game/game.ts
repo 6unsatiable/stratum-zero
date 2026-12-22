@@ -1991,6 +1991,16 @@ export class Game {
     return [(v.x * 0.5 + 0.5) * W, (-v.y * 0.5 + 0.5) * H, v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1, v.z];
   }
 
+  /** `project`, or a point on the left/right screen edge facing the target when it is out of view. Always drawable. */
+  private projectOrEdge(p: Vec3): [number, number, boolean] {
+    const [x, y, on] = this.project(p);
+    const W = this.renderer.width, H = this.renderer.height;
+    if (on && x >= 60 && x <= W - 60) return [x, clamp(y, H * 0.22, H * 0.7), true];
+    const off = Math.atan2(-(p[0] - this.camera.position.x), -(p[2] - this.camera.position.z)) - this.yaw;
+    const left = Math.atan2(Math.sin(off), Math.cos(off)) > 0; // positive yaw turns left
+    return [left ? 70 : W - 70, H * 0.46, true];
+  }
+
   /** "It is locked" notes have nothing to press; they step aside while a monster is on top of you, so the fight is not read through a text box. */
   private fightPrompt(prompt: string, snap: Snap): string {
     if (!this.pred || !/LOCKED|^Elevator dead|fuses? missing/.test(prompt)) return prompt;
@@ -2045,8 +2055,17 @@ export class Game {
     }
     const markers: MarkerView[] = [];
     for (const p of this.pings) {
-      const [x, y, on] = this.project(p.pos);
+      // a squad ping behind you points from the screen edge instead of vanishing
+      const [x, y, on] = p.kind === "ping" ? this.projectOrEdge(p.pos) : this.project(p.pos);
       markers.push({ id: p.id, label: p.label, x: clamp(x, 20, this.renderer.width - 20), y: clamp(y, 20, this.renderer.height - 20), onScreen: on, kind: p.kind, tone: p.tone });
+    }
+    // a downed squadmate is never just a line of text: mark where they are (edge arrow when off screen) with time and distance
+    if (state === "alive" && this.pred) for (const q of snap.players) {
+      if (q.id === this.selfId || q.state !== "down" || tags.some((t) => t.id === q.id)) continue;
+      const r = roster.find((e) => e.id === q.id); if (!r) continue;
+      const [x, y] = this.projectOrEdge([q.pos[0], 1, q.pos[2]]);
+      const secs = Math.ceil((r.bleedMs ?? 0) / 1000), m = Math.round(Math.hypot(q.pos[0] - this.pred.x, q.pos[2] - this.pred.z));
+      markers.push({ id: `down:${q.id}`, label: `${r.name} DOWN ${secs}s · ${m} m`, x, y, onScreen: true, kind: "ping", tone: "danger" });
     }
     const dot = snap.hudOverride?.fakeTeammateDot;
     if (dot && Math.sin(nowMs / 90) > -0.6) { // the tell: a real teammate's marker never stutters

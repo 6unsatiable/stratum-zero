@@ -322,6 +322,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - On phones in landscape, your hands no longer float as pale blobs.
 
+## [0.13.55] - 2026-12-21
+
+### Added
+- A screen pointer to downed teammates and off-screen pings, TAP: GUIDE on phones, touch wording on the card draft and a labelled lamp bar.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
