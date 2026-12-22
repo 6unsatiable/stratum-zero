@@ -278,6 +278,19 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - Monsters no longer get stuck on tables, carts or vaults.
 
+## [0.13.48] - 2026-12-21
+
+### Fixed
+- Cracked ceilings and the altar statue sit properly in the dark.
+
+## [0.13.49] - 2026-12-21
+
+### Changed
+- Weapons feel heavier and distinct, with their own recoil, camera kick, reload and swing motions.
+
+### Fixed
+- Swings and shots are no longer dropped by the server.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
