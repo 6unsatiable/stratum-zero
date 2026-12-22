@@ -32,6 +32,9 @@ export interface LightSource {
   /** returns multiplier 0..1.2 for time t (seconds) */
   flicker?: (t: number) => number;
 }
+/** how far (m) rough rock sinks behind the collision plane */
+const WALL_RELIEF = 0.1;
+
 export interface MirrorPlane {
   kind: "water" | "elevator";
   point: Vec3; normal: Vec3;
@@ -368,7 +371,8 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
       const useB = r() < accentThreshold && cellAt(cx, cy) !== Cell.Spawn && cellAt(cx, cy) !== Cell.Exit;
       const key: MatKey = useB ? "wallB" : "wallA";
       // natural rock is broken and deep; built surfaces (planks, concrete, steel, blockwork) stay flat
-      const amp = key === "wallA" ? (biome === "sub_basalt" ? 0 : 0.34) : biome === "seepage" ? 0.24 : 0;
+      // kept shallow: chalk, ore and art are mounted on the flat collision plane, so deeper relief leaves them hanging in mid-air
+      const amp = key === "wallA" ? (biome === "sub_basalt" ? 0 : WALL_RELIEF) : biome === "seepage" ? WALL_RELIEF : 0;
       let o: Vec3, u: Vec3;
       const v: Vec3 = [0, H, 0];
       if (s === 0) { o = [x0, 0, z0]; u = [C, 0, 0]; }
@@ -801,15 +805,23 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
       const along = f.side < 2;
       for (const y of [0.3, 3.08]) addBoxAt("dark", fpos(0.5, y), along ? [3.5, 0.12, 0.12] : [0.12, 0.12, 3.5], [0, 0, 0], { shadow: false });
       for (const t of [0.07, 0.93]) addBoxAt("dark", fpos(t, 1.7), along ? [0.12, 2.9, 0.12] : [0.12, 2.9, 0.12], [0, 0, 0], { shadow: false });
-      // dark backing recess so it reads as a deep mirror
-      const dummyU = u;
+      // the rock face was left out for the glass, so close the hole: a surround out to the cell edges and a dark box
+      // behind it, inside the solid cell, deep enough to hold the reflections (without it you look out of the world)
+      const slab = (t: number, depth: number, y: number, wide: number, tall: number, thick: number) =>
+        addBoxAt("dark", [o[0] + u[0] * t - nn[0] * depth, y, o[2] + u[2] * t - nn[2] * depth], along ? [wide, tall, thick] : [thick, tall, wide], [0, 0, 0], { shadow: false });
+      const D = C - 0.1;
+      for (const t of [0.04, 0.96]) slab(t, 0.06, H / 2, 0.08 * C, H, 0.12); // jambs
+      slab(0.5, 0.06, 0.175, C, 0.35, 0.12); // sill
+      slab(0.5, 0.06, (3.05 + H) / 2, C, H - 3.05, 0.12); // head
+      slab(0.5, D, H / 2, C, H, 0.1); // back
+      for (const t of [0, 1]) slab(t, D / 2, H / 2, 0.08, H, D);
+      for (const y of [-0.05, H + 0.05]) addBoxAt("dark", [o[0] + u[0] * 0.5 - nn[0] * D / 2, y, o[2] + u[2] * 0.5 - nn[2] * D / 2], along ? [C, 0.1, D] : [D, 0.1, C], [0, 0, 0], { shadow: false });
       mirrors.push({
         kind: "elevator",
         point: [o[0] + u[0] * 0.5 - nn[0] * 0.01 + 0, 0, o[2] + u[2] * 0.5 - nn[2] * 0.01],
         normal: [nn[0], 0, nn[2]],
         region: { minX: exitRoom.x * C - 0.5, maxX: (exitRoom.x + exitRoom.w) * C + 0.5, minZ: exitRoom.y * C - 0.5, maxZ: (exitRoom.y + exitRoom.h) * C + 0.5 },
       });
-      void dummyU;
     }
   }
   // water mirror plane

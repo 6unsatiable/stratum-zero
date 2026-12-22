@@ -7,6 +7,7 @@ import { type OnceId, SLEDGE_CHARGE, setSiteCollider, encodePingHint, type PingK
 import { showBeam } from "../ui/beamOverlay";
 import { TwoRoomsVisual } from "../world/twoRoomsVisual";
 import { track, setErrorContext, deathCauseTag } from "../ops/telemetry";
+import { noteRun } from "../ops/visit";
 import { PointerLock } from "../engine/pointerLock";
 import * as THREE from "three";
 import "../fx/hands";
@@ -557,6 +558,7 @@ export class Game {
       dissolve: (pos: Vec3, kind: "graphite" | "chalk" | "spark", n: number) => this.entities.dissolve(pos, kind, n),
       dist: (p: Vec3 | undefined) => this.dist2Self(p),
       calm: () => prefs.data.reducedFlicker,
+      hint: (id: string, text: string) => { this.shell.hints.trigger(id, text); },
     };
   }
 
@@ -893,6 +895,7 @@ export class Game {
     const first = this.mode !== "run"; const prevFloor = this.floor;
     if (first) {
       this.cashApplied = false;
+      noteRun(m.seed);
       this.enterRunView();
       this.rebuildView();
       this.exhausted = false;

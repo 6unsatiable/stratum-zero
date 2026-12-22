@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.13.67] - 2026-12-22
+
+### Added
+- **Your killer has your loot:** the monster that got you now carries off half of what you really lost (after wipe salvage, and only what no teammate got out), up to $1000. Kill it to get that back with the bounty. The death card and lobby say who has it and where.
+
 ## [0.13.62] - 2026-12-22
 
 ### Changed
@@ -404,6 +409,19 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
 ### Fixed
 - The first-shift lamp scare stops during pauses, votes and floor changes, and a returning grudge no longer appears on boss floors.
+
+## [0.13.68] - 2026-12-21
+
+### Fixed
+- Ore rendering, the lift mirror hole, teammate pickaxe grip, wrapping objective text and the pack chip on phones; wall relief is shallower.
+
+### Changed
+- The Scanner ping is labelled, with a one-time tip.
+
+## [0.13.69] - 2026-12-21
+
+### Added
+- Return-visit counts in the run stats, with no player id.
 
 ## [0.12.34] - 2026-12-21
 

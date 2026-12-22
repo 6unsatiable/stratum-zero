@@ -16,7 +16,7 @@ initRunStats(file);
 
 const sock = () => ({ readyState: 1, OPEN: 1, bufferedAmount: 0, send() {}, close() {} }) as never;
 let n = 0;
-function room(players: { device?: "phone" | "desktop"; auto?: boolean }[], start = true) {
+function room(players: { device?: "phone" | "desktop"; auto?: boolean; visit?: { back: boolean; ranToday: boolean; runs: number }; via?: "invite" }[], start = true) {
   const r = new GameRoom(`ST${++n}`);
   r.dispose(); // no tick loop: the test drives it
   const ps = players.map((o, i) => r.join(sock(), { roomCode: r.code, name: `Secretname${i}`, character: {} as never, ...o })!);
@@ -47,6 +47,13 @@ function room(players: { device?: "phone" | "desktop"; auto?: boolean }[], start
   three.r.handleLeave(three.ps[0]!, three.ps[0]!.ws!);
   assert.deepEqual(runRows().slice(3).map((x) => x.end), ["lost", "extract", "lobby"]);
 }
+// coming back: the second run of a visit is numbered, not counted as another person, and the link counts once
+{
+  const before = runRows().length;
+  const { r, ps: [a] } = room([{ visit: { back: true, ranToday: false, runs: 0 }, via: "invite" }]);
+  r.testEnd("extract"); r.handleMessage(a!, { t: "return_hub" } as never); r.tick += 1000; r.handleMessage(a!, { t: "start", mode: "daily" } as never); r.testEnd("wipe");
+  assert.deepEqual(runRows().slice(before).map((x) => [x.nth, x.firstToday, x.back, x.via, x.mode]), [[1, true, true, "invite", "normal"], [2, false, true, undefined, "daily"]]);
+}
 // automated browsers: neither their rows nor the rest of their squad's run
 {
   const before = runRows().length;
@@ -70,6 +77,7 @@ const get = (url: string, key?: string) => {
 assert.equal(get("/api/stats/data").code, 401);
 assert.equal(get("/api/stats/data", "wrong").code, 401);
 assert.match(get("/api/stats/data?days=1", "k").body, /What put people down[\s\S]*gas/);
+assert.match(get("/api/stats/data", "k").body, /earlier day<\/td><td>1 \(100%\)[\s\S]*Runs per visit<\/td><td>2\.0[\s\S]*invite link<\/td><td>1</);
 assert.doesNotMatch(get("/api/stats").body, /gas/);
 console.log("runStats ok");
 process.exit(0);

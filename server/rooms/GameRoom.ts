@@ -72,7 +72,7 @@ const ITEM_VIEW_RANGE = 40;
 /** Benchmark/escape hatch: STRATUM_FULL_ITEMS=1 sends the whole item list every snapshot (the pre-delta behaviour). */
 const FULL_ITEMS = process.env.STRATUM_FULL_ITEMS === "1";
 
-export interface JoinRequest { roomCode: string; name: string; character: Player["character"]; token?: string; sessionToken?: string; newbie?: boolean; scare?: 0 | 1 | 2; device?: "phone" | "desktop"; auto?: boolean }
+export interface JoinRequest { roomCode: string; name: string; character: Player["character"]; token?: string; sessionToken?: string; newbie?: boolean; scare?: 0 | 1 | 2; device?: "phone" | "desktop"; auto?: boolean; visit?: { back: boolean; ranToday: boolean; runs: number }; via?: "invite" | "daily" }
 
 /**
  * Authoritative game room. Public fields are intentionally accessible: systems (combat, loot, enemyAI and future
@@ -256,7 +256,7 @@ export class GameRoom {
     const bound = bindJoin(this, p, req.sessionToken);
     if (!bound.ok) { this.reject(ws, bound.reason); return null; }
     this.players.set(p.id, p);
-    runStats.joined(p, req.device, req.auto);
+    runStats.joined(p, req);
     if (!this.hostId || !this.players.has(this.hostId)) this.hostId = p.id;
     this.send(p, { t: "joined", id: p.id, token: p.token, roomCode: this.code, hostId: this.hostId });
     sendProfile(this, p);
@@ -459,7 +459,7 @@ export class GameRoom {
     this.split.resetRun();
     try { this.startFloor(); }
     catch (err) { this.phase = "hub"; this.items.clear(); this.enemies.clear(); this.broadcastLobby(); throw err; } // a failed floor build leaves the lobby usable (the ws handler tells the host), not a half-started run that fails every tick
-    runStats.started(this.players.values(), this.mode, this.floor, resume);
+    runStats.started(this.players.values(), this.mode, this.floor, resume, this.weekly);
     this.broadcastLobby();
   }
 
@@ -823,6 +823,13 @@ export class GameRoom {
         for (const it of this.items.values()) if (it.kind === "crate" && !it.echoOf && it.ownerHint === p.name) carried += it.value ?? 0;
       }
       const salvaged = reason === "wipe" ? Math.floor(carried * WIPE_SALVAGE) : 0;
+      // the returning killer gets a cut of what is really gone: never the salvage, never what came home
+      let lost = carried - salvaged;
+      if (reason === "extract") {
+        lost = 0;
+        for (const it of this.items.values()) if (it.kind === "crate" && !it.echoOf && it.ownerHint === p.name) lost += it.value ?? 0;
+      }
+      this.grudge?.takeLoot(p, lost);
       const base = reason === "extract" ? extractPayout(p, mult) : p.banked;
       const scored = Math.round(base * scoreMult); // mutator score multiplier (1 without mutators); xp gets the same factor in accounts/progression
       const earned = reason === "extract" ? scored : base; // a wipe only pays what was already banked, the multiplier is leaderboard-only there
@@ -962,7 +969,7 @@ export class GameRoom {
     this.grudge?.noteDeath(p);
     accounts().recordEcho(p, {
       id: randomUUID(), name: p.name, floor: this.floor, cause,
-      ts: Date.now(), ...(topItem ? { topItem } : {}), value: val,
+      ts: Date.now(), ...(topItem ? { topItem } : {}), value: this.grudge?.holdsLootOf(p) ? 0 : val, // the killer has it: no echo crate too
     });
     dropCrate(this, p);
     checkpointOne(this, p); // saved at once: a restart before the next floor must not hand the dropped pack back
