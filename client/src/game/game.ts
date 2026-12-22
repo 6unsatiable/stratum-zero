@@ -1,6 +1,10 @@
 import type { Emitter } from "../audio/worldSfx";
 import { FEEL, NAIL_JAM, NailHeat, repeatsWhileHeld, useCooldownMs } from "./weaponFeel";
 import { addSurveyPage } from "./surveyLog";
+import { tagsHeld, takeTag } from "./story";
+import { showEnding } from "../ui/ending";
+import { buildMusterRoom, disposeRoom } from "../world/musterBoard";
+import { BOTTOM_CALLS, STORY_OPENING } from "@stratum/shared";
 import { privateVoiceReaction } from "../ui/twoRoomsNote";
 import { pickAimed, assistYaw, ASSIST_CONE, ASSIST_RANGE } from "./aim";
 import { SLEDGE_CHARGE, setSiteCollider, encodePingHint, type PingKind } from "@stratum/shared";
@@ -38,7 +42,8 @@ import { EventRoomVisual, type EventSite } from "../world/eventRoomVisual";
 import { openingBeatElement } from "../ui/openingBeat";
 import { WsClient, clearSession, loadSession, type NetStatus } from "../net/wsClient";
 import { Hud, biomeName, subtitleFor, type RosterEntry, type HudState, type MarkerView, type TagView, type TargetView } from "../ui/hud";
-import { Lobby, type RoomView } from "../ui/lobby";
+import { Lobby, rememberCrew, type RoomView } from "../ui/lobby";
+import { showDailyInvite } from "../ui/dailyInvite";
 import { CardDraft } from "../ui/cards";
 import { TradePanel } from "../ui/tradePanel";
 import { InventoryPanel } from "../ui/inventoryPanel";
@@ -432,14 +437,27 @@ export class Game {
     }
     // invite link: ?join=CODE joins that room (after the sign-in / guest choice)
     const invite = this.social.consumeDeepLink();
+    const daily = this.social.consumeDailyLink();
+    if (daily && !invite) showDailyInvite(daily, () => this.playDaily());
     // Friction budget: a friend on a link goes straight in as a guest (no sign-in gate); they can sign in from the lobby or the recap.
-    if (invite) { this.inviteArrived = true; this.lobby.setInvite(invite); if (!account.loggedIn && !this.authDecided) { this.authDecided = true; this.applyProfile(null); } this.startRoom(invite, false); }
+    if (invite) { this.inviteArrived = true; this.expectCrew = true; this.lobby.setInvite(invite); if (!account.loggedIn && !this.authDecided) { this.authDecided = true; this.applyProfile(null); } this.startRoom(invite, false); }
+  }
+
+  /** One tap from a "beat my floor" link into today's mine, guests included. */
+  private forceDaily = false;
+  private playDaily() {
+    if (this.joining || this.roomCode) return;
+    if (!account.loggedIn && !this.authDecided) { this.authDecided = true; this.applyProfile(null); }
+    this.forceDaily = true; this.audio.attachUnlock(); this.shell.title.hide(); this.lobby.show(); this.startRoom(randCode(6, "S"), true);
   }
 
   /** Account gate for the Play flow: shown once (login / create / key / guest). Resolves immediately when already decided. */
   private authDecided = false;
   /** Opened from a ?join= link: the first `joined` reports link-to-lobby time (budget: under 10 s). */
   private inviteArrived = false;
+  /** host tapped "Same crew again": start as soon as everyone else is ready */
+  private crewGo = false;
+  private expectCrew = false;
   private ensureAuth(): Promise<void> {
     if (this.authDecided || account.loggedIn) { this.authDecided = true; return Promise.resolve(); }
     return this.auth.show().then((o) => { this.authDecided = true; this.applyAuth(o); });
@@ -495,6 +513,11 @@ export class Game {
     this.runEnd.onLobby = (again) => {
       this.net.send({ t: "return_hub" }); this.runEnd.hide(); this.clearRun(); this.enterHubView(); this.lobby.setRoom(this.roomView()); this.shell.resetRun(); this.celebrateRewards();
       if (again && this.lobbyPlayers.length <= 1 && this.hostId === this.selfId) this.autoStart = true; // solo: one tap to the next descent
+    };
+    this.runEnd.onSameCrew = () => {
+      const host = this.hostId === this.selfId;
+      this.runEnd.onLobby(false);
+      if (host) this.crewGo = true; else this.net.setReady(true);
     };
     document.body.append(this.beat.el);
     this.runEnd.onLeave = () => { this.leaveRoom(); };
@@ -653,7 +676,7 @@ export class Game {
 
   private toHubOffline(err: string) {
     this.endDeathBeat(); this.heldMsgs = null;
-    this.selfId = ""; this.roomCode = ""; this.hostId = ""; this.lobbyPlayers = []; this.lobbyMutators = undefined; this.lobbyPhase = "hub"; this.autoStart = false; this.autoResume = false; this.joining = false;
+    this.selfId = ""; this.roomCode = ""; this.hostId = ""; this.crewGo = false; this.forceDaily = false; this.lobbyPlayers = []; this.lobbyMutators = undefined; this.lobbyPhase = "hub"; this.autoStart = false; this.autoResume = false; this.joining = false;
     this.syncVoice();
     this.social.reset(); this.runEnd.hide(); this.pause.show(false); this.dropRoomPause(); this.elevator.update(null); this.leaveWarn.set(null, ""); this.hud.show(false); this.input.exitPointerLock();
     this.shell.tutorial.stop(); this.shell.resetRun(); this.shell.endScreen.hide(); this.shell.confirm.dismiss(); this.deathCard = false;
@@ -750,6 +773,7 @@ export class Game {
         this.boot.classList.add("hidden"); this.lobby.setBusy(null); this.tracker.setSelf(m.id);
         if (this.inviteArrived) { this.inviteArrived = false; const ms = Math.round(performance.now()); (window as unknown as { __linkToLobbyMs?: number }).__linkToLobbyMs = ms; track("link_to_lobby", { ms }); }
         this.shell.screens.setProgress(0.55);
+        if (this.expectCrew) { this.expectCrew = false; if (m.hostId === m.id) setTimeout(() => { if (this.lobbyPlayers.length === 1) this.lobby.setError("Nobody else is in this room yet. Tap Invite Friends, or go down on your own."); }, 1200); }
         if (!this.autoStart && this.shell.screens.isActive) setTimeout(() => void this.shell.screens.reveal(420), Math.max(250, 700 - this.shell.screens.coveredFor));
         break;
       case "profile": this.applyProfile(m); break;
@@ -869,13 +893,18 @@ export class Game {
     if (me) this.myCfg = me.character;
     const cfgs = new Map<string, CharacterConfig>(m.players.map((p) => [p.id, p.character]));
     this.entities.setPlayerConfigs(cfgs);
+    if (m.players.length > 1) rememberCrew(this.roomCode);
+    if (this.crewGo && m.phase === "hub" && m.hostId === this.selfId && m.players.every((p) => p.id === m.hostId || !p.connected || p.ready)) {
+      this.crewGo = false; this.net.startRun({ mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators(), darkRun: selectedDarkRun(), startFloor: selectedStartFloor() });
+    }
+    if (m.phase === "run") this.crewGo = false;
     if (m.phase === "hub") {
       if (this.mode === "run") { this.runEnd.hide(); this.clearRun(); this.elevator.update(null); this.enterHubView(); }
       this.lobby.setRoom(this.roomView()); // (while reading the run summary we stay on it until the player chooses)
       if (this.autoStart && m.hostId === this.selfId) { this.autoStart = false; 
         // solo / training: honour the hub picker (mode, Dread tier, mutators); training and resume stay plain. The server re-validates tier + mutators against rank.
         const plain = this.forceTutorial || this.autoResume;
-        this.net.startRun(plain ? { mode: "normal", resume: this.autoResume } : { mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators(), darkRun: selectedDarkRun(), startFloor: selectedStartFloor() }); this.autoResume = false;
+        this.net.startRun(this.forceDaily ? { mode: "daily" } : plain ? { mode: "normal", resume: this.autoResume } : { mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators(), darkRun: selectedDarkRun(), startFloor: selectedStartFloor() }); this.autoResume = false; this.forceDaily = false;
       }
     } else if (m.phase === "ended" && this.mode === "hub") {
       this.net.send({ t: "return_hub" }); // we missed the run_end (reconnect); just go back to the lobby
@@ -887,6 +916,15 @@ export class Game {
     const ids = new Set(this.lobbyPlayers.map((p) => p.id));
     for (const [id, a] of [...this.avatars]) if (!ids.has(id)) { a.dispose(); this.avatars.delete(id); }
   }
+
+  private storyTimers: number[] = [];
+  private muster: ReturnType<typeof buildMusterRoom> = null;
+
+  /** A story line, once the floor card has left the screen; dropped if the floor or the run ends first. */
+  private tellStory(text: string, ms: number) {
+    this.storyTimers.push(window.setTimeout(() => { if (this.mode === "run") this.hud.notice(text, "info"); }, ms));
+  }
+  private dropStory() { for (const t of this.storyTimers) clearTimeout(t); this.storyTimers = []; }
 
   private onFloorInit(m: Extract<ServerMsg, { t: "floor_init" }>) {
     this.endRoomPause(); this.dropCharge();
@@ -907,6 +945,7 @@ export class Game {
     this.autoStart = false;
     if (this.fm && this.floorSeed === m.seed && this.floor === m.floor) { this.updateBlocking(); return; } // reconnect re-send
     this.tracker.onFloor(m.floor);
+    this.dropStory();
     setErrorContext(m.floor, "run");
     if (first) track("run_start", { floor: m.floor, party: this.lobbyPlayers.length || 1 });
     else if (m.floor > prevFloor) track("floor_reached", { floor: m.floor, party: this.lobbyPlayers.length || 1 });
@@ -931,6 +970,17 @@ export class Game {
     this.audio.setMusicState({ biome, theme: this.themeId as never, floor: m.floor, nextBiome: biomeForFloor(m.floor + 1), nextTheme: (m.final ? "" : themeFor(m.seed, m.floor + 1).id) as never });
     this.fm = buildFloorMesh(level, biome);
     this.scene.add(this.fm.group);
+    if (this.muster) disposeRoom(this.muster);
+    this.muster = null;
+    // past a floor = its lamp tag
+    const tag = !first && m.floor > prevFloor ? takeTag(prevFloor) : undefined;
+    if (tag) this.tellStory(`Lamp tag: ${tag.name}. ${tag.memory}`, 5200);
+    else if (first && m.floor === 1 && !tagsHeld().length) this.tellStory(STORY_OPENING, 6000);
+    if (m.final) {
+      this.muster = buildMusterRoom(level, tagsHeld());
+      if (this.muster) this.scene.add(this.muster);
+      BOTTOM_CALLS.forEach((line, i) => this.tellStory(line, 9000 + i * 9000));
+    }
     this.story = new FloorStory(planFloorStory(level, biome, this.themeId));
     this.fm.group.add(this.story.group);
     this.mountTwoRooms();
@@ -1292,13 +1342,19 @@ export class Game {
     // squad stands on the hub landing behind the summary
     this.lobby.setRoom(this.roomView());
     this.enterHubView(false); this.mode = "ended";
+    this.dropStory();
+    if (extracted) {
+      const tag = takeTag(m.floor);
+      if (this.floorFinal) { showEnding(tagsHeld()); this.audio.playLiftDescent(1); }
+      else if (tag) this.hud.notice(`Lamp tag: ${tag.name}. ${tag.memory}`, "good");
+    }
     this.audio.musicSting(extracted ? "extract" : "wipe"); // after the hub state reset so the sting owns the run-end moment
     const sm = this.tracker.summary(this.snap?.self.state ?? "alive", m.reason);
     if (extracted) { if (this.lobbyPlayers.length >= 3) journal.award("c_squad"); if (sm.collapsed) journal.award("c_late_exit"); }
     for (const id of m.achievements ?? []) journal.onServerMsg({ t: "achievement", id });
     for (const id of m.bestiary ?? []) journal.noteSeen(id, m.floor);
     this.shell.tutorial.stop(); this.shell.hints.clear(); this.shell.wheel.close(); this.shell.scoreboard.show(false); this.shell.spectBarHide();
-    this.runEnd.show({ kind: m.reason, floor: m.floor, earned: m.earned, banked: m.banked, carried: m.carried, salvaged: m.salvaged, stash: meta.data.cash, summary: sm, stats: m.stats, marks: (m.achievements ?? []).map((id) => SERVER_ACHS.find((a) => a.id === id)?.name ?? id), rewards: m.rewards, score: m.score, sightings: m.sightings, selfId: this.selfId, roomCode: this.roomCode }, true);
+    this.runEnd.show({ kind: m.reason, floor: m.floor, earned: m.earned, banked: m.banked, carried: m.carried, salvaged: m.salvaged, mode: m.mode, dailyId: m.dailyId, stash: meta.data.cash, summary: sm, stats: m.stats, marks: (m.achievements ?? []).map((id) => SERVER_ACHS.find((a) => a.id === id)?.name ?? id), rewards: m.rewards, score: m.score, sightings: m.sightings, selfId: this.selfId, roomCode: this.roomCode }, true);
     this.updateBlocking();
   }
 
