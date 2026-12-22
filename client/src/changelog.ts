@@ -382,6 +382,18 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.28",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Join Room is now the main button when you arrive by invite code."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [
