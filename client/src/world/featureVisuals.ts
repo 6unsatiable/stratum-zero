@@ -90,6 +90,15 @@ export class FeatureVisuals {
       g.fillStyle = gr; g.fillRect(0, 0, w, h);
     });
   }
+  private pingTex(): THREE.CanvasTexture {
+    return this.tex("ping", 64, 64, (g) => {
+      g.clearRect(0, 0, 64, 64);
+      g.strokeStyle = "#fff"; g.lineWidth = 4;
+      g.beginPath(); g.moveTo(32, 4); g.lineTo(48, 20); g.lineTo(32, 36); g.lineTo(16, 20); g.closePath(); g.stroke();
+      g.fillStyle = "#fff"; g.fillRect(29, 17, 6, 6);
+      g.font = "bold 18px monospace"; g.textAlign = "center"; g.fillText("SCAN", 32, 58);
+    });
+  }
   /** near-white wear (mottling, scratches, rust weeps) multiplied over flat-coloured props so none reads as a blank slab */
   private grimeTex(): THREE.CanvasTexture {
     return this.tex("grime", 64, 64, (g, w, h) => {
@@ -122,16 +131,6 @@ export class FeatureVisuals {
       for (let k = 0; k < 3; k++) fissure(40 + r() * 176, "#070605", 6);
       fissure(S / 2, "#0c0b09", 9); s = 517; fissure(S / 2, "#c9c2a8", 2);
       s = 517; fissure(S / 2 + 1, "#8d866f", 1);
-    });
-  }
-  private oreTex(tier: number): THREE.CanvasTexture {
-    return this.tex(`ore${tier}`, 32, 32, (g, w, h) => {
-      g.clearRect(0, 0, w, h);
-      let s = 40 + tier * 13; const r = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
-      g.fillStyle = "#2c2924";
-      g.beginPath(); g.moveTo(3, 8); g.lineTo(14, 1); g.lineTo(28, 6); g.lineTo(31, 19); g.lineTo(22, 30); g.lineTo(8, 28); g.lineTo(1, 17); g.closePath(); g.fill();
-      const tint = ["#d58a52", "#7fe0d4", "#ffd75a"][tier - 1]!;
-      for (let i = 0; i < 26; i++) { g.fillStyle = r() < 0.6 ? tint : "#fff4d0"; g.fillRect(4 + r() * 24, 4 + r() * 24, 2, 2 + (r() < 0.3 ? 1 : 0)); }
     });
   }
   private chalkTex(kind: "circle" | "scribble" | "ward"): THREE.CanvasTexture {
@@ -406,13 +405,24 @@ export class FeatureVisuals {
       }
       case "ore": {
         const tier = Math.max(1, Math.min(3, iv.state ?? 1));
-        const m = new THREE.Mesh(this.plane, this.lambert(`ore${tier}`, 0xffffff, { map: this.oreTex(tier), transparent: true, emissive: 0.35, side: THREE.DoubleSide }));
-        (m.material as THREE.MeshLambertMaterial).alphaTest = 0.4; m.scale.set(1.5, 1.5, 1); m.rotation.y = iv.face ?? 0; group.add(m);
-        const gl = this.billboard(this.basic(`oreglint${tier}`, { map: this.soft(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: ORE_TINT[tier - 1] }), 1.1);
-        gl.position.set(0, 0, 0.1); vis.billboards.push(gl); group.add(gl);
-        const sc = this.billboard(this.basic(`orescan${tier}`, { map: this.soft(), transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, color: ORE_TINT[tier - 1], opacity: 0.85 }), 1.2);
+        // a lump of dark rock set into the wall with a few studs of metal in it: it has depth from every angle
+        const seam = new THREE.Group(); seam.rotation.y = iv.face ?? 0;
+        const stone = this.lambert("orestone", 0x46392c, { emissive: 0.04 }), metal = this.lambert(`ore${tier}`, ORE_TINT[tier - 1]!, { emissive: 0.22 });
+        for (const [x, y, w, h, v] of [[0, 0, 0.5, 0.42, 1], [-0.3, -0.16, 0.34, 0.28, 2], [0.28, 0.2, 0.32, 0.3, 3], [0.2, -0.25, 0.26, 0.22, 0], [-0.22, 0.24, 0.22, 0.2, 2]] as const) {
+          const m = this.mesh(kit.rock(v), stone, w, h, 0.22); m.position.set(x, y, -0.05); m.rotation.z = x * 4 + y * 7; seam.add(m);
+        }
+        for (let k = 0; k < 9; k++) {
+          const a = k * 2.4 + tier, r = 0.07 + 0.04 * k, sz = 0.07 + (k % 3) * 0.03;
+          const m = this.mesh(kit.rock(k), metal, sz, sz * 1.4, sz); m.position.set(Math.cos(a) * r, Math.sin(a) * r * 0.75, 0.07); m.rotation.set(k, k * 2, a); seam.add(m);
+        }
+        group.add(seam);
+        const out = new THREE.Vector3(0, 0, 0.14).applyEuler(seam.rotation); // toward the tunnel, whichever wall this is
+        const gl = this.billboard(this.basic(`oreglint${tier}`, { map: this.soft(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: ORE_TINT[tier - 1] }), 0.55);
+        gl.position.copy(out); vis.billboards.push(gl); group.add(gl);
+        // the Scanner upgrade's ping, seen through rock: a thin hard-edged diamond, so it can't be read as a light leaking through
+        const sc = this.billboard(this.basic(`orescan${tier}`, { map: this.pingTex(), transparent: true, depthWrite: false, depthTest: false, color: ORE_TINT[tier - 1], opacity: 0.85 }), 0.6);
         sc.renderOrder = 999; sc.visible = false; sc.name = "scan"; vis.billboards.push(sc); group.add(sc);
-        vis.update = (t) => { (gl.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.35 * Math.sin(t * 2.2 + vis.seed); };
+        vis.update = (t) => { (gl.material as THREE.MeshBasicMaterial).opacity = 0.2 + 0.2 * Math.sin(t * 2.2 + vis.seed); };
         break;
       }
       case "key": {

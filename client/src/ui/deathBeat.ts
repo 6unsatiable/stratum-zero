@@ -1,3 +1,4 @@
+import type { Grudge } from "@stratum/shared";
 import { h } from "./dom";
 
 /** The beat between dying and the death card. Full: the killer lunges into the lamp, the lamp dies, sound cuts, black. Scares Soft/Off: a plain fade. */
@@ -17,7 +18,8 @@ export const beatBlack = (mode: BeatMode, t: number): number =>
   mode === "plain" ? Math.min(1, t / (BEAT_S.plain * 0.85)) : Math.min(1, Math.max(0, (t - LAMP_OUT_AT) / 0.3));
 
 /** The single next goal on the death card. `best` includes the run that just ended. */
-export function nextGoal(floor: number, best: number): string {
+export function nextGoal(floor: number, best: number, grudge?: Grudge): string {
+  if (grudge?.pack) return `${grudge.name} has your $${grudge.pack}. Take it back on floor ${grudge.floor} or deeper.`;
   const gap = best - floor;
   if (gap > 0) return `${gap} floor${gap === 1 ? "" : "s"} to your best (floor ${best})`;
   return `Floor ${Math.max(1, floor)} is your deepest. Reach floor ${Math.max(1, floor) + 1}.`;

@@ -1,5 +1,5 @@
 /** "The one that got you" (shared/grudge.ts): remember who took a miner, bring it back, pay the bounty. */
-import { CELL_SIZE, GRUDGE_DMG_MULT, GRUDGE_SETTLED_KEPT, grudgeBounty, grudgeHpMult, grudgeTitle, nextGrudge, setPieceForFloor } from "@stratum/shared";
+import { CELL_SIZE, GRUDGE_DMG_MULT, GRUDGE_SETTLED_KEPT, grudgeBounty, grudgeHpMult, grudgePack, grudgeTitle, nextGrudge, setPieceForFloor } from "@stratum/shared";
 import { accounts } from "../accounts/service";
 import type { GameRoom } from "../rooms/GameRoom";
 import type { Player } from "../rooms/state";
@@ -18,7 +18,12 @@ export class GrudgeSystem {
 
   constructor(private readonly room: GameRoom) {}
 
-  startRun(): void { this.met.clear(); this.downedBy.clear(); this.hunter = null; }
+  /** players whose grudge took them this run and so gets a cut of what they lose */
+  private takers = new Set<string>();
+  /** players already reminded this run of who is holding their loot */
+  private told = new Set<string>();
+
+  startRun(): void { this.takers.clear(); this.told.clear(); this.met.clear(); this.downedBy.clear(); this.hunter = null; }
 
   noteDowned(p: Player, fromX: number, fromZ: number): void {
     let best: Enemy | undefined, bd = BLAME_M;
@@ -43,7 +48,21 @@ export class GrudgeSystem {
     if (!next || next === p.meta.grudge) return;
     p.meta.grudge = next;
     accounts().touch(p);
+    this.takers.add(p.id);
     this.room.notice(p, `${grudgeTitle(next)} has your scent now. It will be waiting below.`);
+  }
+
+  /** True when the monster that took this miner this run is holding their lost loot. */
+  holdsLootOf(p: Player): boolean { return this.takers.has(p.id); }
+
+  /** Run end, before the account is saved: `lost` is what this miner will never see again. */
+  takeLoot(p: Player, lost: number): void {
+    const g = p.meta.grudge;
+    if (!g || !this.takers.delete(p.id)) return;
+    const pack = grudgePack(g.pack, lost);
+    if (!pack) return;
+    p.meta.grudge = { ...g, pack };
+    accounts().touch(p);
   }
 
   /** Call after the floor's enemies are spawned: at most one grudge walks per floor, each at most once a run. */
@@ -51,6 +70,12 @@ export class GrudgeSystem {
     this.hunter = null; this.downedBy.clear();
     const { room } = this;
     // a boss hall already has its boss: it waits for the next floor instead of piling on
+    if (room.mode !== "daily") for (const p of room.players.values()) {
+      const held = p.meta.grudge;
+      if (!held?.pack || this.told.has(p.id)) continue;
+      this.told.add(p.id);
+      room.notice(p, `${grudgeTitle(held)} still has your $${held.pack}. Floor ${held.floor} or deeper.`);
+    }
     if (room.mode === "daily" || !cells.length || setPieceForFloor(room.floor)) return;
     const owner = [...room.players.values()].find((p) => p.connected && p.meta.grudge && !this.met.has(p.id) && room.floor >= p.meta.grudge.floor);
     if (!owner) return;
@@ -75,11 +100,11 @@ export class GrudgeSystem {
     const p = this.room.players.get(h.ownerId);
     const g = p?.meta.grudge;
     if (!p || !g) return;
-    const bounty = grudgeBounty(this.room.floor, g.rank);
+    const bounty = grudgeBounty(this.room.floor, g.rank), pack = g.pack ?? 0;
     delete p.meta.grudge;
     p.meta.settled = [g.name, ...(p.meta.settled ?? [])].slice(0, GRUDGE_SETTLED_KEPT);
-    p.meta.cash = Math.min(1e9, p.meta.cash + bounty); // paid straight to the stash: a wipe cannot take revenge back
+    p.meta.cash = Math.min(1e9, p.meta.cash + bounty + pack); // paid straight to the stash: a wipe cannot take revenge back
     accounts().touch(p);
-    this.room.broadcastNotice(`${g.name} is dead. ${p.name} is owed nothing now: +${bounty} to the stash.`);
+    this.room.broadcastNotice(`${g.name} is dead. ${p.name} is owed nothing now: +${bounty + pack} to the stash${pack ? `, $${pack} of it their own loot` : ""}.`);
   }
 }

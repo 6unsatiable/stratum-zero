@@ -53,3 +53,15 @@ check(!p.meta.grudge && p.meta.settled[0] === name && p.meta.cash === grudgeBoun
 room.mode = "daily"; room.enemies.clear(); room.enemies.enemies.push(hound);
 g.noteDowned(p, 8, 8); g.noteDeath(p);
 check(!p.meta.grudge, "the daily mine takes no grudges");
+
+// lost loot: the killer holds half, once, and pays it back with the bounty
+room.mode = "normal"; room.enemies.clear(); room.enemies.enemies.push(hound);
+p.meta.cash = 0; g.startRun();
+g.noteDowned(p, 8, 8); g.noteDeath(p);
+check(g.holdsLootOf(p), "the killer holds this miner's loot (so no echo crate as well)");
+g.takeLoot(p, 301); g.takeLoot(p, 301);
+check(p.meta.grudge.pack === 150, "it keeps half of what is lost, once");
+room.enemies.clear(); g.startRun(); notes.length = 0; g.startFloor(cells);
+check(notes.some((t) => t.includes("$150")), "the run opens with who has your loot");
+g.onKill(room.enemies.enemies[0]);
+check(p.meta.cash === grudgeBounty(3, 1) + 150, "killing it returns the loot with the bounty");
