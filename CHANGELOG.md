@@ -121,6 +121,12 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - Better sound and pacing: the dread builds and releases more deliberately.
 
+## [0.13.19] - 2026-12-21
+
+### Fixed
+- The first-run tip no longer lingers over the lobby.
+- Memory leak: monster textures no longer pile up every floor.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
