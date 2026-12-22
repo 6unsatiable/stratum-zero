@@ -328,6 +328,48 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.24",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "A studio look for the title, menus, lobby, transitions, results and HUD, with new fonts and app icons."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "The pause menu no longer shifts under a click."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.25",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Monsters in melee are no longer drawn inside the camera, lock notes hide while a monster is close, and the death screen says what you heard or felt, without repeated lines."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.26",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Melee now always hits an enemy standing right against you, whatever way you face."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [
