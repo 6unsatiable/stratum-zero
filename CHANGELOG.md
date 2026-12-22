@@ -26,6 +26,12 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Added
 - Your hits now flash on the crosshair, light aim assist for touch and controller (switch in Settings), pings say danger/loot/door, and some loot is now heavy, loud, fragile or cursed.
 
+## [0.13.4] - 2026-12-21
+
+### Fixed
+- Workbench mods now work on the nail gun, crossbow, dynamite, arc prod and shotgun.
+- Invite-link joiners get the mic noise meter; Ctrl+W while crouch-walking asks first; the shaft vote survives reloads and resumed runs.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
