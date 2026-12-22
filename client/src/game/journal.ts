@@ -234,10 +234,13 @@ class Journal {
   hasAch(id: string) { return !!this.data.ach[id]; }
   progress(id: string) { return this.data.progress[id] ?? 0; }
 
+  /** new to the field guide and not yet shown its first sight (the run tracker records a creature before the miner has looked at it) */
+  readonly unsighted = new Set<EnemyId>();
   noteSeen(id: EnemyId, floor: number) {
     const cur = this.data.seen[id];
     if (cur) { cur.count++; if (cur.count % 25 !== 0) return; this.save(); return; } // cheap: persist rarely
     this.data.seen[id] = { count: 1, first: Date.now(), floor };
+    this.unsighted.add(id);
     // (no toast here: the server's `bestiary` message already raises the "discovered" notice in-game)
     this.setProgress("c_naturalist", this.seenCount());
     this.setProgress("c_bestiary", this.seenCount());

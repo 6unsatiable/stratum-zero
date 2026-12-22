@@ -2296,7 +2296,7 @@ export class EnemyManager {
   clear(): void { this.enemies.length = 0; this.foremanSpawned = false; this.alive = []; this.evoCtx = null; this.lateSlot = 0; this.populated = false; this.howlLastTick = -1e9; this.apex = null; }
 
   /** Reset for a new floor and populate it from the spawn table. */
-  spawnForFloor(level: Level, floor: number, playerCount = 1, exclude?: (x: number, y: number) => boolean, tuning?: FloorTuning): void {
+  spawnForFloor(level: Level, floor: number, playerCount = 1, exclude?: (x: number, y: number) => boolean, tuning?: FloorTuning, withheld: ReadonlySet<string> = new Set()): void {
     this.clear();
     const ctx = takeSpawnCtx();
     this.evoCtx = ctx;
@@ -2312,7 +2312,10 @@ export class EnemyManager {
     const wave: Array<"lamp_eater" | "hollow_miner"> = [];
     if (LAMP_EATER.released && floor >= LAMP_EATER.startFloor) { wave.push("lamp_eater"); if (floor >= LAMP_EATER.twoFromFloor) wave.push("lamp_eater"); }
     if (floor >= HOLLOW_MINER.startFloor && playerCount >= HOLLOW_MINER.minPlayers) wave.push("hollow_miner");
-    const w2 = wave2Counts(floor), w3 = wave3Picks(floor, level.seed), reserve = wave.length + w2.scrivener + w2.tessellate + w3.length + 1; // +1: the floor boss slot
+    for (let k = wave.length - 1; k >= 0; k--) if (withheld.has(wave[k]!)) wave.splice(k, 1); // not arrived yet (shared/rollout.ts)
+    const w2 = wave2Counts(floor), w3 = wave3Picks(floor, level.seed).filter((a) => !withheld.has(a));
+    for (const a of ["scrivener", "tessellate"] as const) if (withheld.has(a)) w2[a] = 0;
+    const reserve = wave.length + w2.scrivener + w2.tessellate + w3.length + 1; // +1: the floor boss slot
     for (const { arch, count } of spawnPlan(floor, playerCount, t)) {
       for (let k = 0; k < count && this.enemies.length < MAX_SHARED_ENEMIES - reserve; k++) {
         const c = cells.find(([x, y]) => taken.every(([tx, ty]) => Math.abs(tx - x) + Math.abs(ty - y) >= 5));
