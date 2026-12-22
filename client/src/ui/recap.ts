@@ -258,13 +258,18 @@ export class RecapPanel {
     ];
     const payout = died ? null : h("div", { class: "rmoney" }, h("div", { class: "rearn" }, h("span", { class: "k" }, "EARNED"), earned), h("div", { class: "rstash" }, h("span", { class: "k" }, "STASH"), stash));
     // Death card: what killed you, what you saw, one next goal. Everything else waits under Details.
+    // a lost run still says what it paid, on the card itself (the full haul stays under Details)
+    const lost = Math.max(0, r.carried - (r.salvaged ?? 0));
+    const kept = died ? null : h("div", { class: "recap-kept", id: "recap-kept" },
+      h("b", { class: r.earned > 0 ? "got" : "none" }, r.earned > 0 ? `+${money(r.earned)} came home` : "Nothing came home"),
+      h("span", null, [r.salvaged ? `${money(r.salvaged)} salvaged from your pack` : "", lost > 0 ? `the mine kept ${money(lost)}` : "", `stash ${money(r.stash)}`].filter(Boolean).join(" · ")));
     let body: Array<HTMLElement | null>;
     if (ok) body = [titleEl, subEl, payout, haul, ...rest.slice(1, 2), cause, ...flavour, sights, chalkCard, rest[0]!, rest[2]!, details]; // you got out: the pay comes first, on screen without scrolling
     else {
       const firstStat = details.querySelector(".rstats");
       for (const n of [subEl, ...flavour, chalkCard, haul, ...rest, payout]) if (n) details.insertBefore(n, firstStat);
       details.querySelector("summary")!.textContent = `Details (${fmtTime(sm.durationMs)} · ${sm.lootCount} loot)`;
-      body = [titleEl, cause, sights, h("div", { class: "recap-goal", id: "recap-goal" }, nextGoal(r.floor, meta.runStats().deepest, meta.grudge)), details];
+      body = [titleEl, cause, kept, sights, h("div", { class: "recap-goal", id: "recap-goal" }, nextGoal(r.floor, meta.runStats().deepest, meta.grudge)), details];
     }
     const crew = sm.players.length > 1;
     this.el.append(h("div", { class: `px runbox split ${ok ? "good" : "bad death"}${died ? " died" : ""}` },
