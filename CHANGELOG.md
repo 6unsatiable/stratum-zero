@@ -263,6 +263,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - In the death moment the killer lunges into the camera again.
 
+## [0.13.45] - 2026-12-21
+
+### Changed
+- Each area of the mine now has its own floor shape.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added

@@ -180,6 +180,7 @@ export function decorateLevel(l: Level): void {
       for (const [dx, dy] of rngShuffle(rng, DIRS.slice() as Array<readonly [number, number]>)) {
         const nx = cx - dx, ny = cy - dy; // the corridor cell the crack opens onto
         if (kindAt(nx, ny) !== FLOOR || protectedCell(nx, ny)) continue;
+        if (f.secrets.some((q) => q.cx === nx && q.cy === ny)) continue; // never off another crack
         const px = dy !== 0 ? 1 : 0, py = dx !== 0 ? 1 : 0; // perpendicular
         const cells: Array<[number, number]> = [];
         for (let i = 1; i <= 2; i++) for (let j = 0; j < 2; j++) cells.push([cx + dx * i + px * j, cy + dy * i + py * j]);
