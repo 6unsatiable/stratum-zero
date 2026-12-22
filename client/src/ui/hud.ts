@@ -35,7 +35,7 @@ function ensureCss() {
 }
 
 export interface TagView { id: string; name: string; x: number; y: number; state: "alive" | "down" | "dead"; fakeHp?: number; dist: number }
-export interface MarkerView { id: string; label: string; x: number; y: number; onScreen: boolean; kind: "ping" | "reality" | "mate" }
+export interface MarkerView { id: string; label: string; x: number; y: number; onScreen: boolean; kind: "ping" | "reality" | "mate"; tone?: string }
 export interface HudState {
   hp: number; maxHp: number; stamina: number; lucidity: number;
   state: "alive" | "down" | "dead"; bleedMs: number;
@@ -270,7 +270,11 @@ export class Hud {
     const txt = outcome === "real" ? "REAL" : outcome === "dissolved" ? "IT WAS NOT THERE" : "IT SPREADS";
     this.realityEl.textContent = txt; this.realityEl.className = `reality ${outcome}`; void this.realityEl.offsetWidth; this.realityEl.classList.add("go");
   }
-  hitMarker() { this.cross.classList.remove("hit"); void this.cross.offsetWidth; this.cross.classList.add("hit"); }
+  hitMarker(kind: "hit" | "crit" | "kill" = "hit") {
+    this.cross.classList.remove("hit"); this.hitX.remove(); void this.cross.offsetWidth; this.cross.classList.add("hit");
+    this.hitX.className = `hitx ${kind}`; this.cross.append(this.hitX);
+  }
+  private hitX = h("div", { class: "hitx" }, h("i"), h("i"), h("i"), h("i"));
   setConnection(msg: string | null) { this.conn.classList.toggle("hidden", !msg); if (msg) this.conn.textContent = msg; }
 
   // ───────── per-frame ─────────
@@ -561,7 +565,7 @@ export class Hud {
     for (const m of s.markers) {
       seen.add(m.id);
       let el = this.markPool.get(m.id);
-      if (!el) { el = h("div", { class: `marker ${m.kind}` }, h("i"), h("span")); this.markersEl.append(el); this.markPool.set(m.id, el); }
+      if (!el) { el = h("div", { class: `marker ${m.kind}${m.tone ? ` ${m.tone}` : ""}` }, h("i"), h("span")); this.markersEl.append(el); this.markPool.set(m.id, el); }
       (el.lastChild as HTMLElement).textContent = m.label;
       el.style.transform = `translate(${m.x.toFixed(0)}px,${m.y.toFixed(0)}px)`;
       el.style.display = m.onScreen ? "" : "none";

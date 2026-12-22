@@ -28,6 +28,8 @@ export interface InputState {
   move: [number, number];
   yawDelta: number;
   pitchDelta: number;
+  /** playing on touch or a gamepad right now (aim assist applies; a mouse never gets it) */
+  analogAim: boolean;
   sprint: boolean;
   /** crouch state (hold Ctrl / toggle C / mobile toggle) */
   crouch: boolean;
@@ -142,7 +144,7 @@ export class Input {
   private keys = new Set<string>();
   private yaw = 0; private pitch = 0;
   private primaryEdge = false; private primaryDown = false;
-  private secondaryEdge = false; private interactEdge = false; private pingEdge = false;
+  private padAimAt = -1e9; private secondaryEdge = false; private interactEdge = false; private pingEdge = false;
   private realityDown = false; private realityEdge = false;
   private crouchToggle = false; private crouchHold = false;
   private lamp = true; private lampEdge = false; private lampLowOn = false; private lampTapAt = 0;
@@ -282,11 +284,12 @@ export class Input {
       if (pad.realityEdge) this.realityEdge = true;
       if (pad.hotbar !== undefined) this.hotbarReq = pad.hotbar;
       this.yaw += pad.yaw; this.pitch += pad.pitch;
+      if (pad.yaw || pad.pitch || pad.primaryHeld) this.padAimAt = performance.now();
     }
     const crouch = this.crouchToggle || this.crouchHold;
     if (crouch) sprint = false;
     const s: InputState = {
-      move: [mx, mf], yawDelta: this.yaw, pitchDelta: this.pitch, sprint, crouch, headlamp: this.lamp, lampLow: this.lampLowOn, headlampToggled: this.lampEdge,
+      move: [mx, mf], yawDelta: this.yaw, pitchDelta: this.pitch, analogAim: this.isMobile || performance.now() - this.padAimAt < 4000, sprint, crouch, headlamp: this.lamp, lampLow: this.lampLowOn, headlampToggled: this.lampEdge,
       primary: this.primaryEdge, primaryHeld: this.primaryDown || !!pad?.primaryHeld, secondary: this.secondaryEdge, interact: this.interactEdge, ping: this.pingEdge,
       hotbar: this.hotbarReq, drop: this.dropReq, realityCheck: this.realityDown || !!pad?.realityHeld, realityCheckPressed: this.realityEdge,
     };
@@ -344,6 +347,7 @@ export class Input {
     on("mousemove", (e) => {
       if (!this.locked || !this.enabled) return;
       if (Math.abs(e.movementX) > 300 || Math.abs(e.movementY) > 300) return; // chrome pointer-lock spikes
+      this.padAimAt = -1e9;
       this.yaw -= e.movementX * this.sensitivity;
       this.pitch -= e.movementY * this.sensitivity * (this.invertY ? -1 : 1);
     });

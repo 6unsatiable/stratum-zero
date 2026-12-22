@@ -39,6 +39,18 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.3",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "Your hits now flash on the crosshair, light aim assist for touch and controller (switch in Settings), pings say danger/loot/door, and some loot is now heavy, loud, fragile or cursed."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [

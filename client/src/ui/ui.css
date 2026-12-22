@@ -437,3 +437,15 @@ body.mobile.panel-open .notecard { z-index: 50; }
 .dmg-arc::before { content: ""; position: absolute; left: 50%; top: 0; width: 42%; height: 14px; transform: translateX(-50%); background: linear-gradient(180deg, rgba(215, 34, 24, .92) 0%, rgba(215, 34, 24, 0) 100%); border-top: 3px solid #ff5a4a; border-radius: 50% 50% 0 0 / 100% 100% 0 0; box-shadow: 0 0 12px rgba(200, 20, 12, .55); }
 .dmg-arc.phantom::before { background: linear-gradient(180deg, rgba(124, 255, 192, .85) 0%, rgba(124, 255, 192, 0) 100%); border-top-color: #9effd2; box-shadow: 0 0 12px rgba(80, 220, 150, .45); }
 body.hurt-desat #game { filter: saturate(0.55) contrast(1.06); }
+
+/* hit confirm: four diagonal ticks around the reticle; amber = critical, red = kill */
+.hitx { position: absolute; left: 0; top: 0; --c: #fff; --l: 7px; animation: hitx .22s ease-out forwards; }
+.hitx i { position: absolute; width: var(--l); height: 2px; left: calc(var(--l) / -2); top: -1px; background: var(--c); box-shadow: 0 0 2px #000; }
+.hitx i:nth-child(1) { transform: translate(-8px, -8px) rotate(45deg); } .hitx i:nth-child(2) { transform: translate(8px, -8px) rotate(-45deg); }
+.hitx i:nth-child(3) { transform: translate(-8px, 8px) rotate(-45deg); } .hitx i:nth-child(4) { transform: translate(8px, 8px) rotate(45deg); }
+.hitx.crit { --c: var(--amber); --l: 10px; }
+.hitx.kill { --c: #ff3b28; --l: 13px; animation-duration: .45s; }
+@keyframes hitx { from { opacity: 1; scale: 1.5; } 60% { opacity: 1; scale: 1; } to { opacity: 0; scale: 1; } }
+.marker.danger i { background: #e0402c; } .marker.danger span { color: #ff6a55; }
+.marker.loot i { background: #6fbf7a; } .marker.loot span { color: #9fd8a6; }
+.marker.door i { background: #8fb4c8; } .marker.door span { color: #b9d6e6; }

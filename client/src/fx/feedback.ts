@@ -1,3 +1,4 @@
+import { parsePingHint } from "@stratum/shared";
 import { registerFx } from "./registry";
 import { prefs } from "../game/prefs";
 import { money } from "../ui/dom";
@@ -39,9 +40,9 @@ export function installFeedback() {
   registerFx("hit", ({ m, pos, d, env }) => {
     const barricade = m.text === "barricade";
     if (pos) { env.audio.playFx("hit", pos); env.entities.dissolve(pos, barricade ? "graphite" : "spark", barricade ? 10 : 7); }
-    if (d >= 14) return;
-    env.hud.hitMarker();
-    const own = env.recentOwnAction(), crit = m.text === "crit", k = juice.intensity();
+    const own = env.recentOwnAction(), crit = m.text === "crit" || m.text === "backstab", k = juice.intensity();
+    if (d >= (own ? 45 : 14)) return; // your own long shots (crossbow, revolver) still confirm
+    if (own && !barricade) env.hud.hitMarker(crit ? "crit" : "hit"); // a teammate's hit is not yours
     if (pos && !barricade && (m.value ?? 0) > 0) {
       floatText(env, String(Math.round(m.value!)), [pos[0], pos[1] + 0.3, pos[2]], crit ? "crit" : "dmg");
       lastHit.x = pos[0]; lastHit.z = pos[2]; lastHit.at = performance.now();
@@ -61,7 +62,7 @@ export function installFeedback() {
     // a shatter right after a hit at the same spot is a kill: red X
     if (pos && d < 14 && performance.now() - lastHit.at < 150 && Math.hypot(pos[0] - lastHit.x, pos[2] - lastHit.z) < 1.2) {
       floatText(env, "\u2715", [pos[0], pos[1] + 0.2, pos[2]], "kill", 0.9);
-      if (env.recentOwnAction()) { juice.hitstop(0.09); juice.flash(env, 0.12, "#ffffff"); } // 40 ms white pulse: kill confirm
+      if (env.recentOwnAction()) { env.hud.hitMarker("kill"); juice.hitstop(0.09); juice.flash(env, 0.12, "#ffffff"); } // 40 ms white pulse: kill confirm
     }
   });
   registerFx("dust_pop", ({ m, pos, env }) => {
@@ -82,7 +83,11 @@ export function installFeedback() {
     env.audio.playFx("static_shriek", pos); env.hud.flash("#dce8ff", 360); env.renderer.flashScreen(0.55, "#dce8ff"); env.renderer.lamp.flicker(1.2); env.trauma(0.65);
   });
   registerFx("flash", ({ m, pos, d, env }) => {
-    if (m.text?.startsWith("ping:") && pos) env.addPing(m.text.slice(5), pos);
+    if (m.text?.startsWith("ping:") && pos) {
+      const [, who = "", kind] = m.text.split(":");
+      env.addPing(who, pos, parsePingHint(kind).kind);
+      env.audio.playFx("flash", pos);
+    }
     else if (m.text === "elevator_power") { env.audio.playFx("banked", pos); env.renderer.lamp.flicker(0.5); env.hud.flash("#ffd68a", 300); env.hud.notice("Elevator powered", "good"); if (d < 18) haptic("crit"); }
     else if (m.text === "salute") { env.audio.playFx("revive", pos); if (d < 4) { env.hud.flash("#ffe9b0", 220); haptic("pickup"); env.hud.notice("Lamps raised — a little steadier", "good"); } }
     else if (m.text === "clasp") { env.audio.playFx("revive", pos); if (d < 4) { env.hud.flash("#ffd98a", 320); haptic("pickup"); env.hud.notice("Hands clasped — steady nerve", "good"); } }

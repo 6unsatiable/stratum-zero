@@ -1,4 +1,4 @@
-import { ITEMS, canHotbar, isLootId, stackMax, type InvPos, type InventorySlot } from "@stratum/shared";
+import { ITEMS, canHotbar, isLootId, lootVerbText, stackMax, type InvPos, type InventorySlot } from "@stratum/shared";
 import { h, clear, money } from "./dom";
 import { itemIcon } from "./icons";
 
@@ -154,7 +154,7 @@ export class InventoryPanel {
     if (sel && selDef && this.sel) {
       const max = stackMax(selDef.id);
       const worth = isLootId(selDef.id) ? `  Worth ~${money((selDef.value ?? 0) * sel.count)}` : "";
-      info = [h("b", null, selDef.name), sel.count > 1 && max > 1 ? ` x${sel.count}` : "", h("i", null, worth), h("br"), h("i", null, selDef.desc ?? (isLootId(selDef.id) ? (max > 1 ? `Stacks up to ${max} per slot.` : "Relic. One per slot.") : selDef.category))];
+      info = [h("b", null, selDef.name), sel.count > 1 && max > 1 ? ` x${sel.count}` : "", h("i", null, worth), h("br"), lootVerbText(selDef.id) ? h("i", null, `${lootVerbText(selDef.id)} `) : "", h("i", null, selDef.desc ?? (isLootId(selDef.id) ? (max > 1 ? `Stacks up to ${max} per slot.` : "Relic. One per slot.") : selDef.category))];
     } else info = [h("i", null, "Tap an item, then tap where it goes. Tap another item to swap. Loot stays in the pack; tools can go on the hotbar.")];
     const canSplit = !!sel && !!selDef && stackMax(selDef.id) > 1 && sel.count > 1;
     const btn = (label: string, id: string, fn: () => void, disabled = false, title = "") => h("button", { class: "btn", type: "button", id, disabled, title, on: { click: fn } }, label);
