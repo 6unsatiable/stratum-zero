@@ -1600,6 +1600,7 @@ export class Game {
     // ── world: remote players, entities, items ──
     this.updateRemote(dt, px, pz);
     const ents = this.beat.active ? this.beatEntities() : this.sampleEntities();
+    this.entities.holdOff = !this.beatScene;
     this.entities.sync(ents, this.vanillaItems(snap?.items), dt);
     this.feat.sync(snap?.items ?? [], dt, this.camera.position); this.feat.update(self);
     if (this.selfAvatar) {
