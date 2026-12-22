@@ -1,4 +1,5 @@
-import { CELL_SIZE, SCARES, TICK_MS, isWalkable, pickChangedCell, softFactor, worldToCell, type GhostFeature } from "@stratum/shared";
+import { CELL_SIZE, SCARES, SMALL_SCARES, TICK_MS, dueOnce, emptyScareMemory, isWalkable, pickChangedCell, scareDeck, setPieceForFloor, softFactor, worldToCell, type GhostFeature, type OnceId, type ScareKind, type ScareMemory } from "@stratum/shared";
+import { accounts } from "../accounts/service";
 import type { GameRoom } from "../rooms/GameRoom";
 import { round2, type Player } from "../rooms/state";
 import { Beckoner, ShadowTall } from "./enemyAI";
@@ -13,9 +14,18 @@ import { DEG, gazeAngle } from "./perception";
 const STAND_MIN_M = 6;
 const ALONE_M = 16; // four cells: out of earshot of the squad
 const ticks = (ms: number) => Math.round(ms / TICK_MS);
+/** gap between the small scares, and how long into a floor a once-ever moment waits */
+export const SMALL_EVERY_MS = 70_000, ONCE_AFTER_MS = 40_000;
+/** a once-ever moment only lands when nothing real is this close */
+const ONCE_CLEAR_M = 14, BOSS_CLEAR_M = 25;
+const runNo = (p: Player): number => (p.meta?.profile?.runs ?? 0) + 1;
+const memoryOf = (p: Player): ScareMemory => (p.meta.scares ??= emptyScareMemory());
+/** What `p` sees of the world lands in their memory (guests keep it for this seat only). */
+function save(p: Player): void { if (p.accountId) accounts().store.touch(); }
+function met(p: Player, kind: ScareKind): void { if (!p.meta) return; memoryOf(p).seen[kind] = runNo(p); save(p); }
 
 interface S {
-  nextBeckon: number; nextHands: number; nextStalk: number; nextRoom: number;
+  nextBeckon: number; nextHands: number; nextStalk: number; nextRoom: number; nextSmall: number; nextOnce: number; small: Set<string>;
   grab: { at: number; x: number; z: number } | null;
   stalk: { until: number; trail: Array<[number, number, number]>; nextStep: number; stillSince: number; extra: boolean } | null;
   room: { until: number; cx: number; cy: number } | null;
@@ -25,12 +35,14 @@ export class Scares {
   private st = new Map<string, S>();
   constructor(private readonly room: GameRoom) {}
   reset(): void { this.st.clear(); }
+  /** runId:playerId that already had its once-ever moment this run */
+  private hadOnce = new Set<string>();
 
   private state(p: Player): S {
     let s = this.st.get(p.id);
     if (!s) {
       const t = this.room.tick, j = () => 0.6 + Math.random() * 0.8;
-      s = { nextBeckon: t + ticks(SCARES.beckon.everyMs * j()), nextHands: t + ticks(SCARES.hands.everyMs * j()), nextStalk: t + ticks(SCARES.stalker.everyMs * j()), nextRoom: t + ticks(SCARES.room.everyMs * j()), grab: null, stalk: null, room: null };
+      s = { nextBeckon: t + ticks(SCARES.beckon.everyMs * j()), nextHands: t + ticks(SCARES.hands.everyMs * j()), nextStalk: t + ticks(SCARES.stalker.everyMs * j()), nextRoom: t + ticks(SCARES.room.everyMs * j()), grab: null, stalk: null, room: null, nextSmall: t + ticks(SMALL_EVERY_MS * j()), nextOnce: t + ticks(ONCE_AFTER_MS * j()), small: new Set() };
       this.st.set(p.id, s);
     }
     return s;
@@ -42,8 +54,74 @@ export class Scares {
     for (const p of room.players.values()) {
       if (p.state !== "alive" || p.inWard || p.newbie || p.scarePref === 2 || room.lucidity?.isPinned?.(p)) { this.st.delete(p.id); continue; }
       const s = this.state(p);
-      this.beckon(p, s); this.hands(p, s); this.stalk(p, s); this.changeRoom(p, s);
+      if (this.bossNear(p)) continue; // the fight is the scare
+      const deck = scareDeck(p.meta?.scares ?? emptyScareMemory(), runNo(p));
+      if (deck.has("beckon")) this.beckon(p, s);
+      if (deck.has("hands") || s.grab) this.hands(p, s);
+      if (deck.has("stalker") || s.stalk) this.stalk(p, s);
+      if (deck.has("room") || s.room) this.changeRoom(p, s);
+      this.smallScare(p, s, deck);
+      this.once(p, s);
     }
+  }
+
+  private bossNear(p: Player): boolean {
+    const list = this.room.enemies.enemies;
+    if (!list) return false;
+    return list.some((e) => e.boss && !e.removed && e.hp > 0 && (!!setPieceForFloor(this.room.floor) || Math.hypot(e.x - p.x, e.z - p.z) < BOSS_CLEAR_M));
+  }
+
+  /** One small scare at a time, one this miner has never met before anything they have. */
+  private smallScare(p: Player, s: S, deck: Set<ScareKind>): void {
+    const room = this.room, t = room.tick;
+    if (t < s.nextSmall) return;
+    s.nextSmall = t + ticks(SMALL_EVERY_MS * softFactor(p.scarePref) * (0.8 + Math.random() * 0.4));
+    const left = SMALL_SCARES.filter((k) => deck.has(k) && !s.small.has(k));
+    const unseen = left.filter((k) => p.meta?.scares?.seen[k] === undefined);
+    const pool = unseen.length ? unseen : left;
+    if (pool.length) this.playSmall(p, pool[Math.floor(Math.random() * pool.length)]!, s);
+  }
+
+  private playSmall(p: Player, kind: (typeof SMALL_SCARES)[number], s: S): void {
+    const room = this.room, soft = p.scarePref === 1;
+    const side = Math.random() < 0.5 ? -1 : 1;
+    // listener-relative offsets: beside, and behind
+    const bx = Math.sin(p.yaw), bz = Math.cos(p.yaw), sx = Math.cos(p.yaw) * side, sz = -Math.sin(p.yaw) * side;
+    const at = (back: number, across: number): [number, number, number] => [round2(bx * back + sx * across), 0.3, round2(bz * back + sz * across)];
+    s.small.add(kind);
+    let label: string;
+    if (kind === "knock") { room.split.audio(p, "knock", at(0, soft ? 7 : 2.5), 0.8, 1800); label = "knocking from inside the rock"; }
+    else if (kind === "breath") { room.split.audio(p, "breath", at(soft ? 6 : 0.7, 0.2), 0.7, 1600); label = "breathing just behind you"; }
+    else if (kind === "chain") { room.split.audio(p, "chain", at(soft ? 12 : 7, 3), 0.6, 2600); label = "something dragging a chain"; }
+    else {
+      room.fx(p, "shock_tick", [round2(p.x), 1, round2(p.z)], 0.4, "flicker");
+      room.split.audio(p, "footsteps", at(soft ? 9 : 4, 0), 1, 1200);
+      label = "steps while your lamp stuttered";
+    }
+    met(p, kind);
+    room.meta?.sight(p, "voice", label);
+  }
+
+  /** The once-ever moments: only when it is calm, at most one a run. The client plays them (fx/onceMoment). */
+  private once(p: Player, s: S): void {
+    const room = this.room, t = room.tick;
+    if (t < s.nextOnce || !p.accountId || setPieceForFloor(room.floor)) return;
+    const key = `${room.runId}:${p.id}`;
+    if (this.hadOnce.has(key)) return;
+    const id = dueOnce(p.meta.scares ?? emptyScareMemory(), runNo(p));
+    if (!id) return;
+    if (room.enemies.enemies?.some((e) => e.scope === "shared" && !e.removed && e.hp > 0 && Math.hypot(e.x - p.x, e.z - p.z) < ONCE_CLEAR_M)) { s.nextOnce = t + ticks(5000); return; }
+    this.playOnce(p, id);
+    // nothing else lands on top of it
+    s.nextSmall = Math.max(s.nextSmall, t + ticks(30_000));
+  }
+
+  playOnce(p: Player, id: OnceId): void {
+    const room = this.room;
+    this.hadOnce.add(`${room.runId}:${p.id}`);
+    memoryOf(p).once.push(id); save(p);
+    room.fx(p, "once", [round2(p.x), 1, round2(p.z)], room.floor, id);
+    room.meta?.sight(p, "entity", id === "double" ? "someone in your clothes, walking away" : id === "plate" ? "your own name on a memorial plate" : id === "lift" ? "the lift opening onto the lobby" : "the radio saying you were already up top");
   }
 
   private beckon(p: Player, s: S): void {
@@ -53,7 +131,7 @@ export class Scares {
     if (p.lucidity >= SCARES.beckon.lucidityBelow) return;
     const mates = [...room.players.values()].filter((q) => q !== p && q.state === "alive");
     if (!mates.length || room.enemies.privateOf(p.id).some((e) => e instanceof Beckoner)) return;
-    this.spawnBeckoner(p, mates[Math.floor(Math.random() * mates.length)]!);
+    if (this.spawnBeckoner(p, mates[Math.floor(Math.random() * mates.length)]!)) met(p, "beckon");
   }
 
   /** Public for tests: put a copy of `mate` a few cells from `p`. */
@@ -87,6 +165,7 @@ export class Scares {
       if (p.scarePref !== 1) { p.slowUntilTick = t + ticks(SCARES.hands.slowMs); p.slowK = SCARES.hands.slowK; }
       room.fx(p, "hands", [round2(p.x), 0.1, round2(p.z)], SCARES.hands.slowMs, "grab");
       room.meta?.sight(p, "hud", "hands at your ankles");
+      met(p, "hands");
       return;
     }
     if (t < s.nextHands) return;
@@ -108,6 +187,7 @@ export class Scares {
       s.nextStalk = t + ticks((SCARES.stalker.everyMs + SCARES.stalker.lastsMs) * softFactor(p.scarePref));
       s.stalk = { until: t + ticks(SCARES.stalker.lastsMs), trail: [], nextStep: 0, stillSince: 0, extra: false };
       room.meta?.sight(p, "voice", "footsteps that were following you");
+      met(p, "stalker");
     }
     const k = s.stalk;
     if (t >= k.until) {
@@ -147,6 +227,7 @@ export class Scares {
     if (!cell) return false;
     s.room = { until: this.room.tick + ticks(SCARES.room.lastsMs), cx: cell[0], cy: cell[1] };
     this.room.meta?.sight(p, "room", "a passage that had caved in behind you");
+    met(p, "room");
     return true;
   }
   /** Test hook. */

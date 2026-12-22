@@ -14,7 +14,7 @@ export function wrapLines(text: string, maxWidth: number, measure: (s: string) =
 
 export const CARD_W = 900, CARD_H = 480;
 
-export interface ShareCardData { headline: string; sub: string; floor: number; joinUrl: string }
+export interface ShareCardData { headline: string; sub: string; floor: number; joinUrl: string; /** the question above the link */ ask?: string }
 
 /** Paint the card on a 2D context (any size; uses CARD_W x CARD_H coordinates). */
 export function paintShareCard(g: CanvasRenderingContext2D, d: ShareCardData): void {
@@ -30,7 +30,7 @@ export function paintShareCard(g: CanvasRenderingContext2D, d: ShareCardData): v
   lines.forEach((l, i) => g.fillText(l, 44, 120 + i * 58));
   g.fillStyle = "#9a8c6a"; g.font = "24px Georgia, serif";
   wrapLines(d.sub, CARD_W - 100, (s) => g.measureText(s).width, 2).forEach((l, i) => g.fillText(l, 44, 120 + lines.length * 58 + 18 + i * 32));
-  g.fillStyle = "#c9b27a"; g.font = "bold 28px monospace"; g.fillText("What did you see?", 44, CARD_H - 112);
+  g.fillStyle = "#c9b27a"; g.font = "bold 28px monospace"; g.fillText(d.ask ?? "What did you see?", 44, CARD_H - 112);
   g.fillStyle = "#f1e6c8"; g.font = "22px monospace"; g.fillText(d.joinUrl.replace(/^https?:\/\//, ""), 44, CARD_H - 70);
 }
 
