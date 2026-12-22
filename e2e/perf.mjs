@@ -23,6 +23,7 @@ try {
     await S.T("jump", { room, floor: f });
     if (!(await waitFor(page, `g.floor===${f} && g.snap && g.fm && !g.shell.screens.isActive`, 40000, `floor ${f}`))) break;
     await pin(); await sleep(1200);
+    await cdp.send("HeapProfiler.collectGarbage"); // heap and listener counts are only comparable right after a collection
     const d = await G(page, "g.debugInfo()"), c = await counters();
     const heap = await page.evaluate(() => performance.memory?.usedJSHeapSize ?? 0);
     samples.push({ i, f, ...d.mem, children: d.sceneChildren, fps: d.fps, ...c, heapMB: +(heap / 1048576).toFixed(1), scale: await G(page, "g.renderer.adapt.factor") });

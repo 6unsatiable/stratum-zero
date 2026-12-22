@@ -185,6 +185,22 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - Event rooms now show a cart, vault or radio desk with a lantern; before, they were announced but invisible.
 
+## [0.13.31] - 2026-12-21
+
+### Fixed
+- The event room cart, safe and radio desk are now solid.
+
+## [0.13.32] - 2026-12-21
+
+### Fixed
+- The Extracted screen shows what you earned and your stash at the top.
+
+## [0.13.33] - 2026-12-21
+
+### Fixed
+- A resumed Dark Run stays dark and keeps its loot bonus.
+- On a controller, the button that closes a menu no longer also acts in the game.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added

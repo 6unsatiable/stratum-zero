@@ -418,6 +418,43 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.31",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "The event room cart, safe and radio desk are now solid."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.32",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "The Extracted screen shows what you earned and your stash at the top."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.33",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "A resumed Dark Run stays dark and keeps its loot bonus.",
+          "On a controller, the button that closes a menu no longer also acts in the game."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [

@@ -136,6 +136,8 @@ export class Input {
   touchSensitivity = 1;
   /** gamepad source polled once per poll() (set by the game); null on devices without one */
   padSource: (() => PadFrame | null) | null = null;
+  /** called as gameplay input comes back, so a button still held from the menu is not read as a new press */
+  padResume: (() => void) | null = null;
   private invertY = false; private sprintToggle = false; private realityToggle = false; private lefty = false;
   private sprintLatch = false; private latchAt = 0;
   private codeToAction = new Map<string, string>();
@@ -203,6 +205,7 @@ export class Input {
 
   /** Disable gameplay input (menus). Clears held state. */
   setEnabled(on: boolean) {
+    if (on && !this.enabled) this.padResume?.();
     this.enabled = on;
     if (!on) { this.keys.clear(); this.primaryDown = false; this.realityDown = false; this.stickVec = [0, 0]; this.stickId = -1; this.lookId = -1; this.hideStick(); this.yaw = this.pitch = 0; }
     if (this.root) this.root.style.display = on ? "" : "none";
