@@ -2336,10 +2336,13 @@ export class EnemyManager {
       const c = far.find(([x, y]) => taken.every(([tx, ty]) => Math.abs(tx - x) + Math.abs(ty - y) >= 4)) ?? far[0] ?? cells[0];
       if (c) {
         const husk = t.miniBoss === "static_husk";
-        const e = this.make(t.miniBoss, hpScale * (husk ? 3.0 : 2.6), dmgScale * 1.3);
+        // the deep husk boss was most of a lone miner's deaths on floor 9: alone, it is softer; a squad meets the full one
+        const softHusk = husk && playerCount === 1 && floor >= 9;
+        const bossHp = softHusk ? 1.6 : husk ? 3.0 : 2.6;
+        const e = this.make(t.miniBoss, hpScale * bossHp, dmgScale * (softHusk ? 0.85 : 1.3));
         e.boss = true; e.radius *= 1.35;
         [e.x, e.z] = cellCenter(c[0], c[1]);
-        if (ctx) applyEvolution(e, ctx, 100 + floor, { isMiniBoss: true, bossK: husk ? 3.0 : 2.6 });
+        if (ctx) applyEvolution(e, ctx, 100 + floor, { isMiniBoss: true, bossK: bossHp });
         this.enemies.push(e);
       }
     }
