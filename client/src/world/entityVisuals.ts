@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { fitMonster, footOf, type Foot, type World } from "./wallFit";
 import { DIM_ENEMY_GLSL } from "../fx/closeLight";
 import { mulberry32, ENEMY_STATS, RG_STRIDE, SURVEYOR, type CharacterConfig, type EnemyId, type ItemView, type Rng, type Vec3 } from "@stratum/shared";
 import { Particles, type ImpactKind } from "./particles";
@@ -527,7 +528,7 @@ function spriteMaterial(): THREE.MeshLambertMaterial {
 // ───────────────────────── EntityRenderer ─────────────────────────
 interface Deco { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }
 interface Ghost { rig?: MonsterRig; yaw: number; arch: EnemyId; mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial; t: number; dur: number; dir: 1 | -1; pos: Vec3; apex: boolean; dust: number; seed: number }
-interface SpriteVis { kind: "sprite"; arch: EnemyId; rig?: MonsterRig; rigId?: ModelId; motion?: Motion; animRaw: string; animKind: AnimKind; animSince: number; animDur: number; ceilY: number; ember?: Deco; mark?: Deco; ashAt: number; mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial; seed: number; jx: number; jy: number; jr: number; js: number; lastStep: number; born: number; lastPos: Vec3; scope: string; glints?: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; nx: number; ny: number }>; blink?: number; lastHp?: number; hitAt: number; hitK?: number; haze?: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial } }
+interface SpriteVis { kind: "sprite"; arch: EnemyId; rig?: MonsterRig; rigId?: ModelId; motion?: Motion; animRaw: string; animKind: AnimKind; animSince: number; animDur: number; ceilY: number; ember?: Deco; mark?: Deco; ashAt: number; mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial; seed: number; jx: number; jy: number; jr: number; js: number; lastStep: number; born: number; lastPos: Vec3; scope: string; foot?: Foot; glints?: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; nx: number; ny: number }>; blink?: number; lastHp?: number; hitAt: number; hitK?: number; haze?: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial } }
 interface AvatarVis { kind: "avatar"; avatar: Avatar; cfgKey: string; spider?: SpriteVis; born: number; lastPos: Vec3; jit: number; scope: string }
 interface MarkVis { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; life: number; max: number; vx?: number; vz?: number; smear?: boolean }
 interface WhispVis { kind: "whisper"; rig?: MonsterRig; ghost?: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }; group: THREE.Group; marks: MarkVis[]; spawn: number; lastPos: Vec3; scope: string; born: number }
@@ -550,6 +551,10 @@ const HALLUCINATIONS = new Set<EnemyId>(["shadow_tall", "eye_cluster", "whispere
 
 const SHADOW_MAX = 96;
 const MODEL_STANDOFF_M = 2.1, SPRITE_STANDOFF_M = 1.2;
+/** A monster a wall keeps closer than its standoff is drawn narrower instead, down to this. */
+const LENS_MIN_SCALE = 0.4;
+/** Height to go with a narrowed body: mostly kept, so its face stays up where yours is instead of turning into a dwarf, but a giant comes down to fit the view. */
+const narrowedY = (s: number, tall: number) => s >= 1 ? 1 : Math.max(s, Math.min(0.85, 2.3 / tall));
 
 export class EntityRenderer {
   readonly group = new THREE.Group();
@@ -749,13 +754,29 @@ export class EntityRenderer {
   }
   /** false for the death beat: there the killer is meant to fill the lens */
   holdOff = true;
-  /** A monster in melee is drawn no closer than `min` metres (flat) so it never fills the lens with its own insides. Pushed straight away from the eye, so it stays under the same crosshair. */
-  private keepOffLens(p: THREE.Vector3, min: number, yaw: number) {
-    const c = this.camera?.position; if (!c || !this.holdOff) return;
-    let dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz);
-    if (d >= min) return;
-    if (d < 0.3) { dx = Math.sin(yaw); dz = Math.cos(yaw); d = 1; } // it stands inside you (hounds do): draw it back the way it came (yaw 0 faces -Z)
-    p.x = c.x + (dx / d) * min; p.z = c.z + (dz / d) * min;
+  /** Walls, barricades and props no monster may be drawn inside. Set with the floor. */
+  world: World | null = null;
+  /**
+   * Final flat placement of a monster. `p` arrives where the pose wants it and `from` is the server position.
+   * A monster in melee is held `min` metres off the lens (straight away from the eye, so it stays under the same crosshair),
+   * but never into a wall or prop: there it is drawn narrower instead. Returns the width scale to apply.
+   */
+  private place(p: THREE.Vector3, from: Vec3, min: number, yaw: number, foot: Foot): number {
+    const c = this.camera?.position;
+    if (c && this.holdOff && min > 0) {
+      let dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz);
+      if (d < min) {
+        if (d < 0.3) { dx = Math.sin(yaw); dz = Math.cos(yaw); d = 1; } // it stands inside you (hounds do): draw it back the way it came (yaw 0 faces -Z)
+        p.x = c.x + (dx / d) * min; p.z = c.z + (dz / d) * min;
+      }
+    }
+    let scale = 1;
+    if (this.world) {
+      const fit = fitMonster(this.world, [from[0], from[2]], [p.x, p.z], yaw, foot);
+      p.x = fit.x; p.z = fit.z; scale = fit.scale;
+    }
+    if (c && this.holdOff && min > 0) scale *= Math.max(LENS_MIN_SCALE, Math.min(1, Math.hypot(p.x - c.x, p.z - c.z) / min));
+    return scale;
   }
   /** Rig for a one-off visual (death ghost) if allowed and loaded; same gate and the same live-mesh ceiling as the entities. */
   private ghostRig(arch: EnemyId, el: number, pos: Vec3): MonsterRig | null {
@@ -781,7 +802,6 @@ export class EntityRenderer {
     if (kind === "ceiling") y = v.ceilY; else if (pose.fall >= 0) y = v.ceilY * (1 - pose.fall);
     const lunge = v.arch === "occupant" ? Math.min(pose.toCam, Math.max(0, camD - 2.2)) : 0; // the jolt comes at the lens, never through it
     rig.root.position.set(e.pos[0] + Math.sin(yawToCam) * lunge, y, e.pos[2] + Math.cos(yawToCam) * lunge);
-    if (v.arch !== "occupant") this.keepOffLens(rig.root.position, MODEL_STANDOFF_M * bossK, e.yaw);
     const floored = kind === "knocked" || kind === "banish"; // no clip for these: the mesh takes the sprite's squash and stretch
     const mo = (v.motion ??= newMotion(e.pos[0], e.pos[2], e.yaw));
     stepMotion(mo, e.pos[0], e.pos[2], e.yaw, dt, kind);
@@ -789,8 +809,30 @@ export class EntityRenderer {
     rig.root.rotation.set((kind === "knocked" ? -0.35 : 0) + lean * 1.5, mo.yaw, lean * 0.5 * (Math.sin(yawToCam - mo.yaw) >= 0 ? 1 : -1), "YXZ");
     const far = v.arch === "surveyor" && camD > SURVEYOR.farNearM // it keeps the same size on screen as it recedes: you cannot judge how far it is
       ? 1 + (Math.min(SURVEYOR.maxScale, camD / SURVEYOR.farNearM) - 1) * Math.max(0, Math.min(1, (SURVEYOR.farM + 3 - camD) / 3)) : 1;
+    let slim = 1, short = 1;
     const k = (isApexModel(id) ? 1 : bossK) * far; // the apex meshes are already apex-sized
-    rig.root.scale.set(k * look.sx * (floored ? pose.sx : 1), k * look.sy * (floored ? pose.sy : 1), k * look.sx * (floored ? pose.sx : 1));
+    // the reach of the pose it is in, eased so a long swing does not snap the body across the floor
+    const base = footOf(id, "*"), want4 = footOf(id, rig.clip) ?? base;
+    if (base && want4) {
+      const foot = (v.foot ??= [...want4] as Foot);
+      for (let i = 0; i < 4; i++) { const grow = Math.abs(want4[i]!) > Math.abs(foot[i]!), step = dt * (grow ? 10 : 2); foot[i] = foot[i]! + Math.max(-step, Math.min(step, want4[i]! - foot[i]!)); }
+      const sx = k * look.sx * (floored ? pose.sx : 1), eye = this.camera ? Math.hypot(rig.root.position.x - this.camera.position.x, rig.root.position.z - this.camera.position.z) : Infinity;
+      // whatever reaches past the player is behind the lens, so it does not count against the wall behind them
+      const front = Math.max(foot[2] * sx, Math.min(base[2] * sx, -eye));
+      const min = v.arch === "occupant" ? 0 : MODEL_STANDOFF_M * bossK, wx = rig.root.position.x, wz = rig.root.position.z;
+      slim = this.place(rig.root.position, e.pos, min, mo.yaw, [foot[0] * sx, foot[1] * sx, front, foot[3] * sx]);
+      // a long low body (a hound) pinned between a wall and you would have its head under your chin: draw it shorter nose to tail
+      const c = this.camera?.position;
+      if (c && min > 0 && this.holdOff) {
+        const d = Math.hypot(rig.root.position.x - c.x, rig.root.position.z - c.z), nose = -base[2] * sx * slim;
+        if (d > 0.6 && d - nose < 0.5) {
+          short = Math.max(0.55, (d - 0.5) / nose);
+          rig.root.position.x = wx; rig.root.position.z = wz;
+          slim = this.place(rig.root.position, e.pos, min, mo.yaw, [foot[0] * sx, foot[1] * sx, front * short, foot[3] * sx * short]);
+        }
+      }
+    }
+    rig.root.scale.set(slim * k * look.sx * (floored ? pose.sx : 1), narrowedY(slim, SPECS[v.arch].h * bossK) * k * look.sy * (floored ? pose.sy : 1), slim * short * k * look.sx * (floored ? pose.sx : 1));
     const fade = Math.min(pose.alpha, Math.min(1, age * 4));
     if (v.arch === "mimic" && age < 0.3 && rig.hasClip("break")) rig.poseClip(dt, "break", age * 1000, 300); // the disguise bursts open
     else rig.pose(dt, kind, tMs, v.animDur, e.anim, mo.speed);
@@ -1072,7 +1114,9 @@ export class EntityRenderer {
       const spec = SPECS[g.arch], pose = deathPose(g.t, g.dur, g.dir), yawToCam = cam ? Math.atan2(cam.x - g.pos[0], cam.z - g.pos[2]) : 0;
       if (g.rig) { // the mesh plays its own `death` clip (900 ms, apex 2 s, ends collapsed) and stipple-fades with the sprite's curve
         const r = g.rig, k = g.apex && !isApexModel(r.id) ? 1.4 : 1;
-        r.root.position.set(g.pos[0], g.pos[1], g.pos[2]); r.root.rotation.y = g.yaw; r.root.scale.setScalar(k);
+        const f = footOf(r.id, "death");
+        r.root.position.set(g.pos[0], g.pos[1], g.pos[2]); r.root.rotation.y = g.yaw;
+        r.root.scale.setScalar(k * (f ? this.place(r.root.position, g.pos, 0, g.yaw, f.map((n) => n * k) as Foot) : 1));
         r.poseClip(dt, "death", g.t, g.dur);
         r.mat.color.setScalar(0.85); r.mat.emissive.setScalar(0.05 + pose.flash * 0.75);
         r.u.uFade.value = pose.alpha; r.u.uTime.value = this.t;
@@ -1166,9 +1210,10 @@ export class EntityRenderer {
     }
     const sH = syK * flipK;
     m.position.set(e.pos[0] + rx * (v.jx + pose.ox) + tx * toCam, baseY + (syK - sH) / 2, e.pos[2] + rz * (v.jx + pose.ox) + tz * toCam);
-    if (v.arch !== "occupant") this.keepOffLens(m.position, SPRITE_STANDOFF_M * bossK, e.yaw);
+    const half = Math.abs(sxK) * 0.42; // the painted body, not the whole card
+    const fit = this.place(m.position, e.pos, v.arch === "occupant" ? 0 : SPRITE_STANDOFF_M * bossK, yawToCam, [-half, half, -0.05, 0.05]);
     m.rotation.set(0, yawToCam, v.jr + pose.rz);
-    m.scale.set(sxK, sH, 1);
+    m.scale.set(sxK * fit, sH * narrowedY(fit, Math.abs(sH)), 1);
     if (pose.fall < 0 && pose.alpha > 0.3 && v.arch !== "eye_cluster" && !emerging) this.addShadow(e.pos[0], e.pos[1], e.pos[2], spec.w * 0.5 * bossK * pop, Math.min(1, pose.alpha));
     if (v.arch === "eye_cluster") m.position.y += 0.2;
     if (v.arch === "spiral_hound") m.position.y += 0.02;
