@@ -662,7 +662,9 @@ export class Renderer {
    * again, a visible hitch on phones. Hold one extra reference on each program (a small, fixed set of variants) so each links once.
    */
   private keepPrograms() {
-    for (const p of this.gl.info.programs ?? []) if (!this.kept.has(p)) { this.kept.add(p); p.usedTimes++; }
+    // Not ShaderMaterials (their key starts with a shader id): three forgets the id with the last material, so a pinned one is never
+    // reused and each floor would add another.
+    for (const p of this.gl.info.programs ?? []) if (!this.kept.has(p) && !/^\d/.test(p.cacheKey)) { this.kept.add(p); p.usedTimes++; }
   }
 
   /** Renderer memory/draw info for leak checks. */
