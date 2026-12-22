@@ -241,14 +241,14 @@ export class RecapPanel {
       lostItems.length && !ok ? h("div", { class: "lostitems" }, h("span", { class: "k" }, "LEFT BEHIND"), ...lostItems.map((i) => h("span", { class: "kititem", title: ITEMS[i.itemId]?.name }, itemIcon(i.itemId)))) : null,
       marks.length ? h("div", { class: "newmarks" }, h("span", { class: "k" }, "MARKS EARNED"), h("b", null, marks.join(", "))) : null,
       r.rewards && !died ? xpSection(r.rewards, (id) => { this.xpRaf = id; }) : null,
-      died ? null : h("div", { class: "rmoney" }, h("div", { class: "rearn" }, h("span", { class: "k" }, "EARNED"), earned), h("div", { class: "rstash" }, h("span", { class: "k" }, "STASH"), stash)),
     ];
+    const payout = died ? null : h("div", { class: "rmoney" }, h("div", { class: "rearn" }, h("span", { class: "k" }, "EARNED"), earned), h("div", { class: "rstash" }, h("span", { class: "k" }, "STASH"), stash));
     // Death card: what killed you, what you saw, one next goal. Everything else waits under Details.
     let body: Array<HTMLElement | null>;
-    if (ok) body = [titleEl, subEl, ...flavour, sights, chalkCard, cause, haul, ...rest, details];
+    if (ok) body = [titleEl, subEl, payout, haul, ...flavour, sights, chalkCard, cause, ...rest, details]; // you got out: the pay comes first, on screen without scrolling
     else {
       const firstStat = details.querySelector(".rstats");
-      for (const n of [subEl, ...flavour, chalkCard, haul, ...rest]) if (n) details.insertBefore(n, firstStat);
+      for (const n of [subEl, ...flavour, chalkCard, haul, ...rest, payout]) if (n) details.insertBefore(n, firstStat);
       details.querySelector("summary")!.textContent = `Details (${fmtTime(sm.durationMs)} · ${sm.lootCount} loot)`;
       body = [titleEl, cause, sights, h("div", { class: "recap-goal", id: "recap-goal" }, nextGoal(r.floor, meta.runStats().deepest)), details];
     }
