@@ -5,6 +5,19 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.13.86] - 2026-12-22
+
+### Added
+- A radio companion when you play alone.
+
+### Changed
+- Less on screen: one message at a time, shorter tips, a smaller Today card, bigger text and labelled touch buttons.
+
+### Fixed
+- Muster hall lamps and board sit on the walls, event props, boulders and beams have real grain, and the lift light no longer looks like a white cut-out.
+- The Two Rooms rockfall could bury you in rubble.
+- Solo advice and recaps no longer talk as if a second player were there.
+
 ## [0.13.85] - 2026-12-22
 
 ### Fixed

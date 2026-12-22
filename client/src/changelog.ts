@@ -3,6 +3,32 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.86",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "A radio companion when you play alone."
+        ]
+      },
+      {
+        "title": "Changed",
+        "items": [
+          "Less on screen: one message at a time, shorter tips, a smaller Today card, bigger text and labelled touch buttons."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "Muster hall lamps and board sit on the walls, event props, boulders and beams have real grain, and the lift light no longer looks like a white cut-out.",
+          "The Two Rooms rockfall could bury you in rubble.",
+          "Solo advice and recaps no longer talk as if a second player were there."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.85",
     "date": "2026-12-22",
     "sections": [
