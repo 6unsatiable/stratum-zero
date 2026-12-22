@@ -224,6 +224,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - Monsters no longer slide or snap round, take corners smoothly, rock back when hit, and search for you after losing you.
 
+## [0.13.38] - 2026-12-21
+
+### Changed
+- The miner and your teammates are rebuilt with shaped bodies, faces and mining gear; the shrine idol, lobby props and hiding places are less blocky.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added

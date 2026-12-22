@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { boot, chest, coat as shell, head as skull, limb, loft } from "./bodyShapes";
 import { accentOf, hairColorOf, pantsColorOf, topColorOf, type CharacterConfig, type Vec3 } from "@stratum/shared";
 import type { Kit } from "./characterMesh";
 
@@ -40,6 +41,20 @@ export function sleeveInfo(c: CharacterConfig): { sleeve: THREE.Color | null; cu
 }
 const topColorC = (c: CharacterConfig) => col(topColorOf(c), "#c9c2b0");
 
+/** near-white weave, creases and pit grime, multiplied over cloth colours so a jacket is not one flat swatch */
+function fabric(kit: Kit): THREE.Texture | undefined {
+  if (typeof document === "undefined") return undefined; // headless tests build avatars without a canvas
+  const cv = document.createElement("canvas"); cv.width = cv.height = 64;
+  const g = cv.getContext("2d")!;
+  g.fillStyle = "#e6e4e0"; g.fillRect(0, 0, 64, 64);
+  let s = 71; const r = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+  for (let i = 0; i < 360; i++) { const v = 150 + r() * 105; g.fillStyle = `rgba(${v},${v - 3},${v - 7},0.35)`; g.fillRect(r() * 64, r() * 64, 1 + r() * 3, 1 + r() * 2); }
+  for (let i = 0; i < 16; i++) { g.fillStyle = r() < 0.7 ? "rgba(30,24,18,0.3)" : "rgba(255,255,255,0.45)"; g.fillRect(r() * 64, r() * 64, 6 + r() * 16, 1); } // creases
+  const t = new THREE.CanvasTexture(cv); t.magFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  kit.texs.push(t);
+  return t;
+}
+
 function checker(kit: Kit, base: THREE.Color): THREE.Texture {
   const cv = document.createElement("canvas"); cv.width = cv.height = 16;
   const g = cv.getContext("2d")!;
@@ -60,7 +75,8 @@ export function dressAvatar(rig: Rig, c: CharacterConfig): DressResult {
   const { kit: k, torso, head, armL, armR, legL, legR, b } = rig;
   const sway: Sway[] = [];
   const skin = col(c.skinTone, "#c68642"), coat = col(c.coatColor, "#5a6b4a"), accent = col(accentOf(c), "#c9a227");
-  const mSkin = k.mat(skin), mCoat = k.mat(coat), mDark = k.mat("#161616"), mBelt = k.mat("#1c1612");
+  const weave = fabric(k);
+  const mSkin = k.mat(skin), mCoat = k.mat(coat, { map: weave }), mDark = k.mat("#161616"), mBelt = k.mat("#1c1612");
   const ow = c.outerwear, tw = 0.44 * b;
   const fz = FRONT_Z[ow] ?? 0.13, bz = BACK_Z[ow] ?? 0.13;
   const topC = c.tc ? col(c.tc, "#c9c2b0") : null;
@@ -70,7 +86,7 @@ export function dressAvatar(rig: Rig, c: CharacterConfig): DressResult {
   const coverall = ow === 0 && !c.pc; // coveralls tint the legs like the jacket unless pants are coloured explicitly
   const pStyle = c.pn ?? 0;
   const pantsC = coverall ? coat : col(c.pc ?? PANTS_DEFAULT[pStyle], pantsColorOf(c));
-  const mPants = k.mat(pantsC), mPantsD = k.mat(shade(pantsC, 0.7));
+  const mPants = k.mat(pantsC, { map: weave }), mPantsD = k.mat(shade(pantsC, 0.7));
   const bs = c.bt ?? 0;
   const bootC = [new THREE.Color("#151210"), new THREE.Color("#d8d4c8"), new THREE.Color("#3b4a22"), new THREE.Color("#1a1612"), new THREE.Color("#c8c4b8"), new THREE.Color("#2a2622")][bs] ?? new THREE.Color("#151210");
   const mBoot = k.mat(bootC), mSole = k.mat(bs === 1 || bs === 4 ? "#6a6a62" : "#0a0908");
@@ -78,47 +94,49 @@ export function dressAvatar(rig: Rig, c: CharacterConfig): DressResult {
     leg.position.set(x * b, 0.92, 0);
     const wide = pStyle === 4 ? 0.23 : 0.17;
     if (pStyle === 3) { // shorts: thigh cloth + bare shin
-      k.box(leg, wide * b, 0.42, 0.2, mPants, [0, -0.21, 0]);
-      k.box(leg, 0.15 * b, 0.4, 0.17, mSkin, [0, -0.62, 0]);
+      k.geo(leg, limb(0.03, -0.43, wide * b * 0.54, wide * b * 0.45), mPants);
+      k.geo(leg, limb(-0.4, -0.84, 0.07 * b, 0.048 * b, 1.1, 1.14), mSkin);
     } else {
-      k.box(leg, wide * b, 0.8, 0.2, mPants, [0, -0.4, 0]);
-      if (pStyle === 4) k.box(leg, 0.25 * b, 0.07, 0.24, mPantsD, [0, -0.72, 0]);
+      k.geo(leg, limb(0.03, -0.42, wide * b * 0.55, wide * b * 0.42), mPants); // thigh, then a knee and a calf
+      k.geo(leg, limb(-0.38, -0.82, wide * b * 0.45, pStyle === 4 ? 0.12 * b : 0.062 * b, 1.12, 1.1), mPants);
+      if (pStyle === 4) k.geo(leg, shell(0.25 * b, -0.755, -0.685, 0.25), mPantsD);
     }
     if (pStyle === 2) k.box(leg, 0.04, 0.14, 0.14, mPantsD, [x < 0 ? -0.1 * b : 0.1 * b, -0.3, -0.01]);
     if (pStyle === 5) k.box(leg, 0.18 * b, 0.13, 0.05, mDark, [0, -0.55, -0.11]);
     // boots
     const bw = 0.19 * b;
-    if (bs === 2) { k.box(leg, bw + 0.01, 0.52, 0.23, mBoot, [0, -0.62, 0]); k.box(leg, bw, 0.12, 0.3, mBoot, [0, -0.88, -0.04]); k.box(leg, bw + 0.01, 0.025, 0.31, mSole, [0, -0.945, -0.04]); k.box(leg, bw + 0.02, 0.04, 0.24, k.mat(shade(bootC, 1.4)), [0, -0.36, 0]); }
-    else if (bs === 3) { k.box(leg, bw, 0.3, 0.24, mBoot, [0, -0.8, 0]); k.box(leg, bw, 0.13, 0.31, mBoot, [0, -0.88, -0.05]); k.box(leg, bw + 0.01, 0.03, 0.31, mSole, [0, -0.945, -0.04]); for (let i = 0; i < 3; i++) k.box(leg, 0.12 * b, 0.012, 0.012, k.mat("#8a8470"), [0, -0.7 - i * 0.05, -0.125]); }
-    else if (bs === 1) { k.box(leg, bw + 0.01, 0.22, 0.26, mBoot, [0, -0.83, -0.01]); k.box(leg, bw + 0.02, 0.04, 0.32, mSole, [0, -0.935, -0.04]); k.box(leg, 0.12 * b, 0.03, 0.02, k.mat("#c0392b"), [0, -0.84, -0.145]); }
-    else if (bs === 4) { k.box(leg, bw, 0.1, 0.3, mBoot, [0, -0.88, -0.04]); k.box(leg, bw + 0.01, 0.03, 0.31, mSole, [0, -0.935, -0.04]); k.box(leg, 0.15 * b, 0.05, 0.1, k.mat("#c0392b"), [0, -0.85, -0.12]); }
-    else { k.box(leg, bw, 0.16, 0.3, mBoot, [0, -0.86, -0.04]); k.box(leg, bw + 0.01, 0.025, 0.31, mSole, [0, -0.935, -0.04]); if (bs === 5) k.box(leg, bw + 0.01, 0.07, 0.1, k.mat("#8a8d92"), [0, -0.85, -0.17]); }
+    if (bs === 2) { k.geo(leg, limb(-0.36, -0.88, bw * 0.55, bw * 0.47, 1.14, 1.02), mBoot); k.geo(leg, boot(bw, 0.13, 0.31), mBoot, [0, -0.875, -0.04]); k.box(leg, bw + 0.01, 0.025, 0.31, mSole, [0, -0.945, -0.04]); k.box(leg, bw + 0.02, 0.04, 0.24, k.mat(shade(bootC, 1.4)), [0, -0.36, 0]); }
+    else if (bs === 3) { k.geo(leg, limb(-0.64, -0.92, bw * 0.52, bw * 0.52, 1.2, 1), mBoot); k.geo(leg, boot(bw, 0.13, 0.32), mBoot, [0, -0.875, -0.05]); k.box(leg, bw + 0.01, 0.03, 0.31, mSole, [0, -0.945, -0.04]); for (let i = 0; i < 3; i++) k.box(leg, 0.12 * b, 0.012, 0.012, k.mat("#8a8470"), [0, -0.7 - i * 0.05, -0.125]); }
+    else if (bs === 1) { k.geo(leg, boot(bw + 0.01, 0.22, 0.28), mBoot, [0, -0.83, -0.02]); k.box(leg, bw + 0.02, 0.04, 0.32, mSole, [0, -0.935, -0.04]); k.box(leg, 0.12 * b, 0.03, 0.02, k.mat("#c0392b"), [0, -0.84, -0.145]); }
+    else if (bs === 4) { k.geo(leg, boot(bw, 0.11, 0.31), mBoot, [0, -0.875, -0.04]); k.box(leg, bw + 0.01, 0.03, 0.31, mSole, [0, -0.935, -0.04]); k.box(leg, 0.15 * b, 0.05, 0.1, k.mat("#c0392b"), [0, -0.85, -0.12]); }
+    else { k.geo(leg, boot(bw, 0.17, 0.31), mBoot, [0, -0.855, -0.04]); k.box(leg, bw + 0.01, 0.025, 0.31, mSole, [0, -0.935, -0.04]); if (bs === 5) k.box(leg, bw + 0.01, 0.07, 0.1, k.mat("#8a8d92"), [0, -0.85, -0.17]); }
   }
 
   // ───────── torso / jackets ─────────
   const tpS = c.tp ?? 0;
   const shirtC = c.tc ? col(c.tc, "#c9c2b0") : ow === 3 ? new THREE.Color("#2e3036") : topC ?? new THREE.Color("#c9c2b0");
-  const mShirt = k.mat(shirtC);
+  const mShirt = k.mat(shirtC, { map: weave });
   let jacket: THREE.Material = mCoat;
   if (ow === 1) jacket = k.mat(0xffffff, { map: checker(k, coat) });
   const hasJacket = ow !== 8 && ow !== 3;
   const bodyMat = hasJacket ? jacket : mShirt;
-  k.box(torso, tw, 0.56, 0.26, bodyMat, [0, 0.3, 0]);
+  k.geo(torso, chest(tw, 0.01, 0.655, 0.132), bodyMat);
+  k.geo(torso, shell(tw * 0.84, -0.1, 0.06, 0.235, 0.96), mPants); // seat: closes the gap over the hips
   if (!hasJacket && tpS === 5) for (let i = 0; i < 5; i++) k.box(torso, tw + 0.004, 0.035, 0.264, k.mat(accent), [0, 0.08 + i * 0.1, 0]);
   if (!hasJacket && tpS === 7) { k.box(torso, 0.2, 0.2, 0.012, k.mat(accent), [0, 0.3, -0.135]); k.box(torso, 0.12, 0.04, 0.014, mDark, [0, 0.3, -0.138]); }
   if (!hasJacket && tpS === 6) { k.box(torso, tw + 0.006, 0.05, 0.264, k.mat(accent), [0, 0.54, 0]); k.box(torso, 0.14, 0.18, 0.012, k.mat("#e8e0c8"), [0, 0.3, bz + 0.002]); k.box(torso, 0.04, 0.12, 0.014, mDark, [0.025, 0.3, bz + 0.004]); }
   if (!hasJacket && tpS === 4) { k.box(torso, 0.04, 0.2, 0.012, k.mat(shade(shirtC, 0.65)), [0, 0.5, -0.135]); for (let i = 0; i < 3; i++) k.box(torso, 0.018, 0.018, 0.014, mDark, [0, 0.56 - i * 0.06, -0.138]); }
   if (tpS === 3 || (c.tc && tpS)) k.box(torso, 0.15, 0.1, 0.16, mShirt, [0, 0.62, 0]); // turtle-neck / collar
   else if (c.tc || c.tp) k.box(torso, 0.13, 0.04, 0.15, mShirt, [0, 0.61, 0]);
-  k.box(torso, tw + 0.02, 0.1, 0.28, mBelt, [0, 0.02, 0]); // belt
+  k.geo(torso, shell(tw * 0.95, -0.025, 0.07, 0.268, 1, 1), mBelt); // belt
   k.box(torso, 0.05, 0.05, 0.012, k.mat("#8a8470"), [0, 0.02, -0.146]); // buckle
 
   if (ow === 2) { // trench: long skirt + collar + dark front seam
-    k.box(torso, tw + 0.04, 0.55, 0.3, mCoat, [0, -0.28, 0]);
-    k.box(torso, tw + 0.05, 0.12, 0.31, k.mat(shade(coat, 0.6)), [0, 0.6, 0]);
+    k.geo(torso, shell(tw + 0.02, -0.55, 0.0, 0.29, 1.14), mCoat);
+    k.geo(torso, shell(tw + 0.06, 0.55, 0.65, 0.29, 0.96, 0.72), k.mat(shade(coat, 0.6)));
     k.box(torso, 0.04, 0.4, 0.3, k.mat("#111"), [0, 0.3, -0.135]);
   } else if (ow === 3) { // canvas vest
-    k.box(torso, tw + 0.03, 0.54, 0.285, mCoat, [0, 0.3, 0]);
+    k.geo(torso, shell(tw + 0.03, 0.04, 0.58, 0.285), mCoat);
     k.box(torso, 0.06, 0.58, 0.29, mDark, [-tw / 3, 0.3, 0]); k.box(torso, 0.06, 0.58, 0.29, mDark, [tw / 3, 0.3, 0]);
     k.box(torso, 0.1, 0.1, 0.06, k.mat("#2b2418"), [tw / 4, 0.15, -0.16]);
   } else if (ow === 0 && !c.pa) { k.box(torso, 0.1, 0.12, 0.05, k.mat("#c9a227"), [-0.1, 0.45, -0.14]); }
@@ -133,48 +151,77 @@ export function dressAvatar(rig: Rig, c: CharacterConfig): DressResult {
     k.box(torso, 0.016, 0.5, 0.01, mDark, [0, 0.3, -0.136]);
     
   } else if (ow === 6) { // puffer: stacked quilted slabs
-    for (let i = 0; i < 4; i++) k.box(torso, tw + 0.08 - (i % 2) * 0.02, 0.15, 0.34 - (i % 2) * 0.02, mCoat, [0, 0.08 + i * 0.15, 0]);
+    for (let i = 0; i < 4; i++) { const w = tw + 0.09 - (i % 2) * 0.02, y = 0.005 + i * 0.15; k.geo(torso, loft([[y, w * 0.42, 0.13], [y + 0.03, w * 0.5, 0.166], [y + 0.12, w * 0.5, 0.166], [y + 0.155, w * 0.42, 0.13]], 3.4, 18), mCoat); }
     k.box(torso, tw + 0.1, 0.08, 0.34, k.mat(shade(coat, 0.7)), [0, 0.62, 0]);
   } else if (ow === 7) { // slicker: long, shiny, hood bundle
-    k.box(torso, tw + 0.07, 0.95, 0.33, mCoat, [0, 0.14, 0]);
+    k.geo(torso, shell(tw + 0.07, -0.335, 0.615, 0.32, 1.1), mCoat);
     k.box(torso, tw + 0.08, 0.1, 0.34, k.mat(shade(coat, 0.75)), [0, 0.62, 0]);
     k.box(torso, 0.28, 0.14, 0.14, mCoat, [0, 0.6, 0.18]); k.box(torso, 0.02, 0.8, 0.006, mDark, [0, 0.14, -0.168]);
     for (let i = 0; i < 3; i++) k.box(torso, 0.02, 0.02, 0.01, k.mat("#8a8470"), [0, 0.5 - i * 0.2, -0.17]);
   }
 
+  // ───────── kit every miner wears ─────────
+  const mHiVis = k.mat("#c8cdb8", { emissive: 0.3 }), mStrap = k.mat("#2a2219", { map: weave }), mBrass = k.mat("#8a7440", { emissive: 0.1 });
+  const front = ow === 6 ? -0.172 : ow === 7 ? -0.165 : ow === 2 || ow === 3 ? -0.147 : -0.138;
+  if (ow === 0 || ow === 5) { // coverall / bomber: reflective band, flapped chest pockets, zip
+    k.geo(torso, shell(tw * 1.015, 0.17, 0.205, 0.272, 1, 1), mHiVis);
+    for (const x of [-tw * 0.24, tw * 0.24]) {
+      if (!(ow === 0 && !c.pa && x < 0)) k.box(torso, 0.105, 0.085, 0.016, mCoat, [x, 0.39, front + 0.004]);
+      k.box(torso, 0.115, 0.028, 0.022, k.mat(shade(coat, 0.7)), [x, 0.445, front + 0.002]);
+      k.box(torso, 0.016, 0.016, 0.01, mBrass, [x, 0.438, front - 0.01]);
+    }
+    k.box(torso, 0.012, 0.5, 0.008, mDark, [0, 0.34, front + 0.002]);
+  }
+  if (ow !== 6) for (const x of [-tw * 0.33, tw * 0.33]) { // lamp-battery harness: straps over both shoulders
+    k.box(torso, 0.038, 0.55, 0.014, mStrap, [x, 0.32, front + 0.002]);
+    k.box(torso, 0.038, 0.55, 0.014, mStrap, [x, 0.32, -front - 0.002]);
+    k.box(torso, 0.038, 0.016, -front * 2, mStrap, [x, 0.598, 0]);
+    k.box(torso, 0.05, 0.035, 0.012, mBrass, [x, 0.46, front - 0.008]);
+  }
+  k.box(torso, 0.15, 0.14, 0.07, mStrap, [tw * 0.18, 0.02, 0.165]); // battery pack on the belt
+  k.cyl(torso, 0.011, 0.011, 0.6, 5, mDark, [tw * 0.1, 0.36, 0.152], [0, 0, 0.14]); // its cable, up to the helmet
+  k.box(torso, 0.09, 0.11, 0.06, mStrap, [-tw * 0.44, -0.02, -0.11], [0, 0.45, 0]); // hip pouch
+  if (pStyle !== 3) for (const leg of [legL, legR]) {
+    k.geo(leg, boot(0.115 * b, 0.13, 0.05), mStrap, [0, -0.43, -0.085 * b]); // knee pad
+    if (coverall) k.geo(leg, shell(0.142 * b, -0.715, -0.68, 0.152 * b, 1, 1), mHiVis);
+  }
+  k.geo(torso, shell(0.175, 0.62, 0.7, 0.175, 1.14, 0.92), hasJacket ? bodyMat : mShirt); // collar standing round the neck
+
   // ───────── arms (sleeves, cuffs, gloves) ─────────
   const sl = sleeveInfo(c);
-  const mSleeve = k.mat(sl.sleeve ?? skin), mCuff = k.mat(sl.cuff);
+  const mSleeve = sl.sleeve ? k.mat(sl.sleeve, { map: weave }) : mSkin, mCuff = k.mat(sl.cuff, { map: weave });
   const puff = ow === 6, tank = !hasJacket && tpS === 2;
   const gc = gloveColor(c), mGlove = k.mat(gc);
   const gs = c.gloveStyle;
   let handR: THREE.Group | null = null;
   for (const [arm, side] of [[armL, -1], [armR, 1]] as const) {
-    arm.position.set(side * (tw / 2 + 0.07 + (puff ? 0.03 : 0)), 0.55, 0);
-    const aw = puff ? 0.18 : 0.13;
-    if (sl.sleeve) { k.box(arm, aw, 0.55, 0.15 + (puff ? 0.04 : 0), mSleeve, [0, -0.25, 0]); k.box(arm, 0.14, 0.09, 0.16, mCuff, [0, -0.52, 0]); if (puff) for (const y of [-0.1, -0.3]) k.box(arm, aw + 0.02, 0.025, 0.2, k.mat(shade(coat, 0.7)), [0, y, 0]); }
-    else if (tank) { k.box(arm, 0.11, 0.55, 0.13, mSkin, [0, -0.25, 0]); k.box(arm, 0.045, 0.1, 0.17, mShirt, [side * -0.02, 0.0, 0]); }
-    else { k.box(arm, 0.135, 0.24, 0.155, mCuff, [0, -0.1, 0]); k.box(arm, 0.115, 0.34, 0.135, mSkin, [0, -0.39, 0]); if (tpS === 6) k.box(arm, 0.14, 0.03, 0.16, k.mat(accent), [0, -0.2, 0]); }
+    arm.position.set(side * (tw / 2 + 0.05 + (puff ? 0.04 : 0)), 0.55, 0);
+    const aw = puff ? 0.18 : 0.138;
+    k.sph(arm, aw * 0.56, sl.sleeve ? mSleeve : tank ? mSkin : mCuff, [side * -0.012, -0.004, 0], 7, 5); // shoulder
+    if (sl.sleeve) { k.geo(arm, limb(0.07, -0.26, aw * 0.6, aw * 0.47, 1.1), mSleeve); k.geo(arm, limb(-0.22, -0.55, aw * 0.5, aw * 0.4, 1.1), mSleeve); k.geo(arm, shell(0.13, -0.565, -0.475, 0.15, 1.04), mCuff); if (puff) for (const y of [-0.1, -0.3]) k.box(arm, aw + 0.02, 0.025, 0.2, k.mat(shade(coat, 0.7)), [0, y, 0]); }
+    else if (tank) { k.geo(arm, limb(0.06, -0.28, 0.066, 0.046), mSkin); k.geo(arm, limb(-0.25, -0.56, 0.052, 0.036, 1.1, 1.12), mSkin); k.box(arm, 0.045, 0.1, 0.17, mShirt, [side * -0.02, 0.0, 0]); }
+    else { k.geo(arm, limb(0.07, -0.24, 0.077, 0.064, 1.14, 1), mCuff); k.geo(arm, limb(-0.21, -0.57, 0.056, 0.038, 1.14, 1.14), mSkin); if (tpS === 6) k.box(arm, 0.14, 0.03, 0.16, k.mat(accent), [0, -0.2, 0]); }
     if (ow === 4 && sl.sleeve) k.box(arm, 0.145, 0.07, 0.165, k.mat(shade(coat, 0.7)), [0, -0.54, 0]);
     // hand
     const hand = new THREE.Group(); hand.position.set(0, -0.62, 0); arm.add(hand);
     if (side === 1) handR = hand;
     if (gs === 3) { k.box(hand, 0.11, 0.07, 0.13, mGlove, [0, 0.03, 0]); k.box(hand, 0.1, 0.07, 0.12, mSkin, [0, -0.04, 0]); }
     else if (gs === 4) { k.box(hand, 0.11, 0.13, 0.13, mSkin, [0, 0, 0]); k.box(hand, 0.118, 0.035, 0.138, mGlove, [0, 0.03, 0]); k.box(hand, 0.118, 0.035, 0.138, mGlove, [0, -0.03, 0]); }
-    else k.box(hand, 0.11, 0.13, 0.13, mGlove, [0, 0, 0]);
+    else k.geo(hand, loft([[-0.075, 0.028, 0.036], [-0.05, 0.045, 0.056], [0.02, 0.052, 0.062], [0.075, 0.044, 0.05]], 2.8, 12), mGlove);
+    k.geo(hand, limb(0.035, -0.04, 0.022, 0.018, 1, 1), gs === 3 || gs === 4 ? mSkin : mGlove, [side * -0.035, -0.005, -0.06], [-0.35, 0, 0]); // thumb
     if (gs === 1) k.box(hand, 0.12, 0.03, 0.14, k.mat(shade(gc, 1.5)), [0, 0.07, 0]); // rubber cuff flare
   }
 
   // ───────── head ─────────
   const hs = c.headStyle, hfz = HEAD_FZ[hs] ?? 0.12;
   const mHeadSkin = mSkin;
-  if (hs === 0) k.box(head, 0.22, 0.26, 0.24, mHeadSkin, [0, 0.14, 0]);
-  else if (hs === 1) k.cyl(head, 0.13, 0.1, 0.27, 5, mHeadSkin, [0, 0.14, 0], [0, Math.PI / 5, 0]);
-  else if (hs === 2) { k.box(head, 0.19, 0.22, 0.22, mHeadSkin, [0, 0.16, 0]); k.box(head, 0.12, 0.1, 0.18, mHeadSkin, [0, 0.04, -0.03]); }
-  else { k.box(head, 0.25, 0.2, 0.25, mHeadSkin, [0, 0.17, 0]); k.box(head, 0.2, 0.1, 0.22, mHeadSkin, [0, 0.04, -0.01]); }
-  k.box(head, 0.06, 0.07, 0.07, mSkin, [0, 0.12, -0.13]); // nose
-  k.box(head, 0.095, 0.16, 0.095, mSkin, [0, -0.05, 0]); // upper neck (rotates with head)
-  k.box(torso, 0.115, 0.16, 0.115, mSkin, [0, 0.65, 0]); // lower neck bridge (eliminates floating-head gap from torso top 0.58 to head 0.78)
+  // oval, angular, narrow-chinned, broad: [half width, half depth, jaw, crown]
+  const [hw, hd, jaw, crown] = ([[0.112, 0.12, 0.82, 0.86], [0.118, 0.112, 0.66, 0.72], [0.098, 0.11, 0.66, 0.9], [0.127, 0.125, 0.9, 0.84]] as const)[hs] ?? [0.112, 0.12, 0.82, 0.86];
+  k.geo(head, skull(hw, hd, jaw, crown), mHeadSkin);
+  for (const x of [-hw, hw]) k.sph(head, 0.028, mHeadSkin, [x, 0.14, 0.012], 5, 4); // ears
+  k.geo(head, loft([[0.09, 0.03, 0.032, -hfz - 0.006], [0.112, 0.033, 0.042, -hfz - 0.008], [0.165, 0.017, 0.022, -hfz + 0.004]], 2.4, 10), mSkin); // nose
+  k.cyl(head, 0.052, 0.056, 0.16, 8, mSkin, [0, -0.04, 0.006]); // upper neck (rotates with head)
+  k.cyl(torso, 0.06, 0.072, 0.16, 8, mSkin, [0, 0.65, 0.004]); // lower neck bridge (eliminates floating-head gap from torso top 0.58 to head 0.78)
   const dz = -hfz - 0.006;
   const ink = k.mat("#16202a"), scarC = k.mat(shade(skin, 0.62).lerp(new THREE.Color("#7a2a22"), 0.4));
   // eyes (individual meshes: they animate) are made after flush with batch off
@@ -184,6 +231,15 @@ export function dressAvatar(rig: Rig, c: CharacterConfig): DressResult {
   if (ey === 3) for (const x of [-0.055, 0.055]) k.box(head, 0.06, 0.055, 0.008, k.mat("#e8e8e0", { basic: true }), [x, 0.19, dz + 0.004]);
   if (ey === 4) for (const x of [-0.055, 0.055]) k.box(head, 0.07, 0.075, 0.008, k.mat("#0a0a0a", { basic: true }), [x, 0.185, dz + 0.004]);
   if (ey === 5) { k.box(head, 0.075, 0.065, 0.012, mDark, [0.055, 0.19, dz - 0.012]); k.box(head, 0.25, 0.012, 0.25, mDark, [0, 0.215, 0], [0, 0, -0.18]); }
+  const lip = k.mat(shade(skin, 0.62).lerp(new THREE.Color("#7a3a34"), 0.3)), brow = k.mat(shade(col(hairColorOf(c), "#2a1c14"), 0.8));
+  for (const x of [-0.052, 0.052]) {
+    if (ey !== 3 && ey !== 4) k.box(head, 0.046, 0.026, 0.008, k.mat("#cfc8ba"), [x, 0.19, dz + 0.006]); // white of the eye
+    k.box(head, 0.054, 0.012, 0.016, k.mat(shade(skin, 0.82)), [x, 0.212, dz + 0.004]); // lid
+    if (ey !== 2) k.box(head, 0.058, 0.014, 0.018, brow, [x, 0.229, dz + 0.003], [0, 0, x < 0 ? 0.08 : -0.08]);
+  }
+  k.box(head, 0.062, 0.012, 0.01, lip, [0, 0.062, dz + 0.012]); // mouth
+  k.box(head, 0.044, 0.008, 0.01, k.mat(shade(skin, 0.86)), [0, 0.046, dz + 0.014]);
+
   // scars / tattoos
   const sc = c.sc ?? 0;
   if (sc === 1) k.box(head, 0.012, 0.1, 0.006, scarC, [0.07, 0.12, dz], [0, 0, 0.5]);
@@ -331,7 +387,7 @@ export function dressAvatar(rig: Rig, c: CharacterConfig): DressResult {
   const eyes: THREE.Mesh[] = [];
   const eyeW = k.mat("#e8e8e0", { basic: true }), eyeB = k.mat("#050505", { basic: true });
   for (const x of [-0.055, 0.055]) {
-    const e = k.box(head, 0.045, ey === 2 ? 0.025 : 0.035, 0.02, eyeB, [x, ey === 2 ? 0.185 : 0.19, -0.125]);
+    const e = k.box(head, 0.026, ey === 2 ? 0.018 : 0.024, 0.016, eyeB, [x * 0.95, ey === 2 ? 0.186 : 0.19, -hfz - 0.008]);
     e.userData.pupil = true; eyes.push(e);
     const w = k.box(head, 0.04, 0.03, 0.01, eyeW, [x, 0.19, -0.14]); w.visible = false; w.userData.wide = true; eyes.push(w);
   }
