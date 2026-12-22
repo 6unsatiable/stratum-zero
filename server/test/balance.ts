@@ -9,7 +9,9 @@ process.env.DATA_DIR ??= mkdtempSync(join(tmpdir(), "stratum-balance-"));
  * when it gets close, med kit when it is quiet). Reports per squad size: wipe rate, downs, hp lost and clear time, so enemy counts / hp can be
  * tuned until a 2-4 squad is challenged without being steamrolled or unfairly wiped.
  *   npx tsx server/test/balance.ts [--floors 6,7,8] [--seeds 8] [--max-ticks N] [--quiet]
- * Bots are deliberately simple (no revives, no cover use, no door/barricade logic, 12 rounds + 2 med kits for the squad's first fights):
+ * `--dodge` gives the bots a player's habits (0.25 s reaction): step out of a wind-up or lunge, back off between swings, sprint away and
+ * heal when badly hurt, and revive a downed mate once nothing is close. Use it when judging how hard a floor is.
+ * Default bots are deliberately simple (no revives, no cover use, no door/barricade logic, 12 rounds + 2 med kits for the squad's first fights):
  * read the numbers as RELATIVE between squad sizes and floors, not as an absolute difficulty claim.
  */
 import { TICK_MS, bfs, hasLineOfSight, isWalkable, worldToCell, CELL_SIZE, type CharacterConfig, type ServerMsg } from "@stratum/shared";
@@ -21,6 +23,7 @@ const FLOORS = arg("--floors", "6,7,8").split(",").map(Number);
 const SEEDS = Number(arg("--seeds", "8"));
 const MAX_TICKS = Number(arg("--max-ticks", "0")); // 0 = floor collapse time + 90 s
 const QUIET = process.argv.includes("--quiet");
+const DODGE = process.argv.includes("--dodge");
 const CHAR: CharacterConfig = { bodyBuild: 1, headStyle: 0, hairStyle: 0, skinTone: "#d9b99b", helmet: 0, lampTint: "#fff2cc", outerwear: 0, coatColor: "#6b4f2a", gloveStyle: 0, charm: 0, trait: "skeptic" };
 class FakeWs { readyState = 1; OPEN = 1; send(_s: string) { /* sink */ } close() { this.readyState = 3; } terminate() { this.readyState = 3; } }
 
@@ -67,7 +70,7 @@ function simulate(floor: number, squad: number, seed: number): Result {
   const fields = new Map<number, Int32Array>();
   const field = (t: [number, number]) => { const k = t[1] * level.w + t[0]; let f = fields.get(k); if (!f) { f = bfs(level, t[0], t[1]); fields.set(k, f); } return f; };
 
-  const st = bots.map(() => ({ wp: 0, seq: 0, stuck: 0, lx: 0, lz: 0, down: false, react: 0, healing: 0 }));
+  const st = bots.map(() => ({ wp: 0, seq: 0, stuck: 0, lx: 0, lz: 0, down: false, react: 0, healing: 0, threat: 0, bx: 0, bz: 0, strafe: 1 }));
   const res: Result = { wipe: false, reached: false, downs: 0, hpLost: 0, deaths: 0, ticks: 0, kills: 0, foreman: false };
   const limit = MAX_TICKS || Math.ceil((room.collapseTotalMs + 90_000) / TICK_MS);
   const hp0 = bots.map((p) => p.maxHp);
@@ -77,8 +80,53 @@ function simulate(floor: number, squad: number, seed: number): Result {
       const s = st[i]!;
       if (p.state === "down" && !s.down) { s.down = true; res.downs++; }
       if (p.state === "alive") s.down = false;
-      let move: [number, number] = [0, 0], yaw = p.yaw;
-      if (p.state === "alive") {
+      let move: [number, number] = [0, 0], yaw = p.yaw, sprint = false;
+      if (p.state === "alive" && DODGE) {
+        const seen = room.enemies.getHittable().filter((e) => e.archetype !== "foreman" && Math.hypot(e.x - p.x, e.z - p.z) < 13 && hasLineOfSight(level, p.x, p.z, e.x, e.z))
+          .sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));
+        const foe = seen[0], d = foe ? Math.hypot(foe.x - p.x, foe.z - p.z) : Infinity;
+        const tell = seen.some((e) => /attack_tell|lunge/.test(e.anim) && Math.hypot(e.x - p.x, e.z - p.z) < 4);
+        s.threat = tell ? s.threat + 1 : 0;
+        const mate = bots.find((q) => q !== p && q.state === "down" && Math.hypot(q.x - p.x, q.z - p.z) < 14 && hasLineOfSight(level, p.x, p.z, q.x, q.z));
+        const hurt = p.hp < p.maxHp * 0.4;
+        // wedged against a wall while backing off: slide the other way
+        const stuckBack = Math.hypot(p.x - s.bx, p.z - s.bz) < 0.03; s.bx = p.x; s.bz = p.z; if (stuckBack) s.strafe = -s.strafe;
+        const face = (x: number, z: number) => Math.atan2(-(x - p.x), -(z - p.z));
+        const rev = p.hotbar[1], useGun = rev?.itemId === "rusty_revolver" && rev.count > 0 && d > 2.6;
+        const kit = p.hotbar.findIndex((h) => h.itemId === "med_kit" && h.count > 0);
+        if (p.channel) { /* hands busy */ if (s.threat > 5) move = [s.strafe * 0.3, -1]; }
+        else if (foe && d < 9) {
+          yaw = face(foe.x, foe.z) + (rnd() - 0.5) * 0.09;
+          p.sel = useGun ? 1 : 0;
+          if (s.threat > 5) { move = [s.strafe * 0.5, -1]; sprint = true; }
+          else if (hurt && d < 6) { move = [s.strafe * 0.4, -1]; sprint = true; }
+          else if (p.nextActionTick > room.tick && d < 2.4) move = [s.strafe * 0.3, -1];
+          else if (d > 2.1 && !useGun) move = [0, 0.8];
+          if (s.react++ > 5 && (useGun || d < 2.4) && s.threat <= 5) room.handleMessage(p, { t: "action", kind: "primary", slot: p.sel, dir: [-Math.sin(yaw), 0, -Math.cos(yaw)] });
+        } else {
+          s.react = 0;
+          if (p.hp < p.maxHp * 0.6 && kit >= 0 && d > 9) { p.sel = kit; room.handleMessage(p, { t: "action", kind: "use", slot: kit, dir: [0, 0, -1] }); }
+          else if (mate) {
+            yaw = face(mate.x, mate.z);
+            if (Math.hypot(mate.x - p.x, mate.z - p.z) > 1.8) move = [0, 1];
+            else room.handleMessage(p, { t: "action", kind: "interact", slot: p.sel, dir: [-Math.sin(yaw), 0, -Math.cos(yaw)] });
+          }
+        }
+        if (!p.channel && !(foe && d < 9) && !mate && move[1] === 0) {
+          const target = route[Math.min(s.wp, route.length - 1)]!;
+          const [cx, cy] = worldToCell(p.x, p.z);
+          const f = field(target);
+          if (cx === target[0] && cy === target[1]) { if (s.wp < route.length - 1) s.wp++; }
+          else {
+            let best = f[cy * level.w + cx]!, bx = cx, by = cy;
+            for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) { const v = f[(cy + dy) * level.w + cx + dx]; if (v !== undefined && v >= 0 && v < best) { best = v; bx = cx + dx; by = cy + dy; } }
+            yaw = face((bx + 0.5) * CELL_SIZE, (by + 0.5) * CELL_SIZE);
+            move = [0, 1];
+            if (Math.hypot(p.x - s.lx, p.z - s.lz) < 0.02) { if (++s.stuck > 60) { s.stuck = 0; if (s.wp < route.length - 1) s.wp++; } } else s.stuck = 0;
+            s.lx = p.x; s.lz = p.z;
+          }
+        }
+      } else if (p.state === "alive") {
         // nearest visible killable enemy
         let tgt: { e: ReturnType<typeof room.enemies.getHittable>[number]; d: number } | null = null;
         for (const e of room.enemies.getHittable()) {
@@ -119,7 +167,7 @@ function simulate(floor: number, squad: number, seed: number): Result {
           }
         }
       }
-      room.handleMessage(p, { t: "input", seq: ++s.seq, dt: TICK_MS / 1000, move, yaw, pitch: 0, headlamp: true, crouch: false, sprint: false });
+      room.handleMessage(p, { t: "input", seq: ++s.seq, dt: TICK_MS / 1000, move, yaw, pitch: 0, headlamp: true, crouch: false, sprint });
     }
     (room as any).step();
     res.ticks = t + 1;

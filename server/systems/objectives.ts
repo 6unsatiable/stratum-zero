@@ -17,7 +17,7 @@ export class Objectives {
   startFloor() {
     const { room } = this;
     this.progress = 0;
-    this.current = pickObjective(room.runSeed, room.floor);
+    this.current = pickObjective(room.runSeed, room.floor, room.players.size > 1);
     const o = this.current;
     if (!o) return;
     const cells = this.reachableRoomCells();
