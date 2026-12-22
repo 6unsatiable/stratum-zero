@@ -380,6 +380,12 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - Chalk left by strangers now only shows account usernames, never a guest's typed name.
 
+## [0.13.63] - 2026-12-21
+
+### Added
+- Squads get a side job from floor 1, and you hear footsteps follow a miner who strays.
+- On phones you can drag from the attack button to aim.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
