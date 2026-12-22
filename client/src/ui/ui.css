@@ -145,7 +145,7 @@ body { margin: 0; -webkit-tap-highlight-color: transparent; }
 /* ───── HUD ───── */
 .hud { position: absolute; inset: 0; z-index: 20; pointer-events: none; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .hud.glitch .vitals, .hud.glitch .packgrid { animation: hjit 2.4s steps(1) infinite; }
-.hud.glitch .num { text-shadow: 2px 0 rgba(255, 40, 40, .7), -2px 0 rgba(40, 255, 200, .6); }
+.hud.glitch .num { text-shadow: 0 0 2px #000, 1px 0 rgba(255, 40, 40, .35), -1px 0 rgba(40, 255, 200, .3); } /* the split must not eat the digits */
 .hud.shaky .vitals, .hud.shaky .hotbar { animation: hjit2 .5s steps(2) infinite; }
 @keyframes hjit { 0%, 88%, 100% { transform: none; } 90% { transform: translate(2px, -1px); } 94% { transform: translate(-3px, 1px); } }
 @keyframes hjit2 { 0% { transform: translate(1px, 0); } 50% { transform: translate(-2px, 1px); } 100% { transform: translate(0, -1px); } }

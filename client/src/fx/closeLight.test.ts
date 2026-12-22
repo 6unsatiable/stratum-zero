@@ -9,4 +9,5 @@ test("the lamp clamp applies to this three.js version, once", () => {
   assert.equal(THREE.ShaderChunk.lights_pars_begin.split(`max( lightDistance, ${LAMP_MIN_M.toFixed(1)} )`).length, 2);
   assert.equal(THREE.ShaderChunk.lights_pars_begin.split(`lampPeak - ${LAMP_KNEE.toFixed(1)}`).length, 2);
   assert.equal(THREE.ShaderChunk.lights_pars_begin.split(`max( lightDistance, ${FIXTURE_MIN_M.toFixed(1)} )`).length, 2);
+  assert.equal(THREE.ShaderChunk.lights_fragment_begin.split("pow( saturate( dot( geometryNormal").length, 2);
 });

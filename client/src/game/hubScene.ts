@@ -219,7 +219,10 @@ export class HubScene {
     const n = Math.max(1, this.entries.length);
     const FOC: Record<StageFocus, [number, number]> = { full: [0.95, 3.1], head: [1.75, 1.7], torso: [1.25, 2.4], legs: [0.65, 2.4], feet: [0.35, 1.6] };
     const [ty, th] = this.creatorOn ? FOC[this.focus] : FOC.full;
-    this.fy += (ty - this.fy) * Math.min(1, 0.12); this.fh += (th / (this.creatorOn ? this.zoom : 1) - this.fh) * 0.12;
+    const want = th / (this.creatorOn ? this.zoom : 1);
+    // zooming in on head or chest gear must not push the head out of the top of the stage (2.36 = tallest miner + hat on the plinth)
+    const aim = this.focus === "head" || this.focus === "torso" ? Math.max(ty, 2.36 - want / 2) : ty;
+    this.fy += ((this.creatorOn ? aim : ty) - this.fy) * 0.12; this.fh += (want - this.fh) * 0.12;
     const needW = this.creatorOn ? Math.max(1.4, this.fh * 0.55) : Math.max(1.8, n * 1.3 + 0.4), needH = this.creatorOn ? this.fh : 3.3;
     // fixed camera distance (keeps fog/lighting consistent); the FOV adapts so the line-up fills the stage rect
     this.camDist = 6.2;

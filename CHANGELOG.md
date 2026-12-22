@@ -296,6 +296,21 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - The sledgehammer has a charged swing, traded against its quick hit.
 
+## [0.13.51] - 2026-12-21
+
+### Fixed
+- Character outfits now fit the rebuilt miner.
+
+## [0.13.52] - 2026-12-21
+
+### Fixed
+- Monsters no longer clip into walls or props up close.
+
+## [0.13.53] - 2026-12-21
+
+### Fixed
+- Phones: sharper picture at 30 fps, readable low-lucidity effects and HUD numbers, and no more flat grey shapes in the dark.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
