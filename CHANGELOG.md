@@ -132,6 +132,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - Sharper picture: full-resolution rendering, cleaner shadows, and lamp light that no longer washes out close walls.
 
+## [0.13.21] - 2026-12-21
+
+### Changed
+- Better first-person gloved hands and held items, muzzle flash and smoke, impact effects with floor splats, and teammates that visibly swing and shoot.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
