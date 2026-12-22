@@ -83,6 +83,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - The Foreman still can't be killed, but heavy damage now knocks him down for a few seconds. One hit sends the Occupant away.
 
+## [0.13.12] - 2026-12-21
+
+### Changed
+- Teammates darken with distance and are found by their lamp; names show only up close.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
