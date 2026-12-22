@@ -262,7 +262,7 @@ export class RecapPanel {
       h("b", { class: r.earned > 0 ? "got" : "none" }, r.earned > 0 ? `+${money(r.earned)} came home` : "Nothing came home"),
       h("span", null, [r.salvaged ? `${money(r.salvaged)} salvaged from your pack` : "", lost > 0 ? `the mine kept ${money(lost)}` : "", `stash ${money(r.stash)}`].filter(Boolean).join(" · ")));
     let body: Array<HTMLElement | null>;
-    if (ok) body = [titleEl, subEl, payout, haul, ...flavour, sights, chalkCard, cause, ...rest, details]; // you got out: the pay comes first, on screen without scrolling
+    if (ok) body = [titleEl, subEl, payout, haul, cause, ...flavour, sights, chalkCard, ...rest, details]; // you got out: the pay comes first, on screen without scrolling
     else {
       const firstStat = details.querySelector(".rstats");
       for (const n of [subEl, ...flavour, chalkCard, haul, ...rest, payout]) if (n) details.insertBefore(n, firstStat);
@@ -275,9 +275,9 @@ export class RecapPanel {
       h("div", { class: "rbtns" },
         died ? h("button", { class: "btn primary big", type: "button", id: "recap-spectate", "data-autofocus": "1", on: { click: () => this.onSpectate() } }, "Spectate squad") : null,
         !died && canLobby ? h("button", { class: "btn primary big", type: "button", id: "back-lobby", "data-autofocus": "1", on: { click: () => (crew ? this.onSameCrew() : this.onLobby(r.kind === "wipe")) } }, crew ? "SAME CREW AGAIN" : "DESCEND AGAIN") : null,
-        !died && canLobby && r.roomCode && sm.players.length < 4 ? h("button", { class: "btn", type: "button", id: "recap-invite", on: { click: () => { void Social.shareInvite(r.roomCode!); this.onLobby(false); } } }, "Invite a friend") : null,
-        this.canSaveProgress() ? h("button", { class: "btn primary", type: "button", id: "save-progress", on: { click: () => this.onSaveProgress() } }, "Save your progress") : null,
-        h("button", { class: "btn", type: "button", id: "leave-hub", on: { click: () => this.onLeave() } }, died ? "Leave run" : "Surface Hub (Shop)"),
+        !died && canLobby && r.roomCode && sm.players.length < 4 ? h("button", { class: "btn", type: "button", id: "recap-invite", on: { click: () => { void Social.shareInvite(r.roomCode!); this.onLobby(false); } } }, "Invite friend") : null,
+        this.canSaveProgress() ? h("button", { class: "btn primary", type: "button", id: "save-progress", on: { click: () => this.onSaveProgress() } }, "Save progress") : null,
+        h("button", { class: "btn", type: "button", id: "leave-hub", on: { click: () => this.onLeave() } }, died ? "Leave run" : "Shop"),
         shareBtn)));
     this.el.classList.remove("hidden");
     if (!died) {

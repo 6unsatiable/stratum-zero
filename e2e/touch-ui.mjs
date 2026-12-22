@@ -40,7 +40,7 @@ try {
     const cdp = await ctx.newCDPSession(page);
     // a returning visitor (a brand new one goes from Play straight into the mine, checked below)
     await ctx.addInitScript(() => { if (!localStorage.getItem("stratum-zero/prefs/v1")) localStorage.setItem("stratum-zero/prefs/v1", JSON.stringify({ tutorialDone: true })); });
-    const tap = async (locOrSel) => { const loc = typeof locOrSel === "string" ? page.locator(locOrSel).first() : locOrSel; const b = await loc.boundingBox(); if (!b) throw new Error("no box for " + locOrSel); const x = b.x + b.width / 2, y = b.y + b.height / 2;
+    const tap = async (locOrSel) => { const loc = typeof locOrSel === "string" ? page.locator(locOrSel).first() : locOrSel; await loc.scrollIntoViewIfNeeded(); const b = await loc.boundingBox(); if (!b) throw new Error("no box for " + locOrSel); const x = b.x + b.width / 2, y = b.y + b.height / 2;
       await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 0 }] }); await sleep(60); await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(250); };
     const shot = async (n) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${tag}-${n}.png` }); };
     const small = async (what) => { const s = await page.evaluate(SMALL); check(`${tag} ${what}: every tap target >= 44px`, s.length === 0, s.slice(0, 5).join(" | ")); };
@@ -84,6 +84,13 @@ try {
     await small("room"); await shot("room");
     const sb = await rect(page, "#start-btn");
     check(`${tag} Start button is on screen without scrolling`, sb && sb.t >= 0 && sb.b <= h + 1, JSON.stringify(sb));
+    // CHAT and SQD only exist with company, so a teammate joins before the run
+    const code = await G(page, "g.roomCode");
+    const mateCtx = await browser.newContext({ viewport: { width: 640, height: 360 } });
+    const mate = await mateCtx.newPage();
+    await openGame(mate, S.base, "?room=" + code);
+    await mate.click("button:visible:has-text('Join Room')");
+    check(`${tag} teammate joins`, await waitFor(page, "g.lobbyPlayers.length===2", 30000, "teammate"));
     await tap("#start-btn");
     await waitFor(page, "g.mode==='run' && g.snap && g.fm", 90000, "run");
     await waitFor(page, "!g.shell.screens.isActive", 60000, "loading");
@@ -125,7 +132,7 @@ try {
     await ctx.setOffline(false);
     const errs = page.errs.filter((e) => !/favicon|404/.test(e));
     check(`${tag} no page errors`, errs.length === 0, errs.slice(0, 3).join(" | "));
-    await ctx.close();
+    await ctx.close(); await mateCtx.close();
   }
 } finally { await browser.close().catch(() => {}); await S.stop(); }
 const failed = results.filter((r) => !r.ok);

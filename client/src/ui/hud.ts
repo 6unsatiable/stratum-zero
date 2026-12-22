@@ -73,6 +73,8 @@ export function subtitleFor(soundId: string): string {
 }
 
 const SEGS = 12;
+const MAX_QUEUED = 3;
+const progressKey = (t: string) => t.replace(/ \(\d+\/\d+\)$/, "");
 
 /** DOM HUD: diegetic-minimal, pixel styled. All writes are change-detected. */
 export class Hud {
@@ -215,7 +217,7 @@ export class Hud {
   }
   /** Something else is talking (floor opening, a tip): info toasts wait their turn, warnings still surface. */
   setHold(on: boolean) { this.hold = on; }
-  /** 1-slot toast queue: deduplicates, caps at 6, drops stale (>12 s) entries, pauses during scare windows. */
+  /** 1-slot toast queue: deduplicates, caps at 3, drops stale (>12 s) entries, pauses during scare windows. */
   notice(text: string, kind: "info" | "warn" | "good" = "info", now = performance.now(), urgent = false) {
     if (this.activeToast?.text === text && !this.activeToast.fading) return;
     if (urgent) { // a life-threatening warning never waits behind flavour text
@@ -226,8 +228,17 @@ export class Hud {
       return;
     }
     if (this.toastQueue.some((q) => q.text === text)) return;
-    this.toastQueue.push({ text, kind, at: now });
-    if (this.toastQueue.length > 6) this.toastQueue.shift();
+    // "Side job: x (1/3)" then "(2/3)" is one line that updates, not two toasts
+    const key = progressKey(text);
+    if (key !== text) {
+      if (this.activeToast && !this.activeToast.fading && progressKey(this.activeToast.text) === key) { this.activeToast.el.textContent = this.activeToast.text = text; return; }
+      this.toastQueue = this.toastQueue.filter((q) => progressKey(q.text) !== key);
+    }
+    // warnings go ahead of chatter; a backlog of chatter is worth less than the screen it costs
+    const item = { text, kind, at: now };
+    const firstChat = kind === "warn" ? this.toastQueue.findIndex((q) => q.kind !== "warn") : -1;
+    if (firstChat >= 0) this.toastQueue.splice(firstChat, 0, item); else this.toastQueue.push(item);
+    while (this.toastQueue.length > MAX_QUEUED) this.toastQueue.splice(Math.max(0, this.toastQueue.findIndex((q) => q.kind !== "warn")), 1);
     if (!this.activeToast) this.pumpToast(now);
   }
   /** Advance active toast timer and drain queue one at a time. Called per frame from update() (and directly in unit tests). */
@@ -246,7 +257,7 @@ export class Hud {
     if (!this.activeToast) this.pumpToast(now);
   }
   private pumpToast(now: number) {
-    while (this.toastQueue.length && now - this.toastQueue[0]!.at > 12_000) this.toastQueue.shift();
+    this.toastQueue = this.toastQueue.filter((q) => now - q.at <= 12_000);
     // during a scare window only critical (warn) alerts may surface; the rest wait in the queue
     const qi = this.scareWindow || this.hold ? this.toastQueue.findIndex((q) => q.kind === "warn") : (this.toastQueue.length ? 0 : -1);
     if (qi < 0) return;
@@ -285,7 +296,7 @@ export class Hud {
     const text = evoNotice(tier, this.lastTier);
     this.lastTier = Number.isInteger(tier) ? tier : 0;
     if (!text) return false;
-    this.notice(text, "warn");
+    this.notice(text, "info"); // flavour: it waits for the floor card
     return true;
   }
   /** any key / tap dismisses the floor card early */
@@ -295,6 +306,10 @@ export class Hud {
     this.card.append(h("div", { class: "fc1" }, `FLOOR ${floor}`), h("div", { class: "fc2" }, name ?? biomeName(biome)), h("div", { class: "fc3" }, hint));
     this.seenHp = -1; this.seenPack = ""; this.vitT = this.packT = 0; // a new floor starts with a clear screen
     this.card.classList.remove("show"); void this.card.offsetWidth; this.card.classList.add("show");
+    // the server's floor notices land right behind this card: hold them now, not on the next frame
+    this.hold = true;
+    const t = this.activeToast;
+    if (t && !t.crit) { t.el.remove(); this.activeToast = null; this.toastQueue.unshift({ text: t.text, kind: "info", at: performance.now() }); }
   }
   realityResult(outcome: "real" | "dissolved" | "spread") {
     const txt = outcome === "real" ? "REAL" : outcome === "dissolved" ? "IT WAS NOT THERE" : "IT SPREADS";
@@ -354,7 +369,7 @@ export class Hud {
       this.setStyle("ear", this.earRing, "--n", s.noise.toFixed(2));
     }
     if (s.lamp !== undefined) { // lamp battery pip, pulses on the last round
-      this.setClass("lamp", this.lampPip, "hidden", s.state !== "alive");
+      this.setClass("lamp", this.lampPip, "hidden", s.state !== "alive" || s.lamp > 0.6); // a full battery is not news
       this.setStyle("lamp", this.lampPip, "--l", Math.max(0, Math.min(1, s.lamp)).toFixed(2));
       this.setClass("lamp", this.lampPip, "low", s.lamp < 0.2);
     }

@@ -467,3 +467,20 @@ body.reduce-flicker .lootpop.go { animation-name: lootfade; } @keyframes lootfad
 .pchipcash { font-size: 1.25em; } .pchipcash.risk { color: #ffb02a; } .pchipcash.risk::after { content: " AT RISK"; font-size: .58em; letter-spacing: .06em; color: #d9a06a; }
 .recap-kept { display: flex; flex-direction: column; align-items: center; gap: .1em; text-align: center; margin: .2em 0; }
 .recap-kept b { font-size: 1.35em; } .recap-kept b.got { color: #ffd86a; } .recap-kept b.none { color: var(--dim); } .recap-kept span { font-size: .8em; color: var(--dim); }
+
+/* one thing at a time on a small screen */
+body.mobile .captions .cap:nth-last-child(n+2) { display: none; }
+body.mobile .ob-lbl { top: calc(50% + 56px); } /* below the crosshair, clear of the hotbar */
+body:has(.runend:not(.hidden)) .ivoice, body:has(.runend:not(.hidden)) .captions { display: none; }
+body.mobile .pausebox .rtitle, .confirmbox .rtitle { padding-inline: 44px; }
+.ob-key.hidden { display: none; }
+body:has(.elev:not(.hidden)) .objective, body:has(.elev:not(.hidden)) .toasts, body:has(.elev:not(.hidden)) .hud .vitals, body:has(.elev:not(.hidden)) .hintbar, body:has(.elev:not(.hidden)) .captions { visibility: hidden; }
+@media (max-height: 480px) { body.mobile .runend .rbtns { flex-wrap: nowrap; gap: 4px; } body.mobile .runend .rbtns .btn { padding-inline: 6px; min-width: 0; flex: 1 1 auto; font-size: .72em; } }
+body.mobile .elev .ek { display: none; }
+/* phones: nothing you are meant to read is under 11-12px */
+body.mobile #ui .hud .objective, body.mobile .toast, body.mobile .captions .cap { font-size: max(12px, .9em); }
+body.mobile #ui .hud .objective .ob-key::after { font-size: max(10px, .8em); }
+/* the first-sighting card owns that spot: the "done" banner does not print through it */
+body:has(.sz-first) .ob-done { visibility: hidden; }
+/* phones: the creator's category strip fades at the edge, so it reads as scrollable rather than cut off */
+body.mobile .cr-tabs { -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }

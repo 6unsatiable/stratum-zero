@@ -36,9 +36,9 @@ export function todayCard(play: (weekly: boolean) => void, busy: boolean): HTMLE
     const days = account.loggedIn ? daysWorked(meta.progress.streak) : 0;
     const you = [best ? `Your best: floor ${best}` : "Not tried yet", days ? `${days} day${days === 1 ? "" : "s"} worked` : ""].filter(Boolean).join(" - ");
     boardEl.replaceChildren(
-      h("div", null, you),
+      h("div", { class: best || days ? "" : "today-none" }, you),
       rows.length ? h("div", { class: "dim" }, rows.slice(0, 3).map((r, i) => `${i + 1}. ${String(r.name).slice(0, 16)} F${Math.round(r.floor)}`).join("  ")) : "",
-      !account.loggedIn ? h("div", { class: "dim" }, "Sign in to put your name on the board.") : "");
+      !account.loggedIn ? h("div", { class: "dim today-signin" }, "Sign in to put your name on the board.") : "");
   };
   paintBoard();
   if (!board || board.day !== id || Date.now() - board.at > 30_000) {
