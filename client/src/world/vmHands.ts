@@ -32,11 +32,16 @@ export function buildArm(kit: Kit, root: THREE.Group, side: number, m: ArmMats):
   // ── forearm: elbow is down and back, following the old rig's line ──
   const at = (z: number) => v3(0, -0.012 - (z - 0.07) * 0.12, z);
   const sleeve: THREE.BufferGeometry[] = [], cuff: THREE.BufferGeometry[] = [], strap: THREE.BufferGeometry[] = [], metal: THREE.BufferGeometry[] = [];
-  const profile: Array<[number, number]> = [[0.085, 0.041], [0.13, 0.05], [0.16, 0.045], [0.215, 0.056], [0.25, 0.05], [0.34, 0.063], [0.52, 0.068]]; // bunched cloth
+  const profile: Array<[number, number]> = [[0.085, 0.041], [0.13, 0.05], [0.16, 0.045], [0.215, 0.056], [0.25, 0.05], [0.34, 0.063], [0.52, 0.068], [0.98, 0.074]]; // bunched cloth; long enough that the end never shows on a wide screen
   for (let i = 0; i + 1 < profile.length; i++) sleeve.push(limb(at(profile[i]![0]), at(profile[i + 1]![0]), profile[i]![1], profile[i + 1]![1], 10));
   cuff.push(limb(at(0.04), at(0.095), 0.044, 0.048, 10));
   strap.push(limb(at(0.058), at(0.076), 0.0495, 0.0505, 10));
   metal.push(place(new RoundedBoxGeometry(0.024, 0.012, 0.024, 1, 0.003), [side * 0.012, at(0.067).y + 0.048, 0.067], [0.12, 0, -side * 0.2]));
+
+  // the forearm leaves the wrist outward, toward its own bottom corner, so it shows as an arm instead of pointing back into the lens
+  const fore = new THREE.Group(), pivot = at(0.045);
+  fore.position.copy(pivot); fore.rotation.y = side * 0.5; arm.add(fore);
+  const inner = new THREE.Group(); inner.position.copy(pivot).negate(); fore.add(inner);
 
   // ── glove ──
   const glove: THREE.BufferGeometry[] = [], pad: THREE.BufferGeometry[] = [];
@@ -59,10 +64,10 @@ export function buildArm(kit: Kit, root: THREE.Group, side: number, m: ArmMats):
 
   // darken toward the elbow so the arm recedes into the dark instead of reading as a flat slab
   const fade = (p: THREE.Vector3) => 1 - 0.55 * THREE.MathUtils.smoothstep(p.z, 0.08, 0.45);
-  kit.merged(arm, m.sleeve, sleeve, fade);
-  kit.merged(arm, m.cuff, cuff);
-  kit.merged(arm, m.strap, strap);
-  kit.merged(arm, m.metal, metal);
+  kit.merged(inner, m.sleeve, sleeve, fade);
+  kit.merged(inner, m.cuff, cuff);
+  kit.merged(inner, m.strap, strap);
+  kit.merged(inner, m.metal, metal);
   kit.merged(hand, m.glove, glove);
   kit.merged(hand, m.pad, pad);
   return hand;

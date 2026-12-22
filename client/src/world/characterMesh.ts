@@ -619,12 +619,19 @@ const pulse = (u: number, a: number, b: number) => ease(clamp01(u / a)) * (1 - e
 
 /** Viewmodel sits a bit smaller and further from the lens so held items don't crowd the screen. */
 const VM_SCALE = 0.66, VM_PUSH_Z = -0.16, VM_DROP = 0.05;
-/** portrait rule (spec DIRECTOR REVIEW 5): hand X offsets shrink with aspect, hands scale up a little; very wide screens lift the group */
+/** Keep first-person cloth and leather inside a readable range: dark coats vanished into the grade and pale gloves floated as white blobs. */
+function vmTone(c: THREE.Color, lo: number, hi: number): THREE.Color {
+  const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, out = c.clone();
+  if (l > hi) return out.multiplyScalar(hi / l);
+  return l < lo ? out.addScalar(lo - l) : out;
+}
+/** portrait rule (spec DIRECTOR REVIEW 5): hand X offsets shrink with aspect, hands scale up a little. Landscape phones (wide) spread and lift the hands so they clear the hotbar. */
 export function viewmodelAspect(aspect: number): { xK: number; scaleK: number; lift: number } {
   const a = Number.isFinite(aspect) && aspect > 0 ? aspect : 1.78;
-  const xK = Math.max(0.5, Math.min(1, a / 1.1));
+  const wide = THREE.MathUtils.smoothstep(a, 1.8, 2.1);
+  const xK = Math.max(0.5, Math.min(1, a / 1.1)) + 0.4 * wide;
   const scaleK = a < 1 ? 1 + 0.1 * (1 - Math.max(0.46, a)) / 0.54 : 1;
-  return { xK, scaleK, lift: a > 2.1 ? 0.02 : 0 };
+  return { xK, scaleK, lift: 0.075 * wide };
 }
 
 export class ViewModel {
@@ -667,8 +674,8 @@ export class ViewModel {
     const si = sleeveInfo(cfg), skinC = colA(cfg.skinTone, "#c68642");
     const sleeveC = new THREE.Color(si.sleeve ?? skinC);
     const mats = {
-      glove: k.mat(glove.clone().multiplyScalar(0.6), { emissive: 0.1 }), pad: k.mat(glove.clone().multiplyScalar(0.45), { emissive: 0.1 }),
-      sleeve: k.mat(sleeveC.clone().multiplyScalar(0.75), { emissive: 0.08 }), cuff: k.mat(new THREE.Color(si.sleeve ? si.cuff : skinC).multiplyScalar(0.7), { emissive: 0.1 }),
+      glove: k.mat(vmTone(glove.clone().multiplyScalar(0.6), 0.035, 0.16), { emissive: 0.1 }), pad: k.mat(vmTone(glove.clone().multiplyScalar(0.45), 0.02, 0.1), { emissive: 0.1 }),
+      sleeve: k.mat(vmTone(sleeveC.clone().multiplyScalar(0.75), 0.035, 0.18), { emissive: 0.08 }), cuff: k.mat(new THREE.Color(si.sleeve ? si.cuff : skinC).multiplyScalar(0.7), { emissive: 0.1 }),
       strap: k.mat("#241c16", { emissive: 0.1 }), metal: k.mat("#8f8a78", { emissive: 0.2 }),
     };
     for (const m of Object.values(mats)) if (m.transparent) throw new Error("viewmodel hand materials must be opaque");
@@ -918,7 +925,9 @@ export class ViewModel {
     R.updateMatrix(); rh.updateMatrix(); hp.updateMatrix();
     // left arm: idle = shadows the right a little; grab = hand wraps the item at g.two (or a per-item point)
     const L = this.leftRoot, gkk = this.grabK;
-    L.position.set(this.lBase.x * this.xK + lx + px * 0.35, this.lBase.y + ly + py * 0.5, this.lBase.z + lz + pz * 0.5);
+    // a hand with nothing to do sits fully out of frame rather than poking up as a stump
+    const idle = this.item ? 0.16 : 0;
+    L.position.set(this.lBase.x * this.xK + lx + px * 0.35, this.lBase.y - idle + ly + py * 0.5, this.lBase.z + lz + pz * 0.5);
     L.quaternion.copy(this.lQ);
     if (gkk > 0.001 && g.two) {
       const v = this.v1.set(g.two[0] - g.at[0], g.two[1] - g.at[1], g.two[2] - g.at[2]);
@@ -926,7 +935,7 @@ export class ViewModel {
       if (v.z > -0.3) v.z = -0.3; // never let the grabbing hand reach the lens
       // forearm runs from the grab point back to the left shoulder (so it never lies along the item or over the right arm);
       // the twist follows the item a little (lq) so the glove reads as wrapped round it
-      this.v4.copy(this.lShoulder); this.v4.x *= this.xK; this.v4.sub(v).normalize();
+      this.v4.copy(this.lShoulder); this.v4.y -= this.lift * 9; this.v4.sub(v).normalize(); // on wide screens the elbow drops, so the arm comes up from below instead of barring the view
       this.q2.setFromUnitVectors(this.Z, this.v4);
       this.q1.copy(R.quaternion).multiply(rh.quaternion).multiply(hp.quaternion);
       this.q2.slerp(this.q1, (g.lq ?? 0.4) * 0.35);
