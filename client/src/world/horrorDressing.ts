@@ -5,7 +5,7 @@
  */
 import * as THREE from "three";
 import {
-  Cell, CELL_SIZE, DRESS_MIX, cellDressing, corridorAxis, dressClear, planFloorStory, roomRibs, wallGrowth,
+  Cell, CELL_SIZE, DRESS_MIX, cellDressing, corridorAxis, dressClear, faceKey, planComposition, planFloorStory, roomRibs, wallGrowth,
   type Biome, type Level, type Rng, type Room, type Vec3,
 } from "@stratum/shared";
 
@@ -71,6 +71,10 @@ export function dressFloor(ctx: DressCtx): void {
 
   const mix = { ...DRESS_MIX[biome], growthKey: DRESS_MIX[biome].growthKey as DressKey };
 
+  // a composed wall (end of a sightline, lamp, dead end) is kept clear of paint so it reads
+  const plan = planComposition(level, biome);
+  const composed = new Set([...plan.vistas, ...plan.lanterns, ...plan.nooks].map(faceKey));
+
   // ── walls ──
   for (const face of wallFaces) {
     if (clear.has(face.cy * level.w + face.cx)) continue;
@@ -82,6 +86,7 @@ export function dressFloor(ctx: DressCtx): void {
     for (const f of growth.fingers) creep(mix.growthKey, f.pts.map((p) => on(face, p[0], p[1], p[2])), f.r);
     // clutch of pale sacs where the growth knots
     for (const q of growth.sacs) add("sac", LUMP, on(face, q.at[0], q.at[1], q.at[2]), [q.rad, q.rad * q.tall, q.rad], [q.rx, q.ry, 0]);
+    if (composed.has(faceKey(face))) continue;
     if (r() < mix.claws) wallDecal(face, CLAWS, rnd(-0.9, 0.9), rnd(0.5, 1.4), rnd(1.5, 2.3), rnd(1.6, 2.4));
     if (r() < mix.hands) wallDecal(face, HANDS, rnd(-1, 1), rnd(0.4, 1.1), 1.9, 1.9);
     if (r() < mix.figure) wallDecal(face, FIGURE, rnd(-1, 1), 0, rnd(1.2, 1.6), rnd(2.7, H - 0.1));

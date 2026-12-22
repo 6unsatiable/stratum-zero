@@ -11,6 +11,7 @@ import { flatShade, noise3, wallDistance, wallEnd, wallRelief, wallShade, welded
 import { BeamDust, beamState } from "../fx/beamDust";
 import { quality } from "../fx/quality";
 import { dressFloor, type DressKey } from "./horrorDressing";
+import { composeFloor } from "./compositionVisuals";
 import * as kit from "./propKit";
 
 /**
@@ -874,6 +875,12 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
     },
   });
 
+  // ── composed places: sightline ends, lamps, dead ends, falling light, framed doorways ──
+  const glow = composeFloor({
+    level, biome, H, faceCenter, lamp,
+    box: (key, pos, size, rot) => beam(key, pos, size, rot ?? [0, 0, 0], 0.012),
+  });
+
   // ── assemble meshes ──
   const group = new THREE.Group();
   group.name = `floor${level.floor}:${biome}`;
@@ -900,6 +907,7 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
     }
   }
   if (waterMirror) group.add(mirrorGroup);
+  if (glow) { group.add(glow); meshes.push(glow); triangles += glow.geometry.getAttribute("position").count / 3; }
   // hatch overlays
   const hatchMeshes: THREE.Mesh[] = [];
   hatchBuilders.forEach((map, layer) => {
@@ -985,6 +993,7 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
       group.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) geos.add(m.geometry); });
       geos.forEach((g) => g.dispose());
       mats.all().forEach((m) => m.dispose());
+      (glow?.material as THREE.Material | undefined)?.dispose();
       shadowMat.dispose();
       mats.extraTex.forEach((t) => t.dispose());
       mats.tex.dispose();
