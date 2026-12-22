@@ -106,6 +106,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - Opening the chalk wheel with K on desktop no longer pauses the whole room.
 
+## [0.13.16] - 2026-12-21
+
+### Fixed
+- The breaker panel and other flat-coloured props no longer render as blank white slabs under the headlamp.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
