@@ -1,3 +1,4 @@
+import type { Emitter } from "../audio/worldSfx";
 import { addSurveyPage } from "../ui/journalUi";
 import { privateVoiceReaction } from "../ui/twoRoomsNote";
 import { pickAimed, assistYaw, ASSIST_CONE, ASSIST_RANGE } from "./aim";
@@ -11,7 +12,7 @@ import "../fx/hands";
 import { isDreadCue, playDreadCue } from "../audio/dread";
 import { SURVEY_LOG, setPieceForFloor } from "@stratum/shared";
 import {
-  planFloorStory, TWO_ROOMS_COPY, greedFor, ACHIEVEMENTS as SERVER_ACHS, CELL_SIZE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, computeFloorProps, openViewYaw, stackMax, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, nextOpeningBeat, pushMultiplier, themeFor, worldToCell,
+  planFloorStory, TWO_ROOMS_COPY, greedFor, ACHIEVEMENTS as SERVER_ACHS, CELL_SIZE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, computeFloorProps, openViewYaw, stackMax, bestiaryDef, bfs, biomeForFloor, computeDens, cellWorld, generateLevel, midrunCells, hasLineOfSight, isWalkable, nextOpeningBeat, pushMultiplier, themeFor, worldToCell,
   type OpeningBeatId, type RunRewards, type ScarePref,
   type Biome, type CharacterConfig, type ClientMsg, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunPhase,
   type ServerMsg, type Vec3,
@@ -143,7 +144,7 @@ export class Game {
   private root: HTMLElement;
   private hud = new Hud();
   private elevator = new ElevatorPanel();
-  private trade = new TradePanel(); // P17: Lamplighter / bench / altar panel + wall note card
+  private tradeKind: "trader" | "bench" | "altar" = "trader"; private trade = new TradePanel(); // P17: Lamplighter / bench / altar panel + wall note card
   private inv = new InventoryPanel(); // I key: hotbar + pack screen (the game keeps running; movement is never blocked)
   private leaveWarn = new LeaveWarn();
   private cardDraft = new CardDraft();
@@ -454,9 +455,9 @@ export class Game {
   private wireUi() {
     this.elevator.onChoice = (c) => this.net.send({ t: "elevator", choice: c });
     this.trade.onOp = (op, id) => this.net.trade(op, id);
-    this.inv.onMove = (from, to, count, item) => { this.net.invMove(from, to, count, item); };
-    this.inv.onSplit = (from, count, item) => { this.net.invSplit(from, count, item); };
-    this.inv.onSort = () => { this.net.invSort(); };
+    this.inv.onMove = (from, to, count, item) => { this.audio.world("pack_move"); this.net.invMove(from, to, count, item); };
+    this.inv.onSplit = (from, count, item) => { this.audio.world("pack_move"); this.net.invSplit(from, count, item); };
+    this.inv.onSort = () => { this.audio.world("pack_move"); this.net.invSort(); };
     this.inv.onDrop = (pos, count) => { this.net.drop(pos.i, pos.z, count); };
     this.inv.onClose = () => this.closeInventory();
     this.hud.onOpenInventory = () => this.toggleInventory(true);
@@ -538,7 +539,7 @@ export class Game {
   private shellHost() {
     return {
       inSession: () => this.joining || !!this.roomCode,
-      onTitle: () => this.audio.setMusicState({ biome: "menu", lucidity: 100, collapse: 0, threat: 0, inElevator: false, down: false, chase: false }),
+      onTitle: () => (this.audio.stopFloorAmbience(), this.audio.setMusicState({ biome: "menu", lucidity: 100, collapse: 0, threat: 0, inElevator: false, down: false, chase: false })),
       openModal: (t: string, c: HTMLElement) => {
         this.modalReturn = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
         this.modal.open(t, c); this.updateBlocking(); if (!isMobileDevice) setTimeout(() => this.shell.nav.focusFirst(), 30);
@@ -635,7 +636,7 @@ export class Game {
     const sc = this.hubScene.scene;
     sc.add(this.camera); sc.add(this.renderer.ambient);
     this.renderer.applyBiome(sc, "timber_shafts");
-    this.audio.setBiome("timber_shafts"); this.audio.setDepth(0); this.audio.setRoomSpace("room");
+    this.audio.setBiome("timber_shafts"); this.audio.stopFloorAmbience(); this.audio.setDepth(0); this.audio.setRoomSpace("room");
     this.audio.resetMusicArea(); this.audio.setMusicState({ biome: "hub", floor: 1, lucidity: 100, collapse: 0, threat: 0, inElevator: false, down: false, chase: false }); this.enemyAudio.reset();
     this.camera.fov = 36; this.camera.updateProjectionMatrix();
     this.view3d.group.visible = false;
@@ -723,7 +724,10 @@ export class Game {
       case "chalk_state": this.chalkVisuals?.sync(m.marks); break;
       case "voice_signal": void this.voice?.onSignal(m.from, m.data); break;
       case "snapshot": this.onSnapshot(m); break;
-      case "fx": this.onFx(m); break;
+      case "fx":
+        this.onFx(m);
+        if (m.kind === "pickup" && this.tradeOpen) this.audio.world(this.tradeKind === "bench" ? "craft" : this.tradeKind === "altar" ? "offer" : /^Sold /.test(m.text ?? "") ? "sell" : "buy");
+        break;
       case "hallucination_audio": this.onHallu(m); break;
       case "reality_result": this.onReality(m); break;
       case "elevator_state":
@@ -756,10 +760,15 @@ export class Game {
         if (isDreadCue(m.kind) && (m.ms > 0 || m.kind === "ambush" || m.kind === "mini_boss")) playDreadCue(this.audio, m.kind);
         if (m.kind === "blackout" && m.ms > 0) soul.emit({ k: "blackout" }); else if (m.kind === "ambush") soul.emit({ k: "ambush" }); else if (m.kind === "held_breath") { if (m.ms <= 0) this.renderer.lamp.flicker(0.35); /* the tell: the lamp ticks, the swell follows in ~3 s */ soul.emit({ k: "held_breath", ms: m.ms }); }
         if (m.kind === "lull" || m.kind === "swell" || m.kind === "hush") dispatchFx({ t: "fx", kind: m.kind as never, value: m.ms, text: m.text }, this.fxEnv(), 99); this.feat.onMsg(m); break;
-      case "floor_state": this.feat.onMsg(m); this.syncEventSite(m.site); break;
+      case "floor_state":
+        if (m.powered && this.powered === false) this.audio.world("power_up", this.panelPos);
+        this.powered = m.powered;
+        this.feat.onMsg(m); this.syncEventSite(m.site); break;
       case "achievement": this.feat.onMsg(m); break;
       case "bestiary": this.feat.onMsg(m); break; // journal.onServerMsg already ran via shell.onServerMsg above (seen/killed + mutation idx)
       case "trade_state":
+        if (m.open !== this.tradeOpen) this.audio.world(m.open ? "pack_open" : "pack_close");
+        if (m.open) this.tradeKind = m.kind ?? this.tradeKind;
         this.tradeOpen = m.open; this.trade.update(m);
         if (m.open && !isMobileDevice) this.input.exitPointerLock(); // free the mouse for the panel (digits 1-9 also buy)
         else if (!m.open && m.note && this.mode === "run") this.hud.notice(m.note, "info");
@@ -874,6 +883,7 @@ export class Game {
     this.themeId = THEMES.some((x) => x.id === m.theme) ? m.theme! : "";
     this.spawnXZ = [m.spawn[0], m.spawn[2]];
     this.audio.setBiome(biome); this.enemyAudio.reset();
+    this.audio.startFloorAmbience(m.seed, m.floor); this.powered = undefined; this.panelPos = undefined; this.deployIds = undefined;
     // area music: palette from the floor theme, deep-floor drift from the floor number, next floor's tonic for the lift lullaby; per-area flags restart cleared
     this.audio.resetMusicArea();
     this.audio.setMusicState({ biome, theme: this.themeId as never, floor: m.floor, nextBiome: biomeForFloor(m.floor + 1), nextTheme: (m.final ? "" : themeFor(m.seed, m.floor + 1).id) as never });
@@ -995,6 +1005,7 @@ export class Game {
     this.barricades.clear();
     for (const it of s.items) if (isBlockerKind(it.kind)) { const [cx, cy] = worldToCell(it.pos[0], it.pos[2]); this.barricades.add(cy * lw + cx); }
     this.noteFuses(s);
+    this.worldAudio(s);
     this.twoRooms?.sync(s.ghostFeatures, prefs.data.scare as ScarePref);
     this.twoRooms?.checkBump(s.self.pos[0], s.self.pos[2], performance.now(), prefs.data.scare as ScarePref);
     if (s.self.stamina <= 0) { if (!this.exhausted) this.audio.breath(0.8); this.exhausted = true; } else if (s.self.stamina >= 25) this.exhausted = false;
@@ -1003,6 +1014,26 @@ export class Game {
     this.fakeAmmo = s.hudOverride?.fakeAmmo;
     this.soulOnSnapshot(s);
     if (s.self.maxHp > 0 && s.self.state === "alive") noteHp(this.fxEnv(), s.self.hp / s.self.maxHp);
+  }
+
+  // ───────────────────────── sounds of placed things and machines ─────────────────────────
+  private powered: boolean | undefined; private panelPos: Vec3 | undefined; private deployIds: Set<string> | undefined;
+  private worldAudio(s: Snap) {
+    this.audio.setFlooded(!!s.self.status?.includes("flooded"));
+    const loops: Emitter[] = [], placed = new Set<string>();
+    for (const it of s.items) {
+      if (it.kind === "panel") { this.panelPos = it.pos; loops.push({ kind: this.powered ? "panel_live" : "panel_dead", pos: it.pos }); }
+      else if (it.kind === "hazard" && it.itemId === "gas") loops.push({ kind: "gas", pos: [it.pos[0], 0.4, it.pos[2]] });
+      else if (it.kind === "smoke" || it.kind === "ward" || it.kind === "decoy") {
+        placed.add(it.id);
+        if (it.kind !== "decoy") loops.push({ kind: it.kind, pos: it.pos });
+        if (this.deployIds && !this.deployIds.has(it.id) && this.dist2Self(it.pos) < 24) this.audio.world(it.kind === "smoke" ? "smoke_pop" : it.kind === "ward" ? "ward_place" : "decoy_set", it.pos);
+      }
+    }
+    this.deployIds = placed;
+    const exit = this.level?.exit;
+    if (exit && this.elevData?.open) { const [x, z] = cellWorld(exit.x, exit.y); loops.push({ kind: "lift", pos: [x, 1.5, z] }); }
+    this.audio.setEmitters(loops);
   }
 
   // ───────────────────────── Sound+Depth: room space + wall occlusion (cheap, cached per cell) ─────────────────────────
@@ -1132,7 +1163,7 @@ export class Game {
         const name = this.lobbyPlayers.find((p) => p.id === who)?.name ?? "Ping";
         this.pings = this.pings.filter((p) => !p.id.startsWith(`ping${who}:`));
         this.pings.push({ id: `ping${who}:${ping}`, label: `${name}${PING_LABEL[ping]}`, pos, until: performance.now() + 5000, kind: "ping", tone: ping });
-        this.audio.playFx("pickup", pos);
+        this.audio.world("ping", pos);
       },
       noteDissolve: () => { this.lastDissolveFx = performance.now(); },
       tossOrigin: (at: Vec3) => this.tossOrigin(at),
@@ -1267,11 +1298,13 @@ export class Game {
     if (!open) { this.closeInventory(); return; }
     if (this.inv.isOpen || this.uiBlock || this.tradeOpen || this.trade.noteOpen || this.snap?.self.state !== "alive") return; // never stacked on the trader (its sell lines are slot indices)
     this.inv.open(this.invSnap());
+    this.audio.world("pack_open");
     if (!isMobileDevice) { this.lockWanted = true; this.input.exitPointerLock(); }
   }
   private closeInventory(relock = true) {
     if (!this.inv.isOpen) return;
     this.inv.close();
+    this.audio.world("pack_close");
     if (relock && !isMobileDevice && this.mode === "run" && !this.uiBlock) { this.lockWanted = true; try { this.plock.acquire(); } catch { /* needs a gesture */ } }
   }
   /** Z / Shift+Z while the inventory is open: drop the SELECTED slot (one unit of a stack; Shift = the whole stack). */

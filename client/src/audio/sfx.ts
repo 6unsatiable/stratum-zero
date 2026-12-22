@@ -81,21 +81,17 @@ function ring(a: AudioEngine, t: number, f: number, dur: number, gain: number, d
   [1, 2.76, 5.4].forEach((r, i) => a.tone(f * r, "sine", t, dur / (1 + i * 0.8), gain / (1 + i), dest));
 }
 
-export function surfaceFor(biome: string): Surface {
-  const r = Math.random();
-  switch (biome) {
-    case "timber_shafts": return r < 0.6 ? "timber" : "dust";
-    case "seepage": return r < 0.6 ? "water" : "concrete";
-    case "sub_basalt": return r < 0.5 ? "metal" : "concrete";
-    default: return r < 0.7 ? "dust" : "concrete";
-  }
-}
-
+let leftFoot = false;
 export function footstep(a: AudioEngine, surface: Surface, crouch: boolean, sprint: boolean, quiet: number) {
   if (!a.ready()) return;
-  const t = a.ctx!.currentTime, vol = (crouch ? 0.3 : sprint ? 1 : 0.62) * quiet, v = rr(0.88, 1.12);
+  leftFoot = !leftFoot;
+  // boot steps measured well under everything else; water already stood out, so it gets less makeup
+  const t = a.ctx!.currentTime, vol = (crouch ? 0.3 : sprint ? 1 : 0.62) * quiet * (surface === "water" ? 1 : 1.5), v = rr(0.88, 1.12) * (leftFoot ? 0.95 : 1.05);
   const o = a.out({ rev: surface === "concrete" || surface === "metal" ? 0.55 : surface === "water" ? 0.6 : 0.22, gain: vol });
   const body = (f: number, g: number) => a.tone(f * v, "sine", t, 0.11, g, o, f * 0.6);
+  // heel first, then grit or the pack creaking a moment later; a different pair each time
+  if (!crouch && Math.random() < 0.55) a.burst(t + rr(0.05, 0.11), rr(0.02, 0.06), o, { f0: rr(1500, 4200), q: rr(1.5, 4), gain: rr(0.03, 0.09) });
+  if (Math.random() < 0.12) a.burst(t + 0.02, 0.09, o, { f0: rr(2600, 3600), q: 9, gain: 0.06 }); // lamp battery and buckles
   switch (surface) {
     case "dust": a.burst(t, 0.13, o, { type: "lowpass", f0: 900 * v, f1: 250, q: 0.5, gain: 0.5, brown: true }); body(62, 0.35); for (let i = 0; i < 4; i++) a.burst(t + 0.02 + i * rr(0.01, 0.03), 0.02, o, { type: "highpass", f0: rr(4000, 7000), gain: 0.07 }); break;
     case "timber": body(78, 0.45); a.burst(t, 0.1, o, { f0: 420 * v, q: 5, gain: 0.45 }); a.burst(t, 0.05, o, { f0: 1100, f1: 500, q: 2, gain: 0.25 }); if (Math.random() < 0.14) a.tone(rr(110, 190), "sawtooth", t + 0.03, 0.35, 0.05, bp(a, o, rr(500, 900), 8), rr(70, 130), 0.1); break;
@@ -111,7 +107,7 @@ export function footstep(a: AudioEngine, surface: Surface, crouch: boolean, spri
 
 export function ui(a: AudioEngine, kind: "click" | "hover" | "back" | "error") {
   if (!a.ready()) return;
-  const t = a.ctx!.currentTime, o = a.out({ gain: kind === "hover" ? 0.18 : 0.5 }), cr = shaper(a, o, crushC());
+  const t = a.ctx!.currentTime, o = a.out({ gain: kind === "hover" ? 0.25 : 0.85 }), cr = shaper(a, o, crushC());
   const f = kind === "click" ? 880 : kind === "hover" ? 1320 : kind === "back" ? 520 : 150;
   a.tone(f, "square", t, kind === "error" ? 0.2 : 0.05, 0.28, cr, kind === "back" ? 330 : kind === "click" ? 640 : f);
   if (kind === "click" || kind === "back") a.tone(f * 0.5, "triangle", t + 0.03, 0.07, 0.16, cr);
@@ -457,7 +453,7 @@ export function roar(a: AudioEngine, o: AudioNode) {
 
 // ───────── sfx matrix additions (B3) ─────────
 export function equip(a: AudioEngine, id: string) {
-  const t = a.ctx!.currentTime, o = a.out({ gain: 0.5 }), metal = /pick|shovel|rivet|flare|revolver/.test(id);
+  const t = a.ctx!.currentTime, o = a.out({ gain: 1.2 }), metal = /pick|shovel|rivet|flare|revolver|sledge|wrench|nail|crossbow|prod/.test(id);
   a.burst(t, 0.06, o, { f0: metal ? 3200 : 900, q: 3, gain: 0.35 }); a.tone(metal ? 520 : 180, metal ? "triangle" : "sine", t + 0.03, 0.09, 0.2, o, metal ? 380 : 120);
   a.burst(t + 0.09, 0.05, o, { f0: 1400, q: 2, gain: 0.2 }); // strap/holster rustle
 }
