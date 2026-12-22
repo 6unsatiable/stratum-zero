@@ -190,6 +190,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - The event room cart, safe and radio desk are now solid.
 
+## [0.13.32] - 2026-12-21
+
+### Fixed
+- The Extracted screen shows what you earned and your stash at the top.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
