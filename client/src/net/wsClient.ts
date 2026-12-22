@@ -10,7 +10,7 @@ import { ItemMirror, KEEPALIVE_MS, RECONNECT_GRACE_MS, type CharacterConfig, typ
  */
 export type NetStatus = "idle" | "connecting" | "open" | "reconnecting" | "lost";
 
-export interface JoinParams { roomCode: string; name: string; character: CharacterConfig; sessionToken?: string; public?: boolean; newbie?: boolean; /** scare setting (0 full, 1 soft, 2 off) sent with every (re)join */ scare?: ScarePref }
+export interface JoinParams { roomCode: string; name: string; character: CharacterConfig; sessionToken?: string; public?: boolean; newbie?: boolean; career?: number; /** scare setting (0 full, 1 soft, 2 off) sent with every (re)join */ scare?: ScarePref }
 interface Session { roomCode: string; token: string; lastSeen: number }
 const SESSION_KEY = "stratum-zero/session";
 
@@ -132,7 +132,7 @@ export class WsClient {
       if (this.ws !== ws || !this.params) return;
       this.items.reset();
       const p = this.params;
-      ws.send(JSON.stringify({ t: "join", roomCode: p.roomCode, name: p.name, character: p.character, token: this.token || undefined, sessionToken: p.sessionToken, public: p.public || undefined, newbie: p.newbie || undefined, scare: p.scare, device: isMobileDevice ? "phone" : "desktop", auto: navigator.webdriver || undefined, ...visitFacts() } satisfies ClientMsg));
+      ws.send(JSON.stringify({ t: "join", roomCode: p.roomCode, name: p.name, character: p.character, token: this.token || undefined, sessionToken: p.sessionToken, public: p.public || undefined, newbie: p.newbie || undefined, scare: p.scare, career: p.career, device: isMobileDevice ? "phone" : "desktop", auto: navigator.webdriver || undefined, ...visitFacts() } satisfies ClientMsg));
       this.lastMsgAt = this.lastPongAt = Date.now();
       this.startTimers();
     };

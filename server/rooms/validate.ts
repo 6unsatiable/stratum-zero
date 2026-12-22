@@ -61,6 +61,7 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
         sessionToken: typeof o.sessionToken === "string" && o.sessionToken.length <= 128 ? o.sessionToken : undefined,
         public: o.public === true ? true : undefined,
         newbie: o.newbie === true ? true : undefined,
+        career: typeof o.career === "number" && o.career >= 0 ? Math.min(999, Math.floor(o.career)) : undefined,
         scare: o.scare === undefined ? undefined : scarePref(o.scare),
         device: o.device === "phone" || o.device === "desktop" ? o.device : undefined,
         auto: o.auto === true ? true : undefined,
