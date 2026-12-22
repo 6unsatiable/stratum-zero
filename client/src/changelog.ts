@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.67",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Your killer has your loot:** the monster that got you now carries off half of what you really lost (after wipe salvage, and only what no teammate got out), up to $1000. Kill it to get that back with the bounty. The death card and lobby say who has it and where."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.62",
     "date": "2026-12-22",
     "sections": [

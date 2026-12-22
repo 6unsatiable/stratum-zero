@@ -823,6 +823,13 @@ export class GameRoom {
         for (const it of this.items.values()) if (it.kind === "crate" && !it.echoOf && it.ownerHint === p.name) carried += it.value ?? 0;
       }
       const salvaged = reason === "wipe" ? Math.floor(carried * WIPE_SALVAGE) : 0;
+      // the returning killer gets a cut of what is really gone: never the salvage, never what came home
+      let lost = carried - salvaged;
+      if (reason === "extract") {
+        lost = 0;
+        for (const it of this.items.values()) if (it.kind === "crate" && !it.echoOf && it.ownerHint === p.name) lost += it.value ?? 0;
+      }
+      this.grudge?.takeLoot(p, lost);
       const base = reason === "extract" ? extractPayout(p, mult) : p.banked;
       const scored = Math.round(base * scoreMult); // mutator score multiplier (1 without mutators); xp gets the same factor in accounts/progression
       const earned = reason === "extract" ? scored : base; // a wipe only pays what was already banked, the multiplier is leaderboard-only there
@@ -962,7 +969,7 @@ export class GameRoom {
     this.grudge?.noteDeath(p);
     accounts().recordEcho(p, {
       id: randomUUID(), name: p.name, floor: this.floor, cause,
-      ts: Date.now(), ...(topItem ? { topItem } : {}), value: val,
+      ts: Date.now(), ...(topItem ? { topItem } : {}), value: this.grudge?.holdsLootOf(p) ? 0 : val, // the killer has it: no echo crate too
     });
     dropCrate(this, p);
     checkpointOne(this, p); // saved at once: a restart before the next floor must not hand the dropped pack back

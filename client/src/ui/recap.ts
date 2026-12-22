@@ -250,7 +250,7 @@ export class RecapPanel {
       const firstStat = details.querySelector(".rstats");
       for (const n of [subEl, ...flavour, chalkCard, haul, ...rest, payout]) if (n) details.insertBefore(n, firstStat);
       details.querySelector("summary")!.textContent = `Details (${fmtTime(sm.durationMs)} · ${sm.lootCount} loot)`;
-      body = [titleEl, cause, sights, h("div", { class: "recap-goal", id: "recap-goal" }, nextGoal(r.floor, meta.runStats().deepest)), details];
+      body = [titleEl, cause, sights, h("div", { class: "recap-goal", id: "recap-goal" }, nextGoal(r.floor, meta.runStats().deepest, meta.grudge)), details];
     }
     this.el.append(h("div", { class: `px runbox split ${ok ? "good" : "bad death"}${died ? " died" : ""}` },
       h("div", { class: "rbody" }, ...body),

@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.13.67] - 2026-12-22
+
+### Added
+- **Your killer has your loot:** the monster that got you now carries off half of what you really lost (after wipe salvage, and only what no teammate got out), up to $1000. Kill it to get that back with the bounty. The death card and lobby say who has it and where.
+
 ## [0.13.62] - 2026-12-22
 
 ### Changed
