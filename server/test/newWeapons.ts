@@ -11,6 +11,7 @@ function harness() {
     tick: 100, players: new Map([[p.id, p]]), enemies: { getHittable: () => [enemy] },
     rayDistance: (_x: number, _z: number, _dx: number, _dz: number, max: number) => max, lineClear: () => true,
     lucidity: { drain() {} }, emitNoise() {}, fxAll() {}, notice: (_p: unknown, t: string) => log.notices.push(t),
+    fx: (_p: unknown, _k: string, _pos: unknown, _v: number, t: string) => log.notices.push(t),
     damagePlayer: (_p: unknown, n: number) => { log.selfDmg += n; },
     world: { dropBolt: () => "bolt1", blastAt: () => { log.blasts++; } },
   };
@@ -25,6 +26,7 @@ function harness() {
   assert.equal(enemy.taken, Math.round(ITEMS.nail_gun!.damage! * NAIL.count * affinityMult("nail_gun", "shadow_tall")));
   for (let i = 0; i < NAIL.jamAfter - 1; i++) { room.tick += ticks(NAIL.cdMs); fireNailGun(room, p, stack, [1, 0]); }
   assert.ok(log.notices.some((n) => n.startsWith("Jammed")), "rapid fire jams");
+  assert.ok(log.notices.includes("feat:nail_jam"), "the shooter is told their gun jammed");
   assert.equal(p.nextActionTick, room.tick + ticks(NAIL.jamMs));
   stack.count = 0; const before = enemy.taken;
   fireNailGun(room, p, stack, [1, 0]);
