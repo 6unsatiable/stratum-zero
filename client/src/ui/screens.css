@@ -213,7 +213,7 @@ body.mobile #ui .hud .objective { left: calc(var(--u) * 2); right: calc(var(--u)
 body.mobile #ui .hud .collapse { left: calc(var(--u) * 2); right: calc(var(--u) * 2 + 26px); top: calc(var(--rowB) + 26px); width: auto; transform: none; }
 body.mobile #ui .hud .cbar { height: 3px; border-width: 0; box-shadow: none; } body.mobile #ui .hud .ctxt { display: none; font-size: .6em; margin-top: .25em; text-align: left; }
 body.mobile #ui .hud .collapse.warn .ctxt, body.mobile #ui .hud .collapse.dead .ctxt { display: block; }
-body.mobile #ui .hud .pack { right: auto; left: calc(var(--u) * 2); bottom: auto; top: calc(var(--rowB) + 33px); padding: 0; max-width: 15.5em; gap: 0; pointer-events: auto; cursor: pointer; background: rgba(12, 10, 8, .72); border-width: 1px; box-shadow: none; font-size: .8em; }
+body.mobile #ui .hud .pack { right: auto; left: calc(var(--u) * 2); bottom: auto; top: calc(var(--rowB) + 33px); padding: 0; max-width: max-content; white-space: nowrap; gap: 0; pointer-events: auto; cursor: pointer; background: rgba(12, 10, 8, .72); border-width: 1px; box-shadow: none; font-size: .8em; }
 @media (max-aspect-ratio: 1/1) {
   /* Portrait HUD: give .objective full width so .ob-t ("Find the breaker fuses") never clips at 360/390 px; stack collapse & pack below */
   body.mobile #ui .hud .objective { right: calc(var(--u) * 2 + 26px); min-height: 28px; }
