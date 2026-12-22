@@ -239,6 +239,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - Monsters' feet no longer slide, and they can't get stuck on pillars any more.
 
+## [0.13.41] - 2026-12-21
+
+### Changed
+- Every floor is better composed: something to see at the end of long views, lamps at turns, dead-end scenes, light shafts and framed loot rooms.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
