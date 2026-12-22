@@ -100,7 +100,7 @@ export type EventKind = "blackout" | "whisper_storm" | "power_flicker" | "mini_b
 
 // ───────────── Client -> Server ─────────────
 export type ClientMsg =
-  | { t: "join"; roomCode: string; name: string; character: CharacterConfig; token?: string; sessionToken?: string /* account session; omitted = guest */; public?: boolean /* only honoured when this join creates the room */; newbie?: boolean /* client hint: first run, enables tutorial beats */; scare?: ScarePref /* initial scare setting, same as a `prefs` message */; device?: "phone" | "desktop" /* anonymous run stats only */; auto?: boolean /* automated browser: never counted */; visit?: { back: boolean; ranToday: boolean; runs: number } /* stats: client/src/ops/visit.ts */; via?: "invite" | "daily" /* arrived by link */ }
+  | { t: "join"; roomCode: string; name: string; character: CharacterConfig; token?: string; sessionToken?: string /* account session; omitted = guest */; public?: boolean /* only honoured when this join creates the room */; newbie?: boolean /* client hint: first run, enables tutorial beats */; /** completed runs on this browser: paces new monsters for guests */ career?: number; scare?: ScarePref /* initial scare setting, same as a `prefs` message */; device?: "phone" | "desktop" /* anonymous run stats only */; auto?: boolean /* automated browser: never counted */; visit?: { back: boolean; ranToday: boolean; runs: number } /* stats: client/src/ops/visit.ts */; via?: "invite" | "daily" /* arrived by link */ }
   | { t: "chat"; preset?: number /* index into shared QUICK_CHAT */; text?: string /* <=120 chars, filtered server-side */ }
   | { t: "ready"; ready: boolean }                   // lobby ready-up
   | { t: "kick"; id: string }                        // host only, lobby only
@@ -110,7 +110,7 @@ export type ClientMsg =
   | { t: "buy_upgrade"; id: string }                 // server-validated purchase (hub phase)
   | { t: "set_character"; character: CharacterConfig }
   | { t: "journal_sync"; journal: JournalData }       // account players: client-side journal progress (logs, c_* achievements) to persist
-  | { t: "input"; seq: number; dt: number; move: [number, number]; yaw: number; pitch: number; headlamp: boolean; crouch: boolean; sprint: boolean; /** light model v1: lamp on LOW (short sight, quiet) */ lampLow?: boolean }
+  | { t: "input"; seq: number; dt: number; move: [number, number]; yaw: number; pitch: number; headlamp: boolean; crouch: boolean; sprint: boolean; /** light model v1: lamp on LOW (short sight, quiet) */ lampLow?: boolean; /** server tick of the world this client is drawing: how far behind it sees (hit and dodge tolerance, capped) */ seen?: number }
   | { t: "action"; kind: ActionKind; slot: number; dir: [number, number, number]; targetId?: string }
   | { t: "hotbar"; slot: number }
   /** Per-player settings the server must know (rate limited ~2/s). scare: 0 full, 1 soft, 2 off. */

@@ -61,6 +61,7 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
         sessionToken: typeof o.sessionToken === "string" && o.sessionToken.length <= 128 ? o.sessionToken : undefined,
         public: o.public === true ? true : undefined,
         newbie: o.newbie === true ? true : undefined,
+        career: typeof o.career === "number" && o.career >= 0 ? Math.min(999, Math.floor(o.career)) : undefined,
         scare: o.scare === undefined ? undefined : scarePref(o.scare),
         device: o.device === "phone" || o.device === "desktop" ? o.device : undefined,
         auto: o.auto === true ? true : undefined,
@@ -103,6 +104,7 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
         yaw: num(o.yaw) % (Math.PI * 200),
         pitch: clamp(num(o.pitch), -1.55, 1.55),
         headlamp: o.headlamp === true, crouch: o.crouch === true, sprint: o.sprint === true, lampLow: o.lampLow === true,
+        ...(typeof o.seen === "number" ? { seen: int(o.seen, 0, 2_000_000_000, 0) } : {}),
       };
     }
     case "action": {

@@ -1,3 +1,4 @@
+import { journal } from "./journal";
 import * as THREE from "three";
 import { ACHIEVEMENTS, CELL_SIZE, bestiaryDef, computeDens, midrunCells, type Den, type Level, type ServerMsg, type StatusTag, type Vec3 } from "@stratum/shared";
 import type { FxKind } from "@stratum/shared";
@@ -113,6 +114,7 @@ export class FeatureLayer {
       case "bestiary": {
         const d = bestiaryDef(m.id);
         if (!d) break;
+        if (m.how === "seen" && journal.unsighted.has(m.id)) break; // the first-sight card says it (fx/firstSight)
         this.host.notice(m.how === "seen" ? `Bestiary: ${d.name} discovered` : `Bestiary: ${d.name} slain`, "good");
         if (m.how === "seen") this.host.notice(d.tip, "info");
         break;

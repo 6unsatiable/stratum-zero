@@ -13,7 +13,7 @@ export interface TitleCallbacks {
 
 const TAGLINES = [
   "The mine remembers what you take.",
-  "Your eyes lie. Your squad is the only truth you have.",
+  "Your eyes lie. Count what you can touch.",
   "Do you see that tall thing by the track?",
   "Bank it before the ground gives out.",
   "Check what you see. Then check who is checking.",

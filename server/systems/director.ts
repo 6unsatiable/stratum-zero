@@ -1,4 +1,4 @@
-import { DreadLog, type DreadKind, MAX_SHARED_ENEMIES, PACING, TICK_MS, bfs, epochFor, hasFreightElevator, isWalkable, mulberry32, mutatorExtras, worldToCell, type Ambush, type EnemyId } from "@stratum/shared";
+import { isQuietFloor, DreadLog, type DreadKind, MAX_SHARED_ENEMIES, PACING, TICK_MS, bfs, epochFor, hasFreightElevator, isWalkable, mulberry32, mutatorExtras, worldToCell, type Ambush, type EnemyId } from "@stratum/shared";
 import { round2 } from "../rooms/state";
 import type { GameRoom } from "../rooms/GameRoom";
 import { cellCenter } from "./pathing";
@@ -52,6 +52,8 @@ export class Director {
   private firstScareAt = -1;
   private blackoutLive = false;
   private stormLive = false;
+  /** An empty floor now and then (shared/rollout.ts), so the next thing lands. */
+  quiet = false;
   /** Beat for the current floor (headline, Foreman threshold, rest stop...). */
   beat: Beat = beatFor(1);
   /** Director spawns are refused until this tick (floor-9 rest stop). */
@@ -109,6 +111,8 @@ export class Director {
     this.settlingAt = now + ticks(r(35_000, 75_000));
     this.nearClose.clear();
     this.pending = null;
+    this.quiet = isQuietFloor(room.runSeed, room.floor);
+    if (this.quiet) this.blackoutAt = this.stormAt = this.tremorAt = -1;
     this.lampFrom.clear(); this.lampDone.clear();
     this.firstScareAt = room.floor === 1 ? now + ticks(r(PACING.firstScareMinMs, PACING.firstScareMaxMs - 10_000)) : -1;
     if (this.blackoutAt > 0 && this.stormAt > 0 && Math.abs(this.blackoutAt - this.stormAt) < ticks(40_000)) this.stormAt = this.blackoutAt + ticks(45_000);
@@ -185,6 +189,7 @@ export class Director {
     if (this.startPending && tick >= this.floorStartTick + 2) { // after floor_init reached the clients
       this.startPending = false;
       room.soul?.radio("floor_open"); // soul hook: honest, public (see systems/soulHook.ts)
+      if (this.quiet) room.broadcastNotice("It is very quiet down here.");
       if (this.beat.restStopMs > 0) {
         this.pacing.relax(this.beat.restStopMs);
         this.noteDread("rest_stop");
@@ -217,7 +222,7 @@ export class Director {
         this.pacing.noteBreather(PACING.reliefMs);
         for (const p of room.enemies.alive) {
           p.stats.eventsSurvived++;
-          if (!p.inWard && p.lucidity < 70 && room.enemies.privateOf(p.id).length < 3) room.split.spawnPrivate(p, "whisperer");
+          if (!p.inWard && p.lucidity < 70 && room.enemies.privateOf(p.id).length < 3) { room.split.spawnPrivate(p, "whisperer"); this.pacing.take(p, "private"); } // the storm's last word: relief follows
         }
         room.broadcast({ t: "event", kind: "whisper_storm", ms: 0, text: "The whispering thins out." });
       } else if (tick >= this.stormNext) {
@@ -313,6 +318,7 @@ export class Director {
       if (this.lampDone.has(p.id) || p.scarePref === 2 || p.inWard || (p.meta?.profile?.runs ?? 0) >= GRACE_RUNS) continue;
       const from = this.lampFrom.get(p.id);
       if (!from) { this.lampFrom.set(p.id, { x: p.x, z: p.z }); continue; }
+      if (!this.pacing.canBig()) continue; // and never on top of another scare
       // never on top of a real fight
       if (Math.hypot(p.x - from.x, p.z - from.z) < LAMP_SCARE_WALK_M || room.enemies.enemies.some((e) => e.scope === "shared" && !e.removed && e.hp > 0 && Math.hypot(e.x - p.x, e.z - p.z) < 10)) continue;
       this.lampDone.add(p.id);

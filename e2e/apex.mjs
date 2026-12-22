@@ -64,7 +64,10 @@ try {
       await shot(page, `apex-occupant-${kind}-tell`);
       const nx = r.px + (r.x - r.px) * 0.4, nz = r.pz + (r.z - r.pz) * 0.4;
       const toDen = Math.atan2(-(r.x - nx), -(r.z - nz));
-      await S.T("teleport", { room, player: keepPid, x: nx, z: nz, yaw: kind === "deadend" ? toDen + Math.PI : toDen });
+      // the client's own camera yaw overwrites the server's on every input message, so turn the client too
+      const yaw = kind === "deadend" ? toDen + Math.PI : toDen;
+      await page.evaluate((y) => { window.__game.yaw = y; }, yaw);
+      await S.T("teleport", { room, player: keepPid, x: nx, z: nz, yaw });
       await sleep(380); // lunge lands ~350 ms after the fire; the figure lingers ~300 ms more
       await shot(page, `apex-occupant-${kind}-fire`);
       const o = await S.T("occ", { room });

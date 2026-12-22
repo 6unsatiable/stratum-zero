@@ -307,7 +307,7 @@ function toTexture(data: Uint8ClampedArray, srgb: boolean): THREE.CanvasTexture 
   c.getContext("2d")!.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-  t.magFilter = THREE.LinearFilter;
+  t.magFilter = THREE.LinearFilter; // rock an arm's length away must not break into square blocks
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = quality.level === "high" ? 8 : quality.level === "medium" ? 4 : 1;

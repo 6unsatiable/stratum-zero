@@ -3,6 +3,7 @@ import { SLEDGE_CHARGE, CELL_SIZE, ITEMS, affinityMult, NOISE, TICK_MS, MAX_LUCI
 import type { GameRoom } from "../rooms/GameRoom";
 import { EMPTY_SLOT, medChannelMs, medHeal, type Player } from "../rooms/state";
 import { handleToolAction } from "./tools";
+import { seenSpot } from "./lag";
 import type { Enemy } from "./enemyAI";
 
 export interface ActionMsg { kind: ActionKind; slot: number; dir: [number, number, number]; targetId?: string }
@@ -33,7 +34,12 @@ export function handleAction(room: GameRoom, p: Player, msg: ActionMsg): void {
   const slot = Number.isInteger(msg.slot) && msg.slot >= 0 && msg.slot < p.hotbar.length ? msg.slot : p.sel;
   const stack = p.hotbar[slot];
   if (!stack || !stack.itemId) return;
-  if (room.tick < p.nextActionTick) return;
+  if (room.tick < p.nextActionTick) {
+    // A repeat timed right on the client lands early here when the one before it was delayed more. Hold it, never speed it up.
+    if (p.nextActionTick - room.tick <= EARLY_ACTION_TICKS) p.queuedAction = { slot, itemId: stack.itemId, msg: { kind: msg.kind, slot, dir: msg.dir } };
+    return;
+  }
+  p.queuedAction = null;
   const def = ITEMS[stack.itemId];
   if (!def) return;
   const aim = aimXZ(p, msg.dir);
@@ -67,6 +73,15 @@ export function handleAction(room: GameRoom, p: Player, msg: ActionMsg): void {
   }
 }
 
+/** how early (ticks) a swing may arrive and still be performed when the cooldown ends */
+const EARLY_ACTION_TICKS = 6;
+export function runQueuedAction(room: GameRoom, p: Player): void {
+  const q = p.queuedAction;
+  if (!q || room.tick < p.nextActionTick) return;
+  p.queuedAction = null;
+  if (p.hotbar[q.slot]?.itemId === q.itemId) handleAction(room, p, q.msg);
+}
+
 // ───────────── Melee ─────────────
 function melee(room: GameRoom, p: Player, stackId: string, aim: [number, number], damage: number, knock: number, arcDeg: number, cdMs: number, heavy: boolean): void {
   const def = ITEMS[stackId]!;
@@ -79,11 +94,13 @@ function melee(room: GameRoom, p: Player, stackId: string, aim: [number, number]
   room.fxAll("swing", [p.x + aim[0] * 0.8, 1.2, p.z + aim[1] * 0.8], heavy ? 1 : 0);
 
   for (const e of room.enemies.getHittable()) {
-    const dx = e.x - p.x, dz = e.z - p.z;
-    const d = Math.hypot(dx, dz);
-    if (d - e.radius > range) continue;
-    if (d > 0.8 && // one that has climbed inside you is hit whichever way you face
-       (dx * aim[0] + dz * aim[1]) / d < cosLimit) continue;
+    // where it is now, or where this player was still seeing it: never through a wall from either place
+    const reaches = ([x, z]: [number, number]) => {
+      const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
+      return d - e.radius <= range && (d <= 0.8 || (dx * aim[0] + dz * aim[1]) / d >= cosLimit); // one that has climbed inside you is hit whichever way you face
+    };
+    const past = seenSpot(room, p, e);
+    if (!reaches([e.x, e.z]) && !(past && reaches(past) && room.lineClear(p.x, p.z, past[0], past[1], false))) continue;
     if (!room.lineClear(p.x, p.z, e.x, e.z, false)) continue;
     e.lastHitBy = p.id;
     const backstab = e.killable && e.alertLevel() === 0 && e.isBehind(p.x, p.z);
@@ -131,13 +148,16 @@ function shoot(room: GameRoom, p: Player, stack: { itemId: string; count: number
   const wallT = room.rayDistance(p.x, p.z, aim[0], aim[1], range, false);
   let best: Enemy | null = null, bestT = wallT, crit = false;
   for (const e of room.enemies.getHittable()) {
-    const rx = e.x - p.x, rz = e.z - p.z;
-    const proj = rx * aim[0] + rz * aim[1];
-    if (proj < 0 || proj > wallT + e.radius) continue;
-    const perp = Math.abs(rx * aim[1] - rz * aim[0]);
-    if (perp > e.radius) continue;
-    const t = Math.max(0, proj - Math.sqrt(e.radius * e.radius - perp * perp));
-    if (t <= bestT) { bestT = t; best = e; crit = perp < e.radius * (0.3 + critBonus(p, id)); }
+    const past = seenSpot(room, p, e);
+    for (const [x, z] of past && room.lineClear(p.x, p.z, e.x, e.z, false) ? [[e.x, e.z] as const, past] : [[e.x, e.z] as const]) {
+      const rx = x - p.x, rz = z - p.z;
+      const proj = rx * aim[0] + rz * aim[1];
+      if (proj < 0 || proj > wallT + e.radius) continue;
+      const perp = Math.abs(rx * aim[1] - rz * aim[0]);
+      if (perp > e.radius) continue;
+      const t = Math.max(0, proj - Math.sqrt(e.radius * e.radius - perp * perp));
+      if (t <= bestT) { bestT = t; best = e; crit = perp < e.radius * (0.3 + critBonus(p, id)); }
+    }
   }
   const ex = p.x + aim[0] * bestT, ez = p.z + aim[1] * bestT;
   room.fxAll("gunshot", [p.x, 1.4, p.z], def.noise, id);
