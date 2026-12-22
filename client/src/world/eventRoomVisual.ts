@@ -20,7 +20,7 @@ export class EventRoomVisual {
   private t = 0;
 
   constructor(readonly site: EventSite) {
-    const wood = this.lam(0xd8bc98, "timber"), iron = this.lam(0x8a8e96, "rust"), rust = this.lam(0xb08a78, "rust"), brass = this.lam(0xffe6a8, "copper"), ore = this.lam(0xc0b090, "coal");
+    const wood = this.lam(0xffecd0, "timber"), iron = this.lam(0xdce4f4, "rust"), rust = this.lam(0xffd4bc, "rust"), brass = this.lam(0xffffd0, "copper"), ore = this.lam(0xfff0d0, "coal");
     const g = this.group;
     g.position.set(site.x, 0, site.z);
     g.rotation.y = ((site.x * 7 + site.z * 13) % 8) * (Math.PI / 4);
@@ -59,7 +59,7 @@ export class EventRoomVisual {
     this.apply(site.done);
   }
 
-  private lam(color: number, kind: TexKind) { const m = propMaterial(color, kind); this.mats.push(m); return m; }
+  private lam(color: number, kind: TexKind) { const m = propMaterial(color, kind, 0.14); this.mats.push(m); return m; } // a little self-light: found from down the drift
   private glow(color: number, o: THREE.MeshBasicMaterialParameters = {}) { const m = new THREE.MeshBasicMaterial({ color, ...o }); this.mats.push(m); return m; }
 
   /** Once the choice is made the lantern is out, so a searched room reads as searched. */
