@@ -45,6 +45,8 @@ export abstract class Enemy {
   removed = false;
   /** Mini-boss variant (bigger, tougher Husk/Grinner). */
   boss = false;
+  /** Proper name shown on the boss bar (a returning grudge); "" for everything else. */
+  title = "";
   /** Player id of the last attacker (kill credit for run stats). */
   lastHitBy = "";
   /** Contagious hallucinations can jump to low-lucidity teammates. */
@@ -145,6 +147,7 @@ export abstract class Enemy {
     if (this.killable && this.scope === "shared") { e.hp = Math.max(0, Math.round(this.hp)); e.maxHp = Math.round(this.maxHp); }
     if (this.staggerMs > 0) e.staggered = true;
     if (this.boss) e.boss = true;
+    if (this.title) e.nm = this.title;
     this.decorate(e);
     return e;
   }

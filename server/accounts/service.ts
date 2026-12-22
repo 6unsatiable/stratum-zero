@@ -37,6 +37,8 @@ export class AccountService {
 
   profileOf(meta: AccountMeta, run: RunSave | undefined, username?: string): ProfileMsg {
     const m: ProfileMsg = { t: "profile", cash: meta.cash, upgrades: { ...meta.upgrades }, character: meta.character, hasRunSave: !!run };
+    if (meta.grudge) m.grudge = meta.grudge;
+    if (meta.settled?.length) m.settled = meta.settled;
     if (run) { m.resumeFloor = run.floor; m.resumeMode = run.mode ?? "normal"; }
     if (username) { m.username = username; m.career = meta.profile; m.journal = meta.journal; m.echoes = pruneEchoes(meta.echoes ?? [], Date.now()); Object.assign(m, progressionFields(meta, true)); }
     return m;
@@ -74,6 +76,7 @@ export class AccountService {
     meta.upgrades = { ...g.upgrades };
     meta.profile = { ...g.profile };
     meta.journal = { ...g.journal };
+    meta.grudge = g.grudge; meta.settled = g.settled;
     if (g.character) this.setCharacter(meta, g.character, false);
     this.store.touch();
     r.profile = this.profile(a);
@@ -139,7 +142,10 @@ export class AccountService {
   bind(p: Player, a: Account | undefined, token?: string) {
     if (a && !a.meta.character) a.meta.character = p.character;
     if (a) { p.accountId = a.id; p.meta = a.meta; p.upgrades = a.meta.upgrades; if (a.meta.character) p.character = sanitizeCharacter(a.meta.character, a.meta.upgrades, a.meta.profile.achievements); }
-    else { p.accountId = ""; p.meta = emptyMeta(); p.upgrades = p.meta.upgrades; }
+    else {
+      const prev = token ? this.guestMeta.get(token) : undefined; // a guest rejoining keeps their grudge
+      p.accountId = ""; p.meta = { ...emptyMeta(), grudge: prev?.grudge, settled: prev?.settled }; p.upgrades = p.meta.upgrades;
+    }
     for (const u of UPGRADES) p.meta.upgrades[u.id] ??= 0;
     // the character in a `join` is only shape-checked: apply the same server-side trait + cosmetic unlock gates `set_character` uses
     if (!traitAllowed(p.meta.profile, p.character.trait)) p.character = { ...p.character, trait: "skeptic" };
@@ -202,6 +208,9 @@ export class AccountService {
     }
     return marks;
   }
+
+  /** A player's meta changed (guests keep it in memory only). */
+  touch(p: Player): void { if (p.accountId) this.store.touch(); }
 
   /** Persist the client's journal blob (already shape-sanitised by the protocol validator). */
   setJournal(p: Player, journal: AccountMeta["journal"]) {

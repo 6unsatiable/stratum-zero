@@ -29,6 +29,9 @@ export class ProximityVoice {
   private selfId = "";
   private started = false;
   muted = false;
+  /** "the mine may borrow my voice": mine, and the peers who said yes (voiceEcho records nobody else) */
+  private shareEcho = false;
+  private sharers = new Set<string>();
   /** Per-player mute (local only: you stop hearing them; they are unaffected). */
   private mutedPeers = new Set<string>();
   private meter: AnalyserNode | null = null;
@@ -67,6 +70,19 @@ export class ProximityVoice {
     for (const id of [...this.peers.keys()]) this.drop(id);
     this.local?.getTracks().forEach((t) => t.stop());
     this.local = null;
+  }
+
+  setShareEcho(on: boolean) {
+    if (on === this.shareEcho) return;
+    this.shareEcho = on;
+    for (const id of this.peers.keys()) this.tellEcho(id);
+  }
+  private tellEcho(id: string) { this.send({ t: "voice_signal", to: id, data: { kind: "echo", on: this.shareEcho } }); }
+  /** Voices that may be borrowed: consenting teammates; your own only when you are down here alone and said yes. */
+  echoSources(): Array<{ id: string; stream: MediaStream }> {
+    if (!this.started) return [];
+    if (!this.peers.size) return this.shareEcho && this.local && !this.muted ? [{ id: this.selfId, stream: this.local }] : [];
+    return [...this.peers.values()].filter((p) => p.stream && this.sharers.has(p.id) && !this.mutedPeers.has(p.id)).map((p) => ({ id: p.id, stream: p.stream! }));
   }
 
   setMuted(m: boolean) { this.muted = m; this.local?.getAudioTracks().forEach((t) => { t.enabled = !m; }); }
@@ -110,12 +126,14 @@ export class ProximityVoice {
       } catch { /* retried on the next negotiationneeded */ } finally { p.makingOffer = false; }
     };
     pc.ontrack = (e) => this.attach(p, e.streams[0] ?? new MediaStream([e.track]));
-    pc.onconnectionstatechange = () => { if (pc.connectionState === "failed" || pc.connectionState === "closed") this.drop(id); };
+    pc.onconnectionstatechange = () => { if (pc.connectionState === "connected") this.tellEcho(id); if (pc.connectionState === "failed" || pc.connectionState === "closed") this.drop(id); };
     return p;
   }
 
   /** Perfect-negotiation signalling handler (the higher id is the polite peer and yields on an offer collision). */
   async onSignal(from: string, data: VoiceSignal) {
+    // consent is remembered even before my own voice is up
+    if (data.kind === "echo") { if (data.on) this.sharers.add(from); else this.sharers.delete(from); return; }
     if (!this.started) return;
     if (data.kind === "bye") { if (this.peers.has(from)) { this.drop(from); this.open(from); } return; }
     const p = this.peers.get(from) ?? this.open(from);
@@ -174,6 +192,7 @@ export class ProximityVoice {
   private drop(id: string) {
     const p = this.peers.get(id); if (!p) return;
     this.peers.delete(id);
+    this.sharers.delete(id);
     try { p.src?.disconnect(); p.filter?.disconnect(); p.panner?.disconnect(); p.gain?.disconnect(); } catch { /* ignore */ }
     if (p.el) { p.el.srcObject = null; }
     p.pc.close();

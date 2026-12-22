@@ -301,11 +301,12 @@ export class Hud {
   private chargeEl = h("div", { class: "chargebar" }, h("i"));
   /** Fill a short bar under the crosshair over `ms`; 0 takes it away. */
   charge(ms: number) {
-    this.chargeEl.remove();
+    this.chargeEl.remove(); this.holdCharge(false);
     if (ms <= 0) return;
     this.chargeEl.style.setProperty("--ms", `${ms}ms`);
     this.cross.parentElement?.append(this.chargeEl);
   }
+  holdCharge(on: boolean) { this.chargeEl.classList.toggle("held", on); }
   hitMarker(kind: "hit" | "crit" | "kill" = "hit") {
     this.cross.classList.remove("hit"); this.hitX.remove(); void this.cross.offsetWidth; this.cross.classList.add("hit");
     this.hitX.className = `hitx ${kind}`; this.cross.append(this.hitX);

@@ -5,6 +5,12 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.13.56] - 2026-12-22
+
+### Added
+- **The one that got you:** the monster that kills you comes back on a later run at that depth, named, tougher and marked with a boss bar. Kill it for a bounty paid straight to your stash. Die to its kind again and it grows.
+- **The mine borrows your voice** (voice chat, opt-in under Settings): now and then something repeats a few seconds of what a consenting teammate (or you, alone) said, from the wrong direction. Held in memory only, never uploaded; Scares Off stops it.
+
 ## [0.13.0] - 2026-12-21
 
 
@@ -329,6 +335,17 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
 ### Fixed
 - The action button label on phones is no longer cut off.
+
+## [0.13.57] - 2026-12-21
+
+### Added
+- The monster that kills you comes back on a later run at that depth, named and tougher, with a bounty for killing it.
+- Opt-in under Settings: the mine sometimes repeats a few seconds of a consenting voice from the wrong direction. Held in memory only; Scares Off stops it.
+
+## [0.13.58] - 2026-12-21
+
+### Fixed
+- A pause now holds the sledgehammer wind-up, jams and broken wind-ups show on your hands, and the last round no longer shows a phantom extra shot.
 
 ## [0.12.34] - 2026-12-21
 

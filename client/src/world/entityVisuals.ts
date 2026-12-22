@@ -43,7 +43,7 @@ export function lootGlintStyle(value = 0): { color: number; scale: number } {
 
 export interface EntityView {
   id: string; archetype: EnemyId; scope?: "shared" | "private"; pos: Vec3; yaw: number; anim?: string; frame?: number;
-  hp?: number; maxHp?: number; disguise?: string; alert?: number; staggered?: boolean; boss?: boolean;
+  hp?: number; maxHp?: number; disguise?: string; alert?: number; staggered?: boolean; boss?: boolean; /** proper name (a returning grudge) */ nm?: string;
   /** mutation bitmask (bit = mutation idx), 1 elite / 2 apex, ms of tell remaining (see shared/protocol snapshot entity) */
   mu?: number; el?: number; tl?: number;
   /** Scrivener ink rings: flat groups of RG_STRIDE numbers [x, z, radius, msToClose (0 = closed)] */

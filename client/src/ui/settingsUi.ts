@@ -70,6 +70,7 @@ export function settingsPanel(onChange: () => void, opts: { startTab?: TabId } =
     toggle("s-mute", "Mute all audio", "Also toggled with the M key", () => s.muted, (v) => (s.muted = v), commitMeta),
     head("Voice chat"),
     toggle("s-voice", "Proximity voice chat (beta)", "Talk to nearby teammates. Uses your microphone. H mutes you in a run.", () => p.voiceChat, (v) => (p.voiceChat = v), commitPrefs),
+    toggle("s-voice-echo", "Let the mine borrow my voice", "Something down there may repeat a few seconds of what you said. Kept only in memory on your squad's devices, never uploaded. Needs voice chat.", () => p.voiceEcho, (v) => (p.voiceEcho = v), commitPrefs),
     h("div", { class: "hint", id: "settings-audio-extra" }, "Sounds are generated live. Spatial audio works best on headphones."),
   ];
   const controls = () => {
