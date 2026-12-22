@@ -119,6 +119,26 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.8",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "Every floor now has a landmark, readable posters and graffiti, odds and ends left by the shift, and, deeper down, miners who never made it up. Stop and look to read them.",
+          "Dread Cards have a line of story, the game tells you when your eyes are playing up, a High-visibility enemies switch is in Settings, and you can add the game to your phone's home screen.",
+          "Four new private scares."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "The Weight no longer halves the breath meter on Scares Soft."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [
