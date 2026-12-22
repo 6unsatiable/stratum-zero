@@ -955,6 +955,18 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.69",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "Return-visit counts in the run stats, with no player id."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [

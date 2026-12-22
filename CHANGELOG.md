@@ -418,6 +418,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - The Scanner ping is labelled, with a one-time tip.
 
+## [0.13.69] - 2026-12-21
+
+### Added
+- Return-visit counts in the run stats, with no player id.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
