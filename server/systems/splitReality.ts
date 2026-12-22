@@ -108,8 +108,11 @@ export class SplitReality {
 
   /** Strictly per-viewer private GhostFeature list for Two Rooms (never broadcast). */
   ghostFeaturesFor(viewer: Player, nowMs = this.gameNowMs()): GhostFeature[] {
+    // a short-lived changed passage goes first: the client draws one facade, and Two Rooms can sit far out of sight for minutes
+    const changed = this.scares.ghostFor(viewer);
+    if (changed.length) return changed;
     const facade = this.twoRooms ? facadeForViewer(this.twoRooms, viewer.id, nowMs) : null;
-    if (!this.twoRooms || !facade) return this.scares.ghostFor(viewer);
+    if (!this.twoRooms || !facade) return [];
     return [{
       id: `tr_${viewer.id}_${this.twoRooms.cellX}_${this.twoRooms.cellY}`,
       pos: [this.twoRooms.cellX * CELL_SIZE, 0, this.twoRooms.cellY * CELL_SIZE],
