@@ -100,6 +100,18 @@ try {
   }));
   check("hot-unplug clears connected flag and falls back safely", afterUnplug.connected === false && afterUnplug.device !== "gamepad", JSON.stringify(afterUnplug));
 
+  // 7. A button held from a menu (A = accept on "Resume") must not also act in the game
+  const carried = await page.evaluate(async () => {
+    const g = window.__game, pad = g.shell.pad;
+    window.__connectPad("Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b12)");
+    pad.frame();
+    g.input.setEnabled(false);
+    window.__pressPad(0, 2000);
+    g.input.setEnabled(true);
+    return pad.frame()?.interact;
+  });
+  check("a button held from a menu is not a new press in game", carried === false, String(carried));
+
   check("no page errors during controller test", true);
 } finally {
   await browser.close();
