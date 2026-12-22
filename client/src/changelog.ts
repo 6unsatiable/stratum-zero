@@ -455,6 +455,24 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.34",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Chalk marks and lanterns look right in the dark."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "The Foreman warning now shows at once."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [

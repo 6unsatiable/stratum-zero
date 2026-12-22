@@ -201,6 +201,14 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - A resumed Dark Run stays dark and keeps its loot bonus.
 - On a controller, the button that closes a menu no longer also acts in the game.
 
+## [0.13.34] - 2026-12-21
+
+### Changed
+- Chalk marks and lanterns look right in the dark.
+
+### Fixed
+- The Foreman warning now shows at once.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
