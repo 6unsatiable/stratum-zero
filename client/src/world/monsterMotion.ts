@@ -28,13 +28,53 @@ export function stepMotion(m: Motion, x: number, z: number, yaw: number, dt: num
   return m;
 }
 
-/** Ground speed (m/s) each model's [walk, run] cycle covers at rate 1, measured from the planted feet (hand-set where coats, chains or shells hid them). */
+/**
+ * Ground speed (m/s) each model's [walk, run] cycle covers at rate 1: how fast its low (planted) feet travel backwards in the glb. Re-measure
+ * if a clip changes. Boosted models (below) are measured after the boost. The Grinner and Tick Heap show no feet (coat, shells), so theirs are set by eye.
+ */
 const STRIDE: Partial<Record<ModelId, [number, number?]>> = {
-  static_husk: [0.9], matron_static: [1.26], mimic: [1.4], grinning_man: [1.6, 4], spiral_hound: [1.1, 3.7], alpha_spiral: [1.24, 5.2],
-  shadow_tall: [1], foreman: [1.8, 3.6], lamp_eater: [1.1], hollow_miner: [1.8], tessellate: [1.3], scrivener: [0.7], tick_heap: [1],
-  weight: [0.6], shadowcaster: [1.5, 4.7], surveyor: [1.4],
+  static_husk: [0.87], matron_static: [1.22], mimic: [0.86], grinning_man: [1.6, 4], spiral_hound: [0.9, 3.1], alpha_spiral: [1.23, 4.37],
+  shadow_tall: [0.98], foreman: [1, 2.27], lamp_eater: [0.89], hollow_miner: [2], tessellate: [1.07], scrivener: [0.53], tick_heap: [1],
+  weight: [0.3], shadowcaster: [1.18, 4.7], surveyor: [1.17],
 };
-export const RATE_MIN = 0.6, RATE_MAX = 2.4, STILL_MPS = 0.15;
+/** Short-legged cycles that could not keep up otherwise: the upper legs swing (or slide) this much wider, which lengthens the stride. */
+export const STRIDE_BOOST: Partial<Record<ModelId, number>> = { mimic: 1.5, lamp_eater: 1.7, surveyor: 1.7 };
+export const isUpperLegTrack = (track: string) => /^(thigh_\w+|leg_\w+_upper(_\w+)?)\.quaternion$/.test(track);
+/** The Surveyor's legs are sliding rods: their stride is a translation, not a swing. */
+export const isLegSlideTrack = (track: string) => /^thigh_\w+\.position$/.test(track);
+export function widenSlide(values: Float32Array | number[], k: number): void {
+  for (let j = 0; j < 3; j++) {
+    let mean = 0;
+    for (let i = j; i < values.length; i += 3) mean += values[i]! / (values.length / 3);
+    for (let i = j; i < values.length; i += 3) values[i] = mean + (values[i]! - mean) * k;
+  }
+}
+
+/** Scale a quaternion track's swing about its average pose by `k` (in place). */
+export function widenSwing(values: Float32Array | number[], k: number): void {
+  const n = values.length / 4, mean = [0, 0, 0, 0];
+  for (let i = 0; i < n; i++) {
+    const sign = [0, 1, 2, 3].reduce((d, j) => d + values[i * 4 + j]! * values[j]!, 0) < 0 ? -1 : 1;
+    for (let j = 0; j < 4; j++) mean[j]! += sign * values[i * 4 + j]!;
+  }
+  const len = Math.hypot(...mean) || 1;
+  const [ax, ay, az, aw] = mean.map((v) => v / len) as [number, number, number, number];
+  for (let i = 0; i < n; i++) {
+    const [x, y, z, w] = [values[i * 4]!, values[i * 4 + 1]!, values[i * 4 + 2]!, values[i * 4 + 3]!];
+    // d = mean^-1 * q, scaled in angle, then q' = mean * d
+    let dx = aw * x - ax * w - ay * z + az * y, dy = aw * y + ax * z - ay * w - az * x, dz = aw * z - ax * y + ay * x - az * w, dw = aw * w + ax * x + ay * y + az * z;
+    if (dw < 0) { dx = -dx; dy = -dy; dz = -dz; dw = -dw; }
+    const sin = Math.hypot(dx, dy, dz);
+    if (sin < 1e-6) continue;
+    const half = Math.atan2(sin, dw) * k, m = Math.sin(half) / sin;
+    dx *= m; dy *= m; dz *= m; dw = Math.cos(half);
+    values[i * 4] = aw * dx + ax * dw + ay * dz - az * dy;
+    values[i * 4 + 1] = aw * dy - ax * dz + ay * dw + az * dx;
+    values[i * 4 + 2] = aw * dz + ax * dy - ay * dx + az * dw;
+    values[i * 4 + 3] = aw * dw - ax * dx - ay * dy - az * dz;
+  }
+}
+export const RATE_MIN = 0.6, RATE_MAX = 3.2, SPIDER_RATE_MAX = 4.5, STILL_MPS = 0.15;
 const GAIT_KINDS: ReadonlySet<AnimKind> = new Set<AnimKind>(["walk", "stalk", "flee", "rush", "walk_with", "crawl"]);
 
 /** Clip and playback rate for a travelling monster; null when `kind` is not locomotion (the normal clip rules apply). */
@@ -48,5 +88,5 @@ export function gaitFor(kind: AnimKind, id: ModelId, has: (clip: string) => bool
   const running = !!run && !!runClip && speed > Math.sqrt(walk * run);
   const clip = running ? runClip! : has(kind) ? kind : has("walk") ? "walk" : null;
   if (!clip) return null;
-  return { clip, rate: Math.max(RATE_MIN, Math.min(RATE_MAX, speed / (running ? run! : walk))) };
+  return { clip, rate: Math.max(RATE_MIN, Math.min(id === "mimic" ? SPIDER_RATE_MAX : RATE_MAX, speed / (running ? run! : walk))) };
 }
