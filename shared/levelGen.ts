@@ -1,5 +1,5 @@
 import { mulberry32, floorSeed, rngInt, rngShuffle, type Rng } from "./rng";
-import { CELL_SIZE } from "./constants";
+import { CELL_SIZE, biomeForFloor, type Biome } from "./constants";
 import { decorateLevel, type FloorFeatures } from "./features";
 
 /** Cell kinds in the grid. */
@@ -112,6 +112,115 @@ function carveCorridor(l: Level, ax: number, ay: number, bx: number, by: number,
   if (horizFirst) { hLine(ay, ax, bx); vLine(bx, ay, by); } else { vLine(ax, ay, by); hLine(by, ax, bx); }
 }
 
+/** How each part of the mine is dug. Counts are shapes attempted per floor. */
+const SHAPES: Readonly<Record<Biome, { stalls: number; caverns: number; halls: number }>> = {
+  timber_shafts: { stalls: 9, caverns: 0, halls: 1 }, // room-and-pillar workings: short side cuts off the roads
+  seepage: { stalls: 2, caverns: 4, halls: 0 }, // water-eaten chambers of no particular shape
+  sub_basalt: { stalls: 1, caverns: 0, halls: 4 }, // cut halls standing round a single pillar
+  scribble_core: { stalls: 7, caverns: 1, halls: 3 }, // roads that circle back on themselves, and stubs that go nowhere
+};
+
+/**
+ * Give the roads their biome's shape. Only ever digs (so nothing connected can be cut off), and never within a cell of a room,
+ * so entrances stay narrow enough to lock and lift rooms stay as built. Runs on its own PRNG stream.
+ */
+function shapeBiome(l: Level): void {
+  const rng = mulberry32((l.seed ^ 0x5ba9e5) >>> 0);
+  const plan = SHAPES[biomeForFloor(l.floor)];
+  const open = (x: number, y: number) => isWalkable(l, x, y);
+  const keep = new Set<number>(); // rock that stays
+  const diggable = (x: number, y: number) =>
+    !keep.has(idx(l, x, y)) && x >= 1 && y >= 1 && x < l.w - 1 && y < l.h - 1 && !open(x, y) && !l.rooms.some((r) => x >= r.x - 1 && x <= r.x + r.w && y >= r.y - 1 && y <= r.y + r.h);
+  const dig = (x: number, y: number) => { l.cells[idx(l, x, y)] = Cell.Floor; };
+  const roads = () => {
+    const out: Array<[number, number]> = [];
+    for (let y = 1; y < l.h - 1; y++) for (let x = 1; x < l.w - 1; x++) if (l.cells[idx(l, x, y)] === Cell.Floor) out.push([x, y]);
+    return rngShuffle(rng, out);
+  };
+
+  // the two longest tight roads stay tight: something has to be able to catch you in them
+  const runs: Array<{ n: number; sides: number[] }> = [];
+  for (const across of [false, true]) for (let a = 1; a < l.h - 1; a++) {
+    let sides: number[] = [], n = 0;
+    for (let b = 1; b < l.w; b++) {
+      const [x, y] = across ? [a, b] : [b, a], [dx, dy] = across ? [1, 0] : [0, 1];
+      if (l.cells[idx(l, x, y)] === Cell.Floor && !open(x - dx, y - dy) && !open(x + dx, y + dy)) {
+        n++; sides.push(idx(l, x - dx, y - dy), idx(l, x + dx, y + dy));
+        continue;
+      }
+      if (n >= 6) runs.push({ n, sides });
+      sides = []; n = 0;
+    }
+  }
+  for (const r of runs.sort((a, b) => b.n - a.n).slice(0, 2)) for (const i of r.sides) keep.add(i);
+
+  // and two patches of deep rock stay whole, so there is still somewhere to hide a sealed room behind a cracked wall
+  const sites: number[][] = [];
+  for (const [x, y] of roads()) for (const [dx, dy] of DIRS) {
+    const cells: number[] = [];
+    let solid = true;
+    for (let i = 1; i <= 3 && solid; i++) for (let j = -1; j <= 2 && solid; j++) {
+      const cx = x + dx * i + (dy ? j : 0), cy = y + dy * i + (dx ? j : 0);
+      solid = cx >= 1 && cy >= 1 && cx < l.w - 1 && cy < l.h - 1 && !open(cx, cy);
+      cells.push(solid ? idx(l, cx, cy) : -1);
+    }
+    if (solid) sites.push(cells);
+  }
+  for (const s of sites.slice(0, 2)) for (const i of s) keep.add(i);
+
+  // halls: the eight cells round a standing pillar, where a road already brushes the ring
+  const pillars: Array<[number, number]> = [];
+  const centres: Array<[number, number]> = [];
+  for (let y = 2; y < l.h - 2; y++) for (let x = 2; x < l.w - 2; x++) if (!open(x, y)) centres.push([x, y]);
+  rngShuffle(rng, centres);
+  for (const [x, y] of centres) {
+    if (pillars.length >= plan.halls) break;
+    if (pillars.some(([a, b]) => Math.abs(a - x) < 4 && Math.abs(b - y) < 4)) continue;
+    const ring: Array<[number, number]> = [];
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) ring.push([x + dx, y + dy]);
+    const roadCells = ring.filter(([a, b]) => open(a, b)).length;
+    if (roadCells < 2 || roadCells > 5 || !ring.every(([a, b]) => open(a, b) || diggable(a, b))) continue;
+    for (const [a, b] of ring) dig(a, b);
+    pillars.push([x, y]);
+  }
+  const besidePillar = (x: number, y: number) => pillars.some(([a, b]) => Math.abs(a - x) + Math.abs(b - y) === 1 || (a === x && b === y));
+
+  // caverns: ragged blobs eaten out from a road
+  let caverns = 0;
+  for (const [sx, sy] of roads()) {
+    if (caverns >= plan.caverns) break;
+    const blob: Array<[number, number]> = [[sx, sy]];
+    const want = rngInt(rng, 4, 7);
+    let dug = 0;
+    for (let t = 0; t < 40 && dug < want; t++) {
+      const [bx, by] = blob[rngInt(rng, 0, blob.length - 1)]!;
+      const [dx, dy] = DIRS[rngInt(rng, 0, 3)]!;
+      const x = bx + dx, y = by + dy;
+      if (!diggable(x, y) || besidePillar(x, y)) continue;
+      dig(x, y); blob.push([x, y]); dug++;
+    }
+    if (dug >= 3) caverns++;
+  }
+
+  // stalls: one cell cut into solid rock off a road, a dead end with something to find in it
+  let stalls = 0;
+  for (const [x, y] of roads()) {
+    if (stalls >= plan.stalls) break;
+    for (const [dx, dy] of rngShuffle(rng, DIRS.slice())) {
+      const nx = x + dx, ny = y + dy;
+      if (!diggable(nx, ny) || besidePillar(nx, ny)) continue;
+      // rock on every other side, corners included, so it stays a dead end
+      let solid = true;
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+        if (i * dx + j * dy >= 0 && (i || j) && open(nx + i, ny + j)) solid = false;
+      }
+      if (!solid) continue;
+      dig(nx, ny); stalls++;
+      break;
+    }
+  }
+}
+
 const center = (r: Room) => ({ x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) });
 
 function attempt(floor: number, seed: number, rng: Rng): Level | null {
@@ -163,6 +272,8 @@ function attempt(floor: number, seed: number, rng: Rng): Level | null {
     const b = center(l.rooms[rngInt(rng, 0, l.rooms.length - 1)]!);
     carveCorridor(l, a.x, a.y, b.x, b.y, rng);
   }
+
+  shapeBiome(l); // before the exit is picked, so it is the farthest point of the finished floor
 
   // pillars go in after the corridors, which would otherwise tunnel through them
   if (plan && arena) plan.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === "#") l.cells[idx(l, arena.x + x, arena.y + y)] = Cell.Wall; });
