@@ -95,7 +95,7 @@ function blast(room: GameRoom, p: Player, stack: { itemId: string; count: number
   stack.count -= 1;
   if (def.lucidityCost) room.lucidity.drain(p, def.lucidityCost);
   room.emitNoise(p.x, p.z, def.noise * mod.noise, p.id, "gunshot");
-  room.fxAll("gunshot", [p.x, 1.4, p.z], def.noise * mod.noise, "rusty_revolver");
+  room.fxAll("gunshot", [p.x, 1.4, p.z], def.noise * mod.noise, "blast_charge");
   room.fxAll("flash", [p.x + aim[0] * 2.2, 1.2, p.z + aim[1] * 2.2], 0, "feat:blast");
   const range = (def.range ?? 8) * mod.range;
   const cos = Math.cos((32 * Math.PI) / 180);

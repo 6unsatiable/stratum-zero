@@ -1,4 +1,5 @@
 import type { Emitter } from "../audio/worldSfx";
+import { FEEL, NAIL_JAM, NailHeat, useCooldownMs } from "./weaponFeel";
 import { addSurveyPage } from "../ui/journalUi";
 import { privateVoiceReaction } from "../ui/twoRoomsNote";
 import { pickAimed, assistYaw, ASSIST_CONE, ASSIST_RANGE } from "./aim";
@@ -117,8 +118,6 @@ const shortPrompt = (raw: string): string | null => {
 };
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
-/** Client-side action cooldowns (ms) mirroring the server so we don't spam animations the server will drop. */
-const COOLDOWN: Record<string, number> = { pickaxe: 600, shovel: 450, flare_gun: 800, rivet_gun: 550, rusty_revolver: 900, road_flare: 800, rx_pills: 1000, med_kit: 400, pocket_watch: 300, nail_gun: 350, rebar_crossbow: 2000, dynamite: 900, arc_prod: 1500, pipe_wrench: 320 };
 
 const LATE_HITS: Record<string, [number, number]> = { dynamite: [2300, 3300], arc_prod: [0, 1600] };
 const PING_LABEL: Record<PingKind, string> = { here: "", danger: ": danger", loot: ": loot", door: ": door" };
@@ -255,6 +254,9 @@ export class Game {
   private prevSim: [number, number] = [0, 0];
   private speed = 0; private lastRender: [number, number] = [0, 0];
   private shake = 0;
+  private punch = 0; private punchSm = 0; // camera kick from your own weapon (visual only)
+  private nailHeat = new NailHeat();
+  private heldFeel = "";
   private shakeT = 0; private rollSm = 0; private heartT = 0; private fovSprint = 0;
   private roarT = 0;
   private flickerT = 6;
@@ -315,7 +317,7 @@ export class Game {
     this.entities.setCamera(this.camera);
     this.entities.setModelWarmer((o) => this.renderer.prewarm(o, this.camera, this.scene));
     this.scene.add(this.entities.group);
-    this.view3d = new ViewModel(this.myCfg);
+    this.view3d = new ViewModel(this.myCfg); this.wireViewmodel();
     this.renderer.attachViewmodel(this.view3d.group); // own scene + depth-only second pass: no more camera.add (hands were see-through in the world pass)
     this.view3d.setAspect(this.renderer.width / Math.max(1, this.renderer.height));
     this.entities.setLowTier(quality.level === "low");
@@ -691,7 +693,7 @@ export class Game {
   private rebuildView() {
     this.renderer.detachViewmodel(this.view3d.group); this.view3d.dispose();
     this.view3d = new ViewModel(this.myCfg);
-    this.view3d.bobScale = prefs.data.viewBob; this.view3d.setAspect(this.renderer.width / Math.max(1, this.renderer.height));
+    this.wireViewmodel(); this.view3d.bobScale = prefs.data.viewBob; this.view3d.setAspect(this.renderer.width / Math.max(1, this.renderer.height));
     this.renderer.attachViewmodel(this.view3d.group);
     this.selfAvatar?.dispose();
     this.selfAvatar = new Avatar(this.myCfg, { beam: false });
@@ -1160,6 +1162,7 @@ export class Game {
         const w = this.canvas.clientWidth, hh = this.canvas.clientHeight;
         return [(v.x * 0.5 + 0.5) * w, (-v.y * 0.5 + 0.5) * hh];
       },
+      ownWeapon: () => this.heldFeel,
       recentOwnAction: () => {
         const now = performance.now();
         return now - this.lastActionAt < 500 || this.lateHits.some(([from, to]) => now >= from && now <= to);
@@ -1587,7 +1590,7 @@ export class Game {
     this.hud.setBoss(alive ? this.bossInFight(px, pz) : null);
     const selIdx = performance.now() < this.selUntil ? this.selLocal : (self?.sel ?? 0);
     const held = self?.hotbar[selIdx]?.itemId || null;
-    if (held !== this.viewItem) { this.viewItem = held ?? ""; this.view3d.setItem(held); if (held) this.audio.weapon(held, "equip"); }
+    if (held !== this.viewItem) { this.viewItem = held ?? ""; this.view3d.setItem(held); this.heldFeel = held ?? ""; if (held) this.audio.weapon(held, "equip"); }
     this.view3d.update(dt, { speed: this.speed, sprint: s.sprint && this.speed > 1, crouch, yawDelta: s.yawDelta, pitchDelta: s.pitchDelta, lampOn: s.headlamp, down: state === "down" });
     if (this.input.isMobile && self) this.input.setHotbar(self.hotbar.map((sl) => ({ itemId: sl.itemId || undefined, count: sl.count })), selIdx);
     if (s.headlampToggled) this.audio.headlampClick(s.headlamp);
@@ -1663,16 +1666,24 @@ export class Game {
       const ranged = def?.category === "ranged";
       if (ranged && (stack?.count ?? 0) <= 0) { this.audio.weapon(item, "empty"); this.view3d.trigger("dry"); this.cooldownUntil = nowMs + 300; }
       else {
-        this.cooldownUntil = nowMs + (COOLDOWN[item] ?? 300);
+        this.cooldownUntil = nowMs + useCooldownMs(item, stack?.cd);
         this.send({ t: "action", kind: "primary", slot: sel, dir }); this.lastActionAt = nowMs;
         const late = LATE_HITS[item];
         if (late) this.lateHits = [...this.lateHits.filter(([, to]) => to > nowMs), [nowMs + late[0], nowMs + late[1]]];
         if (def?.category === "melee") { this.view3d.trigger("swing"); this.audio.weapon(item, "swing"); }
-        else if (ranged) { this.view3d.trigger("fire"); this.audio.weapon(item, "fire"); this.renderer.flashScreen(item === "rusty_revolver" ? 0.3 : 0.15, "#ffd890"); this.shake = Math.max(this.shake, item === "rusty_revolver" ? 0.35 : 0.15); if ((stack?.count ?? 0) <= 1) haptic("last_round"); }
+        else if (ranged) {
+          const f = FEEL[item];
+          this.view3d.trigger("fire"); this.audio.weapon(item, "fire");
+          if (f?.flash) juice.flash(this.fxEnv(), f.flash, "#ffd890");
+          this.shake = Math.max(this.shake, f?.shake ?? 0);
+          if (!prefs.data.reducedShake) this.punch += (f?.punch ?? 0) * Math.min(1, prefs.data.fxIntensity);
+          if ((stack?.count ?? 0) <= 1) haptic("last_round");
+          if (item === "nail_gun" && this.nailHeat.shot(nowMs)) { this.cooldownUntil = nowMs + NAIL_JAM.jamMs * (stack?.cd ?? 1); this.view3d.jam(NAIL_JAM.jamMs / 1000); this.audio.weapon(item, "jam"); haptic("hit"); }
+        }
         else { this.view3d.trigger("use"); this.audio.weapon(item, "use"); }
       }
     } else if (s.secondary && item && ready) {
-      this.cooldownUntil = nowMs + (item === "pickaxe" ? 1100 : COOLDOWN[item] ?? 300);
+      this.cooldownUntil = nowMs + (item === "pickaxe" ? Math.round(1100 * (stack?.cd ?? 1)) + 25 : useCooldownMs(item, stack?.cd));
       if (item === "pickaxe") {
         this.send({ t: "action", kind: "secondary", slot: sel, dir }); this.lastActionAt = nowMs + 400;
         this.view3d.trigger("charge"); this.audio.weapon(item, "charge");
@@ -1703,6 +1714,9 @@ export class Game {
     this.net.drop(slot, from);
     this.view3d.trigger("use");
   }
+
+  /** The viewmodel reports the moments in a reload that make a noise. */
+  private wireViewmodel() { this.view3d.onCue = () => { if (this.heldFeel) this.audio.weapon(this.heldFeel, "cycle"); }; }
 
   private updateCamera(dt: number, px: number, pz: number, state: "alive" | "down" | "dead", crouch: boolean, s: InputState) {
     const cam = this.camera;
@@ -1747,7 +1761,8 @@ export class Game {
     const fov = prefs.data.fov + this.fovSprint + juice.fov() + beat * 1.2 * fi;
     if (Math.abs(cam.fov - fov) > 0.02) { cam.fov = fov; cam.updateProjectionMatrix(); }
     cam.position.set(tx + sx, this.eyeY + sy + bob + dip - beat * 0.012 * fi, tz + n3 * amp * 0.5);
-    cam.rotation.set(pitch + sy * 0.6 - beat * 0.004 * fi, yaw + sx * 0.6, roll + n3 * amp * 0.9 + this.rollSm + this.renderer.lucidityRoll);
+    this.punch *= Math.exp(-dt * 9); this.punchSm += (this.punch - this.punchSm) * Math.min(1, dt * 30); // snaps up, settles back
+    cam.rotation.set(pitch + this.punchSm + sy * 0.6 - beat * 0.004 * fi, yaw + sx * 0.6, roll + n3 * amp * 0.9 + this.rollSm + this.renderer.lucidityRoll);
     cam.updateMatrixWorld();
     void s;
   }

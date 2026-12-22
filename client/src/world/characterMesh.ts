@@ -5,6 +5,7 @@ import { applyPS1 } from "../engine/renderer";
 import { dressAvatar, gloveColor, sleeveInfo, col as colA, type DressResult, type Sway } from "./avatarParts";
 import type { MirrorPlane } from "./meshBuilder";
 import { addNewWeaponParts } from "./newWeaponModels";
+import { FEEL } from "../game/weaponFeel";
 import { buildArm } from "./vmHands";
 import { bakeLight, grimeTexture, MuzzleFx } from "./vmSurface";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -646,6 +647,8 @@ export class ViewModel {
   private sprintK = 0; private crouchK = 0; private downK = 0; private grabK = 0;
   private muzzleFx = new MuzzleFx();
   private fired = false;
+  private cycle: { style: "break" | "crank" | "rack" | "jam"; t: number; at: number; dur: number; cues: number[] } | null = null;
+  /** called when a reload reaches a moment that makes a noise */ onCue: (() => void) | null = null;
   private lampK = 1;
   // scratch (no per-frame allocation)
   private v1 = new THREE.Vector3(); private v2 = new THREE.Vector3(); private v3 = new THREE.Vector3(); private v4 = new THREE.Vector3();
@@ -701,6 +704,7 @@ export class ViewModel {
   setItem(id: string | null) {
     if (id === this.itemId && this.item) return;
     this.item?.dispose(); this.item = null; this.itemId = id;
+    this.cycle = null;
     this.grip = (id && GRIPS[id]) || DEFAULT_GRIP;
     if (id) {
       this.item = buildItemModel(id, { overlay: true });
@@ -714,13 +718,21 @@ export class ViewModel {
   /** Play an animation. "charge" holds at wind-up until release(). */
   trigger(kind: ViewAnim) {
     const hold = kind === "charge";
+    const f = FEEL[this.itemId ?? ""];
     let dur = DUR[kind] ?? 0.4;
-    if (kind === "swing" && this.itemId === "sledgehammer") dur = 0.62;
+    if (kind === "swing" && f?.swing) dur = f.swing.dur;
+    if (kind === "fire") dur = f?.fire === "throw" ? 0.6 : f?.fire === "zap" ? 1.2 : (f?.recoil ?? 1) > 1.5 ? 0.45 : DUR.fire!;
     this.anim = { kind, t: 0, dur, hold };
-    if (kind === "fire") this.fired = !!this.item?.muzzle;
+    if (kind === "fire") {
+      this.fired = !!this.item?.muzzle && f?.fire === "gun";
+      const c = f?.cycle;
+      this.cycle = c ? { style: c.style, t: 0, at: c.at / 1000, dur: c.ms / 1000, cues: c.style === "crank" ? [0.18, 0.45, 0.72, 0.95] : [0.12, 0.85] } : null;
+    }
   }
+  /** The nail gun wedges: the hands fight it until it clears. */
+  jam(seconds: number) { this.cycle = { style: "jam", t: 0, at: 0.12, dur: seconds - 0.12, cues: [] }; }
   /** Release a held charge into a heavy swing. */
-  release() { if (this.anim?.kind === "charge") this.anim = { kind: "swing", t: 0.1, dur: this.itemId === "sledgehammer" ? 0.58 : 0.38 }; }
+  release() { if (this.anim?.kind === "charge") this.anim = { kind: "swing", t: 0.1, dur: this.itemId === "sledgehammer" ? 0.66 : 0.38 }; }
   /** Dev/test: freeze an animation at progress 0..1 (null = resume normal playback). */
   debugPose(kind: ViewAnim | null, progress = 0) {
     if (!kind) { this.freeze = -1; this.anim = null; return; }
@@ -777,18 +789,40 @@ export class ViewModel {
         u01 = 0.5;
       } else switch (a.kind) {
         case "swing": {
-          const wind = ease(clamp01(u01 / 0.28)), strike = ease(clamp01((u01 - 0.28) / 0.27)), rec = ease(clamp01((u01 - 0.6) / 0.4));
+          const style = FEEL[id]?.swing?.style ?? "chop";
+          // the sledge is hauled up and lingers where it lands; the wrench is all wrist
+          const [tw, ts, tr] = style === "slam" ? [0.3, 0.16, 0.64] : style === "snap" ? [0.2, 0.25, 0.55] : [0.24, 0.24, 0.56];
+          const wind = ease(clamp01(u01 / tw)), lin = clamp01((u01 - tw) / ts), strike = lin * lin, rec = ease(clamp01((u01 - tr) / (1 - tr))); // the strike accelerates into the blow
           const w = wind * (1 - strike), s = strike * (1 - rec);
-          if (melee) {
+          const jolt = u01 > tw + ts && u01 < tr ? Math.sin((u01 - tw - ts) * 60) * (1 - (u01 - tw - ts) / Math.max(0.01, tr - tw - ts)) : 0; // the haft rings at the end of the swing
+          if (melee && style === "sweep") { // the shovel comes across, not down
+            px += 0.12 * w - 0.26 * s; py += 0.02 * w - 0.01 * s; pz += -0.1 * s; ry += 0.7 * w - 0.9 * s; rz += -0.5 * w + 0.9 * s; rx += -0.3 * s; wx += -0.15 * s;
+          } else if (melee && style === "slam") {
+            px += 0.06 * w - 0.14 * s; py += 0.16 * w - 0.1 * s + jolt * 0.012; pz += 0.05 * w - 0.2 * s;
+            rx += 0.75 * w - 1.25 * s + jolt * 0.03; rz += -0.35 * w + 0.45 * s; ry += 0.2 * w - 0.25 * s; wx += 0.45 * w - 0.4 * s;
+          } else if (melee) {
+            py += jolt * 0.008; rx += jolt * 0.04;
             px += (0.08 * w - 0.12 * s) * heavy; py += (0.06 * w - 0.02 * s) * heavy; pz += (0.0 * w - 0.14 * s) * heavy;
             rx += (0.3 * w - 0.9 * s) * heavy; rz += -0.3 * w + 0.5 * s; ry += 0.2 * w - 0.3 * s;
             wx += 0.3 * w - 0.3 * s; // wrists cock back then snap through
           } else { pz += -0.12 * Math.sin(u01 * PI); rx -= 0.3 * Math.sin(u01 * PI); ly += 0.03 * Math.sin(u01 * PI); }
           break; }
         case "fire": {
-          const k = Math.exp(-u01 * 7), big = id === "blast_charge" ? 1.25 : id === "rusty_revolver" ? 1.2 : 1;
-          pz += 0.09 * k * big; py += 0.02 * k * big; rx += 0.32 * k * big; wx += 0.7 * k * big; // wrist kicks up
-          lz += 0.03 * k; ly += 0.015 * k;
+          const f = FEEL[id];
+          if (f?.fire === "throw") { // cocked back over the shoulder, then flung
+            const back = ease(clamp01(u01 / 0.3)) * (1 - ease(clamp01((u01 - 0.3) / 0.2))), th = ease(clamp01((u01 - 0.3) / 0.2)) * (1 - ease(clamp01((u01 - 0.62) / 0.38)));
+            px += 0.06 * back - 0.14 * th; py += 0.05 * back + 0.02 * th; pz += 0.02 * back - 0.26 * th; rx += 0.55 * back - 1.1 * th; wx += 0.25 * back - 0.5 * th;
+          } else if (f?.fire === "zap") { // thrust out and held while the current runs
+            const m = pulse(u01, 0.08, 0.2), buzz = m * (Math.sin(this.t * 83) + Math.sin(this.t * 131)) * 0.5;
+            px += -0.07 * m + buzz * 0.007; py += 0.04 * m + buzz * 0.005; pz += -0.1 * m; rx += -0.1 * m + buzz * 0.025; wz += buzz * 0.03;
+          } else if (f?.fire === "bow") { // the string lets go: the stock jumps forward and twists, no muzzle climb
+            const k = Math.exp(-u01 * 9);
+            pz += -0.05 * k; py += -0.012 * k; rz += Math.sin(u01 * 46) * 0.09 * k; rx += 0.08 * k;
+          } else {
+            const big = f?.recoil ?? 1, k = Math.exp(-u01 * (big > 1.5 ? 5 : 7));
+            pz += 0.08 * k * big; py += 0.015 * k * big; rx += 0.3 * k * Math.min(big, 1.15); wx += 0.55 * k * Math.min(big, 1.1); // wrist kicks up; big guns shove back more than they climb, so the barrel never crosses the view
+            lz += 0.03 * k * big; ly += 0.015 * k * big;
+          }
           break; }
         case "dry": {
           const k = Math.sin(u01 * PI);
@@ -846,6 +880,24 @@ export class ViewModel {
       else if (a.kind === "swing" || a.kind === "use" || a.kind === "check") py += 0.04 * Math.sin(clamp01(a.t / a.dur) * PI);
       if (!a.hold && a.t >= a.dur && this.freeze < 0) this.anim = null;
     }
+    // reload work between shots, on top of whatever the trigger hand is doing
+    const c = this.cycle;
+    if (c) {
+      const before = (c.t - c.at) / c.dur;
+      c.t += dt;
+      const v = (c.t - c.at) / c.dur;
+      if (c.cues.length && v >= c.cues[0]!) { c.cues.shift(); this.onCue?.(); }
+      if (v >= 1) this.cycle = null;
+      else if (v > 0 && before < 1) {
+        const m = pulse(v, 0.18, 0.18);
+        if (c.style === "break") { rx -= 0.22 * m; py += 0.035 * m; px -= 0.05 * m; rz += 0.4 * m; wx -= 0.18 * m; lx += 0.1 * m * Math.sin(v * PI); ly += 0.09 * Math.sin(v * PI * 2) * m; }
+        else if (c.style === "crank") { rx -= 0.18 * m; py += 0.015 * m; px -= 0.08 * m; rz += 0.35 * m; const pull = Math.abs(Math.sin(v * PI * 3)) * m; lz += 0.11 * pull; ly -= 0.02 * pull; pz += 0.015 * pull; }
+        else if (c.style === "rack") { const p = Math.sin(v * PI); pz += 0.035 * p; rz += 0.12 * p; lz += 0.08 * p; }
+        else { const shakeIt = v < 0.75 ? Math.sin(v * 70) * (Math.sin(v * PI * 4) > 0 ? 1 : 0) : 0; rz += 0.5 * m + shakeIt * 0.09; px += -0.06 * m + shakeIt * 0.006; py -= 0.02 * m; ry += 0.3 * m; }
+      }
+    }
+    // a thrown stick has left the hand until the next one comes up
+    if (this.item) this.item.group.visible = !(a && a.kind === "fire" && FEEL[id]?.fire === "throw" && a.t / a.dur > 0.46);
     this.grabK += (gk - this.grabK) * Math.min(1, dt * 14);
     if (this.freeze >= 0) this.grabK = gk;
 
