@@ -432,4 +432,22 @@ console.log("Shared scare rhythm");
   for (let i = 0; i < T(60_000) && !opened; i++) { room.tick++; if (pc.canBig()) opened = true; else if (pc.ready(pl as any, "hands")) { stole++; pc.take(pl as any, "hands"); } }
   check(opened && stole === 0, "a waiting scripted hit holds back personal scares until its gap opens");
 }
+// ── the first floors build ──
+console.log("Rising dread");
+{
+  const { room, pl } = mkRoom();
+  const pc = new Pacing(room); room.director.pacing = pc; pc.reset();
+  const got: string[] = [];
+  room.fx = (_p: unknown, kind: string) => { got.push(kind); };
+  room.split.audio = (_p: unknown, kind: string) => { got.push(kind); };
+  room.enemies.enemies = [];
+  room.floor = 1; room.tick = 5000;
+  const s = (pc as any).p(pl);
+  const rungs: string[] = [];
+  for (let i = 0; i < 11; i++) { got.length = 0; (pc as any).climb(pl, s, room.tick); rungs.push(got[0] ?? (s.foot ? "follow" : "")); s.foot = null; room.tick += T(31_000); }
+  check(rungs.slice(0, 6).join() === "knock,chain,follow,knock,first_scare,breath", "each cue is a step nearer: " + rungs.slice(0, 6).join());
+  check(rungs.filter((k) => k === "first_scare").length === 1, "someone is seen only once a floor");
+  check((pc as any).rising(pl) && !(pc as any).rising({ ...pl, scarePref: 2 }), "Scares Off keeps the slow mine");
+  room.floor = 3; check(!(pc as any).rising(pl), "floor 3 on keeps the slow mine");
+}
 console.log("director tests passed");

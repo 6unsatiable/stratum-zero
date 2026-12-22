@@ -1313,7 +1313,7 @@ export class Game {
 
   /** The first-shift scare (fx/lampScare), fetched only when the server calls for it. */
   private lampScare: import("../fx/lampScare").LampScare | null = null;
-  private startLampScare() {
+  private startLampScare(glimpse = false) {
     const floor = this.floor;
     this.entities.preload("occupant");
     void import("../fx/lampScare").then(({ LampScare }) => {
@@ -1323,7 +1323,7 @@ export class Game {
         open: (x, z) => !!this.level && isWalkable(this.level, ...worldToCell(x, z)),
         lamp: this.renderer.lamp, audio: this.audio, shake: (k) => { if (!prefs.data.reducedShake) this.shake = Math.max(this.shake, k); },
         say: (t) => this.hud.notice(t, "warn"),
-      }, prefs.data.scare === 1 || prefs.data.reducedFlicker);
+      }, prefs.data.scare === 1 || prefs.data.reducedFlicker, glimpse);
     });
   }
 
@@ -1375,7 +1375,7 @@ export class Game {
 
   private onFx(m: Extract<ServerMsg, { t: "fx" }>) {
     if (this.mode !== "run") return;
-    if (m.kind === "first_scare") { this.startLampScare(); return; }
+    if (m.kind === "first_scare") { this.startLampScare(m.value === 1); return; }
     if (m.kind === "once") { this.startOnce(m.text as OnceId); return; }
     if (this.feat.onFx(m)) return;
     if (m.kind.startsWith("rig_")) { this.rigs?.onFx(m.kind, m.value ?? 0); if (m.kind === "rig_drop" && m.pos) this.audio.playAt(m.pos, "thud"); return; }

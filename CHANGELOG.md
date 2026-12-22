@@ -503,6 +503,26 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - Scares are spaced out so the quiet lands, and footsteps, hits and rockfall warnings are easier to hear.
 
+## [0.13.81] - 2026-12-21
+
+### Changed
+- Monsters lean into a chase, draw back and lunge; several pale ones are darker and the Tick Heap lurches.
+
+## [0.13.82] - 2026-12-21
+
+### Added
+- Floors 1 and 2 build dread: something is heard every half minute, each time nearer, and once you may see someone down the tunnel.
+
+## [0.13.83] - 2026-12-21
+
+### Fixed
+- The sighting on floors 1 and 2 stands close enough to read.
+
+## [0.13.84] - 2026-12-21
+
+### Changed
+- Smoother difficulty on early and middle floors, a softer floor 9 boss when solo, and the floor 2 fuse is no longer behind a locked door.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added

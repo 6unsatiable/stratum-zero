@@ -109,6 +109,8 @@ export const PACING = {
   microGapMs: 25_000,
   /** no miner waits longer than this for the next small noise */
   microMaxGapMs: 150_000,
+  /** floors that build: a small cue every microGapMs..risingGapMaxMs, each nearer than the last */
+  risingFloors: 2, risingGapMaxMs: 32_000,
   /** mean ms between clear-band micro events by floor (1..4+) */
   microMeanMs: (floor: number): number => Math.max(70_000, 180_000 - (floor - 1) * 36_700),
 } as const;

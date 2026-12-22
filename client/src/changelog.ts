@@ -1151,6 +1151,54 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.81",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Monsters lean into a chase, draw back and lunge; several pale ones are darker and the Tick Heap lurches."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.82",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "Floors 1 and 2 build dread: something is heard every half minute, each time nearer, and once you may see someone down the tunnel."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.83",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "The sighting on floors 1 and 2 stands close enough to read."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.84",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Smoother difficulty on early and middle floors, a softer floor 9 boss when solo, and the floor 2 fuse is no longer behind a locked door."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [
