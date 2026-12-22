@@ -232,7 +232,7 @@ body { margin: 0; -webkit-tap-highlight-color: transparent; }
 .reality.go { animation: rsl 1.6s linear forwards; } .reality.real { color: #cfe8d0; } .reality.dissolved { color: #fff; text-shadow: 0 0 0 #000, 3px 3px 0 #000; } .reality.spread { color: var(--cold); animation-name: rsl; }
 @keyframes rsl { 0% { opacity: 0; transform: translateX(-50%) scale(1.5); } 12% { opacity: 1; transform: translateX(-50%) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; } }
 .tags, .markers { position: absolute; inset: 0; overflow: hidden; }
-.tag { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: .8em; background: rgba(0, 0, 0, .55); padding: .1em .5em; border: 1px solid #3a362c; } .tag.down { color: #e87a6a; } .tag.lie { color: #f0c0a8; }
+.tag { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: .8em; background: rgba(0, 0, 0, .55); padding: .1em .5em; border: 1px solid #3a362c; } .tag.down { color: #e87a6a; width: auto; } .tag.lie { color: #f0c0a8; }
 .marker { position: absolute; left: 0; top: 0; } .marker i { position: absolute; left: -.6em; top: -.6em; width: 1.2em; height: 1.2em; background: var(--amber); transform: rotate(45deg); border: 2px solid #000; animation: pulse 1s steps(2) infinite; }
 .marker span { position: absolute; left: 0; top: 1.1em; transform: translateX(-50%); color: var(--amber); white-space: nowrap; font-size: .8em; }
 .marker.reality i { background: transparent; border: 2px solid var(--cold); border-radius: 50%; width: 2.4em; height: 2.4em; left: -1.2em; top: -1.2em; transform: none; } .marker.reality span { color: var(--cold); top: 1.4em; }

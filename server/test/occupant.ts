@@ -226,7 +226,7 @@ console.log("Fire sequence");
   check(!!view && view.anim === "jolt" && view.hp === undefined && view.maxHp === undefined && view.scope === "shared", "revealed: anim jolt, shared scope, no hp on the wire");
   check(JSON.stringify(view).indexOf("null") < 0, "wire entity JSON has no null (no Infinity)");
   const ent = occupantsIn(w2.w)[0] as any;
-  check(ent.killable === false && ent.takeDamage(999, 0, 0, 5, w2.w.room) === false && ent.hp === 1e9, "invulnerable: takeDamage returns false, hp untouched, no knockback death");
+  check(ent.killable === false && ent.takeDamage(999, 0, 0, 5, w2.w.room) === false && ent.hp === 1e9, "never killed: takeDamage returns false, hp untouched, no knockback death");
 }
 
 // ───────────────────────── hit during the lunge ─────────────────────────
@@ -238,14 +238,13 @@ console.log("Striking it");
   ent.lastHitBy = "p1";
   const x0 = ent.x;
   ent.takeDamage(5, b.p.x, b.p.z, 0.8, b.w.room);
-  check(b.p.stats.joltsHit === 1 && ent.staggerMs >= JOLT.staggerMs, "a hit flinches it (stagger 400 ms) and counts joltsHit");
+  check(b.p.stats.joltsHit === 1 && ent.staggerMs >= JOLT.staggerMs, "a hit banishes it and counts joltsHit");
   ent.takeDamage(5, b.p.x, b.p.z, 0.8, b.w.room);
   check(b.p.stats.joltsHit === 1, "joltsHit counted once per player per jolt");
   const t0 = b.w.room.tick;
   runFor(b.w, 3000, () => occupantsIn(b.w).length === 0);
-  check((b.w.room.tick - t0) * TICK_MS <= JOLT.resolveMaxMs, "retreats and is removed either way within 2.5 s");
-  const jf = b.w.sent.find((s) => s.kind === "jolt")!;
-  check(jf.text === "hit", "jolt text = hit when the viewer struck it before the impact");
+  check((b.w.room.tick - t0) * TICK_MS <= JOLT.resolveMaxMs, "banished and removed within 2.5 s");
+  check(!b.w.sent.some((s) => s.kind === "jolt") && b.p.stats.jolts === 0, "struck before the impact: it never lands");
   check(Number.isFinite(x0) && b.p.hp === 100, "still no hp loss");
 }
 

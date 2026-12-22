@@ -516,6 +516,22 @@ export class AudioEngine {
   }
 
   /** Generic positional sfx for server `fx` messages. */
+  /** The Foreman hits the floor: iron, weight, and a groan. */
+  knockdown(pos: XYZ): void {
+    if (!this.ready()) return;
+    const t = this.ctx!.currentTime, o = this.out({ pos, rev: 0.7 });
+    this.duck(0.5, 0.8);
+    this.tone(62, "sine", t, 0.7, 0.9, o, 26); this.burst(t, 0.45, o, { type: "lowpass", f0: 900, f1: 90, gain: 0.7 });
+    for (let i = 0; i < 6; i++) this.burst(t + 0.08 + i * rr(0.04, 0.09), 0.06, o, { f0: rr(1600, 4000), q: 6, gain: 0.25 }); // chain
+    this.tone(120, "sawtooth", t + 0.2, 1.1, 0.18, o, 55);
+  }
+  /** The Occupant torn away: a rising suck of air that cuts off. */
+  banish(pos: XYZ): void {
+    if (!this.ready()) return;
+    const t = this.ctx!.currentTime, o = this.out({ pos, rev: 0.8 });
+    this.burst(t, 0.5, o, { f0: 300, f1: 5000, q: 2.5, gain: 0.6, attack: 0.35 });
+    this.tone(220, "sawtooth", t, 0.5, 0.25, o, 1400); this.tone(70, "sine", t + 0.48, 0.3, 0.6, o, 30);
+  }
   playFx(kind: FxKind, pos?: XYZ, mat?: sfx.ImpactMaterial, weaponId?: string) {
     if (!this.ready()) return;
     const c = this.ctx!, t = c.currentTime;

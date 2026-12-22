@@ -5,6 +5,7 @@ import { applyPS1 } from "../engine/renderer";
 import { dressAvatar, gloveColor, sleeveInfo, col as colA, type DressResult, type Sway } from "./avatarParts";
 import type { MirrorPlane } from "./meshBuilder";
 import { addNewWeaponParts } from "./newWeaponModels";
+import { bodyLight, lampGlint, type FriendLook } from "./friendLook";
 
 /**
  * Low-poly modular avatar + first-person viewmodel. Everything is procedural and dispose-able.
@@ -123,6 +124,19 @@ export class Kit {
 }
 
 // ───────────────────────── Avatar ─────────────────────────
+const DOWN_GLINT = new THREE.Color("#ff4a30");
+let glintTex: THREE.Texture | null = null;
+/** soft round dot, shared by every lamp glint */
+function glintTexture(): THREE.Texture {
+  if (glintTex) return glintTex;
+  const n = 32, data = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const d = Math.hypot(x - 15.5, y - 15.5) / 15.5, a = d < 0.25 ? 1 : Math.max(0, 1 - (d - 0.25) / 0.75) ** 2;
+    data.set([255, 255, 255, Math.round(255 * a)], (y * n + x) * 4);
+  }
+  glintTex = new THREE.DataTexture(data, n, n); glintTex.magFilter = glintTex.minFilter = THREE.LinearFilter; glintTex.needsUpdate = true;
+  return glintTex;
+}
 export interface AvatarState {
   pos: Vec3; yaw: number; pitch: number;
   headlamp: boolean; crouch: boolean;
@@ -158,6 +172,10 @@ export class Avatar {
   private beamMat!: THREE.MeshBasicMaterial;
   private eyes: THREE.Mesh[] = [];
   private lampBase = new THREE.Color();
+  private glint: THREE.Sprite | null = null;
+  private lampAt: Vec3 = [0, 0.3, -0.14];
+  private lampOn = false;
+  private down = false;
   private prev: Vec3 | null = null;
   private speed = 0;
   private phase = 0;
@@ -184,7 +202,7 @@ export class Avatar {
     this.head.position.set(0, 0.78, 0);
     const r: DressResult = dressAvatar({ kit: this.kit, torso, head: this.head, armL: this.armL, armR: this.armR, legL: this.legL, legR: this.legR, b: this.build, withBeam }, c);
     this.eyes = r.eyes; this.lampMat = r.lampMat; this.lampBase.copy(r.lampBase); this.swayers = r.sway; this.handAnchor = r.hand; this.blinkMat = r.blink;
-    const lampPos = r.lampPos;
+    const lampPos = r.lampPos; this.lampAt = lampPos;
     const wd = [0.88, 0.94, 1, 1.07, 1.15][c.wd ?? 2] ?? 1, ht = [0.9, 0.95, 1, 1.05, 1.1][c.ht ?? 2] ?? 1;
     this.body.scale.set(wd, ht, wd);
     // beam cone along -Z from the lamp
@@ -259,11 +277,38 @@ export class Avatar {
     }
     // lamp / beam
     const on = s.headlamp && !down;
+    this.lampOn = on; this.down = s.state === "down";
     let k = on ? 1 : 0.08;
     if (dist > 0.2 && Math.sin(this.t * 31) * Math.sin(this.t * 7.3) > 0.55) k *= 0.2;
     this.lampMat.color.copy(this.lampBase).lerp(DISTORT_TINT, Math.min(1, dist * 1.3)).multiplyScalar(0.3 + 0.7 * k);
     if (this.beam) { this.beam.visible = on; this.beamMat.opacity = 0.02 * (k > 0.5 ? 1 : 0.2); this.beamMat.color.copy(this.lampBase).lerp(DISTORT_TINT, Math.min(1, dist * 1.3)); }
     // headlamp points where the head looks; beam is a child of head so it follows pitch
+  }
+
+  /**
+   * How another miner reads from `distM` away (not used for your own body, the hub or the creator): the body darkens with range
+   * and the helmet lamp shows as a glint; a downed miner keeps full colour under a pulsing red one. Call after update().
+   */
+  setFriendLook(distM: number, o: Pick<FriendLook, "highVis"> = {}) {
+    const look = { down: this.down, highVis: o.highVis };
+    const k = bodyLight(distM, look);
+    this.body.traverse((obj) => {
+      const m = (obj as THREE.Mesh).material as (THREE.MeshLambertMaterial | THREE.MeshBasicMaterial) | undefined;
+      if (!(obj as THREE.Mesh).isMesh || !m || Array.isArray(m) || m === this.lampMat || m === this.beamMat || m === this.blinkMat) return;
+      const base = (m.userData.friendBase ??= { c: m.color.clone(), e: (m as THREE.MeshLambertMaterial).emissive?.clone() }) as { c: THREE.Color; e?: THREE.Color };
+      m.color.copy(base.c).multiplyScalar(k);
+      if (base.e) (m as THREE.MeshLambertMaterial).emissive.copy(base.e).multiplyScalar(k);
+    });
+    if (!this.glint) {
+      this.glint = new THREE.Sprite(new THREE.SpriteMaterial({ map: glintTexture(), fog: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      this.glint.name = "lampGlint"; this.glint.position.set(this.lampAt[0], this.lampAt[1], this.lampAt[2] - 0.08); this.head.add(this.glint);
+    }
+    const a = this.lampOn || this.down ? lampGlint(distM, look) : 0;
+    this.glint.visible = a > 0.01;
+    this.glint.material.color.copy(this.down ? DOWN_GLINT : this.lampBase);
+    this.glint.material.opacity = a * (this.down ? 0.7 + 0.3 * Math.sin(this.t * 6) : 1);
+    // bigger than the dust motes so it reads as a person, and bigger again when they are down
+    this.glint.scale.setScalar((0.5 + Math.min(0.5, Math.max(0, distM - 8) * 0.05)) * (this.down ? 1.6 : 1));
   }
 
   /** Put an item in the right hand (shown when `hold` is set in update). null clears it. Safe to call every frame. */
@@ -292,6 +337,7 @@ export class Avatar {
     this.group.removeFromParent();
     this.held?.dispose(); this.held = null;
     this.kit.dispose();
+    this.glint?.material.dispose(); this.glint = null;
     this.lampMat.dispose(); this.beamMat?.dispose(); this.blinkMat?.dispose();
   }
 }

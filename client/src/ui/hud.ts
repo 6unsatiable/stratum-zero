@@ -574,7 +574,7 @@ export class Hud {
       const txt = t.name + (t.state === "down" ? " (down)" : t.fakeHp !== undefined ? `  HP ${Math.round(t.fakeHp)}` : "");
       if (el.textContent !== txt) el.textContent = txt;
       el.style.transform = `translate(${t.x.toFixed(0)}px,${t.y.toFixed(0)}px) translate(-50%,-100%)`;
-      el.style.opacity = String(Math.max(0.25, Math.min(1, 1.4 - t.dist / 12)));
+      el.style.opacity = String(t.state === "down" ? 1 : Math.max(0.25, Math.min(1, 1.4 - t.dist / 12)));
       el.classList.toggle("down", t.state === "down");
       el.classList.toggle("lie", t.fakeHp !== undefined);
     }

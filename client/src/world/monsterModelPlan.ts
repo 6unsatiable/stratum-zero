@@ -66,7 +66,8 @@ export function clipFor(kind: AnimKind, id: ModelId, has: (clip: string) => bool
   switch (kind) {
     case "tell": return pick(1, "tell", "idle");
     case "strike": return pick(1, "strike", "tell", "idle");
-    case "stagger": return pick(1, "stagger", "idle");
+    case "stagger": case "knocked": return pick(1, "stagger", "idle");
+    case "banish": return pick(1, "stagger", "retreat", "idle");
     case "emerge": return pick(1, "emerge", "idle");
     case "retreat": return pick(1, "retreat", "emerge", "idle");
     case "jolt": return pick(1, "jolt", "strike", "idle");

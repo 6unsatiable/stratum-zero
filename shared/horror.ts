@@ -19,10 +19,22 @@ export const FOREMAN = {
   /** Lose a target for this long (no LOS, no noise) and it falls back to sniffing again. */
   loseTrackMs: 7000,
   staggerCapMs: 1200,
+  /** Knockdown: he cannot die, but this much damage (fading by `poiseDecayPerSec`) drops him; each extra miner raises the bar. */
+  knockDamage: 150,
+  knockPerMiner: 0.35,
+  poiseDecayPerSec: 20,
+  /** Time on the ground, the last `riseMs` of which is him getting up with a roar (still harmless). */
+  downMs: 5000,
+  riseMs: 1000,
+  /** After he is up, nothing can drop him again for this long, so a squad cannot keep him down. */
+  knockImmuneMs: 20_000,
   blackoutMs: 1500,
   /** Squad-size scale for the ramp top-end. */
   squadScale: (n: number): number => (n <= 1 ? 0.92 : n === 2 ? 1 : n === 3 ? 1.03 : 1.06),
 } as const;
+
+/** Damage needed to knock the Foreman down for a squad of `n`. */
+export const foremanKnockDamage = (n: number): number => FOREMAN.knockDamage * (1 + FOREMAN.knockPerMiner * (Math.max(1, n) - 1));
 
 /** Foreman speed `sinceMs` after its roar. `burst` true while a LOS burst is active. */
 export function foremanSpeed(sinceMs: number, squad: number, burst: boolean): number {
@@ -124,6 +136,8 @@ export const JOLT = {
   /** gates distances */
   primedRangeM: 12, primedGazeDeg: 40, primedHeardM: 5,
   fireRangeM: 2.4, fireGazeDeg: 60, fireCloseM: 3,
+  /** how long the torn-away figure stays visible after a hit banishes it */
+  banishMs: 500,
   hitRangeM: 3.2, doorHitRangeM: 6, softMinDistM: 2.0, aheadM: 1.1,
   /** tell sound / fx range, den_open range */
   tellRangeM: 24, openRangeM: 30, giveUpM: 16, offDisableM: 25,

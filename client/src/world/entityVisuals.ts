@@ -776,11 +776,12 @@ export class EntityRenderer {
     if (kind === "ceiling") y = v.ceilY; else if (pose.fall >= 0) y = v.ceilY * (1 - pose.fall);
     const lunge = v.arch === "occupant" ? Math.min(pose.toCam, Math.max(0, camD - 2.2)) : 0; // the jolt comes at the lens, never through it
     rig.root.position.set(e.pos[0] + Math.sin(yawToCam) * lunge, y, e.pos[2] + Math.cos(yawToCam) * lunge);
-    rig.root.rotation.y = e.yaw;
+    const floored = kind === "knocked" || kind === "banish"; // no clip for these: the mesh takes the sprite's squash and stretch
+    rig.root.rotation.set(kind === "knocked" ? -0.35 : 0, e.yaw, 0, "YXZ");
     const far = v.arch === "surveyor" && camD > SURVEYOR.farNearM // it keeps the same size on screen as it recedes: you cannot judge how far it is
       ? 1 + (Math.min(SURVEYOR.maxScale, camD / SURVEYOR.farNearM) - 1) * Math.max(0, Math.min(1, (SURVEYOR.farM + 3 - camD) / 3)) : 1;
     const k = (isApexModel(id) ? 1 : bossK) * far; // the apex meshes are already apex-sized
-    rig.root.scale.set(k * look.sx, k * look.sy, k * look.sx);
+    rig.root.scale.set(k * look.sx * (floored ? pose.sx : 1), k * look.sy * (floored ? pose.sy : 1), k * look.sx * (floored ? pose.sx : 1));
     const fade = Math.min(pose.alpha, Math.min(1, age * 4));
     if (v.arch === "mimic" && age < 0.3 && rig.hasClip("break")) rig.poseClip(dt, "break", age * 1000, 300); // the disguise bursts open
     else rig.pose(dt, kind, tMs, v.animDur, e.anim);
@@ -830,12 +831,13 @@ export class EntityRenderer {
       if (v.kind === "avatar") {
         const cfgKey = e.disguise ?? "";
         const cfg = this.players.get(cfgKey) ?? DEFAULT_CFG;
-        if (v.cfgKey !== cfgKey + JSON.stringify(cfg)) { v.avatar.dispose(); const a = new Avatar(cfg, { beam: v.scope !== "private" }); a.stepFps = 6; a.neckOffset = 0.24; this.group.add(a.group); v.avatar = a; v.cfgKey = cfgKey + JSON.stringify(cfg); }
+        if (v.cfgKey !== cfgKey + JSON.stringify(cfg)) { v.avatar.dispose(); const a = new Avatar(cfg, { beam: true }); a.stepFps = 6; a.neckOffset = 0.24; this.group.add(a.group); v.avatar = a; v.cfgKey = cfgKey + JSON.stringify(cfg); }
         const step = Math.floor(this.t * 6);
         if (step !== v.jit) { v.jit = step; v.avatar.neckOffset = e.archetype === "hollow_miner" ? 0.24 : 0.16 + Math.random() * 0.2; } // the Hollow Miner never turns its head
         v.avatar.update(dt, { pos: e.pos, yaw: e.yaw, pitch: 0.05, headlamp: true, crouch: false, state: "alive", distortion: 0 });
         v.avatar.group.scale.setScalar(Math.min(1, age * 5));
-        if (v.scope === "private") this.lureLamp(v.avatar);
+        // same light and lamp glint as a real friend: the mimic and the lookalike are told by the walk, the neck and the missing name
+        v.avatar.setFriendLook(cam ? Math.hypot(cam.x - e.pos[0], cam.z - e.pos[2]) : 0, { highVis: highVisEnemies });
         this.addShadow(e.pos[0], e.pos[1], e.pos[2], 0.42 * Math.min(1, age * 5), 1);
         continue;
       }
@@ -857,26 +859,6 @@ export class EntityRenderer {
     this.updateParticles(dt);
   }
 
-  private lureMat: THREE.SpriteMaterial | null = null;
-  private lureFlat = new Map<string, THREE.MeshBasicMaterial>();
-  /** The lookalike carries a headlamp you can pick out across a dark gallery, so it can pass for a teammate at range. Removed with its avatar. */
-  private lureLamp(a: Avatar) {
-    if (!a.group.getObjectByName("lure")) {
-      this.lureMat ??= new THREE.SpriteMaterial({ map: this.glowTex, color: 0xffe6b0, fog: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-      const s = new THREE.Sprite(this.lureMat); s.name = "lure"; s.position.set(0, 1.78, -0.22); s.scale.setScalar(0.55); a.group.add(s);
-      // unlit and pale: a lit figure takes the hazy wall's own tone and vanishes (checked in screenshots), so it is lifted above it
-      a.group.traverse((o) => {
-        const mesh = o as THREE.Mesh, m = mesh.material as THREE.MeshLambertMaterial | undefined;
-        if (!m?.isMeshLambertMaterial) return;
-        const key = m.color.getHexString();
-        let flat = this.lureFlat.get(key);
-        if (!flat) { flat = new THREE.MeshBasicMaterial({ color: m.color.clone().lerp(new THREE.Color(0xfff2d0), 0.2), fog: false }); this.lureFlat.set(key, flat); }
-        mesh.material = flat;
-      });
-    }
-    this.lureMat!.opacity = 0.75 + 0.1 * Math.sin(this.t * 2.3);
-  }
-
   private spawn(e: EntityView, broken: boolean): EntVis {
     const pos: Vec3 = [e.pos[0], e.pos[1], e.pos[2]];
     let seed = 0; for (let i = 0; i < e.id.length; i++) seed = (seed * 31 + e.id.charCodeAt(i)) >>> 0;
@@ -886,7 +868,7 @@ export class EntityRenderer {
       v = { kind: "whisper", group, marks: [], spawn: 0, lastPos: pos, scope: e.scope ?? "private", born: this.t };
     } else if ((e.archetype === "mimic" || e.archetype === "hollow_miner") && !broken) {
       const cfg = this.players.get(e.disguise ?? "") ?? DEFAULT_CFG;
-      const avatar = new Avatar(cfg, { beam: (e.scope ?? "shared") !== "private" }); avatar.stepFps = 6; avatar.neckOffset = 0.24; this.group.add(avatar.group);
+      const avatar = new Avatar(cfg, { beam: true }); avatar.stepFps = 6; avatar.neckOffset = 0.24; this.group.add(avatar.group);
       v = { kind: "avatar", avatar, cfgKey: (e.disguise ?? "") + JSON.stringify(cfg), born: this.t, lastPos: pos, jit: 0, scope: e.scope ?? "shared" };
     } else {
       const s = this.takeSprite(e.archetype);
@@ -1537,7 +1519,7 @@ export class EntityRenderer {
     this.hazeTex.dispose(); this.smearTex?.dispose(); this.ghostTex.forEach((t) => t.dispose()); inkState.edge = 0;
     this.shGeo.dispose(); this.shTex.dispose(); this.shMat.dispose(); this.shMesh.dispose();
     this.planeGeo.dispose(); this.centerGeo.dispose(); this.boxGeo.dispose();
-    this.lureMat?.dispose(); for (const m of this.lureFlat.values()) m.dispose(); this.lureFlat.clear(); this.glintTex.dispose(); this.glowTex.dispose(); this.amberTex.dispose(); this.crateTex.dispose(); this.woodTex.dispose();
+    this.glintTex.dispose(); this.glowTex.dispose(); this.amberTex.dispose(); this.crateTex.dispose(); this.woodTex.dispose();
     this.mats.forEach((m) => m.dispose());
     this.particles.geo.dispose();
     this.lights.forEach((l) => l.light.dispose());
