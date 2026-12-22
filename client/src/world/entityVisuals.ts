@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { DIM_ENEMY_GLSL } from "../fx/closeLight";
 import { mulberry32, ENEMY_STATS, RG_STRIDE, SURVEYOR, type CharacterConfig, type EnemyId, type ItemView, type Rng, type Vec3 } from "@stratum/shared";
+import { Particles, type ImpactKind } from "./particles";
 import { Avatar, buildItemModel, type ItemModel } from "./characterMesh";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { generateTexture } from "./textures";
@@ -582,7 +583,7 @@ export class EntityRenderer {
     else { s.pos.set(x, y, z); s.color = color; s.intensity = intensity; s.dist = dist; s.id = id; }
     this.lightCount++;
   }
-  private particles: { pts: THREE.Points; geo: THREE.BufferGeometry; pos: Float32Array; col: Float32Array; vel: Float32Array; life: Float32Array; max: number; next: number };
+  private particles = new Particles();
   private markTex: THREE.CanvasTexture[] = [];
   private smearTex: THREE.CanvasTexture | null = null;
   private ghostTex: THREE.CanvasTexture[] = [];
@@ -611,15 +612,7 @@ export class EntityRenderer {
       this.shMesh = new THREE.InstancedMesh(this.shGeo, this.shMat, SHADOW_MAX); this.shMesh.count = 0; this.shMesh.frustumCulled = false; this.shMesh.renderOrder = -2; this.group.add(this.shMesh); }
     this.dens = new DenLayer(this.group, { dust: (pos, n) => this.dissolve(pos, "graphite", n) });
     for (let i = 0; i < 2; i++) { const l = new THREE.PointLight(0xff5a2a, 0, 10, 2); this.group.add(l); this.lights.push({ light: l, k: 0, src: -1 }); }
-    const max = 220;
-    const geo = new THREE.BufferGeometry();
-    const pos = new Float32Array(max * 3), col = new Float32Array(max * 4), vel = new Float32Array(max * 3), life = new Float32Array(max);
-    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.BufferAttribute(col, 4));
-    const pm = new THREE.PointsMaterial({ size: 0.028, vertexColors: true, transparent: true, depthWrite: false });
-    const pts = new THREE.Points(geo, pm); pts.frustumCulled = false; this.group.add(pts);
-    this.mats.push(pm);
-    for (let i = 0; i < max; i++) pos[i * 3 + 1] = -100;
-    this.particles = { pts, geo, pos, col, vel, life, max, next: 0 };
+    this.group.add(this.particles.group);
   }
 
   setCamera(cam: THREE.Camera) { this.camera = cam; }
@@ -675,20 +668,14 @@ export class EntityRenderer {
     for (const m of this.poseTex.values()) for (const t of m.values()) s.add(t);
     for (const t of this.markTexs) if (t) s.add(t);
     for (const t of this.dens.ownedTextures()) s.add(t);
+    for (const t of this.particles.textures) s.add(t);
     return s;
   }
-  dissolve(pos: Vec3, kind: "chalk" | "graphite" | "spark" = "chalk", count = 46) {
-    const p = this.particles;
-    const c = kind === "chalk" ? [0.92, 0.9, 0.82] : kind === "graphite" ? [0.35, 0.35, 0.38] : [1, 0.6, 0.25];
-    for (let n = 0; n < count; n++) {
-      const i = p.next; p.next = (p.next + 1) % p.max;
-      const a = Math.random() * 6.283, r = Math.random() * 0.45, up = Math.random();
-      p.pos[i * 3] = pos[0] + Math.cos(a) * r * 0.3; p.pos[i * 3 + 1] = pos[1] + 0.3 + Math.random() * 1.6; p.pos[i * 3 + 2] = pos[2] + Math.sin(a) * r * 0.3;
-      p.vel[i * 3] = Math.cos(a) * (0.4 + r * 2.5); p.vel[i * 3 + 1] = up * 1.6 - 0.2; p.vel[i * 3 + 2] = Math.sin(a) * (0.4 + r * 2.5);
-      p.life[i] = 0.7 + Math.random() * 0.9;
-      p.col[i * 4] = c[0]!; p.col[i * 4 + 1] = c[1]!; p.col[i * 4 + 2] = c[2]!; p.col[i * 4 + 3] = 1;
-    }
-  }
+  dissolve(pos: Vec3, kind: "chalk" | "graphite" | "spark" = "chalk", count = 46) { this.particles.puff(pos, kind, count); }
+  /** Powder smoke at a teammate's gun. */
+  muzzleSmoke(pos: Vec3) { this.particles.smoke(pos, 5); }
+  /** A blow landing on something: spatter, splinters or rock chips, sprayed back toward the camera. */
+  impact(pos: Vec3, kind: ImpactKind, count: number) { this.particles.impact(pos, kind, count, this.camera?.position); }
   /** Remove (and dissolve) the nearest entity within radius of pos right now. */
   dissolveNear(pos: Vec3, radius = 2.5) {
     let best: string | null = null, bd = radius * radius;
@@ -856,7 +843,7 @@ export class EntityRenderer {
     this.flushShadows();
     this.syncItems(items, dt);
     this.updateLights(dt);
-    this.updateParticles(dt);
+    this.particles.update(dt);
   }
 
   private spawn(e: EntityView, broken: boolean): EntVis {
@@ -1011,6 +998,7 @@ export class EntityRenderer {
   }
 
   resetFloor() {
+    this.particles.clear();
     this.disposeCasts();
     this.disposeInk();
     this.disposePose(); this.dens.clear();
@@ -1486,22 +1474,6 @@ export class EntityRenderer {
       else { slot.k = Math.max(0, slot.k - dt * 4); slot.light.intensity *= slot.k > 0 ? 1 : 0; }
     }
   }
-  private updateParticles(dt: number) {
-    const p = this.particles;
-    let any = false;
-    for (let i = 0; i < p.max; i++) {
-      if (p.life[i]! <= 0) continue;
-      any = true;
-      p.life[i] = p.life[i]! - dt;
-      p.vel[i * 3 + 1] = p.vel[i * 3 + 1]! - dt * 1.2;
-      p.vel[i * 3] = p.vel[i * 3]! * (1 - dt * 1.5); p.vel[i * 3 + 2] = p.vel[i * 3 + 2]! * (1 - dt * 1.5);
-      p.pos[i * 3] = p.pos[i * 3]! + p.vel[i * 3]! * dt; p.pos[i * 3 + 1] = p.pos[i * 3 + 1]! + p.vel[i * 3 + 1]! * dt; p.pos[i * 3 + 2] = p.pos[i * 3 + 2]! + p.vel[i * 3 + 2]! * dt;
-      p.col[i * 4 + 3] = Math.max(0, Math.min(1, p.life[i]! * 1.4));
-      if (p.life[i]! <= 0) p.pos[i * 3 + 1] = -100;
-    }
-    if (any) { p.geo.attributes.position!.needsUpdate = true; p.geo.attributes.color!.needsUpdate = true; }
-  }
-
   /** Number of live entity/item visuals (debug). */
   get counts() { return { entities: this.ents.size, items: this.items.size }; }
 
@@ -1521,7 +1493,7 @@ export class EntityRenderer {
     this.planeGeo.dispose(); this.centerGeo.dispose(); this.boxGeo.dispose();
     this.glintTex.dispose(); this.glowTex.dispose(); this.amberTex.dispose(); this.crateTex.dispose(); this.woodTex.dispose();
     this.mats.forEach((m) => m.dispose());
-    this.particles.geo.dispose();
+    this.particles.dispose();
     this.lights.forEach((l) => l.light.dispose());
     this.group.removeFromParent(); this.group.clear();
   }
