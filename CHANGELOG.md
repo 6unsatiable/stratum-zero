@@ -278,6 +278,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - Monsters no longer get stuck on tables, carts or vaults.
 
+## [0.13.48] - 2026-12-21
+
+### Fixed
+- Cracked ceilings and the altar statue sit properly in the dark.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
