@@ -106,7 +106,7 @@ const CSS = `
 .sz-eye{width:calc(var(--u)*13);height:calc(var(--u)*13);right:calc(var(--u)*8 + env(safe-area-inset-right,0px));bottom:calc(var(--u)*40 + env(safe-area-inset-bottom,0px))}
 .sz-interact{width:calc(var(--u)*17);height:calc(var(--u)*17);right:calc(var(--u)*26 + env(safe-area-inset-right,0px));bottom:calc(var(--u)*34 + env(safe-area-inset-bottom,0px));flex-direction:column;gap:2px;padding:3px 4px;box-sizing:border-box;overflow:hidden;border-color:#e8d070;background:rgba(60,50,10,.6);display:none}
 .sz-interact svg{width:32%!important;height:32%!important;flex:none}
-.sz-interact span{flex:none;font-size:clamp(8px,calc(var(--u)*2.0),11px);max-width:100%;text-align:center;line-height:1.05;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;text-overflow:ellipsis;word-break:break-word}
+.sz-interact span{flex:none;font-size:clamp(8px,calc(var(--u)*2.0),11px);max-width:100%;text-align:center;line-height:1.05;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;text-overflow:ellipsis;word-break:break-word}
 .sz-lamp{width:calc(var(--u)*11);height:calc(var(--u)*11);right:calc(var(--u)*3 + env(safe-area-inset-right,0px));top:calc(var(--u)*3 + env(safe-area-inset-top,0px))}
 .sz-radio{width:calc(var(--u)*11);height:calc(var(--u)*11);right:calc(var(--u)*9 + env(safe-area-inset-right,0px));bottom:calc(var(--u)*56 + env(safe-area-inset-bottom,0px));font-size:calc(var(--u)*2.2);overflow:hidden}
 .sz-radio.busy{color:#7d7a6c;border-color:#5d5a4c}
@@ -261,7 +261,7 @@ export class Input {
       this.interactLabel!.textContent = label;
       // auto-fit: the longest word must fit the 16u label box (uppercase bold monospace is ~0.8u wide per char per unit of font size), and long labels shrink a bit more
       const longest = Math.max(...label.split(" ").map((w) => w.length), 1);
-      const size = Math.max(1.4, Math.min(2.5, 15.5 / (1.15 * longest), label.length > 18 ? 2.1 : 2.5));
+      const size = Math.max(1.4, Math.min(2.5, 15.5 / (1.15 * longest), label.length > 10 ? 2.0 : 2.5));
       this.interactLabel!.style.fontSize = `calc(var(--u)*${size.toFixed(2)})`;
     }
   }
