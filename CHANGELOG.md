@@ -311,6 +311,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - Phones: sharper picture at 30 fps, readable low-lucidity effects and HUD numbers, and no more flat grey shapes in the dark.
 
+## [0.13.54] - 2026-12-21
+
+### Fixed
+- On phones in landscape, your hands no longer float as pale blobs.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
