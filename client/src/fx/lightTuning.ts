@@ -25,7 +25,7 @@ export const FIXTURE_GAIN = 1.2;
 export function darkGrade(brightness: number, mobile: boolean, inRun: boolean): { black: number; curve: number; expo: number } {
   if (!inRun) return { black: 0, curve: 0, expo: 1 };
   const b = cl(brightness), k = Math.max(0, 1 - (b - 0.5) * 2); // 1 at the default, 0 at full brightness
-  return { black: (mobile ? 0.012 : 0.028) * k, curve: (mobile ? 0.16 : 0.34) * Math.min(1, k), expo: 1 + (b - 0.5) * 0.9 };
+  return { black: (mobile ? 0.006 : 0.024) * k, curve: (mobile ? 0.1 : 0.34) * Math.min(1, k), expo: 1 + (b - 0.5) * 0.9 };
 }
 export const HARD_RANGE_MIN = 3.5;
 export const HARD_RANGE_AT_LOW = 6;

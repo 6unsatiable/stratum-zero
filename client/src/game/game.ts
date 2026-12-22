@@ -1,10 +1,12 @@
+import { BEAST_BY_ID } from "./lore";
+import { firstSightCard, FIRST_SIGHT_MS } from "../fx/firstSight";
 import type { Emitter } from "../audio/worldSfx";
 import { FEEL, NAIL_JAM, NailHeat, repeatsWhileHeld, useCooldownMs } from "./weaponFeel";
 import { addSurveyPage } from "./surveyLog";
 import { tagsHeld, takeTag } from "./story";
 import { showEnding } from "../ui/ending";
 import { buildMusterRoom, disposeRoom } from "../world/musterBoard";
-import { BOTTOM_CALLS, STORY_OPENING } from "@stratum/shared";
+import { type EnemyId, BOTTOM_CALLS, STORY_OPENING } from "@stratum/shared";
 import { privateVoiceReaction } from "../ui/twoRoomsNote";
 import { pickAimed, assistYaw, ASSIST_CONE, ASSIST_RANGE } from "./aim";
 import { type OnceId, SLEDGE_CHARGE, setSiteCollider, encodePingHint, type PingKind } from "@stratum/shared";
@@ -439,7 +441,7 @@ export class Game {
       this.authDecided = true;
       this.boot.classList.remove("hidden");
       this.joining = true;
-      this.net.join({ roomCode: s.roomCode, name: this.lobby.name, character: meta.data.character, sessionToken: account.token || undefined, scare: prefs.data.scare as ScarePref }, s.token);
+      this.net.join({ roomCode: s.roomCode, name: this.lobby.name, character: meta.data.character, sessionToken: account.token || undefined, scare: prefs.data.scare as ScarePref, career: meta.data.stats.runs }, s.token);
       return;
     }
     // invite link: ?join=CODE joins that room (after the sign-in / guest choice)
@@ -666,7 +668,7 @@ export class Game {
     void this.shell.screens.cover({ title: solo ? "DESCENDING" : "JOINING", sub: solo ? (this.forceTutorial ? "Training descent" : "Solo descent") : `Room ${code}`, progress: true }, 380);
     this.shell.screens.setProgress(0.25);
     this.myCfg = sanitizeCharacter(meta.data.character, meta.data.upgrades);
-    this.net.join({ roomCode: code, name: this.lobby.name, character: this.myCfg, sessionToken: account.token || undefined, public: isPublic, scare: prefs.data.scare as ScarePref });
+    this.net.join({ roomCode: code, name: this.lobby.name, character: this.myCfg, sessionToken: account.token || undefined, public: isPublic, scare: prefs.data.scare as ScarePref, career: meta.data.stats.runs });
   }
 
   /**
@@ -746,7 +748,7 @@ export class Game {
   private clearRun() {
     showBeam(0, false, false);
     document.body.classList.remove("panel-open"); soul.reset(); this.dropCharge(); this.shots.key = "";
-    this.lampScare = null; this.endOnce(); this.syncEventSite(); this.story?.dispose(); this.story = null; this.edgeEl?.remove(); this.edged = false; this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null; this.twoRooms?.dispose(); this.twoRooms = null;
+    this.lampScare = null; this.endOnce(); this.endSights(); this.syncEventSite(); this.story?.dispose(); this.story = null; this.edgeEl?.remove(); this.edged = false; this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null; this.twoRooms?.dispose(); this.twoRooms = null;
     this.chalkVisuals?.dispose(); this.chalkVisuals = null; this.chalkWheel.close(); this.chalkCounts = {}; resetChalkCounts();
     this.entities.sync([], [], 0); this.entities.resetFloor(); this.feat.clear(); setDenList([]);
     juice.reset(); this.hud.setTarget(null); this.hud.setBoss(null); this.bossId = ""; this.tradeOpen = false; this.trade.hide(); this.themeId = "";
@@ -845,7 +847,7 @@ export class Game {
         this.powered = m.powered;
         this.feat.onMsg(m); this.syncEventSite(m.site); break;
       case "achievement": this.feat.onMsg(m); break;
-      case "bestiary": this.feat.onMsg(m); break; // journal.onServerMsg already ran via shell.onServerMsg above (seen/killed + mutation idx)
+      case "bestiary": this.feat.onMsg(m); if (m.how === "seen" && journal.unsighted.delete(m.id)) this.sightQueue.push(m.id); break; // journal.onServerMsg already ran via shell.onServerMsg above (seen/killed + mutation idx)
       case "trade_state":
         if (m.open !== this.tradeOpen) this.audio.world(m.open ? "pack_open" : "pack_close");
         if (m.open) this.tradeKind = m.kind ?? this.tradeKind;
@@ -967,7 +969,7 @@ export class Game {
     else if (m.floor > prevFloor) track("floor_reached", { floor: m.floor, party: this.lobbyPlayers.length || 1 });
     this.hud.setQuotaTarget(m.quotaTarget ?? 0);
     if (!first) { this.shell.tutorial.stop(); void this.shell.screens.blip({ title: `FLOOR ${m.floor}`, sub: biomeName(m.biome) }, 900); }
-    this.lampScare = null; this.endOnce(); this.story?.dispose(); this.story = null; this.dropRigs(); this.fm?.dispose(); this.fm = null;
+    this.lampScare = null; this.endOnce(); this.endSights(); this.story?.dispose(); this.story = null; this.dropRigs(); this.fm?.dispose(); this.fm = null;
     this.entities.sync([], [], 0); this.entities.resetFloor(); // frees pose canvases, mark textures, death ghosts; clears the previous floor's den props
     juice.reset(); this.hud.setTarget(null); this.hud.setBoss(null); this.bossId = ""; this.tradeOpen = false; this.trade.hide();
     this.interpP.clear(); this.interpE.clear(); this.downSince.clear(); this.reviveSince = null;
@@ -1015,6 +1017,7 @@ export class Game {
     this.camera.position.set(m.spawn[0], EYE_HEIGHT, m.spawn[2]);
     const piece = setPieceForFloor(m.floor);
     this.loadRigs(level, piece);
+    if (!first && prefs.data.scare === 0 && !prefs.data.reducedFlicker) this.renderer.lamp.blackout(1.1, 1); // arrival: the lamp catches out of the dark
     this.hud.floorCard(m.floor, biome, piece ? piece.tagline : m.mode === "daily" ? `DAILY ${m.dailyId}` : m.mode === "endless" ? "ENDLESS" : m.final ? "THE BOTTOM" : "", piece?.name); // the objective line already says what to do
     if (!first) this.hud.dropFloorNotices();
     this.hud.evolution(m.evo?.tier ?? m.tier ?? 0); // one-line flavour per tier change (carries no spawn info)
@@ -1314,6 +1317,26 @@ export class Game {
         say: (t) => this.hud.notice(t, "warn"),
       }, prefs.data.scare === 1 || prefs.data.reducedFlicker);
     });
+  }
+
+  /** First sights waiting their turn (fx/firstSight), one card at a time. */
+  private sightQueue: EnemyId[] = [];
+  private sightWait = 0;
+  private sightCard: HTMLElement | null = null;
+  private endSights() { this.sightQueue = []; this.sightWait = 0; this.sightCard?.remove(); this.sightCard = null; }
+  private sightTick(dt: number) {
+    this.sightWait -= dt;
+    if (this.sightWait > 0 || !this.sightQueue.length || this.floorT < 4.8 || this.cardDraft.open || this.onceMoment || this.lampScare) return;
+    const id = this.sightQueue.shift()!, def = BEAST_BY_ID.get(id);
+    if (!def) return;
+    this.sightWait = FIRST_SIGHT_MS / 1000 + 1;
+    this.sightCard = firstSightCard(def.name, def.hint);
+    const it = this.sampleEntities().find((e) => e.archetype === id);
+    if (!it || prefs.data.scare === 2) return;
+    // never dim the lamp on something already on top of you
+    const near = !!this.pred && Math.hypot(it.pos[0] - this.pred.x, it.pos[2] - this.pred.z) < 5;
+    if (!near && prefs.data.scare === 0 && !prefs.data.reducedFlicker) this.renderer.lamp.blackout(0.5, 1);
+    this.audio.enemy(id, "alert", it.pos);
   }
 
   /** A once-ever moment (fx/onceMoment), fetched only when the server calls for it. */
@@ -1765,6 +1788,7 @@ export class Game {
     // ── world: remote players, entities, items ──
     this.updateRemote(dt, px, pz);
     if (this.lampScare) { if (this.beat.active || state !== "alive" || this.cardDraft.open) this.lampScare = null; else if (!this.roomPause) { this.lampScare.update(dt); if (this.lampScare.done) this.lampScare = null; } }
+    if (!this.roomPause && !this.beat.active && state === "alive") this.sightTick(dt);
     if (this.onceMoment) { if (this.beat.active || state !== "alive" || this.cardDraft.open) this.endOnce(); else if (!this.roomPause) { this.onceMoment.update(dt); if (this.onceMoment.done) this.onceMoment = null; } }
     const ents = this.beat.active ? this.beatEntities() : this.lampScare ? this.lampScare.entities(this.sampleEntities()) : this.sampleEntities();
     this.entities.holdOff = !this.beatScene;

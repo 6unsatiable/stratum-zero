@@ -135,7 +135,7 @@ export function canonAnim(anim: string | undefined, staggered?: boolean): AnimKi
 export function defaultDurMs(k: AnimKind, arch?: EnemyId): number {
   switch (k) {
     case "tell": return arch === "spiral_hound" ? 260 : arch === "foreman" ? 700 : 520;
-    case "strike": return 200;
+    case "strike": return arch === "surveyor" ? 600 : 200; // the rod thrust is a whole clip
     case "stagger": return 450;
     case "howl": return 1200;
     case "emerge": return 900;

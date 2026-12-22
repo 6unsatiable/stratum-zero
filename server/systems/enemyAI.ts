@@ -131,6 +131,8 @@ export abstract class Enemy {
   }
   stagger(ms: number): void { if (this.killable) this.staggerMs = Math.max(this.staggerMs, ms); }
   abstract update(room: GameRoom, dt: number): void;
+  /** Takes up floor room: false while it hangs overhead, rides someone's back or lies folded against a wall. */
+  get solid(): boolean { return true; }
   /** World point a reality check must aim at. */
   markPos(): [number, number] { return [this.x, this.z]; }
   protected decorate(_e: SnapshotEntity): void { /* subclass hook */ }
@@ -247,7 +249,9 @@ abstract class Walker extends Enemy {
       const step = Math.min(l, speed * dt);
       const ox = this.x, oz = this.z, ux = dx / l, uz = dz / l;
       this.slide(room, ux, uz, step, dt, room.blockFn);
-      this.yaw = Math.atan2(-(this.x - ox || ux), -(this.z - oz || uz));
+      // face the way it is really going; wedged, face where it means to go rather than twitching with every scrape
+      const going = Math.hypot(this.x - ox, this.z - oz) >= step * 0.5;
+      this.yaw = Math.atan2(-(going ? this.x - ox : ux), -(going ? this.z - oz : uz));
       if (Math.hypot(this.x - ox, this.z - oz) < step * 0.25) {
         this.stuckMs += dt * 1000;
         if (this.stuckMs > 500) { this.repathMs = 0; this.stuckMs = 0; this.carefulMs = 1500; }
@@ -312,6 +316,18 @@ abstract class Walker extends Enemy {
     return "move";
   }
 
+  private corneredMs = 0;
+  /** Back off from (px, pz); with nowhere left to go it turns on them and holds still instead of running on the spot. */
+  protected backAway(room: GameRoom, px: number, pz: number, far: number, speed: number, dt: number): boolean {
+    const ox = this.x, oz = this.z, dx = ox - px, dz = oz - pz, l = Math.hypot(dx, dz) || 1;
+    this.corneredMs = Math.max(0, this.corneredMs - dt * 1000);
+    if (this.corneredMs > 0) { this.yaw = Math.atan2(dx, dz); this.anim = "idle"; return false; }
+    this.walkTo(room, ox + (dx / l) * far, oz + (dz / l) * far, speed, dt);
+    if (Math.hypot(this.x - ox, this.z - oz) >= speed * dt * 0.3) return true;
+    this.yaw = Math.atan2(dx, dz); this.anim = "idle"; this.corneredMs = CORNERED_MS;
+    return false;
+  }
+
   /** Aimless patrol between random nearby cells with rests. */
   protected wander(room: GameRoom, speed: number, dt: number, rangeCells = 8): void {
     if (this.restMs > 0) { this.restMs -= dt * 1000; this.anim = "idle"; return; }
@@ -354,8 +370,8 @@ abstract class Walker extends Enemy {
       if (this.atkWind <= 0) {
         this.atkCd = o.cdMs; this.anim = "attack"; this.holdAnim("attack", HOLD_STRIKE_MS);
         const [fx, fz] = [-Math.sin(this.yaw), -Math.cos(this.yaw)];
-        const dd = Math.hypot(t.x - this.x, t.z - this.z) || 1;
-        const inCone = ((t.x - this.x) * fx + (t.z - this.z) * fz) / dd >= Math.cos(STRIKE_CONE_DEG * DEG) || dd < 0.7;
+        const dd = Math.hypot(t.x - this.x, t.z - this.z);
+        const inCone = dd < 0.7 || ((t.x - this.x) * fx + (t.z - this.z) * fz) / dd >= Math.cos(STRIKE_CONE_DEG * DEG);
         if (t.state === "alive" && dd <= o.reach + 0.55 && inCone && room.lineClear(this.x, this.z, t.x, t.z, false)) {
           room.damagePlayer(t, o.dmg * this.dmgScale * (room.director.graceDamageScale?.() ?? 1), this.x, this.z, o.knock);
           if (o.lucidity) room.lucidity.drain(t, o.lucidity);
@@ -370,6 +386,9 @@ abstract class Walker extends Enemy {
 }
 
 const LUNGE_SPEED = 5.2;
+const LAMP_EDGE_M = 1.5, GRIN_REACH_M = 2.2, CORNERED_MS = 900;
+/** Room a miner's own body takes: a monster stops against it instead of standing inside them (which spun it on the spot and hid it in the lens). */
+const MINER_RADIUS = 0.45, SHOVE_M = 0.3, CROWD_M = 0.06;
 /** Widest body used for walking: a table or cart in the middle of a 4 m cell leaves 1.42 m on each side, so anything wider wedged there for good. */
 const WALK_RADIUS_MAX = 0.65;
 const DODGE_TURN = 1.35, DODGE_MS = 450;
@@ -441,6 +460,8 @@ export class ShadowTall extends Hallucination {
   private mode: "stalk" | "lunge" | "retreat" = "stalk";
   private modeMs = 0;
   private passBy: [number, number] | null = null;
+  /** the rooted wind-up before a lunge */
+  private rearMs = 0;
   // gaunt (shared only): lurk -> stalk -> tell -> lunge -> retreat
   private gState: "lurk" | "stalk" | "tell" | "lunge" | "retreat" = "lurk";
   private gMs = 0;
@@ -459,7 +480,11 @@ export class ShadowTall extends Hallucination {
       if (!o) return;
       targets = [o];
     } else targets = room.enemies.alive;
-    if (this.stunned()) { if (this.gState === "tell" || this.gState === "lunge") { this.gState = "retreat"; this.gMs = 2500; } return; }
+    if (this.stunned()) {
+      if (this.gState === "tell" || this.gState === "lunge") { this.gState = "retreat"; this.gMs = 2500; }
+      if (this.mode === "lunge") { this.mode = "stalk"; this.anger = 0.4; this.rearMs = 0; this.softTellMs = 0; }
+      return;
+    }
     if (this.scope === "shared" && this.has(MUT.GAUNT)) { this.updateGaunt(room, dtMs, targets); return; }
     const t = nearestOf(targets, this.x, this.z);
     if (!t) { this.anim = "idle"; return; }
@@ -471,14 +496,25 @@ export class ShadowTall extends Hallucination {
     if (this.mode === "stalk") {
       if (stared) this.anger = Math.min(1, this.anger + dt / 2.5);
       else this.anger = Math.max(0, this.anger - dt / (t.headlamp ? 6 : 1.8));
-      if (this.anger >= 1) { this.mode = "lunge"; this.modeMs = 3200; this.resetPath(); }
+      if (this.anger >= 1) {
+        this.mode = "lunge"; this.modeMs = 3200; this.resetPath();
+        this.rearMs = this.softTellMs = WINDUP_MS.shadow_tall!;
+        const at: Vec3 = [round2(this.x), 1.6, round2(this.z)];
+        if (this.scope === "private") room.fx(t, "static_shriek", at, 0, "tell"); else room.fxAll("static_shriek", at, 0, "tell");
+      }
     }
 
     if (this.mode === "lunge") {
+      if (this.rearMs > 0) { // it draws itself up first: putting the lamp out in time calls it off
+        this.rearMs -= dtMs; this.softTellMs = Math.max(0, this.rearMs); this.anim = "attack_tell";
+        this.yaw = Math.atan2(-(t.x - this.x), -(t.z - this.z));
+        if (!t.headlamp) { this.mode = "stalk"; this.anger = 0.5; this.rearMs = 0; this.softTellMs = 0; }
+        return;
+      }
       this.modeMs -= dtMs;
       this.walkTo(room, t.x, t.z, LUNGE_SPEED, dt);
       this.anim = "lunge";
-      if (Math.hypot(t.x - this.x, t.z - this.z) < this.radius + 0.9) { this.strike(room, t); return; }
+      if (Math.hypot(t.x - this.x, t.z - this.z) < this.radius + 0.9 && room.lineClear(this.x, this.z, t.x, t.z, false)) { this.anim = "attack"; this.holdAnim("attack", HOLD_STRIKE_MS); this.strike(room, t); return; }
       if (this.modeMs <= 0) { this.mode = "stalk"; this.anger = 0.3; }
       return;
     }
@@ -1016,6 +1052,7 @@ export class Mimic extends Walker {
     if (this.melee(room, t, dt, { reach: this.radius + 1.0, windMs: 300, cdMs: 1100, dmg: ENEMY_STATS.mimic.dmg, knock: 1.0, lucidity: 4 })) return;
     this.anim = "spider"; this.walkTo(room, t.x, t.z, speed, dt);
   }
+  override get solid(): boolean { return !this.onCeiling && this.ceil !== "drop"; }
   /** Not hittable while it hangs from the ceiling. */
   get onCeiling(): boolean { return this.ceil === "crawl" || this.ceil === "hold"; }
   protected override decorate(e: SnapshotEntity): void {
@@ -1090,9 +1127,11 @@ export class GrinningMan extends Walker {
     }
     const watched = prey.headlamp && isLookingAt(room, prey, this.x, this.z, 30, 14);
     const turnedAway = gazeAngle(prey, this.x, this.z) > 70 * DEG || !prey.headlamp;
-    this.statue = !hollow && watched && pd < 9;
+    // watching it holds it off, but not from arm's reach: you cannot walk up and stand in its face
+    const inReach = pd < GRIN_REACH_M;
+    this.statue = !hollow && watched && pd < 9 && !inReach;
     if (this.statue) { this.anim = "grin"; this.yaw = Math.atan2(-(prey.x - this.x), -(prey.z - this.z)); return; }
-    if (pd < 7 && turnedAway) {
+    if (pd < 7 && (turnedAway || inReach)) {
       if (this.melee(room, prey, dt, { reach: this.radius + 1.0, windMs: 500, cdMs: 2000, dmg: ENEMY_STATS.grinning_man.dmg, knock: 1.6, lucidity: 8 })) return;
       this.anim = "rush"; this.walkTo(room, prey.x, prey.z, this.spd(room, ENEMY_STATS.grinning_man.speed * 1.5, hk), dt);
       return;
@@ -1450,12 +1489,13 @@ export class LampEater extends Walker {
   constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "lamp_eater", hpScale); this.radius = 0.55; this.dmgScale = dmgScale; this.checkRadius = 0.9; }
 
   /** Source of light that keeps it out: a flare bubble, or a bright lamp shining on it. Returns the light's position or null. */
-  private lightSource(room: GameRoom): [number, number] | null {
-    const z = litBy(room, this.x, this.z, 1.5);
+  private lightSource(room: GameRoom, margin = 0): [number, number] | null {
+    const z = litBy(room, this.x, this.z, 1.5 + margin);
     if (z) return [z.x, z.z];
     for (const p of this.alive_(room)) {
       const shield = lampShieldM(p);
-      if (shield > 0 && isLookingAt(room, p, this.x, this.z, 30, shield)) return [p.x, p.z];
+      // a low lamp gets no waiting margin: that would hold it beyond its own bite, and turning the lamp down would be perfectly safe
+      if (shield > 0 && isLookingAt(room, p, this.x, this.z, 30, shield + (p.lampLow ? 0 : margin))) return [p.x, p.z];
     }
     return null;
   }
@@ -1504,6 +1544,9 @@ export class LampEater extends Walker {
       this.walkTo(room, this.x + (dx / l) * 5, this.z + (dz / l) * 5, LAMP_EATER.lightSpeed, dt);
       return;
     }
+    // At the edge of the light it waits and watches. Without this margin it stepped in and out of the beam several times a second.
+    const edge = this.lightSource(room, LAMP_EDGE_M);
+    if (edge) { this.anim = "idle"; this.yaw = Math.atan2(-(edge[0] - this.x), -(edge[1] - this.z)); this.resetPath(); return; }
     // Prey: whoever it can sense, preferring the dark (a low or dead lamp, or a lamp-less miner).
     let prey: Player | null = null, best = Infinity;
     for (const p of alive) {
@@ -1534,6 +1577,7 @@ export class HollowMiner extends Walker {
   private detour: [number, number] | null = null;
   private detourMs = 0;
   private victim = "";
+  private standing = false;
   constructor(id: string, hpScale = 1, dmgScale = 1) {
     super(id, "hollow_miner", hpScale); this.radius = 0.4; this.dmgScale = dmgScale;
     this.stalkMs = HOLLOW_MINER.firstStrikeMs[0] + Math.random() * (HOLLOW_MINER.firstStrikeMs[1] - HOLLOW_MINER.firstStrikeMs[0]);
@@ -1606,7 +1650,9 @@ export class HollowMiner extends Walker {
     const ready = this.state === "walk_with" && this.stalkMs <= 0; // closes on the nearest miner to arm's length
     const gx = ready ? near.x : this.detour ? this.detour[0] : cx, gz = ready ? near.z : this.detour ? this.detour[1] : cz;
     const dGoal = Math.hypot(gx - this.x, gz - this.z);
-    if (dGoal < 3 && !this.detour && !ready) { this.anim = "idle"; return; }
+    // standing about, not walking on the spot; it lets the squad get a way off before it follows, so it does not stop and start at their heels
+    this.standing = !ready && dGoal < (this.detour ? 0.9 : this.standing ? 4.5 : 3);
+    if (this.standing) { this.anim = "idle"; return; }
     this.anim = "walk_with";
     this.walkTo(room, gx, gz, dGoal > 12 ? 4.4 : 3.3, dt);
   }
@@ -1638,6 +1684,19 @@ export class Tessellate extends Walker {
   constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "tessellate", hpScale); this.radius = 0.7; this.checkRadius = 1.0; this.dmgScale = dmgScale; }
 
   private lockOn(t: Player): void { this.targetId = t.id; this.prev = [t.x, t.z]; this.cornerMs = 0; }
+  private unfold(room: GameRoom, t: Player): void {
+    this.state = "unfold"; this.stateMs = TESSELLATE.unfoldMs; this.lockOn(t);
+    this.yaw = Math.atan2(-(t.x - this.x), -(t.z - this.z));
+    room.fxAll("shutter", [R2(this.x), 1.2, R2(this.z)], 0, "unfold");
+  }
+  override get solid(): boolean { return this.state !== "folded" && this.state !== "unfold"; }
+  /** Shooting the panel on the wall wakes it. */
+  override takeDamage(amount: number, fromX: number, fromZ: number, knockback: number, room: GameRoom): boolean {
+    const dead = super.takeDamage(amount, fromX, fromZ, knockback, room);
+    const by = room.players.get(this.lastHitBy);
+    if (!dead && this.state === "folded" && by) { if (!this.perched) this.perch(room); this.unfold(room, by); }
+    return dead;
+  }
 
   /** Flatten against the nearest wall (model origin 0.25 m out, facing into the room). Open ground: fold where it is. */
   private perch(room: GameRoom): void {
@@ -1666,11 +1725,7 @@ export class Tessellate extends Walker {
     if (this.state === "folded") {
       this.anim = "folded"; this.atkWind = 0;
       if (!this.perched) this.perch(room);
-      if (near && nd <= TESSELLATE.wakeRange && room.lineClear(this.x, this.z, near.x, near.z, false)) {
-        this.state = "unfold"; this.stateMs = TESSELLATE.unfoldMs; this.lockOn(near);
-        this.yaw = Math.atan2(-(near.x - this.x), -(near.z - this.z));
-        room.fxAll("shutter", [R2(this.x), 1.2, R2(this.z)], 0, "unfold");
-      }
+      if (near && nd <= TESSELLATE.wakeRange && room.lineClear(this.x, this.z, near.x, near.z, false)) this.unfold(room, near);
       return;
     }
     if (this.state === "unfold") {
@@ -1821,8 +1876,8 @@ export class Scrivener extends Walker {
     }
     const spd = this.spd(room, ENEMY_STATS.scrivener.speed, 1);
     if (d < SCRIVENER.keepAway) { // keeps its distance: shuffles away along whatever wall it can reach
-      const dx = this.x - t.x, dz = this.z - t.z, l = Math.hypot(dx, dz) || 1;
-      this.walkTo(room, this.x + (dx / l) * 6, this.z + (dz / l) * 6, spd * 1.15, dt); this.anim = "write_wall";
+      this.anim = "write_wall";
+      this.backAway(room, t.x, t.z, 6, spd * 1.15, dt);
     } else {
       this.wander(room, spd, dt, 6); if (this.anim === "walk") this.anim = "write_wall";
     }
@@ -1858,6 +1913,7 @@ export class TickHeap extends Walker {
   override get canHear(): boolean { return true; }
   override summon(x: number, z: number): void { this.lure = [x, z]; this.freshMs = TICK_HEAP.freshMs; }
   get latchedOn(): string { return this.state === "latched" ? this.victim : ""; }
+  override get solid(): boolean { return this.state !== "latched" && this.state !== "leap"; }
 
   private letGo(room: GameRoom): void {
     this.state = "hunt"; this.victim = ""; this.cdMs = TICK_HEAP.cooldownMs; this.lure = null; this.freshMs = 0; this.heard = room.tick;
@@ -1957,6 +2013,8 @@ export class Weight extends Walker {
   constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "weight", hpScale); this.radius = 0.8; this.checkRadius = 1.1; this.dmgScale = dmgScale; }
   get pinning(): string { return this.state === "pin" ? this.victim : ""; }
   get onCeiling(): boolean { return this.state === "ceiling" || this.state === "tell"; }
+  override get solid(): boolean { return !this.onCeiling && this.state !== "drop" && this.state !== "pin"; }
+  private creak(room: GameRoom): void { this.state = "tell"; this.stateMs = WEIGHT.tellMs; this.atkWind = WEIGHT.tellMs; cue(room, this.x, this.z, "weight:creak", WEIGHT.tellMs); }
 
   private release(room: GameRoom): void {
     const t = room.players.get(this.victim);
@@ -1966,6 +2024,7 @@ export class Weight extends Walker {
   override takeDamage(amount: number, fromX: number, fromZ: number, knockback: number, room: GameRoom): boolean {
     const dead = super.takeDamage(amount, fromX, fromZ, this.state === "pin" || this.onCeiling ? 0 : knockback, room);
     if (dead) { const t = room.players.get(this.victim); if (t) t.pinnedUntilTick = 0; }
+    else if (this.state === "ceiling") this.creak(room); // shot off its perch: it lets go, after the usual warning
     return dead;
   }
 
@@ -1977,7 +2036,7 @@ export class Weight extends Walker {
     if (this.state === "ceiling") {
       this.anim = "ceiling_sag"; this.atkWind = 0;
       const t = nearestOf(alive, this.x, this.z);
-      if (t && Math.hypot(t.x - this.x, t.z - this.z) <= WEIGHT.triggerM) { this.state = "tell"; this.stateMs = WEIGHT.tellMs; this.atkWind = WEIGHT.tellMs; cue(room, this.x, this.z, "weight:creak", WEIGHT.tellMs); }
+      if (t && Math.hypot(t.x - this.x, t.z - this.z) <= WEIGHT.triggerM) this.creak(room);
       return;
     }
     if (this.state === "tell") {
@@ -2114,8 +2173,8 @@ export class Shadowcaster extends Walker {
       return;
     }
     if (t && d < SHADOWCASTER.keepM) {
-      const dx = this.x - t.x, dz = this.z - t.z, l = Math.hypot(dx, dz) || 1;
-      this.walkTo(room, this.x + (dx / l) * 6, this.z + (dz / l) * 6, this.spd(room, ENEMY_STATS.shadowcaster.speed, 1), dt); this.anim = "walk";
+      this.anim = "walk";
+      this.backAway(room, t.x, t.z, 6, this.spd(room, ENEMY_STATS.shadowcaster.speed, 1), dt);
     } else {
       this.wander(room, this.spd(room, ENEMY_STATS.shadowcaster.speed * 0.7, 1), dt, 6);
       if (this.anim === "idle") this.anim = "project";
@@ -2138,7 +2197,10 @@ export class Surveyor extends Walker {
   private cdMs = 1500;
   private axis: 0 | 1 = 0; // 0 = along x, 1 = along z
   constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "surveyor", hpScale); this.radius = 0.45; this.checkRadius = 0.9; this.dmgScale = dmgScale; }
+  /** Turn down its axis toward (dx, dz). Nearly level with them it keeps the way it faces, or it would spin end for end every tick. */
   private face(dx: number, dz: number): void {
+    const along = this.axis === 0 ? -Math.sin(this.yaw) : -Math.cos(this.yaw), d = this.axis === 0 ? dx : dz;
+    if (Math.abs(along) > 0.9 && Math.abs(d) < 0.5) return;
     this.yaw = this.axis === 0 ? Math.atan2(-Math.sign(dx || 1), 0) : Math.atan2(0, -Math.sign(dz || 1));
   }
 
@@ -2234,7 +2296,7 @@ export class EnemyManager {
   clear(): void { this.enemies.length = 0; this.foremanSpawned = false; this.alive = []; this.evoCtx = null; this.lateSlot = 0; this.populated = false; this.howlLastTick = -1e9; this.apex = null; }
 
   /** Reset for a new floor and populate it from the spawn table. */
-  spawnForFloor(level: Level, floor: number, playerCount = 1, exclude?: (x: number, y: number) => boolean, tuning?: FloorTuning): void {
+  spawnForFloor(level: Level, floor: number, playerCount = 1, exclude?: (x: number, y: number) => boolean, tuning?: FloorTuning, withheld: ReadonlySet<string> = new Set()): void {
     this.clear();
     const ctx = takeSpawnCtx();
     this.evoCtx = ctx;
@@ -2250,7 +2312,10 @@ export class EnemyManager {
     const wave: Array<"lamp_eater" | "hollow_miner"> = [];
     if (LAMP_EATER.released && floor >= LAMP_EATER.startFloor) { wave.push("lamp_eater"); if (floor >= LAMP_EATER.twoFromFloor) wave.push("lamp_eater"); }
     if (floor >= HOLLOW_MINER.startFloor && playerCount >= HOLLOW_MINER.minPlayers) wave.push("hollow_miner");
-    const w2 = wave2Counts(floor), w3 = wave3Picks(floor, level.seed), reserve = wave.length + w2.scrivener + w2.tessellate + w3.length + 1; // +1: the floor boss slot
+    for (let k = wave.length - 1; k >= 0; k--) if (withheld.has(wave[k]!)) wave.splice(k, 1); // not arrived yet (shared/rollout.ts)
+    const w2 = wave2Counts(floor), w3 = wave3Picks(floor, level.seed).filter((a) => !withheld.has(a));
+    for (const a of ["scrivener", "tessellate"] as const) if (withheld.has(a)) w2[a] = 0;
+    const reserve = wave.length + w2.scrivener + w2.tessellate + w3.length + 1; // +1: the floor boss slot
     for (const { arch, count } of spawnPlan(floor, playerCount, t)) {
       for (let k = 0; k < count && this.enemies.length < MAX_SHARED_ENEMIES - reserve; k++) {
         const c = cells.find(([x, y]) => taken.every(([tx, ty]) => Math.abs(tx - x) + Math.abs(ty - y) >= 5));
@@ -2416,7 +2481,9 @@ export class EnemyManager {
       e.seenMs += dtMs; // counts the climb out: it is visible and audible then
       if (e.spawnMs > 0) { e.spawnMs -= dtMs; e.anim = "emerge"; continue; } // no AI, no strikes while it climbs out
       e.update(room, dt);
+      this.keepOff(room, e);
     }
+    this.spread(room);
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i]!;
       const dead = e.scope === "shared" && e.killable && e.hp <= 0;
@@ -2425,6 +2492,34 @@ export class EnemyManager {
       if (dead) this.onDeath(room, e);
     }
     this.tickBleed(room, dt);
+  }
+
+  private nudge(room: GameRoom, e: Enemy, dx: number, dz: number): void {
+    [e.x, e.z] = resolveCollision(room.level, e.x + dx, e.z + dz, Math.min(e.radius, WALK_RADIUS_MAX), room.blockFn);
+  }
+
+  private keepOff(room: GameRoom, e: Enemy): void {
+    if (!e.solid || e.removed) return;
+    for (const p of this.alive) {
+      if (e.scope === "private" && p.id !== e.ownerId) continue;
+      const dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz), gap = e.radius + MINER_RADIUS;
+      if (d >= gap) continue;
+      const k = Math.min(gap - d, SHOVE_M);
+      if (d > 0.01) this.nudge(room, e, (dx / d) * k, (dz / d) * k);
+      else this.nudge(room, e, Math.sin(e.yaw) * k, Math.cos(e.yaw) * k); // dead centre: back the way it came
+    }
+  }
+
+  /** Packs keep their own space rather than merging into one shape. A gentle push, so nothing gets wedged in a doorway. */
+  private spread(room: GameRoom): void {
+    const list = this.enemies.filter((e) => e.scope === "shared" && !e.removed && !e.inert && e.solid && e.spawnMs <= 0);
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+      const a = list[i]!, b = list[j]!, gap = (a.radius + b.radius) * 0.9;
+      const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
+      if (d >= gap) continue;
+      const k = Math.min((gap - d) / 2, CROWD_M), ux = d > 0.01 ? dx / d : 1, uz = d > 0.01 ? dz / d : 0;
+      this.nudge(room, a, -ux * k, -uz * k); this.nudge(room, b, ux * k, uz * k);
+    }
   }
 
   private tickBleed(room: GameRoom, dt: number): void {

@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.13.73] - 2026-12-22
+
+### Fixed
+- **Monster encounters:** monsters stop against you instead of standing inside you (and can now hit you when you hold still); packs keep their own space. The Lamp Eater waits at the edge of your light instead of flickering in and out of it. The shadow you stare at draws itself up before it lunges, and sprints instead of sliding. Walking right up to the Grinner no longer keeps it frozen. Shooting the flat panel or the thing on the ceiling wakes it. Less spinning on the spot and moonwalking; the Surveyor's thrust and the Tick Heap's rear now animate.
+
 ## [0.13.69] - 2026-12-22
 
 ### Added
@@ -452,6 +457,24 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
 ### Fixed
 - Signs, pipes, cables, chains and planks now sit against the walls, roof and floor instead of hanging in mid-air; less flickering around lift recesses and kerbs.
+
+## [0.13.75] - 2026-12-21
+
+### Fixed
+- Monsters stop against you instead of standing inside you, packs keep their own space, the Lamp Eater, shadow, Grinner, flat panel and ceiling thing behave better, and there is less spinning and moonwalking.
+
+## [0.13.76] - 2026-12-21
+
+### Fixed
+- Phones: walls, doors, loot and teammates near you now show up beside the lamp beam, and rock no longer breaks into square blocks up close.
+
+## [0.13.77] - 2026-12-21
+
+### Added
+- New kinds of monster arrive as your runs go by, each with a first sight, and now and then a floor is very quiet.
+
+### Fixed
+- A teammate in a black coat no longer disappears into the dark.
 
 ## [0.12.34] - 2026-12-21
 

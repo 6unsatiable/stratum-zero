@@ -3,7 +3,7 @@ import { LAMP_MODEL, type Biome } from "@stratum/shared";
 import { isMobileDevice } from "./device";
 import { quality, AdaptiveScale } from "../fx/quality";
 import { beamState } from "../fx/beamDust";
-import { clampLampDistance } from "../fx/closeLight";
+import { clampLampDistance, NEAR_FILL } from "../fx/closeLight";
 import { fogCull, fogReach } from "../fx/fogCull";
 import { getLightTuning, effectiveRange } from "../fx/lightTuning";
 import { sightScale } from "../fx/enemyVisibility";
@@ -20,7 +20,7 @@ import { VM_NEAR, VM_FAR, vmFovFor, fovKickAmount, VM_FOV } from "./vmMath";
  * Lighting rule: keep the number of lights in the scene constant (lamp spot + ambient + 2 level + 2 flare) to avoid recompiles.
  */
 
-clampLampDistance(); // before any material compiles
+clampLampDistance(isMobileDevice ? NEAR_FILL.phone : NEAR_FILL.desktop); // before any material compiles
 
 /** Whisperer lock-on telegraph (set by EntityRenderer): 0..1 ink creeping in from the screen edges + extra wobble. */
 export const inkState = { edge: 0 };

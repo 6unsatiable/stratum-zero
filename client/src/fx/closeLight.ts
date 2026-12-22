@@ -15,6 +15,13 @@ export const FIXTURE_MIN_M = 1.6;
 const AMBIENT = "vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );";
 /** Averages about 1 over a scene, so the darkness level stays where it was tuned. */
 const FILL_SHADE = "irradiance *= 0.3 + 1.1 * pow( saturate( dot( geometryNormal, geometryViewDir ) ), 1.5 );";
+/**
+ * A short-range fill that travels with the eye, so the walls, doors, loot and teammates beside the beam keep a shape instead of
+ * going flat black. It dies out by NEAR_FILL_FAR_M, so the far dark is untouched; monsters are capped by DIM_ENEMY_GLSL.
+ */
+export const NEAR_FILL = { phone: 2.6, desktop: 0.7 };
+export const NEAR_FILL_FAR_M = 11;
+const nearFillGlsl = (k: number) => `irradiance += vec3( 0.85, 0.92, 1.0 ) * ${k.toFixed(3)} * ( 1.0 - smoothstep( 2.0, ${NEAR_FILL_FAR_M.toFixed(1)}, length( vViewPosition ) ) ) * ( 0.25 + 0.75 * pow( saturate( dot( geometryViewDir, geometryNormal ) ), 1.5 ) );`;
 const POINT = "getDistanceAttenuation( lightDistance, pointLight.distance, pointLight.decay )";
 
 const KNEE_GLSL = `
@@ -27,10 +34,10 @@ const KNEE_GLSL = `
 const SPOT = "getDistanceAttenuation( lightDistance, spotLight.distance, spotLight.decay )";
 
 /** Call once, before the first shader compiles. Returns false if three.js changed the chunk (covered by a test). */
-export function clampLampDistance(): boolean {
+export function clampLampDistance(nearFill = NEAR_FILL.desktop): boolean {
   // flat fill light leaves rock outside the beam as grey cut-outs: shade it by how squarely each face meets the eye
   if (!THREE.ShaderChunk.lights_fragment_begin.includes(FILL_SHADE))
-    THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(AMBIENT, `${AMBIENT}\n\t${FILL_SHADE}`);
+    THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(AMBIENT, `${AMBIENT}\n\t${FILL_SHADE}\n\t${nearFillGlsl(nearFill)}`);
   if (THREE.ShaderChunk.lights_pars_begin.includes(POINT))
     THREE.ShaderChunk.lights_pars_begin = THREE.ShaderChunk.lights_pars_begin.replace(POINT, POINT.replace("lightDistance,", `max( lightDistance, ${FIXTURE_MIN_M.toFixed(1)} ),`));
   const chunk = THREE.ShaderChunk.lights_pars_begin;
