@@ -35,6 +35,7 @@ import { EnemyManager } from "../systems/enemyAI";
 import { handleInventoryMsg } from "../systems/inventory";
 import { placeMemorialEchoes } from "../systems/echoes";
 import { GrudgeSystem } from "../systems/grudge";
+import { leaveMark, placeStrangerChalk } from "../systems/strangerChalk";
 import { bankCarried, dropCrate, dropItem, dropLootFracCrate, crackFragile, pickupLocked, extractPayout, populateFloor, promptForItem, tryPickup, PICKUP_RANGE } from "../systems/loot";
 import { cancelChannel, handleAction, noteNoise, startHandRevive, updateStatus } from "../systems/combat";
 import { LucidityManager } from "../systems/lucidity";
@@ -522,6 +523,8 @@ export class GameRoom {
     this.enemies.spawnForFloor(this.level, this.floor, this.players.size, (x, y) => secretRooms.some((r) => x >= r.x - 1 && x <= r.x + r.w && y >= r.y - 1 && y <= r.y + r.h) || inSafeZone(safeCells, (x + 0.5) * CELL_SIZE, (y + 0.5) * CELL_SIZE), this.tuning);
     this.setPiece.startFloor(this.objectives.reachableRoomCells());
     this.grudge.startFloor(this.objectives.reachableRoomCells());
+    placeStrangerChalk(this);
+    this.broadcastChalk();
     this.split.reset(); this.lucidity.reset();
     this.occupant.reset(); this.midrun.reset();
     this.occupant.onFloorStart(); this.midrun.onFloorStart(); // P4 / P17
@@ -806,6 +809,7 @@ export class GameRoom {
     const scoreMult = this.mutators.length ? mutatorScoreMult(this.mutators) : 1;
     for (const p of this.players.values()) {
       if (reason === "wipe" && p.state === "down") this.grudge?.noteDeath(p);
+      if (reason === "extract" && p.state === "alive") leaveMark(p, this.floor, "out");
       // extract: the pack that comes home; wipe: the unbanked haul that stays in the mine (incl. a dropped death crate)
       let carried = carriedValue(p);
       if (reason === "wipe") {
@@ -943,6 +947,7 @@ export class GameRoom {
     p.stats.deaths++;
     const topItem = p.pack[0]?.itemId;
     const val = carriedValue(p);
+    leaveMark(p, this.floor, "died", this.grudge?.killerOf(p));
     this.grudge?.noteDeath(p);
     accounts().recordEcho(p, {
       id: randomUUID(), name: p.name, floor: this.floor, cause,

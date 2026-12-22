@@ -23,6 +23,9 @@ export class ChalkBoard {
     return m;
   }
 
+  /** A mark nobody in this room made (strangers' chalk). */
+  scrawl(mark: Omit<ChalkMarkView, "id">): void { this.marks.push({ id: `ch${++this.seq}`, ...mark }); }
+
   remove(id: string): boolean { const n = this.marks.length; this.marks = this.marks.filter((m) => m.id !== id); return this.marks.length !== n; }
   list(): ChalkMarkView[] { return this.marks.slice(); }
 }

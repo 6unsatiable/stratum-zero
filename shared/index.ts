@@ -66,3 +66,4 @@ export * from "./wave3";
 export * from "./composition";
 export * from "./grudge";
 export * from "./arenaRigs";
+export * from "./strangerChalk";

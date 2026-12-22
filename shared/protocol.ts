@@ -38,7 +38,7 @@ export type FxKind =
 /** Chalk kinds. face: 0 = +Z, 1 = -Z, 2 = +X, 3 = -X (wall face the mark sits on). `by` is set on shared marks only; private fake marks (owner stream) omit it. */
 export type ChalkKind = "safe" | "danger" | "verified" | "question";
 export const CHALK_KINDS: readonly ChalkKind[] = ["safe", "danger", "verified", "question"];
-export interface ChalkMarkView { id: string; kind: ChalkKind; x: number; z: number; face: number; by?: string }
+export interface ChalkMarkView { id: string; kind: ChalkKind; x: number; z: number; face: number; by?: string; /** strangers' chalk: what it says, read on coming close */ note?: string }
 export const CHALK_MAX_PER_FLOOR = 24;
 
 /** Per-viewer scare setting: 0 full, 1 soft, 2 off. Server clamps; "off" means the Occupant never arms near that player. */

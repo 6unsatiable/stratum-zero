@@ -29,6 +29,8 @@ export class GrudgeSystem {
     if (best) this.downedBy.set(p.id, best); else this.downedBy.delete(p.id);
   }
 
+  killerOf(p: Player) { return this.downedBy.get(p.id)?.archetype; }
+
   revived(p: Player): void { this.downedBy.delete(p.id); }
 
   /** A miner is gone for good (bled out, finished off, or left lying in a wipe). Counts once per down. */

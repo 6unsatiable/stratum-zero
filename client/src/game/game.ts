@@ -730,7 +730,7 @@ export class Game {
       case "lobby": this.onLobby(m); break;
       case "chat": this.social.onMsg(m); break;
       case "floor_init": this.onFloorInit(m); break;
-      case "chalk_state": this.chalkVisuals?.sync(m.marks); break;
+      case "chalk_state": this.chalkVisuals?.sync(m.marks); this.scrawls = m.marks.filter((k) => k.note); break;
       case "voice_signal": void this.voice?.onSignal(m.from, m.data); break;
       case "snapshot": this.onSnapshot(m); break;
       case "fx":
@@ -1598,6 +1598,7 @@ export class Game {
     if (asp !== this.vmAspect) { this.vmAspect = asp; this.view3d.setAspect(asp); } // the renderer can resize itself between window events
     this.hud.setTarget(alive ? this.aimedTarget(px, pz) : null);
     this.hud.setBoss(alive ? this.bossInFight(px, pz) : null);
+    if (alive && this.scrawls.length) this.readChalk(px, pz);
     const selIdx = performance.now() < this.selUntil ? this.selLocal : (self?.sel ?? 0);
     const held = self?.hotbar[selIdx]?.itemId || null;
     if (held !== this.viewItem) { this.viewItem = held ?? ""; if (this.chargeTimer && held !== "sledgehammer") this.dropCharge(); this.view3d.setItem(held); this.heldFeel = held ?? ""; if (held) this.audio.weapon(held, "equip"); }
@@ -1809,6 +1810,15 @@ export class Game {
       this.rigs = new RigVisuals(level, piece.id === "deep_foreman");
       this.fm.group.add(this.rigs.group);
     });
+  }
+  /** strangers' chalk on this floor, and the ones already read */
+  private scrawls: Array<{ id: string; x: number; z: number; note?: string }> = [];
+  private scrawlsRead = new Set<string>();
+  private readChalk(x: number, z: number) {
+    const k = this.scrawls.find((q) => !this.scrawlsRead.has(`${this.floor}:${q.id}`) && Math.hypot(q.x - x, q.z - z) < 4);
+    if (!k || !this.level || !hasLineOfSight(this.level, x, z, k.x + (x - k.x) * 0.05, k.z + (z - k.z) * 0.05)) return;
+    this.scrawlsRead.add(`${this.floor}:${k.id}`);
+    this.hud.notice(`Scrawled in chalk. ${k.note}`, "info");
   }
   private voiceEcho: VoiceEcho | null = null;
   private voiceEchoLoading = false;
