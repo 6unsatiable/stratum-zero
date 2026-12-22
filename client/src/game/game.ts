@@ -843,7 +843,7 @@ export class Game {
             break;
           }
         }
-        if (this.mode === "run" || this.mode === "ended") this.hud.notice(m.text, /down|died|dead|collapse|bleed|empty|spent|snaps|locked|gas|flood/i.test(m.text) ? "warn" : "info");
+        if (this.mode === "run" || this.mode === "ended") this.hud.notice(m.text, /\b(down|died|dead|collapse|bleeding|empty|spent|snaps|locked|gas|flood(ing)?)\b/i.test(m.text) ? "warn" : "info");
         else { this.lobby.setError(m.text); if (this.shell.screens.isActive && !this.autoStart) void this.shell.screens.reveal(300); }
         break;
       case "event":
@@ -869,7 +869,7 @@ export class Game {
         if (journal.noteFound(m.id)) this.audio.playFx("pickup");
         break;
       case "objective":
-        if (this.mode === "run") this.hud.notice(m.done ? `Side job done: ${m.text}` : `Side job: ${m.text}${m.target > 1 ? ` (${m.progress}/${m.target})` : ""}`, m.done ? "good" : "info");
+        if (this.mode === "run" && !m.done) this.hud.notice(`Side job: ${m.text}${m.target > 1 ? ` (${m.progress}/${m.target})` : ""}`, "info"); // done is announced by the server, with the pay
         break;
       case "lore_page": {
         const page = SURVEY_LOG.find((s) => s.id === m.id);
@@ -1433,7 +1433,7 @@ export class Game {
     if (extracted) { if (this.lobbyPlayers.length >= 3) journal.award("c_squad"); if (sm.collapsed) journal.award("c_late_exit"); }
     for (const id of m.achievements ?? []) journal.onServerMsg({ t: "achievement", id });
     for (const id of m.bestiary ?? []) journal.noteSeen(id, m.floor);
-    this.shell.tutorial.stop(); this.shell.hints.clear(); this.shell.wheel.close(); this.shell.scoreboard.show(false); this.shell.spectBarHide();
+    this.shell.tutorial.stop(); this.shell.hints.clear(); this.shell.voice.clear(); this.shell.captions.clear(); this.shell.wheel.close(); this.shell.scoreboard.show(false); this.shell.spectBarHide();
     this.runEnd.show({ kind: m.reason, floor: m.floor, earned: m.earned, banked: m.banked, carried: m.carried, salvaged: m.salvaged, mode: m.mode, dailyId: m.dailyId, stash: meta.data.cash, summary: sm, stats: m.stats, marks: (m.achievements ?? []).map((id) => SERVER_ACHS.find((a) => a.id === id)?.name ?? id), rewards: m.rewards, score: m.score, sightings: m.sightings, selfId: this.selfId, roomCode: this.roomCode }, true);
     this.updateBlocking();
   }
@@ -1795,7 +1795,7 @@ export class Game {
     this.entities.setWatchActive(performance.now() < this.watchUntil);
     if ((self?.edge === "edge") !== this.edged && this.mode === "run") this.showEdge(self?.edge === "edge");
     this.eventSite?.update(dt);
-    this.story?.update(px, pz, this.yaw, state === "alive" && this.speed < 2.5 && !this.tradeOpen && !this.modal.isOpen && !this.pause.visible);
+    this.story?.update(px, pz, this.yaw, !this.quiet && !this.talking && state === "alive" && this.speed < 2.5 && !this.tradeOpen && !this.modal.isOpen && !this.pause.visible);
     this.entities.setSight(this.renderer.lamp.sightScale, highVisOn());
 
     // ── world: remote players, entities, items ──
@@ -2347,7 +2347,7 @@ export class Game {
     };
     // one voice at a time: nothing chatty while a floor opens, and a tip, a beat and a toast never share the screen (warnings always pass)
     this.hud.setScareWindow(this.shell.scareActive);
-    this.hud.setHold(this.quiet || this.shell.hints.busy || !!this.obEl);
+    this.hud.setHold(this.quiet || this.floorT < 5 /* floor card */ || this.shell.hints.busy || !!this.obEl);
     this.shell.hints.hold = this.quiet || !!this.hud.currentToastText || !!this.obEl;
     this.hud.update(dt, hs);
     this.tickOpeningBeat(self, snap);
@@ -2380,10 +2380,7 @@ export class Game {
     if (this.quiet || this.talking) return;
     const beat = nextOpeningBeat({
       elapsedS: this.obElapsedS,
-      hasLoot: self.carried > 0 || self.banked > 0,
       heardThreat: snap.entities.some((e) => Math.hypot(e.pos[0] - self.pos[0], e.pos[2] - self.pos[2]) < 14),
-      lucidityDipped: self.lucidity < 85,
-      nearLift: this.elevatorOpen,
       seen: this.obSeen,
     });
     if (!beat) return;

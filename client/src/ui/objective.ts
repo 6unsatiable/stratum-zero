@@ -1,5 +1,6 @@
 import { CELL_SIZE, guideCostFn, guideRoute, pathCrumbs, pathWaypoint, routeMeters, worldToCell, type GuideRoute, type Level } from "@stratum/shared";
 import { h } from "./dom";
+import { prefs } from "../game/prefs";
 
 /** Minimal shape of the server's floor_state (all optional so D can extend it: `objective` overrides the derived text). */
 export interface ObjFloorState {
@@ -27,6 +28,7 @@ const cellPos = (cx: number, cy: number): [number, number] => [(cx + 0.5) * CELL
 export class Objective {
   readonly el = h("div", { class: "objective hidden", role: "status" });
   private title = h("div", { class: "ob-t" }); private prog = h("div", { class: "ob-p" }); private exit = h("div", { class: "ob-x" });
+  private key = h("i", { class: "ob-key" }, "T GUIDE");
   private arrow = h("div", { class: "ob-arrow hidden" }, h("i"));
   private lbl = h("div", { class: "ob-lbl hidden" });
   private done = h("div", { class: "ob-done hidden" });
@@ -35,7 +37,7 @@ export class Objective {
   onComplete: (text: string) => void = () => {};
 
   constructor() {
-    this.el.append(h("i", { class: "ob-pip" }), this.title, this.prog, this.exit, h("i", { class: "ob-key" }, "T GUIDE"));
+    this.el.append(h("i", { class: "ob-pip" }), this.title, this.prog, this.exit, this.key);
     this.el.addEventListener("pointerdown", () => this.peek()); // phone: tap the objective for the guide arrow
   }
   mount(parent: HTMLElement) { parent.append(this.el, this.arrow, this.lbl, this.done); }
@@ -80,7 +82,7 @@ export class Objective {
   crumbs: Array<[number, number]> | null = null; crumbVer = 0;
   private setCrumbs(p: Array<[number, number]> | null) { if (p !== this.crumbs) { this.crumbs = p; this.crumbVer++; } }
   /** show the arrow for a few seconds (phone tap on the objective panel) */
-  peek(seconds = PEEK_TAP) { this.peekUntil = this.lastFloorT + seconds; }
+  peek(seconds = PEEK_TAP) { this.peekUntil = this.lastFloorT + seconds; prefs.markHint("guide_key"); }
 
   private computeRoute(c: ObjCtx, s: Step, sig: string) {
     const prevName = this.routeName, prevT = this.routeTarget;
@@ -118,6 +120,8 @@ export class Objective {
     // guide arrow: follows the walkable route, not the straight line. Shows on demand (hold T / tap the panel),
     // after a delay, when stuck, or when close; never uses anything the client could not already know.
     this.lastFloorT = c.floorTime;
+    if (this.holding) prefs.markHint("guide_key");
+    this.key.classList.toggle("hidden", prefs.hintSeen("guide_key")); // learned once, never shown again
     const sinceStep = c.floorTime - this.stepStartedAt;
     let show = false;
     if (s.targets.length && !c.panelOpen) {
@@ -157,20 +161,8 @@ export class Objective {
     this.setCrumbs(show ? this.routePts : null);
     this.arrow.classList.toggle("hidden", !show);
     this.lbl.classList.toggle("hidden", !show);
-    this.mergeFuseBanner(dt);
     this.doneT = Math.max(0, this.doneT - dt);
     if (this.doneT <= 0) this.done.classList.add("hidden");
-  }
-
-  /** The feature layer's "FUSES n HELD - INSERT AT PANEL" banner says what this one line already says: hide it (twice a second, not per frame). */
-  private bannerT = 0;
-  private mergeFuseBanner(dt: number) {
-    this.bannerT -= dt; if (this.bannerT > 0) return;
-    this.bannerT = 0.5;
-    for (const c of Array.from(document.querySelectorAll<HTMLElement>(".fl-chip.quest"))) {
-      const dup = /^FUSES \d/i.test(c.textContent ?? "");
-      if (c.hidden !== dup) c.hidden = dup;
-    }
   }
 
   private complete(text: string) {

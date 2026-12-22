@@ -42,7 +42,7 @@ export class SetPieceFight {
     room.enemies.enemies.push(e);
     this.boss = e;
     this.rigs = arenaRigs(room.level).map((r) => ({ ...r, held: 0, falling: 0, reload: 0 }));
-    if (this.rigs.length) room.broadcastNotice("Old winches still hold loads overhead. Stand on a plate and lure him into the ring.");
+    if (this.rigs.length) room.broadcastNotice("Lure him into a chalk ring, then stand on its winch plate.");
   }
 
   /** Every unpaused tick: the winch plates, the loads in the air, and the boss's second wind. */

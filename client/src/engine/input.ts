@@ -115,6 +115,8 @@ const CSS = `
 @keyframes szradio{from{width:100%}to{width:0}}
 .sz-crouch{width:calc(var(--u)*13);height:calc(var(--u)*13);right:calc(var(--u)*26 + env(safe-area-inset-right,0px));bottom:calc(var(--u)*17 + env(safe-area-inset-bottom,0px))}
 .sz-drop{width:calc(var(--u)*9.5);height:calc(var(--u)*9.5);left:calc(50% + var(--u)*31);bottom:calc(var(--u)*2.4 + env(safe-area-inset-bottom,0px));font-size:calc(var(--u)*2.2);color:#d8c9a0}
+.sz-eye::after,.sz-lamp::after,.sz-crouch::after,.sz-drop::after,.sz-primary:has(svg)::after{position:absolute;left:0;right:0;bottom:1px;text-align:center;font-size:max(8px,calc(var(--u)*1.9));letter-spacing:0;line-height:1;color:#d8cfb4}
+.sz-eye::after{content:"check"}.sz-lamp::after{content:"lamp"}.sz-crouch::after{content:"crouch"}.sz-drop::after{content:"drop"}.sz-primary:has(svg)::after{content:"hit"}
 .sz-hotbar{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--u)*2 + env(safe-area-inset-bottom,0px));display:flex;gap:calc(var(--u)*1.2);pointer-events:none}
 .sz-slot{pointer-events:auto;position:relative;width:calc(var(--u)*12);height:calc(var(--u)*12);display:flex;align-items:center;justify-content:center;color:#cfc7a8;background:rgba(18,16,12,.55);
  border:calc(var(--u)*.6) solid #5d5a4c;box-shadow:calc(var(--u)*.6) calc(var(--u)*.6) 0 #000;font-size:calc(var(--u)*2.6)}

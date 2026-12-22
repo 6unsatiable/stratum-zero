@@ -80,6 +80,7 @@ const gfA = split.ghostFeaturesFor(a);
 const gfB = split.ghostFeaturesFor(b);
 const gfC = split.ghostFeaturesFor(c);
 assert.equal(gfA.length, 1, "Alice should see her Two Rooms facade");
+assert.ok(Math.hypot(gfA[0]!.pos![0] - 3 * CELL_SIZE, gfA[0]!.pos![2] - 3 * CELL_SIZE) >= 2 * CELL_SIZE, "the false rubble is never built on top of a player");
 assert.equal(gfB.length, 1, "Bob should see his Two Rooms facade");
 assert.notEqual(gfA[0]!.facade, gfB[0]!.facade, "Alice and Bob must see opposite facades");
 assert.equal(gfC.length, 0, "Carl (scaresOff) must see NO Two Rooms facade");

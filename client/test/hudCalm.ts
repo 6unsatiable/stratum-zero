@@ -154,3 +154,16 @@ assert.equal(hudH.currentToastText, "Rotten timber snaps underfoot!", "warn toas
 hudH.setHold(false);
 hudH.tickToasts(10, 301000);
 assert.equal(hudH.currentToastText, "Event room spotted", "held toast shows afterwards");
+
+// a counting line updates in place instead of queueing a toast per step
+const hudP = new Hud();
+hudP.notice("Side job: mine ore (1/3)", "info", 400000);
+hudP.notice("Side job: mine ore (2/3)", "info", 400100);
+assert.equal(hudP.currentToastText, "Side job: mine ore (2/3)", "progress replaces the line on screen");
+assert.equal(hudP.queuedToasts, 0, "and queues nothing");
+// the backlog stays short and a warning goes to the front of it
+for (const [i, t] of ["a", "b", "c", "d"].entries()) hudP.notice(t, "info", 400200 + i);
+hudP.notice("the roof", "warn", 400300);
+assert.equal(hudP.queuedToasts, 3, "at most three waiting");
+hudP.tickToasts(10, 401000);
+assert.equal(hudP.currentToastText, "the roof", "the warning is next");

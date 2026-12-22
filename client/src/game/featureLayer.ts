@@ -171,7 +171,7 @@ export class FeatureLayer {
   // ───────── per frame ─────────
   sync(items: readonly ItemView[], dt: number, cam: THREE.Vector3) {
     this.vis?.sync(items, dt, cam, this.scan);
-    if (items.some((i) => i.scan)) this.host.hint("scanner", "A SCAN diamond is your Ore Scanner: an ore vein behind that rock.");
+    if (items.some((i) => i.scan)) this.host.hint("scanner", "SCAN marks an ore vein behind that rock.");
   }
 
   update(self: { status?: StatusTag[] } | null) {
@@ -202,7 +202,6 @@ export class FeatureLayer {
     const f = this.fstate;
     if (f) {
       for (const k of f.keys) chips.push([`${k} key`, "quest"]);
-      if (f.breaker) chips.push([f.powered ? "BREAKER RESTORED" : `FUSES ${f.fuses} HELD - INSERT AT PANEL (${f.fusesNeeded} NEEDED)`, f.powered ? "good" : "quest"]);
     }
     this.strip.textContent = "";
     for (const [t, c] of chips) { const el = document.createElement("span"); el.className = `fl-chip ${c}`; el.textContent = t; this.strip.append(el); }

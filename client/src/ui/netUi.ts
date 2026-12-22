@@ -12,7 +12,7 @@ export class NetIndicator {
   constructor() { this.el.append(...this.bars, this.label); }
   /** @param staleMs time since the last snapshot (0 when none expected) */
   update(rtt: number, status: NetStatus, staleMs: number, show: boolean) {
-    this.el.classList.toggle("hidden", !show);
+    this.el.classList.toggle("hidden", !show || (status === "open" && rtt < 130 && staleMs <= 900)); // a good connection needs no icon
     if (!show) return;
     let level = status !== "open" ? 0 : rtt < 70 ? 4 : rtt < 130 ? 3 : rtt < 220 ? 2 : 1;
     if (status === "open" && staleMs > 1200) level = Math.min(level, 1);

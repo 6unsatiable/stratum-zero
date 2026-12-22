@@ -2,7 +2,7 @@ import { type RadioTruth,
   CELL_SIZE, ITEMS, isWalkable, LOOT_IDS, REALITY_CHECK_RANGE, REALITY_VERIFY_LUCIDITY, REALITY_VERIFY_WINDOW_MS, TICK_MS, TRUTH, worldToCell,
   assignTwoRoomsFacades, canTriggerTwoRooms, facadeForViewer, resolveTwoRoomsCheck, resolveTwoRoomsClasp,
   PRIVATE_VOICE_CAUGHT_LUCIDITY, canFirePrivateVoice, pickPrivateVoice, pickRollCallLine, CHALK_KINDS, type ChalkMarkView,
-  type GhostFeature, type ItemView, type PrivateVoiceLine, type PrivateVoiceScareMode, type TwoRoomsAssignment, type Vec3,
+  type GhostFeature, type ItemView, type PrivateVoiceLine, type PrivateVoiceScareMode, type TwoRoomsAssignment, type Vec3, pickChangedCell,
 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { round2, type Player, type SnapshotEntity, type WorldItem } from "../rooms/state";
@@ -604,16 +604,22 @@ export class SplitReality {
       }
       if (alive.length > 0) {
         const p0 = alive[0]!;
-        let [cx, cy] = worldToCell(p0.x, p0.z);
+        // a passage behind them, never the cell someone is standing in (that buried the player in their own rubble)
+        const [px, py] = worldToCell(p0.x, p0.z);
+        const clear = (x: number, y: number) => isWalkable(room.level, x, y) && alive.every((q) => { const [qx, qy] = worldToCell(q.x, q.z); return Math.hypot(qx - x, qy - y) >= 2; });
+        let cell: readonly [number, number] | null | undefined;
+        // between two of the squad if there is room there, else a tunnel behind, else any open cell off everyone
         if (alive.length >= 2) {
           const p1 = alive[1]!;
           const [mx, my] = worldToCell((p0.x + p1.x) * 0.5, (p0.z + p1.z) * 0.5);
-          if (isWalkable(room.level, mx, my)) { cx = mx; cy = my; }
+          if (clear(mx, my)) cell = [mx, my];
         }
+        cell ??= pickChangedCell(room.level, px, py, [-Math.sin(p0.yaw), -Math.cos(p0.yaw)], (room.runSeed ^ Math.imul(room.tick, 2654435761)) >>> 0, clear);
+        for (let d = 2; !cell && d <= 3; d++) for (const [dx, dy] of [[0, d], [d, 0], [0, -d], [-d, 0]] as const) { if (!cell && clear(px + dx, py + dy)) cell = [px + dx, py + dy]; }
         const pacing = this.room.director?.pacing;
         // everyone who will see a facade must be free for one
         const free = !pacing || alive.map((q) => pacing.ready(q, "tworooms")).every(Boolean);
-        if (free && this.tryStartTwoRooms(cx, cy, minBlockedSec, scaresOffIds) !== "none") for (const q of alive) pacing?.take(q, "tworooms");
+        if (cell && free && this.tryStartTwoRooms(cell[0], cell[1], minBlockedSec, scaresOffIds) !== "none") for (const q of alive) pacing?.take(q, "tworooms");
       }
     }
 
