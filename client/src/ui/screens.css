@@ -241,7 +241,7 @@ body.mobile #ui .hud .packgrid, body.mobile #ui .hud .cashrow { display: none; }
 body.mobile #ui .hud .pack.open { background: var(--ink); border-width: 2px; }
 body.mobile #ui .hud .pack.open .packgrid { display: grid; grid-template-columns: repeat(5, 1.6em); margin: .1em .5em 0; } body.mobile #ui .hud .pack.open .cashrow { display: flex; padding: .1em .5em .4em; font-size: .8em; }
 body.mobile #ui .hud .pc { width: 1.6em; height: 1.6em; } body.mobile #ui .hud .pc .ico { width: 1.3em; height: 1.3em; }
-body.mobile #ui .hud .toasts { left: calc(var(--u) * 2); transform: none; top: calc(var(--rowB) + 66px); align-items: flex-start; max-width: 66vw; font-size: .78em; gap: .2em; }
+body.mobile #ui .hud .toasts { left: calc(var(--u) * 2); transform: none; top: calc(var(--rowB) + 66px); align-items: flex-start; max-width: min(66vw, calc(100vw - 150px)); /* stops short of the PACK/BAG chip on a narrow portrait phone */ font-size: .78em; gap: .2em; }
 body.mobile #ui .hud .toast { padding: .15em .55em; }
 body.mobile #ui .hud .roster { right: calc(var(--u) * 2); top: calc(var(--rowB) + 52px); font-size: .72em; }
 @media (max-aspect-ratio: 1/1) { body.mobile #ui .hud .roster { top: calc(var(--rowB) + 92px); } } /* portrait: must come AFTER the base roster rule above (same specificity) or it never applies and the squad card sits on the PACK/BAG chip (squad-a2 e2e) */
