@@ -293,8 +293,8 @@ export class FeatureVisuals {
         }
         case "shrine": {
           const [cx, cz] = [(r.x + r.w / 2) * CELL_SIZE, (r.y + r.h / 2) * CELL_SIZE];
-          this.group.add(this.floorDecal(cx, cz, Math.min(r.w, r.h) * CELL_SIZE * 0.95, this.chalkTex("circle"), 0.85, "shr"));
-          const wax = this.lambert("wax", 0xd9d0b8, { emissive: 0.2 });
+          this.group.add(this.floorDecal(cx, cz, Math.min(r.w, r.h) * CELL_SIZE * 0.95, this.chalkTex("circle"), 0.45, "shr"));
+          const wax = this.lambert("wax", 0x8f866f, { emissive: 0.05 });
           const flame = this.basic("flame", { color: 0xffc070 });
           for (let k = 0; k < 5; k++) {
             const a = (k / 5) * Math.PI * 2 + 0.3, rad = Math.min(r.w, r.h) * CELL_SIZE * 0.36;
@@ -304,7 +304,7 @@ export class FeatureVisuals {
             this.anim.push((t) => { fl.scale.y = 0.1 * (0.8 + 0.4 * Math.sin(t * 17 + off)); });
           }
           for (const wf of this.wallFaces(r).slice(0, 4)) {
-            const gm = this.basic(`gr${wf.cx},${wf.cy}`, { map: this.chalkTex("scribble"), transparent: true, depthWrite: false, side: THREE.DoubleSide });
+            const gm = this.basic(`gr${wf.cx},${wf.cy}`, { color: 0x6e6a60, map: this.chalkTex("scribble"), transparent: true, depthWrite: false, side: THREE.DoubleSide });
             const m = new THREE.Mesh(this.plane, gm); m.scale.setScalar(2.2);
             m.position.set((wf.cx + 0.5) * CELL_SIZE + wf.dx * (CELL_SIZE / 2 - 0.05), 1.7, (wf.cy + 0.5) * CELL_SIZE + wf.dy * (CELL_SIZE / 2 - 0.05));
             m.rotation.y = Math.atan2(-wf.dx, -wf.dy); this.group.add(m);
@@ -563,14 +563,14 @@ export class FeatureVisuals {
       };
     } else if (iv.kind === "altar") {
       const stone = this.lambert("mr_stone", 0x8a8678, { map: this.rockTex() });
-      const ring = this.mesh(this.plane, this.basic("mr_circle", { map: this.chalkTex("circle"), transparent: true, depthWrite: false, opacity: 0.9 }), 3.4, 3.4, 1); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; group.add(ring);
+      const ring = this.mesh(this.plane, this.basic("mr_circle", { color: 0x8a8474, map: this.chalkTex("circle"), transparent: true, depthWrite: false, opacity: 0.75 }), 3.4, 3.4, 1); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; group.add(ring);
       const plinth = new THREE.Group();
       this.beam(plinth, stone, 1.3, 0.16, 1.3, 0, 0.08, 0, 0, 0, 0, 0.05);
       this.beam(plinth, stone, 1.06, 0.36, 1.06, 0, 0.34, 0, 0, 0.04, 0, 0.07);
       this.beam(plinth, stone, 0.74, 0.4, 0.74, 0, 0.72, 0, 0, -0.05, 0, 0.09);
       this.beam(plinth, stone, 0.92, 0.1, 0.92, 0, 0.95, 0, 0, 0, 0, 0.03);
       this.bakeInto(plinth, group, (f) => vis.extra.push(f));
-      const idolMat = this.lambert("mr_idol", 0xe6e0cc, { emissive: 0.25 });
+      const idolMat = this.lambert("mr_idol", 0xa49c84, { emissive: 0.08 });
       const carving = new THREE.Group(), idol = new THREE.Group();
       this.part(carving, kit.lathe("idolrobe", [[0, -0.42], [0.25, -0.42], [0.2, -0.3], [0.13, 0.02], [0.12, 0.2], [0.17, 0.3], [0.09, 0.38], [0.055, 0.42], [0, 0.42]], 10), idolMat, 0, 0, 0);
       for (const a of [-1, 1]) {
@@ -588,7 +588,7 @@ export class FeatureVisuals {
       const flames: THREE.Mesh[] = [];
       for (let k = 0; k < 4; k++) {
         const a = (k / 4) * 6.283 + 0.4, cx = Math.cos(a) * 1.35, cz = Math.sin(a) * 1.35;
-        const can = this.mesh(kit.cyl(0.055, 0.07, 0.34, 8), this.lambert("mr_candle", 0xd8d0b8)); can.position.set(cx, 0.17, cz); group.add(can);
+        const can = this.mesh(kit.cyl(0.055, 0.07, 0.34, 8), this.lambert("mr_candle", 0x9c927a)); can.position.set(cx, 0.17, cz); group.add(can);
         const fl = this.mesh(FLAME, this.basic("mr_flame", { color: 0xffb040 }).clone(), 0.08, 0.14, 0.08); fl.position.set(cx, 0.42, cz); group.add(fl); flames.push(fl);
         vis.extra.push(() => (fl.material as THREE.Material).dispose());
       }
@@ -596,7 +596,7 @@ export class FeatureVisuals {
       vis.update = (t) => {
         const spent = vis.state === 1;
         for (const f of flames) { f.visible = !spent; f.scale.y = 1 + 0.4 * Math.sin(t * 9 + f.position.x * 5); }
-        idolMat.emissive.setHex(spent ? 0x050505 : 0x403a2a);
+        idolMat.emissive.setHex(spent ? 0x050505 : 0x1c180e);
         (gl.material as THREE.MeshBasicMaterial).opacity = spent ? 0 : 0.28 + 0.1 * Math.sin(t * 2 + vis.seed);
         idol.position.y = 1.4 + (spent ? 0 : Math.sin(t * 1.4) * 0.04);
       };

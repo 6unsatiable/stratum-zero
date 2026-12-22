@@ -455,6 +455,36 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.34",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Chalk marks and lanterns look right in the dark."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "The Foreman warning now shows at once."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.35",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "On a portrait phone, pop-up messages no longer cover the PACK button."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [
