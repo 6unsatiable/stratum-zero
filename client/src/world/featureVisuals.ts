@@ -570,7 +570,7 @@ export class FeatureVisuals {
       this.beam(plinth, stone, 0.74, 0.4, 0.74, 0, 0.72, 0, 0, -0.05, 0, 0.09);
       this.beam(plinth, stone, 0.92, 0.1, 0.92, 0, 0.95, 0, 0, 0, 0, 0.03);
       this.bakeInto(plinth, group, (f) => vis.extra.push(f));
-      const idolMat = this.lambert("mr_idol", 0xa49c84, { emissive: 0.08 });
+      const idolMat = capPropLight(this.lambert("mr_idol", 0x8a836f, { emissive: 0.06 }), 0.9); // stone, not a lamp: it stays readable up close
       const carving = new THREE.Group(), idol = new THREE.Group();
       this.part(carving, kit.lathe("idolrobe", [[0, -0.42], [0.25, -0.42], [0.2, -0.3], [0.13, 0.02], [0.12, 0.2], [0.17, 0.3], [0.09, 0.38], [0.055, 0.42], [0, 0.42]], 10), idolMat, 0, 0, 0);
       for (const a of [-1, 1]) {
@@ -592,12 +592,12 @@ export class FeatureVisuals {
         const fl = this.mesh(FLAME, this.basic("mr_flame", { color: 0xffb040 }).clone(), 0.08, 0.14, 0.08); fl.position.set(cx, 0.42, cz); group.add(fl); flames.push(fl);
         vis.extra.push(() => (fl.material as THREE.Material).dispose());
       }
-      const gl = glow("mr_aglow", 0xb89cff, 3.6, 1.5, 0.35);
+      const gl = glow("mr_aglow", 0xb89cff, 2.6, 1.5, 0.22);
       vis.update = (t) => {
         const spent = vis.state === 1;
         for (const f of flames) { f.visible = !spent; f.scale.y = 1 + 0.4 * Math.sin(t * 9 + f.position.x * 5); }
         idolMat.emissive.setHex(spent ? 0x050505 : 0x1c180e);
-        (gl.material as THREE.MeshBasicMaterial).opacity = spent ? 0 : 0.28 + 0.1 * Math.sin(t * 2 + vis.seed);
+        (gl.material as THREE.MeshBasicMaterial).opacity = spent ? 0 : 0.18 + 0.07 * Math.sin(t * 2 + vis.seed);
         idol.position.y = 1.4 + (spent ? 0 : Math.sin(t * 1.4) * 0.04);
       };
     } else {
@@ -616,14 +616,17 @@ export class FeatureVisuals {
   private makeHazard(iv: ItemView, vis: Vis, rnd: () => number) {
     const group = vis.group;
     if (iv.itemId === "cave_in") {
-      const decal = new THREE.Mesh(this.plane, this.basic("ceilcrack", { map: this.crackTex(), transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
+      const decal = new THREE.Mesh(this.plane, this.basic("ceilcrack", { map: this.crackTex(), transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide,
+        // unlit, so dimmed to sit in the dark roof; the edge fades out so it reads as cracked rock, not a hung panel
+        color: 0x6a6258, alphaMap: this.tex("crackfade", 64, 64, (g, w, h) => { const r = g.createRadialGradient(w / 2, h / 2, w * 0.2, w / 2, h / 2, w / 2); r.addColorStop(0, "#fff"); r.addColorStop(1, "#000"); g.fillStyle = r; g.fillRect(0, 0, w, h); }) }));
       decal.rotation.x = Math.PI / 2; decal.position.y = CEILING_HEIGHT - 0.03; decal.scale.setScalar(3.6); group.add(decal);
       vis.dust = [];
       const baseX = group.position.x;
       const dustMat = this.basic("dustbit", { color: 0xb5ad98 });
       vis.update = (t, dt) => {
         const warn = vis.state === 1;
-        (decal.material as THREE.MeshBasicMaterial).opacity = warn ? 0.95 : 0.45;
+        (decal.material as THREE.MeshBasicMaterial).opacity = warn ? 0.95 : 0.6;
+        (decal.material as THREE.MeshBasicMaterial).color.setHex(warn ? 0xffffff : 0x6a6258); // it flares when it is about to fall
         group.position.x = baseX + (warn ? Math.sin(t * 60) * 0.05 : 0); // the ceiling shudders
         if (warn) {
           if (Math.random() < dt * 60 && vis.dust!.length < 26) {
