@@ -37,7 +37,7 @@ const TOOL_WEIGHTS: Array<[string, number, [number, number], number]> = [
   ["sledgehammer", 3, [1, 1], 3],
   ["blast_charge", 3, [1, 2], 4],
   ["pipe_wrench", 6, [1, 1], 1],
-  ["nail_gun", 5, [6, 10], 2],
+  ["nail_gun", 5, [5, 8], 2],
   ["rebar_crossbow", 4, [3, 5], 3],
   ["dynamite", 4, [1, 2], 4],
   ["arc_prod", 3, [3, 5], 6],

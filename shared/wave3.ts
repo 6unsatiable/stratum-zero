@@ -20,7 +20,7 @@ export const TICK_HEAP = {
   /** it rears for this long when a noise-maker is within reach, then leaps */
   rearMs: 1200, rearReach: 2.6, leapMs: 500, latchReach: 2.6,
   /** latched: slow, a clicking noise every clickMs that draws others, bite after biteAfterMs */
-  slowK: 0.25, clickMs: 2000, clickRadius: 14, biteAfterMs: 6000, giveUpMs: 22_000, cooldownMs: 6000,
+  slowK: 0.25, clickMs: 2000, clickRadius: 14, biteAfterMs: 6000, giveUpMs: 18_000, soloGiveUpMs: 14_000, cooldownMs: 6000,
 } as const;
 
 export const WEIGHT = {
@@ -33,7 +33,7 @@ export const WEIGHT = {
 
 export const SURVEYOR = {
   /** rod reach along the axis and half-width of the strip it hits */
-  reach: 6, halfWidth: 0.75, tellMs: 1200, thrustMs: 600, recoverMs: 900, alignMs: 1000, cooldownMs: 2500, sightM: 20,
+  reach: 6, halfWidth: 0.75, tellMs: 1200, thrustMs: 600, recoverMs: 900, alignMs: 1000, cooldownMs: 3500, sightM: 20,
   /** drawn at a constant on-screen size between these distances (client only) */
   farNearM: 8, farM: 18, maxScale: 1.5,
 } as const;

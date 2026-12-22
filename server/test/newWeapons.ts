@@ -63,7 +63,7 @@ function harness() {
 }
 { // balance: every new weapon kills every listed enemy in under 4x the shovel's time
   const dps: Record<string, number> = {
-    shovel: ITEMS.shovel!.damage! / 450, pipe_wrench: ITEMS.pipe_wrench!.damage! / 320,
+    shovel: ITEMS.shovel!.damage! / 450, pipe_wrench: ITEMS.pipe_wrench!.damage! / 420,
     nail_gun: (ITEMS.nail_gun!.damage! * NAIL.count * NAIL.jamAfter) / (NAIL.cdMs * (NAIL.jamAfter - 1) + NAIL.jamMs),
     rebar_crossbow: ITEMS.rebar_crossbow!.damage! / CROSSBOW.cdMs, dynamite: ITEMS.dynamite!.damage! / DYNAMITE.fuseMs,
     arc_prod: (ITEMS.arc_prod!.damage! * ARC.ticks) / ARC.cdMs,
@@ -71,5 +71,11 @@ function harness() {
   for (const enemyId of Object.keys(WEAPON_AFFINITY))
     for (const id of Object.keys(dps))
       assert.ok(dps.shovel! * affinityMult("shovel", enemyId) / (dps[id]! * affinityMult(id, enemyId)) < 4, `${id} vs ${enemyId} too slow`);
+}
+{ // tuning guard: the common finds stay near the old weapons, not far above them
+  const nail = (ITEMS.nail_gun!.damage! * NAIL.count) / ((NAIL.rapidMs + TICK_MS) / 1000); // paced just under the jam
+  assert.ok(nail <= ITEMS.rusty_revolver!.damage! / 0.9, "nail gun sustained dps <= revolver");
+  const wrench = ITEMS.pipe_wrench!.damage! / 0.42, pick = ITEMS.pickaxe!.damage! / 0.6;
+  assert.ok(wrench > pick && wrench <= pick * 1.2, "pipe wrench is the fastest melee, but only just");
 }
 console.log("newWeapons: ok");
