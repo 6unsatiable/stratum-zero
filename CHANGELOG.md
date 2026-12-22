@@ -463,6 +463,19 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - Monsters stop against you instead of standing inside you, packs keep their own space, the Lamp Eater, shadow, Grinner, flat panel and ceiling thing behave better, and there is less spinning and moonwalking.
 
+## [0.13.76] - 2026-12-21
+
+### Fixed
+- Phones: walls, doors, loot and teammates near you now show up beside the lamp beam, and rock no longer breaks into square blocks up close.
+
+## [0.13.77] - 2026-12-21
+
+### Added
+- New kinds of monster arrive as your runs go by, each with a first sight, and now and then a floor is very quiet.
+
+### Fixed
+- A teammate in a black coat no longer disappears into the dark.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added

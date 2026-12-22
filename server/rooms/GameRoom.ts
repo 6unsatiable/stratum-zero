@@ -1,7 +1,7 @@
 import { modStats } from "../systems/mods";
 import { SetPieceFight } from "../systems/setPiece";
 import { Objectives } from "../systems/objectives";
-import { isWalkable, propCollidersAt, setSiteCollider, DARK_RUN_MAX_LEVEL, STOPS, darkRun, startFloors } from "@stratum/shared";
+import { ARRIVALS, isQuietFloor, withheldKinds, isWalkable, propCollidersAt, setSiteCollider, DARK_RUN_MAX_LEVEL, STOPS, darkRun, startFloors } from "@stratum/shared";
 import { applyShaft, shaftById, shaftCache, shaftViews } from "../systems/shaft";
 import type { ShaftOption } from "@stratum/shared";
 import { CollapseChase } from "../systems/collapseChase.js";
@@ -72,7 +72,7 @@ const ITEM_VIEW_RANGE = 40;
 /** Benchmark/escape hatch: STRATUM_FULL_ITEMS=1 sends the whole item list every snapshot (the pre-delta behaviour). */
 const FULL_ITEMS = process.env.STRATUM_FULL_ITEMS === "1";
 
-export interface JoinRequest { roomCode: string; name: string; character: Player["character"]; token?: string; sessionToken?: string; newbie?: boolean; scare?: 0 | 1 | 2; device?: "phone" | "desktop"; auto?: boolean; visit?: { back: boolean; ranToday: boolean; runs: number }; via?: "invite" | "daily" }
+export interface JoinRequest { roomCode: string; name: string; character: Player["character"]; token?: string; sessionToken?: string; newbie?: boolean; scare?: 0 | 1 | 2; career?: number; device?: "phone" | "desktop"; auto?: boolean; visit?: { back: boolean; ranToday: boolean; runs: number }; via?: "invite" | "daily" }
 
 /**
  * Authoritative game room. Public fields are intentionally accessible: systems (combat, loot, enemyAI and future
@@ -225,6 +225,17 @@ export class GameRoom {
 
   // ───────────── Join / leave ─────────────
   /** Returns the Player on success; null if rejected (socket is told why and closed). */
+  /** Monsters this floor goes without: not arrived for this squad yet, or a quiet floor. Today's mine is the same for everyone. */
+  private withheldArrivals(): Set<string> {
+    if (isQuietFloor(this.runSeed, this.floor)) return new Set(Object.keys(ARRIVALS));
+    if (this.mode === "daily") return new Set();
+    return withheldKinds([...this.players.values()].map((p) => ({
+      // a guest says how many runs this browser has seen; one that says nothing (an older page) is taken for a veteran
+      runs: Math.max(p.meta.profile.runs, p.accountId ? 0 : p.careerRuns ?? Infinity),
+      seen: Object.keys(p.meta.profile.bestiary),
+    })));
+  }
+
   join(ws: WebSocket, req: JoinRequest): Player | null {
     // Reconnect by token
     if (req.token) {
@@ -252,6 +263,7 @@ export class GameRoom {
     if (this.phase !== "hub") { this.reject(ws, "Run in progress"); return null; }
     const p = createPlayer({ name: req.name, character: req.character, token: randomUUID(), ws, upgrades: {} });
     p.newbie = req.newbie === true;
+    p.careerRuns = req.career;
     if (req.scare !== undefined) p.scarePref = req.scare;
     const bound = bindJoin(this, p, req.sessionToken);
     if (!bound.ok) { this.reject(ws, bound.reason); return null; }
@@ -526,7 +538,7 @@ export class GameRoom {
     const secretRooms = (this.level.features?.secrets ?? []).map((s) => this.level.rooms[s.room]!);
     prepareFloorEvolution(this); // P3 seam: stash spawn context (runSeed, mode, rank, style) for spawnForFloor
     const safeCells = midrunSafeCells(this.level); // no hostile spawns within 14 m of the trader / bench
-    this.enemies.spawnForFloor(this.level, this.floor, this.players.size, (x, y) => secretRooms.some((r) => x >= r.x - 1 && x <= r.x + r.w && y >= r.y - 1 && y <= r.y + r.h) || inSafeZone(safeCells, (x + 0.5) * CELL_SIZE, (y + 0.5) * CELL_SIZE), this.tuning);
+    this.enemies.spawnForFloor(this.level, this.floor, this.players.size, (x, y) => secretRooms.some((r) => x >= r.x - 1 && x <= r.x + r.w && y >= r.y - 1 && y <= r.y + r.h) || inSafeZone(safeCells, (x + 0.5) * CELL_SIZE, (y + 0.5) * CELL_SIZE), this.tuning, this.withheldArrivals());
     this.setPiece.startFloor(this.objectives.reachableRoomCells());
     this.grudge.startFloor(this.objectives.reachableRoomCells());
     placeStrangerChalk(this);
