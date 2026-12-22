@@ -43,9 +43,15 @@ export class LampScare {
   done = false;
   private readonly steps: Array<[number, () => void]>;
 
-  constructor(private readonly env: LampScareEnv, soft: boolean) {
+  /** `glimpse`: the short, distant sighting only, straight ahead, without turning the player. */
+  constructor(private readonly env: LampScareEnv, soft: boolean, private readonly glimpse = false) {
     const { lamp, audio } = env;
-    this.steps = soft ? [
+    const p = env.pose();
+    if (glimpse && clearRunM(env.open, p.x, p.z, env.yaw()) < 4) { // facing rock: the lamp only stutters
+      this.steps = [[0, () => lamp.flicker(0.5)], [0.6, () => { this.done = true; }]];
+      return;
+    }
+    this.steps = soft || glimpse ? [
       [0, () => lamp.blackout(0.7, 1)],
       [0.7, () => this.stand(FAR_M)],
       [1.9, () => { lamp.flicker(0.4); this.figure = null; }],
@@ -63,8 +69,9 @@ export class LampScare {
 
   private stand(wantM: number) {
     const { x, z } = this.env.pose();
-    const h = scareHeading(this.env.open, x, z, this.env.yaw());
-    this.env.turn(h.yaw); // the turn happens in the dark
+    const yaw = this.env.yaw();
+    const h = this.glimpse ? { yaw, run: clearRunM(this.env.open, x, z, yaw) } : scareHeading(this.env.open, x, z, yaw);
+    if (!this.glimpse) this.env.turn(h.yaw); // the turn happens in the dark
     const d = Math.min(wantM, Math.max(1.2, h.run));
     this.figure = { x: x - Math.sin(h.yaw) * d, z: z - Math.cos(h.yaw) * d };
   }

@@ -64,6 +64,7 @@ export function joltWindow(state: PacingState, intensity: number, relaxLeftFrac:
 }
 export const JOLT_RELAX_MS = 60_000;
 export { microMeanMs };
+const RUNGS = 6;
 const FAST = process.env.STRATUM_PACING_FAST === "1"; // leak test: micro events every ~1.5 s
 const ticks = (ms: number) => Math.round(ms / TICK_MS);
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
@@ -198,7 +199,7 @@ export class Pacing {
 
   private p(pl: Player): PP {
     let s = this.pp.get(pl.id);
-    if (!s) { s = { lastHp: pl.hp, lastDmgTick: -9999, lastShockTick: -9999, lastMicro: -9999, nextMicro: this.room.tick + ticks(FAST ? 1500 : rnd(40_000, 90_000)), micro: 0, lastPos: [pl.x, pl.z], foot: null, glimpses: 0, nextHit: 0, lastTickFx: -1e9, wait: new Map() }; this.pp.set(pl.id, s); }
+    if (!s) { s = { lastHp: pl.hp, lastDmgTick: -9999, lastShockTick: -9999, lastMicro: -9999, nextMicro: this.room.tick + ticks(FAST ? 1500 : this.rising(pl) ? rnd(20_000, 35_000) : rnd(40_000, 90_000)), micro: 0, lastPos: [pl.x, pl.z], foot: null, glimpses: 0, nextHit: 0, lastTickFx: -1e9, wait: new Map() }; this.pp.set(pl.id, s); }
     return s;
   }
 
@@ -372,6 +373,30 @@ export class Pacing {
     }
   }
 
+  /** The first floors build: a cue every half minute or so, each a step nearer than the last. Off and quiet floors keep the slow mine. */
+  private rising(pl: Player): boolean { return !FAST && this.room.floor <= PACING.risingFloors && pl.scarePref !== 2 && !this.room.director?.quiet; }
+
+  /** One rung: far knock, a chain, steps that stop with you, a knock at your shoulder, someone down the tunnel (once), breath behind. */
+  private climb(pl: Player, s: PP, t: number): void {
+    const room = this.room, soft = pl.scarePref === 1;
+    // never over a real fight
+    if (room.enemies.enemies.some((e) => e.scope === "shared" && !e.removed && e.hp > 0 && Math.hypot(e.x - pl.x, e.z - pl.z) < 12)) return;
+    let rung = s.micro % RUNGS;
+    if (rung === 4 && s.micro >= RUNGS) rung = 3; // the sighting happens once a floor
+    if (rung === 4 && !this.ready(pl, "glimpse")) return; // waits its turn behind the big scares
+    const a = Math.random() * Math.PI * 2, far = (r: number): Vec3 => [round2(Math.cos(a) * r), 1, round2(Math.sin(a) * r)];
+    const behind = (r: number): Vec3 => [round2(Math.sin(pl.yaw) * r), 0.3, round2(Math.cos(pl.yaw) * r)];
+    const flicker = (v: number) => room.fx(pl, "shock_tick", [round2(pl.x), 1, round2(pl.z)], v, "flicker");
+    if (rung === 0) room.split.audio(pl, "knock", far(14), 0.7, 900);
+    else if (rung === 1) room.split.audio(pl, "chain", far(9), 0.7, 2200);
+    else if (rung === 2) s.foot = { until: t + ticks(9000) };
+    else if (rung === 3) { room.split.audio(pl, "knock", far(soft ? 8 : 3), 1, 900); flicker(0.4); }
+    else if (rung === 4) { this.take(pl, "glimpse"); room.fx(pl, "first_scare", [round2(pl.x), 1, round2(pl.z)], 1); }
+    else { room.split.audio(pl, "breath", behind(soft ? 6 : 1), 0.8, 1600); if (!soft) flicker(0.3); }
+    s.micro++; s.lastMicro = t; this.lastCue = t;
+    s.nextMicro = t + ticks(rnd(PACING.microGapMs, PACING.risingGapMaxMs));
+  }
+
   /** Harmless clear-band micro events (no lucidity cost): stopping footsteps, a knock, a lamp flicker. */
   private microTick(alive: Player[], t: number): void {
     const room = this.room;
@@ -387,6 +412,7 @@ export class Pacing {
       }
       if (t < s.nextMicro || pl.lucidity < 70 || pl.inWard || room.lucidity.isPinned(pl)) continue;
       if (t - s.lastMicro < ticks(FAST ? 1000 : PACING.microGapMs) || t - s.lastDmgTick < ticks(PACING.postDamageQuietMs)) continue;
+      if (this.rising(pl)) { this.climb(pl, s, t); continue; }
       s.nextMicro = t + ticks(FAST ? 1500 : Math.min(PACING.microMaxGapMs, rnd(0.6, 1.4) * microMeanMs(room.floor) * (this.room.director.beat?.microMult ?? 1)));
       s.lastMicro = t; this.lastCue = t;
       const k = s.micro++ % 3;
