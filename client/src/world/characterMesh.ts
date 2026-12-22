@@ -231,7 +231,13 @@ export class Avatar {
       const pos = geo.attributes.position!, col = new Float32Array(pos.count * 3);
       for (let i = 0; i < pos.count; i++) { const k = Math.max(0, 1 - Math.abs(pos.getZ(i)) / 6.5); col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = k; }
       geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-      this.beamMat = new THREE.MeshBasicMaterial({ color: this.lampBase, vertexColors: true, transparent: true, opacity: 0.02, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      this.beamMat = new THREE.MeshBasicMaterial({ color: this.lampBase, vertexColors: true, transparent: true, opacity: 0.035, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      // fade where the cone is seen edge-on, so a friend's beam is a soft haze and not a flat band with ruled edges
+      this.beamMat.onBeforeCompile = (sh) => {
+        sh.vertexShader = "varying float vEdge;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n  vEdge = abs(dot(normalize(normalMatrix * normal), normalize(-mvPosition.xyz)));");
+        sh.fragmentShader = "varying float vEdge;\n" + sh.fragmentShader.replace("#include <opaque_fragment>", "#include <opaque_fragment>\n  gl_FragColor.a *= vEdge * vEdge;");
+      };
+      this.beamMat.customProgramCacheKey = () => "softbeam";
       this.beam = new THREE.Mesh(geo, this.beamMat); this.beam.position.set(lampPos[0], lampPos[1], lampPos[2] - 0.05);
       this.beam.rotation.x = 0; this.beam.renderOrder = 5; this.beam.frustumCulled = false;
       this.head.add(this.beam);
@@ -319,7 +325,7 @@ export class Avatar {
     let k = on ? 1 : 0.08;
     if (dist > 0.2 && Math.sin(this.t * 31) * Math.sin(this.t * 7.3) > 0.55) k *= 0.2;
     this.lampMat.color.copy(this.lampBase).lerp(DISTORT_TINT, Math.min(1, dist * 1.3)).multiplyScalar(0.3 + 0.7 * k);
-    if (this.beam) { this.beam.visible = on; this.beamMat.opacity = 0.02 * (k > 0.5 ? 1 : 0.2); this.beamMat.color.copy(this.lampBase).lerp(DISTORT_TINT, Math.min(1, dist * 1.3)); }
+    if (this.beam) { this.beam.visible = on; this.beamMat.opacity = 0.035 * (k > 0.5 ? 1 : 0.2); this.beamMat.color.copy(this.lampBase).lerp(DISTORT_TINT, Math.min(1, dist * 1.3)); }
     // headlamp points where the head looks; beam is a child of head so it follows pitch
   }
 
