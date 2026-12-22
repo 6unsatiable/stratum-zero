@@ -4,6 +4,7 @@
  */
 import * as THREE from "three";
 import { chamferBox } from "./propKit";
+import { TextureSet, type TexKind } from "./textures";
 
 export interface EventSite { kind: string; x: number; z: number; done: boolean }
 
@@ -13,12 +14,13 @@ export class EventRoomVisual {
   readonly group = new THREE.Group();
   private mats: THREE.Material[] = [];
   private geos: THREE.BufferGeometry[] = [];
+  private tex = new TextureSet(7);
   private lit: THREE.Object3D[] = [];
   private halo!: THREE.MeshBasicMaterial;
   private t = 0;
 
   constructor(readonly site: EventSite) {
-    const wood = this.lam(0x5a3d24), iron = this.lam(0x3a3d42), rust = this.lam(0x6b3a22), brass = this.lam(0xa8842f), ore = this.lam(0x8a7a55);
+    const wood = this.lam(0xd8bc98, "timber"), iron = this.lam(0x8a8e96, "rust"), rust = this.lam(0xb08a78, "rust"), brass = this.lam(0xffe6a8, "copper"), ore = this.lam(0xc0b090, "coal");
     const g = this.group;
     g.position.set(site.x, 0, site.z);
     g.rotation.y = ((site.x * 7 + site.z * 13) % 8) * (Math.PI / 4);
@@ -57,7 +59,7 @@ export class EventRoomVisual {
     this.apply(site.done);
   }
 
-  private lam(color: number) { const m = new THREE.MeshLambertMaterial({ color, flatShading: true, emissive: color, emissiveIntensity: 0.16 }); this.mats.push(m); return m; }
+  private lam(color: number, kind: TexKind) { const map = this.tex.get(kind), m = new THREE.MeshLambertMaterial({ color, map, flatShading: true, emissive: color, emissiveMap: map, emissiveIntensity: 0.1 }); this.mats.push(m); return m; }
   private glow(color: number, o: THREE.MeshBasicMaterialParameters = {}) { const m = new THREE.MeshBasicMaterial({ color, ...o }); this.mats.push(m); return m; }
 
   /** Once the choice is made the lantern is out, so a searched room reads as searched. */
@@ -65,7 +67,7 @@ export class EventRoomVisual {
 
   update(dt: number) { this.t += dt; if (!this.site.done) this.halo.opacity = 0.2 + Math.sin(this.t * 7.3) * 0.02 + Math.sin(this.t * 2.1) * 0.03; }
 
-  dispose() { this.group.removeFromParent(); for (const m of this.mats) m.dispose(); for (const g of this.geos) g.dispose(); }
+  dispose() { this.group.removeFromParent(); for (const m of this.mats) m.dispose(); for (const g of this.geos) g.dispose(); this.tex.dispose(); }
 }
 
 /** A flat pool of light: bright in the middle, gone at the rim. */

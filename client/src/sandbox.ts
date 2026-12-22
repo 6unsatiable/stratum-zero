@@ -18,6 +18,9 @@ import { Avatar, MirrorRig, ViewModel } from "./world/characterMesh";
 import { EntityRenderer, type EntityView } from "./world/entityVisuals";
 import { FeatureVisuals } from "./world/featureVisuals";
 import { FloorStory } from "./world/floorStoryVisuals";
+import { buildMusterRoom } from "./world/musterBoard";
+import { RigVisuals } from "./world/rigVisuals";
+import { EventRoomVisual } from "./world/eventRoomVisual";
 
 const q = new URLSearchParams(location.search);
 const canvas = document.getElementById("game") as HTMLCanvasElement;
@@ -73,6 +76,11 @@ function load(f: number) {
   audio.setBiome(b);
   fm = buildFloorMesh(level, b);
   scene.add(fm.group);
+  const hall = buildMusterRoom(level, [1, 2, 3]);
+  if (hall) fm.group.add(hall);
+  fm.group.add(new RigVisuals(level, false).group);
+  const ev = q.get("event"); // ?event=radio_room&ex=&ez= stands an event-room set piece there
+  if (ev) scene.add(new EventRoomVisual({ kind: ev as "radio_room", x: Number(q.get("ex")), z: Number(q.get("ez")), done: false }).group);
   fm.group.add(new FeatureVisuals(level, b).group, new FloorStory(planFloorStory(level, b)).group);
   mirrors.setPlanes(fm.mirrors);
   floorNo = f;
