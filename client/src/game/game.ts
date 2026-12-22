@@ -72,7 +72,7 @@ import { DeathBeat, BEAT_S, LAMP_OUT_AT, STING_AT, beatMode, lungeAmount } from 
 import { THEMES, type ChalkKind } from "@stratum/shared";
 import { Objective } from "../ui/objective";
 import { ProximityVoice } from "../audio/voice";
-import { VoiceEcho } from "../audio/voiceEcho";
+import type { EchoListener, VoiceEcho } from "../audio/voiceEcho";
 
 import { DEFAULT_CHARACTER, meta, rankTitle, sanitizeCharacter, type Settings } from "./meta";
 
@@ -1645,7 +1645,6 @@ export class Game {
     if (this.net.status === "reconnecting" && this.reconnectAt && performance.now() - this.reconnectAt > 1200 && !this.shell.reconnect.visible) { this.shell.reconnect.show(); this.input.exitPointerLock(); this.updateBlocking(); }
     if (state === "dead" && !this.deathCard && !this.beat.active && !this.runEnd.visible && self) this.startDeathBeat();
     if (this.voice?.active) this.voice.pollLevel(performance.now(), (level) => { if (state === "alive") this.net.send({ t: "voice_level", level }); });
-    this.borrowVoices(state === "alive" && !!self, px, pz);
     if (this.voice?.active && self) this.voice.update({ x: px, z: pz, yaw: this.yaw, lucidity: self.lucidity }, this.interpP.sample().map((p) => ({ id: p.id, x: p.pos[0], z: p.pos[2] })));
     this.shell.frame(dt, { self, state, rtt: this.net.rtt, status: this.net.status, stale: this.roomPause ? 0 : this.tracker.snapAge(), tracker: this.tracker, floor: this.floor, spectatorName: this.spectateName, mode: this.mode });
   }
@@ -1795,24 +1794,34 @@ export class Game {
   private voiceStarting = false;
   private voiceDenied = false;
   /** Match voice to the Settings toggle and the room: start when on and in a room, stop otherwise. A refused mic is not asked again until the toggle is flipped. */
-  private voiceEcho = new VoiceEcho(() => this.audio.ctx);
-  /** "The mine borrows your voice": record consenting voices, and now and then give one back from the wrong place. */
-  private borrowVoices(alive: boolean, x: number, z: number) {
-    if (!this.voice?.active) return;
-    const now = performance.now();
-    this.voiceEcho.sync(this.voice.echoSources());
-    this.voiceEcho.listen(now);
-    if (!alive || this.floor < 2 || this.roomPause) return;
+  private voiceEcho: VoiceEcho | null = null;
+  private voiceEchoLoading = false;
+  /** "The mine borrows your voice": loaded the first time voice chat runs, then kept beside it. */
+  private startVoiceEcho() {
+    if (this.voiceEcho || this.voiceEchoLoading) return;
+    this.voiceEchoLoading = true;
+    void import("../audio/voiceEcho").then(({ VoiceEcho }) => {
+      this.voiceEchoLoading = false;
+      const v = this.voice; if (!v?.active) return;
+      const echo = this.voiceEcho = new VoiceEcho(() => this.audio.ctx);
+      v.onEchoChange = echo.start(() => v.echoSources(), () => this.echoListener(),
+        (from) => setTimeout(() => this.hud.notice(from === this.selfId ? "That was your voice." : `That sounded like ${this.lobbyPlayers.find((p) => p.id === from)?.name ?? "one of you"}.`, "info"), 2500));
+    }).catch(() => { this.voiceEchoLoading = false; });
+  }
+  /** Where a borrowed voice may play right now: alive, below floor 1, not paused. */
+  private echoListener(): EchoListener | null {
+    const self = this.snap?.self;
+    if (this.mode !== "run" || !self || self.state !== "alive" || this.floor < 2 || this.roomPause) return null;
     const where = (id: string) => { const p = this.interpP.sample().find((q) => q.id === id); return p && { x: p.pos[0], z: p.pos[2] }; };
-    const from = this.voiceEcho.haunt(now, prefs.data.scare, { x, z, yaw: this.yaw }, where);
-    if (from) setTimeout(() => this.hud.notice(from === this.selfId ? "That was your voice." : `That sounded like ${this.lobbyPlayers.find((p) => p.id === from)?.name ?? "one of you"}.`, "info"), 2500);
+    return { me: { x: self.pos[0], z: self.pos[2], yaw: this.yaw }, scare: prefs.data.scare, where };
   }
   private syncVoice() {
     const v = this.voice; if (!v) return;
     v.setShareEcho(prefs.data.voiceEcho);
     if (!prefs.data.voiceChat) this.voiceDenied = false;
     const want = prefs.data.voiceChat && !!this.selfId;
-    if (!want) { if (v.active) v.stop(); this.voiceEcho.clear(); this.voicePanel?.remove(); this.voicePanel = null; return; }
+    if (!want) { if (v.active) v.stop(); v.onEchoChange = () => {}; this.voiceEcho?.stop(); this.voiceEcho = null; this.voicePanel?.remove(); this.voicePanel = null; return; }
+    if (v.active) this.startVoiceEcho();
     if (v.active || this.voiceStarting || this.voiceDenied) return;
     this.voiceStarting = true;
     void v.start(this.selfId, this.lobbyPlayers.map((p) => p.id)).then((ok) => {

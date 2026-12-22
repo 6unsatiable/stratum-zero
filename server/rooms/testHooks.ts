@@ -199,6 +199,12 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
       room.damagePlayer(p, 9999, e.x, e.z);
       return out(200, { state: p.state });
     }
+    case "smite": { // that player kills that enemy (e2e: kill rewards)
+      const p = player("player"), e = room.enemies.enemies.find((x) => x.id === q("enemy"));
+      if (!p || !e) return out(404, { error: "no player or enemy" });
+      e.lastHitBy = p.id; e.hp = 0;
+      return out(200, { ok: true });
+    }
     case "spawnshared": {
       const o = [...room.players.values()][0];
       const arch = q("arch");
