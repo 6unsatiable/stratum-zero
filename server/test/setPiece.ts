@@ -1,6 +1,6 @@
 /** Depth C6: floors 5 and 10 add a named boss; each weapon class lands its finisher once. */
 import assert from "node:assert/strict";
-import { ARENAS, DEFAULT_CHARACTER, bfs, generateLevel } from "@stratum/shared";
+import { ARENAS, DEFAULT_CHARACTER, RIG, arenaRigs, bfs, generateLevel } from "@stratum/shared";
 import { GameRoom } from "../rooms/GameRoom";
 
 const ws = { readyState: 1, OPEN: 1, send: () => {} };
@@ -40,5 +40,29 @@ room.setPiece.hit("pickaxe", boss, p.x, p.z);
 assert.equal(boss.hp, after, "one finisher per weapon class");
 room.testJumpToFloor(10);
 assert.ok(room.level.rooms.some((r) => r.kind === "arena"), "floor 10 has its arena");
+// winch traps
+for (let seed = 1; seed <= 60; seed++) for (const f of [5, 10]) {
+  const rigs = arenaRigs(generateLevel(seed * 7919, f));
+  assert.equal(rigs.length, 2, `seed ${seed} floor ${f}: two winches`);
+  for (const r of rigs) assert.ok(Math.hypot(r.x - r.wx, r.z - r.wz) > RIG.radius + RIG.plateM, "the winch plate is clear of its own drop");
+}
+room.testJumpToFloor(5);
+const big = room.enemies.enemies.find((e) => e.boss)!;
+room.enemies.enemies.splice(0, room.enemies.enemies.length, big);
+const rig = arenaRigs(room.level)[0]!;
+const tick = (ms: number) => { for (let t = 0; t < ms; t += 50) room.setPiece.update(0.05); };
+p.x = rig.wx; p.z = rig.wz; big.x = rig.x; big.z = rig.z;
+const full = big.hp;
+tick(RIG.holdMs + 100);
+assert.equal(big.hp, full, "a warning comes before the load");
+tick(RIG.fallMs + 100);
+assert.ok(big.hp <= full - full * RIG.bossFrac + 1, "the load hurts the boss");
+const once = big.hp;
+tick(RIG.fallMs + 2000);
+assert.equal(big.hp, once, "it has to reload");
+p.x = rig.x; p.z = rig.z; const mine = p.hp;
+big.hp = big.maxHp * 0.4; tick(50); // second wind: winches freed
+p.x = rig.wx; p.z = rig.wz; tick(RIG.holdMs + 100); p.x = rig.x; p.z = rig.z; tick(RIG.fallMs);
+assert.ok(p.hp < mine, "a miner under it is hurt too");
 console.log("setPiece: ok");
 process.exit(0);

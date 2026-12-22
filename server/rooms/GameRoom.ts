@@ -1218,6 +1218,7 @@ export class GameRoom {
       this.director.update();
       tickMutators(this, TICK_S);
       this.enemies.update(this, TICK_S);
+      this.setPiece.update(TICK_S);
       this.occupant.update(TICK_S);
       this.midrun.update(TICK_S);
       sampleEvolution(this, TICK_S);

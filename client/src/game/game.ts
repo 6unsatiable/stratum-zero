@@ -11,7 +11,7 @@ import { PointerLock } from "../engine/pointerLock";
 import * as THREE from "three";
 import "../fx/hands";
 import { isDreadCue, playDreadCue } from "../audio/dread";
-import { SURVEY_LOG, setPieceForFloor } from "@stratum/shared";
+import { SURVEY_LOG, setPieceForFloor, type SetPiece } from "@stratum/shared";
 import {
   planFloorStory, TWO_ROOMS_COPY, greedFor, ACHIEVEMENTS as SERVER_ACHS, CELL_SIZE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, computeFloorProps, openViewYaw, stackMax, bestiaryDef, bfs, biomeForFloor, computeDens, cellWorld, generateLevel, midrunCells, hasLineOfSight, isWalkable, nextOpeningBeat, pushMultiplier, themeFor, worldToCell,
   type OpeningBeatId, type RunRewards, type ScarePref,
@@ -72,6 +72,7 @@ import { DeathBeat, BEAT_S, LAMP_OUT_AT, STING_AT, beatMode, lungeAmount } from 
 import { THEMES, type ChalkKind } from "@stratum/shared";
 import { Objective } from "../ui/objective";
 import { ProximityVoice } from "../audio/voice";
+import type { RigVisuals } from "../world/rigVisuals";
 import type { EchoListener, VoiceEcho } from "../audio/voiceEcho";
 
 import { DEFAULT_CHARACTER, meta, rankTitle, sanitizeCharacter, type Settings } from "./meta";
@@ -878,7 +879,7 @@ export class Game {
     else if (m.floor > prevFloor) track("floor_reached", { floor: m.floor, party: this.lobbyPlayers.length || 1 });
     this.hud.setQuotaTarget(m.quotaTarget ?? 0);
     if (!first) { this.shell.tutorial.stop(); void this.shell.screens.blip({ title: `FLOOR ${m.floor}`, sub: biomeName(m.biome) }, 900); }
-    this.story?.dispose(); this.story = null; this.fm?.dispose(); this.fm = null;
+    this.story?.dispose(); this.story = null; this.dropRigs(); this.fm?.dispose(); this.fm = null;
     this.entities.sync([], [], 0); this.entities.resetFloor(); // frees pose canvases, mark textures, death ghosts; clears the previous floor's den props
     juice.reset(); this.hud.setTarget(null); this.hud.setBoss(null); this.bossId = ""; this.tradeOpen = false; this.trade.hide();
     this.interpP.clear(); this.interpE.clear(); this.downSince.clear(); this.reviveSince = null;
@@ -914,6 +915,7 @@ export class Game {
     this.yaw = this.openingYaw(level, biome, m.spawn[0], m.spawn[2]); this.pitch = 0; this.acc = 0; this.auto = null; this.faceOpen = true;
     this.camera.position.set(m.spawn[0], EYE_HEIGHT, m.spawn[2]);
     const piece = setPieceForFloor(m.floor);
+    this.loadRigs(level, piece);
     this.hud.floorCard(m.floor, biome, piece ? piece.tagline : m.mode === "daily" ? `DAILY ${m.dailyId}` : m.mode === "endless" ? "ENDLESS" : m.final ? "THE BOTTOM" : "", piece?.name); // the objective line already says what to do
     if (!first) this.hud.dropFloorNotices();
     this.hud.evolution(m.evo?.tier ?? m.tier ?? 0); // one-line flavour per tier change (carries no spawn info)
@@ -1201,6 +1203,7 @@ export class Game {
   private onFx(m: Extract<ServerMsg, { t: "fx" }>) {
     if (this.mode !== "run") return;
     if (this.feat.onFx(m)) return;
+    if (m.kind.startsWith("rig_")) { this.rigs?.onFx(m.kind, m.value ?? 0); if (m.kind === "rig_drop" && m.pos) this.audio.playAt(m.pos, "thud"); return; }
     const pos = m.pos; const d = this.dist2Self(pos);
     this.tracker.onFx(m, this.pred ? [this.pred.x, this.pred.z] : null);
     this.shell.captionFx(m, this.pred ? [this.pred.x, this.pred.z] : null);
@@ -1794,6 +1797,19 @@ export class Game {
   private voiceStarting = false;
   private voiceDenied = false;
   /** Match voice to the Settings toggle and the room: start when on and in a room, stop otherwise. A refused mic is not asked again until the toggle is flipped. */
+  private rigs: RigVisuals | null = null;
+  private dropRigs() { this.rigs?.dispose(); this.rigs = null; }
+  /** Boss-arena winches and hanging loads: their art is only fetched on a floor that has them. */
+  private loadRigs(level: Level, piece: SetPiece | null) {
+    this.dropRigs();
+    if (!piece) return;
+    void import("../world/rigVisuals").then(({ RigVisuals }) => {
+      if (this.level !== level || !this.fm) return;
+      this.dropRigs();
+      this.rigs = new RigVisuals(level, piece.id === "deep_foreman");
+      this.fm.group.add(this.rigs.group);
+    });
+  }
   private voiceEcho: VoiceEcho | null = null;
   private voiceEchoLoading = false;
   /** "The mine borrows your voice": loaded the first time voice chat runs, then kept beside it. */
@@ -2202,7 +2218,7 @@ export class Game {
     const seed = this.floorSeed;
     for (let i = 0; i < n; i++) {
       const f = floors ? floors[i % floors.length]! : this.floor;
-      this.story?.dispose(); this.story = null; this.fm?.dispose(); this.fm = null;
+      this.story?.dispose(); this.story = null; this.dropRigs(); this.fm?.dispose(); this.fm = null;
       const lv = generateLevel(seed, f);
       const biome = biomeForFloor(f);
       this.renderer.applyBiome(this.scene, biome);
