@@ -37,7 +37,12 @@ export function ensureOpeningBeatCss(doc: Document = document): void {
   cssInjected = true;
 }
 
-export function openingBeatElement(beat: OpeningBeatDef): HTMLElement {
+const TOUCH_SUBS: Partial<Record<OpeningBeatDef["id"], string>> = {
+  premise_sound: "Tap the crouch button to stay quiet. Every swing and sprint carries down the hall.",
+  premise_truth: "Hold the eye button to test a shape. Steady hands spot what does not belong.",
+};
+
+export function openingBeatElement(beat: OpeningBeatDef, touch = false): HTMLElement {
   ensureOpeningBeatCss();
   const root = document.createElement("div");
   root.className = "sz-opening-beat";
@@ -48,7 +53,7 @@ export function openingBeatElement(beat: OpeningBeatDef): HTMLElement {
   head.textContent = beat.headline;
   const sub = document.createElement("div");
   sub.className = "sz-ob-sub";
-  sub.textContent = beat.sub;
+  sub.textContent = (touch && TOUCH_SUBS[beat.id]) || beat.sub;
   root.append(head, sub);
   return root;
 }

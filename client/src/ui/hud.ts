@@ -22,8 +22,10 @@ const HUD_CSS = `
 .hud .tgt.apex .tn{border-bottom:4px double #e8e0c8;color:#fff}
 .hud .tgt .tb{height:5px;margin-top:3px;background:#1a1612;border:1px solid #000;box-shadow:0 0 0 1px #3a362c}
 .hud .tgt .tb i{display:block;height:100%;background:#b3392b;width:100%}
-.hud .tgt.unknown .tb{display:none}
-.hud .tgt.unknown .tn{color:#b8b09c;font-style:italic;border-bottom-color:transparent}
+.hud .vitals,.hud .pack,.hud .collapse,.hud .floorinfo{transition:opacity .35s linear}
+.hud .vitals.calm,.hud .pack.calm:not(.open),.hud .collapse.calm,.hud .floorinfo.calm{opacity:0}
+.hud .pack.calm:not(.open){pointer-events:none}
+.hud.mobile .pack.calm:not(.open){opacity:.3;pointer-events:auto}
 .hud .tgt.elite .tb i{background:#c9892b}.hud .tgt.apex .tb i{background:#d8cfb4}
 .hud.mobile .toasts .toast:nth-last-child(n+3){display:none}
 .hud.mobile .subs .sub:nth-last-child(n+3){display:none}
@@ -131,6 +133,8 @@ export class Hud {
   private toastQueue: Array<{ text: string; kind: "info" | "warn" | "good"; at: number }> = [];
   private activeToast: { el: HTMLElement; text: string; left: number; fading: boolean; crit: boolean } | null = null;
   private scareWindow = false;
+  private hold = false;
+  private vitT = 0; private packT = 0; private seenHp = -1; private seenLuc = 100; private seenPack = "";
   private nameT = 0; private lastSel = -1; private dtLast = 0.016;
 
   constructor() {
@@ -199,6 +203,8 @@ export class Hud {
       this.activeToast = null;
     }
   }
+  /** Something else is talking (floor opening, a tip): info toasts wait their turn, warnings still surface. */
+  setHold(on: boolean) { this.hold = on; }
   /** 1-slot toast queue: deduplicates, caps at 6, drops stale (>12 s) entries, pauses during scare windows. */
   notice(text: string, kind: "info" | "warn" | "good" = "info", now = performance.now()) {
     if (this.activeToast?.text === text && !this.activeToast.fading) return;
@@ -225,7 +231,7 @@ export class Hud {
   private pumpToast(now: number) {
     while (this.toastQueue.length && now - this.toastQueue[0]!.at > 12_000) this.toastQueue.shift();
     // during a scare window only critical (warn) alerts may surface; the rest wait in the queue
-    const qi = this.scareWindow ? this.toastQueue.findIndex((q) => q.kind === "warn") : (this.toastQueue.length ? 0 : -1);
+    const qi = this.scareWindow || this.hold ? this.toastQueue.findIndex((q) => q.kind === "warn") : (this.toastQueue.length ? 0 : -1);
     if (qi < 0) return;
     const next = this.toastQueue.splice(qi, 1)[0]!;
     const d = h("div", { class: `toast ${next.kind}` }, next.text);
@@ -242,13 +248,12 @@ export class Hud {
   get currentToastText() { return this.activeToast?.text ?? null; }
   /** Reticle target bar (null hides it). Change-detected; call every frame with the aimed shared enemy, or null. */
   setTarget(t: TargetView | null) {
-    this.setClass("tg", this.tgt, "hidden", !t);
-    if (!t) return;
-    const unk = !!t.unknown;
-    const el = unk ? 0 : (t.elite === 2 ? 2 : t.elite === 1 ? 1 : 0);
-    this.setClass("tgu", this.tgt, "unknown", unk);
+    const show = !!t && !t.unknown; // a creature you have not fought yet gets no label at all
+    this.setClass("tg", this.tgt, "hidden", !show);
+    if (!show) return;
+    const el = t.elite === 2 ? 2 : t.elite === 1 ? 1 : 0;
     this.setClass("tg1", this.tgt, "elite", el === 1); this.setClass("tg2", this.tgt, "apex", el === 2);
-    this.setText("tgn", this.tgtName, unk ? "something" : el === 2 ? `${t.name} - apex` : el === 1 ? `${t.name} - elite` : t.name);
+    this.setText("tgn", this.tgtName, el === 2 ? `${t.name} - apex` : el === 1 ? `${t.name} - elite` : t.name);
     this.setStyle("tgf", this.tgtFill, "width", `${Math.round(Math.max(0, Math.min(1, Number.isFinite(t.frac) ? t.frac : 0)) * 100)}%`);
   }
   /** `floor_init.evo`: one-line flavour on a tier change (once per tier, none for tier 0). Returns true if a notice was shown. */
@@ -264,6 +269,7 @@ export class Hud {
   floorCard(floor: number, biome: string, hint: string, name?: string) {
     clear(this.card);
     this.card.append(h("div", { class: "fc1" }, `FLOOR ${floor}`), h("div", { class: "fc2" }, name ?? biomeName(biome)), h("div", { class: "fc3" }, hint));
+    this.seenHp = -1; this.seenPack = ""; this.vitT = this.packT = 0; // a new floor starts with a clear screen
     this.card.classList.remove("show"); void this.card.offsetWidth; this.card.classList.add("show");
   }
   realityResult(outcome: "real" | "dissolved" | "spread") {
@@ -321,6 +327,7 @@ export class Hud {
     }
     this.updateHotbar(s);
     this.updatePack(s);
+    this.fadeQuietPanels(dt, s);
 
     // top
     this.setStyle("fn", this.el, "--floor", `"${Math.max(0, Math.round(s.floor))}"`); // objective line's F<n> tag
@@ -328,6 +335,8 @@ export class Hud {
     this.curFloor = s.floor;
     this.curSquad = Math.max(1, (s.roster?.length ?? 0) + 1);
     const cf = Math.max(0, Math.min(1, s.collapse));
+    this.setClass("cq", this.collapseEl, "calm", cf > 0.75);
+    this.setClass("fq", this.floorEl, "calm", true); // the floor card and the objective's F tag already say where you are
     this.setStyle("cf", this.collapseFill, "width", `${cf * 100}%`);
     this.setClass("cf", this.collapseEl, "warn", cf < 0.25 && cf > 0);
     this.setClass("cf", this.collapseEl, "dead", cf <= 0);
@@ -376,6 +385,18 @@ export class Hud {
 
     this.updateTags(s);
     this.updateMarkers(s);
+  }
+
+  /** Vitals and pack stay out of the way until they change or matter. */
+  private fadeQuietPanels(dt: number, s: HudState) {
+    const packSig = `${s.pack.map((p) => `${p.itemId}:${p.count}`).join(",")}|${Math.round(s.carried)}|${Math.round(s.banked)}`;
+    if (this.seenHp < 0) { this.seenHp = s.hp; this.seenLuc = s.lucidity; this.seenPack = packSig; }
+    this.vitT = Math.max(0, this.vitT - dt); this.packT = Math.max(0, this.packT - dt);
+    if (Math.abs(s.hp - this.seenHp) >= 1 || Math.abs(s.lucidity - this.seenLuc) >= 5) { this.vitT = 4; this.seenHp = s.hp; this.seenLuc = s.lucidity; }
+    if (packSig !== this.seenPack) { this.packT = 4; this.seenPack = packSig; }
+    const matters = s.state !== "alive" || s.hp < s.maxHp * 0.5 || s.lucidity < 60 || s.stamina < 40;
+    this.setClass("vq", this.vitals, "calm", !matters && this.vitT <= 0);
+    this.setClass("pq", this.packEl, "calm", s.pack.length < s.packCap && this.packT <= 0);
   }
 
   private drawEye(luc: number) {

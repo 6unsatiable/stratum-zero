@@ -16,6 +16,9 @@ export class Hints {
   private fading = false;
   /** true while the tutorial, loading screen, or scare-window owns the screen */
   suppressed = false;
+  /** true = someone else is talking: finish the tip on screen, start no new one */
+  hold = false;
+  get busy() { return this.showing; }
   shown: string[] = [];
 
   /** Queue a hint if it has never been shown. Returns true if it was accepted. */
@@ -41,7 +44,7 @@ export class Hints {
       return;
     }
     while (this.queue.length && now - this.queue[0]!.at > 15_000) this.queue.shift();
-    if (this.cool > 0 || !this.queue.length) return;
+    if (this.hold || this.cool > 0 || !this.queue.length) return;
     const n = this.queue.shift()!;
     prefs.markHint(n.id); this.shown.push(n.id);
     this.text.textContent = n.text; this.el.classList.remove("hidden");

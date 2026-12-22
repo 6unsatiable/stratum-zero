@@ -11,7 +11,7 @@ import "../fx/hands";
 import { isDreadCue, playDreadCue } from "../audio/dread";
 import { SURVEY_LOG, setPieceForFloor } from "@stratum/shared";
 import {
-  planFloorStory, TWO_ROOMS_COPY, greedFor, ACHIEVEMENTS as SERVER_ACHS, CELL_SIZE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, stackMax, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, nextOpeningBeat, pushMultiplier, themeFor, worldToCell,
+  planFloorStory, TWO_ROOMS_COPY, greedFor, ACHIEVEMENTS as SERVER_ACHS, CELL_SIZE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, computeFloorProps, openViewYaw, stackMax, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, nextOpeningBeat, pushMultiplier, themeFor, worldToCell,
   type OpeningBeatId, type RunRewards, type ScarePref,
   type Biome, type CharacterConfig, type ClientMsg, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunPhase,
   type ServerMsg, type Vec3,
@@ -230,6 +230,7 @@ export class Game {
   private hasElevator = false; private needsBreaker = false; private floorT = 0;
   private objective = new Objective();
   private yaw = 0; private pitch = 0;
+  private faceOpen = false;
   private acc = 0;
   private barricades = new Set<number>();
   /** guide arrow inputs: lock colours held or already used this floor, fuse spots seen empty */
@@ -277,7 +278,7 @@ export class Game {
   constructor(canvas: HTMLCanvasElement, root: HTMLElement) {
     this.canvas = canvas; this.root = root;
     soul.configure(() => this.soulBase(), () => this.soulQuiet());
-    soul.setSink((x) => this.shell.voice.show(x, prefs.data.scare));
+    soul.setSink((x) => { if (!this.quiet && !this.talking) this.shell.voice.show(x, prefs.data.scare); });
     this.audio.occluder = (x, z) => this.wallsTo(x, z);
     soul.on((ev, ctx) => this.soulAudio(ev, ctx.lucidity));
     document.body.classList.toggle("mobile", isMobileDevice);
@@ -750,11 +751,11 @@ export class Game {
       case "lore_page": {
         const page = SURVEY_LOG.find((s) => s.id === m.id);
         if (page) addSurveyPage(page.id);
-        if (page && this.mode === "run") { this.hud.notice(`Survey log, ${page.title}: ${page.text}`, "info"); rankToast({ title: "SURVEY PAGE", sub: page.title, kind: "contract" }); }
+        if (page && this.mode === "run") { this.hud.notice(`Survey log, ${page.title}: ${page.text}`, "info"); }
         break;
       }
       case "contract_done":
-        if (this.mode === "run") { this.audio.playFx("banked"); this.hud.notice(`Order complete: ${m.name} (+${money(m.reward)})`, "good"); rankToast({ title: "ORDER COMPLETE", sub: m.name, kind: "contract" }); }
+        if (this.mode === "run") { this.audio.playFx("banked"); this.hud.notice(`Order complete: ${m.name} (+${money(m.reward)})`, "good"); }
         break;
       case "paused": this.onPaused(m); break;
       case "pong_keepalive": break;
@@ -866,11 +867,11 @@ export class Game {
     if (!this.pred) this.pred = new Prediction(level, m.spawn[0], m.spawn[2]); else this.pred.setLevel(level, m.spawn[0], m.spawn[2]);
     this.pred.setBlocker((cx, cy) => this.barricades.has(cy * level.w + cx));
     this.prevSim = [m.spawn[0], m.spawn[2]]; this.lastRender = [m.spawn[0], m.spawn[2]];
-    this.yaw = this.openingYaw(level, m.spawn[0], m.spawn[2]); this.pitch = 0; this.acc = 0; this.auto = null;
+    this.yaw = this.openingYaw(level, biome, m.spawn[0], m.spawn[2]); this.pitch = 0; this.acc = 0; this.auto = null; this.faceOpen = true;
     this.camera.position.set(m.spawn[0], EYE_HEIGHT, m.spawn[2]);
     const piece = setPieceForFloor(m.floor);
-    this.hud.floorCard(m.floor, biome, piece ? piece.tagline : (m.mode === "daily" ? `DAILY ${m.dailyId} - ` : m.mode === "endless" ? "ENDLESS - " : m.final ? "THE BOTTOM - " : "") + (m.breaker ? (m.hasElevator ? "Restore the elevator breaker" : "Restore the breaker to unlock the lift") : m.hasElevator ? "Find the Freight Elevator" : "Find the Descent Lift"), piece?.name);
-    if (!first) { this.hud.dropFloorNotices(); this.hud.notice(`Floor ${m.floor}`, "info"); }
+    this.hud.floorCard(m.floor, biome, piece ? piece.tagline : m.mode === "daily" ? `DAILY ${m.dailyId}` : m.mode === "endless" ? "ENDLESS" : m.final ? "THE BOTTOM" : "", piece?.name); // the objective line already says what to do
+    if (!first) this.hud.dropFloorNotices();
     this.hud.evolution(m.evo?.tier ?? m.tier ?? 0); // one-line flavour per tier change (carries no spawn info)
     this.soulCollapse = 1; this.soulLamp = true; this.soulMates.clear(); if (first) soul.reset();
     this.audio.setDepth(m.floor); this.spaceCell = -1; this.occCache.clear(); // Sound+Depth: low-end pressure bed deepens with the floor; re-derive the room space
@@ -898,16 +899,15 @@ export class Game {
     } else { void sc.blip({ title: "DESCENDING", sub: `Floor ${floor}`, progress: false }, 900); begin(); }
   }
 
-  /** Face the longest open run of tunnel from the spawn so the first view is a corridor, not a wall. */
-  private openingYaw(level: Level, x: number, z: number): number {
-    const [cx, cy] = worldToCell(x, z);
-    let best = 0, bestRun = -1;
-    for (const [dx, dz] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
-      let run = 0;
-      while (run < 14 && isWalkable(level, cx + dx * (run + 1), cy + dz * (run + 1))) run++;
-      if (run > bestRun) { bestRun = run; best = Math.atan2(-dx, -dz); }
-    }
-    return best;
+  /** Face the longest open view from where you stand, so a floor never starts nose to a wall. */
+  private openingYaw(level: Level, biome: Biome, x: number, z: number): number {
+    const props = computeFloorProps(level, biome);
+    const doors = new Set((level.features?.doors ?? []).map((d) => d.cy * level.w + d.cx));
+    return openViewYaw(level, x, z, (px, pz) => {
+      const cell = Math.floor(pz / CELL_SIZE) * level.w + Math.floor(px / CELL_SIZE);
+      if (doors.has(cell)) return true;
+      return !!props.buckets.get(cell)?.some((c) => c.kind === "box" ? Math.abs(px - c.cx) < c.hx && Math.abs(pz - c.cz) < c.hz : Math.hypot(px - c.cx, pz - c.cz) < c.r);
+    });
   }
 
   /** Dev/test hook: mutate every incoming snapshot (e.g. to preview hudOverride lies and low lucidity). */
@@ -956,6 +956,10 @@ export class Game {
     const ox = this.pred.x, oz = this.pred.z;
     this.pred.reconcile(s.ackSeq, s.self.pos);
     this.prevSim[0] += this.pred.x - ox; this.prevSim[1] += this.pred.z - oz; // keep the visual interpolation continuous across corrections
+    if (this.faceOpen && this.level) { // floor_init names the middle of the lift; the first snapshot says which corner is yours
+      this.faceOpen = false;
+      this.yaw = this.openingYaw(this.level, this.biome, this.pred.x, this.pred.z);
+    }
     this.pred.setSpeedMult((/^(Applying|Stabilising)/.test(s.self.prompt ?? "") ? 0.35 : 1) * greedFor(s.self.carried ?? 0, this.floor).speedMult);
     this.tracker.onSnapshot(s, this.lastInput?.headlamp ?? true);
     this.shell.onSnapshot(s, { headlamp: this.lastInput?.headlamp ?? true, dt: STEP, roster: Math.max(0, this.lobbyPlayers.length - 1), exhausted: this.exhausted });
@@ -1834,12 +1838,18 @@ export class Game {
       noise: self?.noise, lamp: self?.lamp, rtt: this.net.rtt, fps: this.fps, showStats: meta.data.settings.showStats, checking: s.realityCheck,
       spectating: this.spectateName, offline: this.net.status !== "open", hasElevator: this.hasElevator,
     };
+    // one voice at a time: nothing chatty while a floor opens, and a tip, a beat and a toast never share the screen (warnings always pass)
     this.hud.setScareWindow(this.shell.scareActive);
+    this.hud.setHold(this.quiet || this.shell.hints.busy || !!this.obEl);
+    this.shell.hints.hold = this.quiet || !!this.hud.currentToastText || !!this.obEl;
     this.hud.update(dt, hs);
     this.tickOpeningBeat(self, snap);
     if (this.input.isMobile) this.input.setInteractPrompt(state === "dead" ? "Next" : /^(Applying|Stabilising)|: (Break \(pickaxe\)|needs a pickaxe)$/.test(hs.prompt) ? null : shortPrompt(hs.prompt));
   }
 
+  /** the first seconds of a floor show only the floor title and the objective */
+  private get quiet() { return this.floorT < (this.floor <= 1 ? 10 : 4); }
+  private get talking() { return this.shell.hints.busy || !!this.obEl || !!this.hud.currentToastText; }
   private obSeen = new Set<OpeningBeatId>();
   private obEl: HTMLElement | null = null;
   private obHideAt = 0;
@@ -1857,19 +1867,20 @@ export class Game {
       this.obEl.remove();
       this.obEl = null;
     }
-    if (this.roomPause || this.inv.isOpen || this.shell.scareActive || this.obEl) return;
+    if (this.roomPause || this.inv.isOpen || this.shell.scareActive || this.obEl || meta.runStats().runs >= 3) return; // veterans know the premise
     this.obElapsedS = Math.min(200, this.obElapsedS + 1 / 60);
+    if (this.quiet || this.talking) return;
     const beat = nextOpeningBeat({
       elapsedS: this.obElapsedS,
       hasLoot: self.carried > 0 || self.banked > 0,
-      heardThreat: snap.entities.length > 0,
+      heardThreat: snap.entities.some((e) => Math.hypot(e.pos[0] - self.pos[0], e.pos[2] - self.pos[2]) < 14),
       lucidityDipped: self.lucidity < 85,
       nearLift: this.elevatorOpen,
       seen: this.obSeen,
     });
     if (!beat) return;
     this.obSeen.add(beat.id);
-    const el = openingBeatElement(beat);
+    const el = openingBeatElement(beat, this.input.isMobile);
     this.root.appendChild(el);
     this.obEl = el;
     this.obHideAt = now + 4200;

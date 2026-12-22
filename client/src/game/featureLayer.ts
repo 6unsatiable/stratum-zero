@@ -195,7 +195,6 @@ export class FeatureLayer {
     if (f) {
       for (const k of f.keys) chips.push([`${k} key`, "quest"]);
       if (f.breaker) chips.push([f.powered ? "BREAKER RESTORED" : `FUSES ${f.fuses} HELD - INSERT AT PANEL (${f.fusesNeeded} NEEDED)`, f.powered ? "good" : "quest"]);
-      if (f.secretsTotal > 0 && f.secretsFound < f.secretsTotal) chips.push(["a hollow wall hides something", "info"]);
     }
     this.strip.textContent = "";
     for (const [t, c] of chips) { const el = document.createElement("span"); el.className = `fl-chip ${c}`; el.textContent = t; this.strip.append(el); }
