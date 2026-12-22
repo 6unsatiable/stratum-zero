@@ -227,6 +227,7 @@ export class GameRoom {
       if (existing) {
         if (existing.ws && existing.ws !== ws) { try { existing.ws.close(4000, "replaced"); } catch { /* ignore */ } }
         existing.ws = ws; existing.connected = true; existing.disconnectedAt = 0; existing.lastMsgAt = Date.now();
+        existing.lastQueuedSeq = 0; existing.inputQueue = []; // a reloaded page counts its inputs from 1 again; a kept one counts on, which passes too
         if (req.scare !== undefined) existing.scarePref = req.scare;
         this.send(existing, { t: "joined", id: existing.id, token: existing.token, roomCode: this.code, hostId: this.hostId });
         sendProfile(this, existing);
