@@ -34,6 +34,7 @@ import { maxHpFor } from "./state";
 import { EnemyManager } from "../systems/enemyAI";
 import { handleInventoryMsg } from "../systems/inventory";
 import { placeMemorialEchoes } from "../systems/echoes";
+import { GrudgeSystem } from "../systems/grudge";
 import { bankCarried, dropCrate, dropItem, dropLootFracCrate, crackFragile, pickupLocked, extractPayout, populateFloor, promptForItem, tryPickup, PICKUP_RANGE } from "../systems/loot";
 import { cancelChannel, handleAction, noteNoise, startHandRevive, updateStatus } from "../systems/combat";
 import { LucidityManager } from "../systems/lucidity";
@@ -125,6 +126,7 @@ export class GameRoom {
   darkRun = 0;
   readonly objectives = new Objectives(this);
   readonly setPiece = new SetPieceFight(this);
+  readonly grudge = new GrudgeSystem(this);
   /** Resume: fraction of the floor's collapse timer left when the host's run was saved (applied once by the next startFloor). */
   /** A squad-dragging descend/extract armed by one player and waiting for a confirming second press (see requestLeave). */
   private leaveReq: { kind: "push" | "extract" | "descend"; byId: string; armedTick: number; untilTick: number } | null = null;
@@ -431,6 +433,7 @@ export class GameRoom {
     if (!canStart(this, p)) return;
     this.cards = []; this.draft = null; this.shaftDraft = null; this.shaft = null; this.objectives.resetRun();
     this.weekly = !resume && weekly && mode === "daily";
+    this.grudge.startRun();
     beginRun(this, p, mode, resume, this.weekly); // mode/seed/floor (or the host's saved run), restored players (+ loadout start item), per-run stats
     this.weekly = this.weekly && this.mode === "daily";
     const saved = resume ? accounts().runOf(p) : undefined; // a resumed run keeps the Dread tier, Dark Run dial and mutators it was started with
@@ -518,6 +521,7 @@ export class GameRoom {
     const safeCells = midrunSafeCells(this.level); // no hostile spawns within 14 m of the trader / bench
     this.enemies.spawnForFloor(this.level, this.floor, this.players.size, (x, y) => secretRooms.some((r) => x >= r.x - 1 && x <= r.x + r.w && y >= r.y - 1 && y <= r.y + r.h) || inSafeZone(safeCells, (x + 0.5) * CELL_SIZE, (y + 0.5) * CELL_SIZE), this.tuning);
     this.setPiece.startFloor(this.objectives.reachableRoomCells());
+    this.grudge.startFloor(this.objectives.reachableRoomCells());
     this.split.reset(); this.lucidity.reset();
     this.occupant.reset(); this.midrun.reset();
     this.occupant.onFloorStart(); this.midrun.onFloorStart(); // P4 / P17
@@ -801,6 +805,7 @@ export class GameRoom {
     this.phase = "ended";
     const scoreMult = this.mutators.length ? mutatorScoreMult(this.mutators) : 1;
     for (const p of this.players.values()) {
+      if (reason === "wipe" && p.state === "down") this.grudge?.noteDeath(p);
       // extract: the pack that comes home; wipe: the unbanked haul that stays in the mine (incl. a dropped death crate)
       let carried = carriedValue(p);
       if (reason === "wipe") {
@@ -882,7 +887,7 @@ export class GameRoom {
         [p.x, p.z] = this.pushOut(p.x + (dx / l) * (knock / 4), p.z + (dz / l) * (knock / 4));
       }
     }
-    if (p.hp <= 0) this.downPlayer(p);
+    if (p.hp <= 0) { this.grudge?.noteDowned(p, fromX, fromZ); this.downPlayer(p); }
   }
 
   private pushOut(x: number, z: number): [number, number] {
@@ -936,6 +941,7 @@ export class GameRoom {
     p.stats.deaths++;
     const topItem = p.pack[0]?.itemId;
     const val = carriedValue(p);
+    this.grudge?.noteDeath(p);
     accounts().recordEcho(p, {
       id: randomUUID(), name: p.name, floor: this.floor, cause,
       ts: Date.now(), ...(topItem ? { topItem } : {}), value: val,
@@ -949,6 +955,7 @@ export class GameRoom {
   reviveDowned(target: Player, hp: number, by: Player | null) {
     if (target.state !== "down") return;
     target.state = "alive"; target.hp = Math.max(1, hp); target.bleedMs = 0;
+    this.grudge?.revived(target);
     target.lucidity = Math.max(target.lucidity, 30);
     this.fxAll("revive", [target.x, 1, target.z], hp);
     if (by) {

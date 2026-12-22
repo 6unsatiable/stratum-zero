@@ -1866,7 +1866,7 @@ export class Game {
       this.bossId = e.id;
       const def = bestiaryDef(e.archetype)?.name ?? e.archetype.replace("_", " ");
       const named = e.archetype === "static_husk" ? "The Bloated Husk" : e.archetype === "grinning_man" ? "The Grin Warden" : def; // as the director announces it
-      return { name: e.el === 2 ? `Apex ${def}` : named, frac: e.hp / e.maxHp };
+      return { name: e.nm ? e.nm : e.el === 2 ? `Apex ${def}` : named, frac: e.hp / e.maxHp };
     }
     return null;
   }

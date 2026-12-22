@@ -1,6 +1,6 @@
 import { modeSelectEl, runSummary } from "./modeSelect";
 
-import { UPGRADES, ITEMS, type CharacterConfig, type LobbyPlayer } from "@stratum/shared";
+import { grudgeTitle, UPGRADES, ITEMS, type CharacterConfig, type LobbyPlayer } from "@stratum/shared";
 import { meta } from "../game/meta";
 import type { HubScene, StageEntry } from "../game/hubScene";
 import { Creator } from "./creator";
@@ -268,6 +268,7 @@ export class Lobby {
     return h("div", { class: "play" },
       busy ? h("div", { class: "busy" }, h("span", { class: "spin" }), busy) : null,
       invited ? join : null,
+      meta.grudge ? h("p", { class: "grudge", role: "note" }, `${grudgeTitle(meta.grudge)} took you on floor ${meta.grudge.floor}. It is still down there, wearing your lamp.`) : null,
       meta.resume ? h("button", { class: `btn big${invited ? "" : " primary"}`, id: "resume-btn", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.resume(); } } }, `Resume Run (Floor ${meta.resume.floor})`) : null,
       h("button", { class: `btn big${meta.resume || invited ? "" : " primary"}`, type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.solo(); } } }, meta.resume ? "New Solo Descent" : "Solo Descent"),
       h("button", { class: "btn", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.create(); } } }, "Create Room"),
@@ -284,6 +285,7 @@ export class Lobby {
         h("div", { class: "stats" },
           h("div", null, h("b", null, String(s.runs)), "runs"), h("div", null, h("b", null, String(s.extracts)), "extracted"),
           h("div", null, h("b", null, String(s.deepest)), "deepest floor"), h("div", null, h("b", null, money(s.totalEarned)), "lifetime")),
+        meta.settled.length ? h("p", { class: "grudge settled" }, `Scores settled: ${meta.settled.join(", ")}`) : null,
         h("div", { class: "kit" }, h("span", { class: "k" }, "STARTING KIT"), ...this.kitIcons()),
       ),
     );
@@ -321,6 +323,7 @@ export class Lobby {
         p.id === r.hostId ? h("span", { class: "host" }, "HOST") : h("span", { class: `rdy${p.ready ? "" : " no"}` }, p.ready ? "READY" : "not ready"),
         isHost && p.id !== r.selfId ? h("button", { class: "btn small kickb", type: "button", title: "Remove from room", on: { click: () => this.cb.kick(p.id) } }, "Kick") : null))),
       !isHost && me ? h("button", { class: `btn ${me.ready ? "" : "primary"}`, id: "ready-btn", type: "button", on: { click: () => this.cb.ready(!me.ready) } }, me.ready ? "Not Ready" : "Ready Up") : null,
+      meta.grudge ? h("p", { class: "grudge", role: "note" }, `${grudgeTitle(meta.grudge)} is waiting on floor ${meta.grudge.floor}. It took you there.`) : null,
       isHost && meta.resume
         ? h("button", { class: "btn primary big", id: "resume-btn", type: "button", on: { click: () => { this.cb.gesture(); this.cb.resume(); } } }, `Resume Run (Floor ${meta.resume.floor}${meta.resume.mode && meta.resume.mode !== "normal" ? `, ${meta.resume.mode}` : ""})`)
         : null,
