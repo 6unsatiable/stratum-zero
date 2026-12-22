@@ -20,6 +20,14 @@ export function modelIdFor(arch: EnemyId, el = 0): ModelId {
   if (el === 2 && arch === "spiral_hound") return "alpha_spiral";
   return arch;
 }
+/**
+ * These came out of the lamp as flat pale shapes (a mannequin, a grey slab, a toy miner). They take little of it back, so they read as black
+ * cut-outs with their eyes, faces and lamps lit.
+ */
+const BODY_LIGHT: Partial<Record<ModelId, number>> = {
+  shadow_tall: 0.14, grinning_man: 0.4, hollow_miner: 0.4, scrivener: 0.4, shadowcaster: 0.45, eye_cluster: 0.3, tick_heap: 0.6, weight: 0.6,
+};
+export const bodyLight = (id: ModelId) => BODY_LIGHT[id] ?? 1;
 export const isApexModel = (id: ModelId) => id === "matron_static" || id === "alpha_spiral";
 
 export interface ModelGate {

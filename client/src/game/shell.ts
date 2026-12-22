@@ -215,8 +215,8 @@ export class Shell {
       this.scoreboard.update(c.tracker.summary(c.state).players, c.floor, c.tracker.elapsed, rtts);
     }
     // chat buttons (touch)
-    const showTouch = run && isMobileDevice && !this.host.paused();
-    this.chatBtn.classList.toggle("hidden", !showTouch); this.sbBtn.classList.toggle("hidden", !showTouch || this.host.names().size < 2); // no scoreboard for one
+    const showTouch = run && isMobileDevice && !this.host.paused() && this.roster > 0; // alone there is nobody to call or to list
+    this.chatBtn.classList.toggle("hidden", !showTouch); this.sbBtn.classList.toggle("hidden", !showTouch);
     // connection quality
     this.netq.update(c.rtt, c.status, c.stale, (run || this.host.mode() === "hub") && c.status !== "idle");
     // spectator bar
@@ -230,11 +230,14 @@ export class Shell {
   }
 
   private scareUntil = 0;
+  /** teammates in the room (0 = alone): picks solo wording */
+  private roster = 0;
   /** B06: true while a hostile is within 12 m or was seen in the last 6 s. */
   get scareActive(): boolean { return performance.now() < this.scareUntil; }
   noteHostileSeen(now = performance.now()) { this.scareUntil = Math.max(this.scareUntil, now + 6000); }
   onSnapshot(s: Snap, ctx: { headlamp: boolean; dt: number; roster: number; exhausted: boolean }) {
     const self = s.self, hp = this.hints;
+    const solo = ctx.roster === 0; this.roster = ctx.roster;
     const now = performance.now();
     for (const e of s.entities) {
       if (e.archetype === "whisperer") continue;
@@ -245,7 +248,7 @@ export class Shell {
     if (self.hp / self.maxHp < 0.35 && self.state === "alive") hp.trigger("low_hp", "Badly hurt. Use a Med Kit.");
     if (self.pack.length >= self.packCap) hp.trigger("pack_full", "Pack full. Bank at a freight elevator.");
     if (s.collapse < 0.3 && s.collapse > 0) hp.trigger("collapse", "The mine is coming down. Get to the lift.");
-    if (self.state === "down" && ctx.roster > 0) hp.trigger("down", isMobileDevice ? "Tap the hand button to watch your squad." : `Press ${keyLabel(prefs.data.bindings.interact)} to watch your squad.`);
+    if (self.state === "down" && !solo) hp.trigger("down", isMobileDevice ? "Tap the hand button to watch your squad." : `Press ${keyLabel(prefs.data.bindings.interact)} to watch your squad.`);
     for (const e of s.entities) {
       const b = BEAST_BY_ID.get(e.archetype as EnemyId);
       // B08: never spoil a brand-new archetype's name or counter on first sight; wait until revealed

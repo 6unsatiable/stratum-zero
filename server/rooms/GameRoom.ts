@@ -37,6 +37,8 @@ import { placeMemorialEchoes } from "../systems/echoes";
 import { GrudgeSystem } from "../systems/grudge";
 import { leaveMark, placeStrangerChalk } from "../systems/strangerChalk";
 import { bankCarried, dropCrate, dropItem, dropLootFracCrate, crackFragile, pickupLocked, extractPayout, populateFloor, promptForItem, tryPickup, PICKUP_RANGE } from "../systems/loot";
+import { runQueuedAction } from "../systems/combat";
+import { recordTrails, settleStrikes } from "../systems/lag";
 import { cancelChannel, handleAction, noteNoise, startHandRevive, updateStatus } from "../systems/combat";
 import { LucidityManager } from "../systems/lucidity";
 import { SplitReality } from "../systems/splitReality";
@@ -64,6 +66,10 @@ export const MSG_GAP_TICKS: Readonly<Record<string, number>> = {
 
 };
 const TICK_S = TICK_MS / 1000;
+/** seconds of movement a player may have in hand: what a connection stall can deliver late without the server cutting it short */
+const MOVE_BANK_S = 1;
+/** unsent bytes at which snapshots are skipped: about three seconds of play. Queuing more only shows the player an older world. */
+const SNAPSHOT_BACKLOG = 40 * 1024;
 /** Window in which a second PUSH / EXTRACT / lift press confirms a squad-dragging descent, and the double-tap debounce on the same player. */
 export const LEAVE_CONFIRM_MS = 6000;
 const LEAVE_DEBOUNCE_TICKS = 8;
@@ -332,7 +338,7 @@ export class GameRoom {
   send(p: Player, msg: ServerMsg) {
     const ws = p.ws;
     if (!ws || ws.readyState !== ws.OPEN) return;
-    if (ws.bufferedAmount > 512 * 1024 && msg.t === "snapshot") { p.itemEnc.invalidate(); return; } // drop snapshots for slow consumers (the next one resyncs items in full)
+    if (ws.bufferedAmount > SNAPSHOT_BACKLOG && msg.t === "snapshot") { p.itemEnc.invalidate(); return; } // drop snapshots for slow consumers (the next one resyncs items in full)
     try { const raw = JSON.stringify(msg); ws.send(raw); netStats.add(msg.t === "snapshot", raw.length); } catch { /* ignore */ }
   }
 
@@ -398,6 +404,7 @@ export class GameRoom {
       case "input": this.handleInput(p, msg); return;
       case "hotbar":
         if (this.phase === "run" && p.state === "alive") {
+          if (p.sel !== msg.slot) p.queuedAction = null;
           if (p.sel !== msg.slot && (p.channel?.kind === "medkit" || p.channel?.kind === "charge")) cancelChannel(this, p, "Interrupted");
           p.sel = msg.slot;
         }
@@ -438,6 +445,7 @@ export class GameRoom {
     if (this.phase !== "run") return;
     if (msg.seq <= p.lastQueuedSeq) return;
     p.lastQueuedSeq = msg.seq;
+    if (msg.seen !== undefined) p.viewLag += (Math.max(0, Math.min(20, this.tick - msg.seen)) - p.viewLag) * 0.1;
     if (p.inputQueue.length >= 40) p.inputQueue.shift();
     p.inputQueue.push({
       seq: msg.seq, dt: msg.dt, move: msg.move, yaw: msg.yaw, pitch: msg.pitch,
@@ -1082,7 +1090,7 @@ export class GameRoom {
     if (p.channel) return p.channel.kind === "medkit" ? "Applying med kit..." : p.channel.kind === "charge" ? "Winding up..." : "Stabilising...";
     const t = this.findInteract(p);
     if (!t) return this.blockerHint(p);
-    if (t.kind === "item") return promptForItem(t.item);
+    if (t.kind === "item") return promptForItem(t.item, this.players.size === 1 ? p.name : undefined);
     if (t.kind === "revive") return `Revive ${t.target.name}`;
     if (t.kind === "clasp") return `Clasp hands with ${t.target.name}`;
     if (t.kind === "feature") return t.feat.prompt;
@@ -1229,6 +1237,7 @@ export class GameRoom {
     for (const p of this.players.values()) {
       this.processInputs(p);
       if (voting) continue;
+      runQueuedAction(this, p);
       updateStatus(this, p, TICK_S);
       this.updateVitals(p);
     }
@@ -1253,6 +1262,8 @@ export class GameRoom {
       this.director.update();
       tickMutators(this, TICK_S);
       this.enemies.update(this, TICK_S);
+      settleStrikes(this);
+      recordTrails(this);
       this.setPiece.update(TICK_S);
       this.occupant.update(TICK_S);
       this.midrun.update(TICK_S);
@@ -1277,7 +1288,8 @@ export class GameRoom {
   }
 
   private processInputs(p: Player) {
-    p.moveBudget = Math.min(0.4, p.moveBudget + TICK_S * 1.3);
+    // the bank covers a stalled connection (up to 1 s of held-back inputs arriving at once); collision still applies to every step
+    p.moveBudget = Math.min(MOVE_BANK_S, p.moveBudget + TICK_S * 1.3);
     let processed = false, moved = false;
     const greed = greedFor(carriedValue(p), this.floor);
     const mult = (this.tick < (p.pinnedUntilTick ?? 0) ? 0 : 1) * (p.channel ? 0.35 : 1) * (this.tick < p.slowUntilTick ? 1 - p.slowK : 1) * greed.speedMult; // slow: server-only (Occupant jolt); the client reconciles

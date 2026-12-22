@@ -333,7 +333,7 @@ export function extractPayout(p: Player, multiplier: number): number {
   return p.banked + Math.round(carriedValue(p) * multiplier);
 }
 
-export function promptForItem(item: WorldItem): string {
+export function promptForItem(item: WorldItem, aloneAs?: string): string {
   if (item.label) return item.label;
   if (item.kind === "loot") {
     const verbs = lootVerbs(item.itemId);
@@ -342,7 +342,10 @@ export function promptForItem(item: WorldItem): string {
   if (item.kind === "key" || item.kind === "fuse") return `Take ${itemName(item.itemId)}`;
   if (item.kind === "note") return "Read the note";
   if (item.kind === "crate" && item.echoOf) return `Recover ${item.ownerHint ?? "an echo"} (${item.value ?? 0})`;
-  if (item.kind === "crate") return `Recover ${item.ownerHint ?? "dropped"} pack (${item.value ?? 0})`;
+  if (item.kind === "crate") {
+    // alone, your own name reads as a second miner
+    return `Recover ${aloneAs !== undefined && item.ownerHint === aloneAs ? "your" : item.ownerHint ?? "dropped"} pack (${item.value ?? 0})`;
+  }
   return `Pick up ${itemName(item.itemId)}`;
 }
 

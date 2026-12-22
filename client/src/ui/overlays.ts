@@ -127,7 +127,7 @@ export class ElevatorPanel {
 }
 
 /** Room pause state as the overlay shows it (from the server `paused` message; times are local performance.now() deadlines). */
-export interface RoomPauseView { by: string; byMe: boolean; autoAt: number; left: number; countdownAt: number }
+export interface RoomPauseView { by: string; byMe: boolean; autoAt: number; left: number; countdownAt: number; solo?: boolean }
 
 /** Pause menu (desktop: Esc; touch: pause button). Doubles as the co-op room-pause overlay: "PAUSED by NAME", auto-resume timer, Resume button, 3-2-1 countdown. */
 export class PausePanel {
@@ -152,18 +152,16 @@ export class PausePanel {
       h("button", { class: "btn ghost", type: "button", on: { click: () => this.onLeave() } }, "Abandon Descent")), this.cdEl);
     this.el.addEventListener("pointerdown", (e) => { if (e.target === this.el && !this.room?.countdownAt) this.onResume(); });
   }
-  /** true when nobody else is in the room */
-  solo = false;
   /** Room paused (view) or running (null). Re-renders the static text; tick() animates the timers. */
   setRoom(v: RoomPauseView | null) {
     this.room = v;
     this.el.classList.toggle("room", !!v);
     this.el.classList.toggle("cd", !!v?.countdownAt);
-    this.titleEl.textContent = v && !(this.solo && v.byMe) ? `PAUSED by ${v.byMe ? "you" : v.by}` : "PAUSED";
+    this.titleEl.textContent = v && !v.solo ? `PAUSED by ${v.byMe ? "you" : v.by}` : "PAUSED";
     this.subEl.textContent = v
-      ? this.solo ? "The mine is frozen." : (v.byMe ? "The whole mine is frozen for everyone. Resume when you are ready." : "The whole mine is frozen. Anyone can resume.")
+      ? (v.solo ? "The mine is frozen." : v.byMe ? "The whole mine is frozen for everyone. Resume when you are ready." : "The whole mine is frozen. Anyone can resume.")
       : "The mine keeps going. Your squad is still down here.";
-    this.resumeBtn.textContent = v && !this.solo ? "Resume for everyone" : "Resume";
+    this.resumeBtn.textContent = v && !v.solo ? "Resume for everyone" : "Resume";
     this.timerEl.classList.toggle("hidden", !v);
     this.tick();
   }

@@ -3,6 +3,27 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.76",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "**Swings no longer vanish on a shaky connection:** one that arrives a moment early is held and performed, not dropped. An attack tapped just before the weapon is ready now goes too.",
+          "**Monsters and teammates move steadily:** they are placed by server time, so jitter and short stalls no longer make them freeze and jump.",
+          "**Less snapping back:** sprint and connection stalls no longer pull you backwards, and movement starts as soon as you push the stick.",
+          "**The connection bars stop crying POOR** over one slow reading."
+        ]
+      },
+      {
+        "title": "Changed",
+        "items": [
+          "**Slow connections get a fair fight:** hits count against what you saw and a dodge gets a little extra time (both capped, never through walls). Your blows thud when they land on screen, and your hand reaches for loot at once."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.73",
     "date": "2026-12-22",
     "sections": [
@@ -1088,6 +1109,67 @@ export const CHANGELOG: ChangelogRelease[] = [
         "title": "Fixed",
         "items": [
           "A teammate in a black coat no longer disappears into the dark."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.78",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Hits and movement feel instant: the server now accounts for what you saw when you acted.",
+          "Playing alone no longer reads as co-op with friends missing."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.79",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Taking a hit reddens the edges of the screen and leaves the middle clear."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.80",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Scares are spaced out so the quiet lands, and footsteps, hits and rockfall warnings are easier to hear."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.81",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Monsters lean into a chase, draw back and lunge; several pale ones are darker and the Tick Heap lurches."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.82",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "Floors 1 and 2 build dread: something is heard every half minute, each time nearer, and once you may see someone down the tunnel."
         ]
       }
     ]

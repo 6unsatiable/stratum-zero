@@ -25,6 +25,8 @@ export interface FxEnv {
   tossOrigin(at: Vec3): Vec3 | null;
   /** animate the teammate standing at (or just behind) `at` (optional in tests) */
   playerAct?(at: Vec3, kind: "swing" | "fire"): void;
+  /** true once when this blow's thud already played on contact (game/swingPredict.ts) */
+  guessedHit?(pos: Vec3): boolean;
   /** the item in the local player's hand, for how their own blows sound (optional in tests) */
   ownWeapon?(): string;
   /** the server says your charged swing was broken */

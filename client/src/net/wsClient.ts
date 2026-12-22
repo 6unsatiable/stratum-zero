@@ -6,7 +6,7 @@ import { ItemMirror, KEEPALIVE_MS, RECONNECT_GRACE_MS, type CharacterConfig, typ
  * Typed, reconnecting WebSocket client.
  *  - join(): remembers { roomCode, token } in sessionStorage so reloads and dropped sockets resume the same slot (30s server grace).
  *  - exponential backoff reconnect, gives up once the server grace window has certainly expired.
- *  - 25s keepalive + 5s RTT probe, clean reconnect on visibility/orientation/online changes, stale-socket watchdog.
+ *  - 25s keepalive + 2s RTT probe, clean reconnect on visibility/orientation/online changes, stale-socket watchdog.
  */
 export type NetStatus = "idle" | "connecting" | "open" | "reconnecting" | "lost";
 
@@ -27,7 +27,13 @@ type Listener = (m: ServerMsg) => void;
 
 export class WsClient {
   status: NetStatus = "idle";
+  /** round trip in ms: the middle of the last few probes, so one stutter of this device does not read as a bad connection */
   rtt = 0;
+  private rtts: number[] = [];
+  private lastSnapAt = 0;
+  private firstProbe = 0;
+  /** ms since the last snapshot arrived (0 when none is expected), counted here so held or slow handling does not look like the network */
+  snapAge() { return this.lastSnapAt ? Date.now() - this.lastSnapAt : 0; }
   /** last notice received before a close (rejection reason: "Room is full", ...) */
   lastNotice = "";
   private lastNoticeAt = 0;
@@ -134,6 +140,7 @@ export class WsClient {
       const p = this.params;
       ws.send(JSON.stringify({ t: "join", roomCode: p.roomCode, name: p.name, character: p.character, token: this.token || undefined, sessionToken: p.sessionToken, public: p.public || undefined, newbie: p.newbie || undefined, scare: p.scare, career: p.career, device: isMobileDevice ? "phone" : "desktop", auto: navigator.webdriver || undefined, ...visitFacts() } satisfies ClientMsg));
       this.lastMsgAt = this.lastPongAt = Date.now();
+      this.rtts.length = 0; this.rtt = 0; this.lastSnapAt = 0;
       this.startTimers();
     };
     ws.onmessage = (e) => {
@@ -142,8 +149,9 @@ export class WsClient {
       let m: ServerMsg;
       try { m = JSON.parse(e.data as string) as ServerMsg; } catch { return; }
       if (m.t === "floor_init") this.items.reset();
-      else if (m.t === "snapshot") m.items = this.items.apply(m);
-      if (m.t === "pong_keepalive") { this.lastPongAt = Date.now(); this.rtt = Math.max(0, Math.round(Date.now() - m.ts)); return; }
+      else if (m.t === "snapshot") { m.items = this.items.apply(m); this.lastSnapAt = Date.now(); }
+      if (m.t === "floor_init" || m.t === "lobby" || m.t === "run_end" || m.t === "paused") this.lastSnapAt = 0;
+      if (m.t === "pong_keepalive") { this.lastPongAt = Date.now(); if (!document.hidden) { this.rtts.push(Math.max(0, Math.round(Date.now() - m.ts))); if (this.rtts.length > 5) this.rtts.shift(); this.rtt = [...this.rtts].sort((a, b) => a - b)[(this.rtts.length - 1) >> 1]!; } return; }
       if (m.t === "joined") {
         this.token = m.token; this.attempt = 0; this.lostSince = 0;
         this.params = this.params ? { ...this.params, roomCode: m.roomCode } : this.params;
@@ -194,13 +202,14 @@ export class WsClient {
     this.rttTimer = window.setInterval(() => {
       this.send({ t: "ping_keepalive", ts: Date.now() });
       if (this.token && this.params) this.saveSession(this.params.roomCode);
-    }, 5000);
+    }, 2000);
+    this.firstProbe = window.setTimeout(() => this.send({ t: "ping_keepalive", ts: Date.now() }), 1200);
     // watchdog: the server snapshots at 20Hz in a run and pongs every 5s; 12s of silence = zombie socket
     this.watchTimer = window.setInterval(() => {
       if (this.status === "open" && Date.now() - this.lastMsgAt > 12_000) this.forceReconnect();
     }, 3000);
   }
-  private stopTimers() { clearInterval(this.keepTimer); clearInterval(this.rttTimer); clearInterval(this.watchTimer); }
+  private stopTimers() { clearInterval(this.keepTimer); clearInterval(this.rttTimer); clearTimeout(this.firstProbe); clearInterval(this.watchTimer); }
 
   private teardown(code?: number) {
     clearTimeout(this.retryTimer); this.stopTimers();

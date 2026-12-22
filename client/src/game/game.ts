@@ -27,9 +27,11 @@ import {
 } from "@stratum/shared";
 import { Renderer, ps1Uniforms } from "../engine/renderer";
 import { Input, setItemIconResolver, type InputState } from "../engine/input";
-import { Prediction } from "../engine/prediction";
+import { Prediction, type InputFrame } from "../engine/prediction";
 import { enterFullscreen, installFullscreen, autoFullscreen, setFullscreenNotice } from "../engine/fullscreen";
 import { Interpolator } from "../engine/interpolation";
+import { ServerClock } from "../engine/serverClock";
+import { GuessedHits, contactMs, swingTarget } from "./swingPredict";
 import { AudioEngine } from "../engine/audio";
 import { EnemyAudio } from "../audio/enemies";
 import { isMobileDevice } from "../engine/device";
@@ -89,6 +91,9 @@ import { DEFAULT_CHARACTER, meta, rankTitle, sanitizeCharacter, type Settings } 
 type Snap = Extract<ServerMsg, { t: "snapshot" }>;
 type PlayerSnap = Snap["players"][number] & { id: string };
 type View = "hub" | "run" | "ended";
+const ECHO_AFTER_SCARE_MS = 20_000;
+/** Messages that are a scare or its lead-in. */
+const isScareMsg = (m: ServerMsg): boolean => (m.t === "event" && ["hush", "blackout", "whisper_storm", "tremor", "ambush"].includes(m.kind)) || (m.t === "fx" && ["jolt", "first_scare", "once", "hands"].includes(m.kind));
 
 const CLIENT_BLEED_OUT_MS = 45_000; // mirrors server GameRoom BLEED_OUT_MS (display only)
 const CLIENT_HAND_REVIVE_MS = 6000; // mirrors server HAND_REVIVE_MS (display only)
@@ -202,11 +207,11 @@ export class Game {
   private edged = false;
   private edgeEl: HTMLElement | null = null;
   private edgeTimer = 0;
-  /** "You see: edge / steady": shown for a few seconds when it changes, so a miner knows to double-check with the others. */
+  /** "You see: edge / steady": shown for a few seconds when it changes, so a miner knows to double-check (with the others, if there are any). */
   private showEdge(edge: boolean) {
     this.edged = edge;
     this.edgeEl?.remove(); clearTimeout(this.edgeTimer);
-    const el = edgePanelElement(edge ? "edge" : "steady");
+    const el = edgePanelElement(edge ? "edge" : "steady", [], this.lobbyPlayers.length <= 1);
     el.id = "edge-readout";
     el.style.cssText = "position:fixed;left:8px;top:44%;max-width:min(22em,44vw);z-index:6";
     document.body.appendChild(el);
@@ -221,8 +226,11 @@ export class Game {
   private level: Level | null = null;
   private pred: Prediction | null = null;
   private avatars = new Map<string, Avatar>();
-  private interpP = new Interpolator<PlayerSnap>(() => this.gameClock());
-  private interpE = new Interpolator<EntityView & { id: string }>(() => this.gameClock());
+  private clock = new ServerClock(); // snapshots are placed by server tick, so jitter does not reach the screen
+  private interpP = new Interpolator<PlayerSnap>(() => this.clock.now(this.gameClock()));
+  private interpE = new Interpolator<EntityView & { id: string }>(() => this.clock.now(this.gameClock()));
+  private guessed = new GuessedHits();
+  private serverHitAt = 0;
   private lastFootPos = new Map<string, [number, number, number]>();
   private footAcc = new Map<string, number>();
 
@@ -264,7 +272,9 @@ export class Game {
   private selLocal = 0; private selUntil = 0;
   private cooldownUntil = 0;
   private eyeY = EYE_HEIGHT;
-  private prevSim: [number, number] = [0, 0];
+  private lastStep: InputFrame | null = null;
+  /** an attack tapped a moment before the weapon was ready: thrown as soon as it is, instead of being ignored */
+  private earlyTap: { key: string; until: number } | null = null;
   private speed = 0; private lastRender: [number, number] = [0, 0];
   private shake = 0;
   private punch = 0; private punchSm = 0; // camera kick from your own weapon (visual only)
@@ -688,7 +698,7 @@ export class Game {
   }
 
   private toHubOffline(err: string) {
-    this.endDeathBeat(); this.heldMsgs = null;
+    this.endDeathBeat(); this.heldMsgs = null; this.clock.reset();
     this.selfId = ""; this.roomCode = ""; this.hostId = ""; this.crewGo = false; this.lobbyPlayers = []; this.lobbyMutators = undefined; this.lobbyPhase = "hub"; this.autoStart = false; this.autoResume = false; this.joining = false;
     this.syncVoice();
     this.social.reset(); this.runEnd.hide(); this.pause.show(false); this.dropRoomPause(); this.elevator.update(null); this.leaveWarn.set(null, ""); this.hud.show(false); this.input.exitPointerLock();
@@ -770,10 +780,12 @@ export class Game {
     this.viewItem = "__none__";
   }
   private viewItem = "__none__";
+  private lastScareAt = -Infinity;
 
   // ───────────────────────── messages ─────────────────────────
   private onMsg(m: ServerMsg) {
     if (this.heldMsgs) { this.heldMsgs.push(m); return; }
+    if (isScareMsg(m)) this.lastScareAt = performance.now();
     if (m.t === "run_end" && m.reason === "wipe" && this.mode === "run" && (this.beat.active || !this.deathCard)) {
       this.heldMsgs = [m];
       if (!this.beat.active) this.startDeathBeat();
@@ -879,8 +891,8 @@ export class Game {
     if (!m.on) { this.endRoomPause(); return; }
     const now = performance.now();
     if (!this.roomPause) { this.pausedSince = now; this.holdCharge(); soul.emit({ k: "paused", by: m.pausedBy?.name ?? m.by, self: m.byId === this.selfId }); }
-    this.roomPause = { by: m.by, byMe: m.byId === this.selfId, left: m.left, autoAt: m.until > 0 ? now + m.until : 0, countdownAt: m.cd ? now + m.cd : 0 };
-    this.pause.solo = this.lobbyPlayers.length <= 1; this.pause.setRoom(this.roomPause);
+    this.roomPause = { by: m.by, byMe: m.byId === this.selfId, left: m.left, autoAt: m.until > 0 ? now + m.until : 0, countdownAt: m.cd ? now + m.cd : 0, solo: this.lobbyPlayers.length <= 1 };
+    this.pause.setRoom(this.roomPause);
     if (!this.pause.visible) { this.closeInventory(false); this.pause.show(true); this.input.exitPointerLock(); }
     this.updateBlocking();
   }
@@ -1007,7 +1019,7 @@ export class Game {
     const barred = (cx: number, cy: number) => this.barricades.has(cy * level.w + cx);
     this.pred.setBlocker(barred);
     this.entities.world = { level, blocked: barred };
-    this.prevSim = [m.spawn[0], m.spawn[2]]; this.lastRender = [m.spawn[0], m.spawn[2]];
+    this.lastStep = null; this.lastRender = [m.spawn[0], m.spawn[2]];
     this.yaw = this.openingYaw(level, biome, m.spawn[0], m.spawn[2]); this.pitch = 0; this.acc = 0; this.auto = null; this.faceOpen = true;
     this.camera.position.set(m.spawn[0], EYE_HEIGHT, m.spawn[2]);
     const piece = setPieceForFloor(m.floor);
@@ -1100,9 +1112,7 @@ export class Game {
     this.snap = s;
     const prev = this.lastSelf;
     this.lastSelf = s.self;
-    const ox = this.pred.x, oz = this.pred.z;
     this.pred.reconcile(s.ackSeq, s.self.pos);
-    this.prevSim[0] += this.pred.x - ox; this.prevSim[1] += this.pred.z - oz; // keep the visual interpolation continuous across corrections
     if (this.faceOpen && this.level) { // floor_init names the middle of the lift; the first snapshot says which corner is yours
       this.faceOpen = false;
       this.yaw = this.openingYaw(this.level, this.biome, this.pred.x, this.pred.z);
@@ -1110,8 +1120,10 @@ export class Game {
     this.pred.setSpeedMult((/^(Applying|Stabilising)/.test(s.self.prompt ?? "") ? 0.35 : 1) * greedFor(s.self.carried ?? 0, this.floor).speedMult);
     this.tracker.onSnapshot(s, this.lastInput?.headlamp ?? true);
     this.shell.onSnapshot(s, { headlamp: this.lastInput?.headlamp ?? true, dt: STEP, roster: Math.max(0, this.lobbyPlayers.length - 1), exhausted: this.exhausted });
-    this.interpP.push(s.players as PlayerSnap[]);
-    this.interpE.push(s.entities as Array<EntityView & { id: string }>);
+    const at = this.clock.observe(s.tick, this.gameClock());
+    this.interpP.delayMs = this.interpE.delayMs = this.clock.delayMs;
+    this.interpP.push(s.players as PlayerSnap[], at);
+    this.interpE.push(s.entities as Array<EntityView & { id: string }>, at);
     // barricade cells for prediction
     const lw = this.level!.w;
     this.barricades.clear();
@@ -1268,11 +1280,12 @@ export class Game {
         return [(v.x * 0.5 + 0.5) * w, (-v.y * 0.5 + 0.5) * hh];
       },
       ownWeapon: () => this.heldFeel,
+      guessedHit: (pos: Vec3) => this.guessed.take(pos, performance.now()),
       dropCharge: () => this.dropCharge(),
       nailJam: () => this.nailJam(),
       recentOwnAction: () => {
         const now = performance.now();
-        return now - this.lastActionAt < 500 || this.lateHits.some(([from, to]) => now >= from && now <= to);
+        return now - this.lastActionAt < 500 + this.net.rtt || this.lateHits.some(([from, to]) => now >= from && now <= to);
       },
       addPing: (who: string, pos: Vec3, ping: PingKind) => {
         const name = this.lobbyPlayers.find((p) => p.id === who)?.name ?? "Ping";
@@ -1300,7 +1313,7 @@ export class Game {
 
   /** The first-shift scare (fx/lampScare), fetched only when the server calls for it. */
   private lampScare: import("../fx/lampScare").LampScare | null = null;
-  private startLampScare() {
+  private startLampScare(glimpse = false) {
     const floor = this.floor;
     this.entities.preload("occupant");
     void import("../fx/lampScare").then(({ LampScare }) => {
@@ -1310,7 +1323,7 @@ export class Game {
         open: (x, z) => !!this.level && isWalkable(this.level, ...worldToCell(x, z)),
         lamp: this.renderer.lamp, audio: this.audio, shake: (k) => { if (!prefs.data.reducedShake) this.shake = Math.max(this.shake, k); },
         say: (t) => this.hud.notice(t, "warn"),
-      }, prefs.data.scare === 1 || prefs.data.reducedFlicker);
+      }, prefs.data.scare === 1 || prefs.data.reducedFlicker, glimpse);
     });
   }
 
@@ -1362,11 +1375,12 @@ export class Game {
 
   private onFx(m: Extract<ServerMsg, { t: "fx" }>) {
     if (this.mode !== "run") return;
-    if (m.kind === "first_scare") { this.startLampScare(); return; }
+    if (m.kind === "first_scare") { this.startLampScare(m.value === 1); return; }
     if (m.kind === "once") { this.startOnce(m.text as OnceId); return; }
     if (this.feat.onFx(m)) return;
     if (m.kind.startsWith("rig_")) { this.rigs?.onFx(m.kind, m.value ?? 0); if (m.kind === "rig_drop" && m.pos) this.audio.playAt(m.pos, "thud"); return; }
     const pos = m.pos; const d = this.dist2Self(pos);
+    if (m.kind === "hit" && d < 6) this.serverHitAt = performance.now();
     this.tracker.onFx(m, this.pred ? [this.pred.x, this.pred.z] : null);
     this.shell.captionFx(m, this.pred ? [this.pred.x, this.pred.z] : null);
     if (m.kind === "static_shriek") this.shell.hintFakeCrate();
@@ -1676,19 +1690,27 @@ export class Game {
     }
     const crouch = allow ? s.crouch : false;
     if (connected) {
+      // a start, stop or sharp turn closes the step early with the old input, so nothing already drawn has to be taken back
+      const last = this.lastStep;
+      if (last && this.acc > 0.008 && (Math.hypot(move[0] - last.move[0], move[1] - last.move[1]) > 0.35 || sprint !== last.sprint || crouch !== last.crouch || ((move[0] || move[1]) && Math.abs(Math.atan2(Math.sin(this.yaw - last.yaw), Math.cos(this.yaw - last.yaw))) > 0.35))) {
+        this.send({ ...pred.apply(last, this.acc), seen: this.clock.seenTick(this.gameClock()) });
+        this.acc = 0;
+      }
       this.acc += moveDt; // wall time, not the capped animation step: below 10 fps the player still walks at full speed
       let n = 0;
       while (this.acc >= STEP && n++ < 5) {
         this.acc -= STEP;
-        this.prevSim = [pred.x, pred.z];
-        const pkt = pred.apply({ move, yaw: this.yaw, pitch: this.pitch, headlamp: s.headlamp && !this.lampOut, crouch, sprint, lampLow: s.lampLow }, STEP);
-        this.send(pkt);
+        if (sprint && self && !pred.canSprint(self.stamina)) { sprint = false; this.exhausted = true; } // don't outrun the server's stamina count
+        this.lastStep = { move: [move[0], move[1]], yaw: this.yaw, pitch: this.pitch, headlamp: s.headlamp && !this.lampOut, crouch, sprint, lampLow: s.lampLow };
+        const pkt = pred.apply(this.lastStep, STEP);
+        this.send({ ...pkt, seen: this.clock.seenTick(this.gameClock()) });
       }
       if (this.acc > STEP) this.acc = 0;
     }
     const [ex, ez] = pred.renderPos(rawDt);
-    const k = clamp(this.acc / STEP, 0, 1);
-    const px = this.prevSim[0] + (pred.x - this.prevSim[0]) * k + (ex - pred.x), pz = this.prevSim[1] + (pred.z - this.prevSim[1]) * k + (ez - pred.z);
+    // draw ahead of the last step with the input held right now (not behind it between two old steps: that cost 50 ms)
+    const [ax, az] = connected ? pred.preview({ move, yaw: this.yaw, sprint, crouch }, clamp(this.acc, 0, STEP)) : [pred.x, pred.z];
+    const px = ax + (ex - pred.x), pz = az + (ez - pred.z);
     this.speed = Math.hypot(px - this.lastRender[0], pz - this.lastRender[1]) / Math.max(dt, 1e-3); this.lastRender = [px, pz];
     if (this.speed > 12) this.speed = 0; // teleport guard
 
@@ -1822,7 +1844,7 @@ export class Game {
     if (state === "dead" && !this.deathCard && !this.beat.active && !this.runEnd.visible && self) this.startDeathBeat();
     if (this.voice?.active) this.voice.pollLevel(performance.now(), (level) => { if (state === "alive") this.net.send({ t: "voice_level", level }); });
     if (this.voice?.active && self) this.voice.update({ x: px, z: pz, yaw: this.yaw, lucidity: self.lucidity }, this.interpP.sample().map((p) => ({ id: p.id, x: p.pos[0], z: p.pos[2] })));
-    this.shell.frame(dt, { self, state, rtt: this.net.rtt, status: this.net.status, stale: this.roomPause ? 0 : this.tracker.snapAge(), tracker: this.tracker, floor: this.floor, spectatorName: this.spectateName, mode: this.mode });
+    this.shell.frame(dt, { self, state, rtt: this.net.rtt, status: this.net.status, stale: this.roomPause ? 0 : this.net.snapAge(), tracker: this.tracker, floor: this.floor, spectatorName: this.spectateName, mode: this.mode });
   }
 
   private handleActions(s: InputState, alive: boolean, self: Snap["self"] | null) {
@@ -1847,7 +1869,11 @@ export class Game {
     // holding attack keeps swinging (and keeps the nail gun firing), so a fight on a phone is not a tapping contest. Scarce rounds and
     // consumables still take one press each. The extra beat keeps a repeat from reaching the server before its own cooldown is over.
     const repeat = !s.primary && s.primaryHeld && item !== "" && repeatsWhileHeld(item, stack?.count ?? 0) && nowMs >= this.cooldownUntil + 70;
-    if ((s.primary || repeat) && item && ready) {
+    const tapKey = `${sel}:${item}`, category = ITEMS[item]?.category;
+    if (s.primary && !ready && this.cooldownUntil - nowMs <= 220 && (category === "melee" || category === "ranged")) this.earlyTap = { key: tapKey, until: this.cooldownUntil + 120 };
+    const early = !!this.earlyTap && this.earlyTap.key === tapKey && ready && nowMs < this.earlyTap.until;
+    if (early || (s.primary && ready)) this.earlyTap = null;
+    if ((s.primary || repeat || early) && item && ready) {
       const def = ITEMS[item];
       const ranged = def?.category === "ranged";
       const key = `${sel}:${item}`, seen = stack?.count ?? 0;
@@ -1859,7 +1885,7 @@ export class Game {
         this.send({ t: "action", kind: "primary", slot: sel, dir }); this.lastActionAt = nowMs;
         const late = LATE_HITS[item];
         if (late) this.lateHits = [...this.lateHits.filter(([, to]) => to > nowMs), [nowMs + late[0], nowMs + late[1]]];
-        if (def?.category === "melee") { this.view3d.trigger("swing"); this.audio.weapon(item, "swing"); }
+        if (def?.category === "melee") { this.view3d.trigger("swing"); this.audio.weapon(item, "swing"); this.guessContact(item); }
         else if (ranged) {
           const f = FEEL[item];
           this.view3d.trigger("fire"); this.audio.weapon(item, "fire");
@@ -1895,8 +1921,27 @@ export class Game {
       if (item === "pocket_watch") this.watchUntil = nowMs + 2200;
     }
     if (s.drop && !this.inv.isOpen) this.requestDrop(s.drop, sel, self); // with the inventory open Z drops the selected slot instead (onKey)
-    if (s.interact) this.send({ t: "action", kind: "interact", slot: sel, dir });
+    if (s.interact) {
+      this.send({ t: "action", kind: "interact", slot: sel, dir });
+      if (/^(Take|Pick up|Recover) /.test(self?.prompt ?? "")) this.view3d.trigger("use"); // the hand reaches at once; the item goes when the server says
+    }
     if (s.ping) this.sendPing(sel);
+  }
+
+  /** At the moment the tool lands, sound the blow if it plainly connects here and the server has not answered yet. */
+  private guessContact(item: string) {
+    const ms = contactMs(item), tapped = performance.now();
+    if (ms === null) return;
+    setTimeout(() => {
+      const level = this.level, pred = this.pred;
+      if (!level || !pred || this.mode !== "run" || this.roomPause || this.serverHitAt >= tapped || this.snap?.self?.state !== "alive") return;
+      const foes = this.sampleEntities().filter((e) => e.hp !== undefined && e.hp > 0).map((e) => ({ x: e.pos[0], z: e.pos[2] }));
+      const hit = swingTarget(item, pred.x, pred.z, this.yaw, foes, (x, z) => hasLineOfSight(level, pred.x, pred.z, x, z));
+      if (!hit) return;
+      this.guessed.add(hit, performance.now());
+      this.audio.playFx("hit", hit, "flesh", item); this.entities.impact(hit, "flesh", 12);
+      this.shake = Math.max(this.shake, 0.12);
+    }, ms);
   }
 
   /** Drop request from the keybind (held item; Shift = newest pack item) or a mobile control. The server validates everything. */
@@ -2000,7 +2045,7 @@ export class Game {
     void import("../audio/voiceEcho").then(({ VoiceEcho }) => {
       this.voiceEchoLoading = false;
       const v = this.voice; if (!v?.active) return;
-      const echo = this.voiceEcho = new VoiceEcho(() => this.audio.ctx);
+      const echo = this.voiceEcho = new VoiceEcho(() => this.audio.ctx, () => (this.audio.ctx ? this.audio.bus : null));
       v.onEchoChange = echo.start(() => v.echoSources(), () => this.echoListener(),
         (from) => setTimeout(() => this.hud.notice(from === this.selfId ? "That was your voice." : `That sounded like ${this.lobbyPlayers.find((p) => p.id === from)?.name ?? "one of you"}.`, "info"), 2500));
     }).catch(() => { this.voiceEchoLoading = false; });
@@ -2009,6 +2054,7 @@ export class Game {
   private echoListener(): EchoListener | null {
     const self = this.snap?.self;
     if (this.mode !== "run" || !self || self.state !== "alive" || this.floor < 2 || this.roomPause) return null;
+    if (performance.now() - this.lastScareAt < ECHO_AFTER_SCARE_MS) return null; // a borrowed voice never treads on another scare
     const where = (id: string) => { const p = this.interpP.sample().find((q) => q.id === id); return p && { x: p.pos[0], z: p.pos[2] }; };
     return { me: { x: self.pos[0], z: self.pos[2], yaw: this.yaw }, scare: prefs.data.scare, where };
   }

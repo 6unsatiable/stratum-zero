@@ -414,4 +414,40 @@ console.log("Pacing over 20 runs");
   }
   check(relieved === hits, "every scripted hit is followed by relief");
 }
+// ── one rhythm for personal scares ──
+console.log("Shared scare rhythm");
+{
+  const { room, pl } = mkRoom();
+  const pc = new Pacing(room); room.director.pacing = pc; pc.reset();
+  room.tick = 5000;
+  check(pc.ready(pl as any, "hands"), "first personal scare may land"); pc.take(pl as any, "hands");
+  room.tick += T(29_000);
+  check(!pc.ready(pl as any, "room") && !pc.ready(pl as any, "stalker") && pc.justHit(pl as any, 30_000), "nothing else within 30 s");
+  let room_at = 0, private_at = 0;
+  for (let i = 0; i < T(20_000) && !room_at; i++) { room.tick++; if (pc.ready(pl as any, "private")) private_at = room.tick; else if (pc.ready(pl as any, "room")) room_at = room.tick; }
+  check(private_at === 0 || room_at === 0 || room_at < private_at, "the kind that has waited longest goes first");
+  room.tick += T(60_000);
+  (pc as any).lastBig = -1e9; pc.take(pl as any, "room"); check(!pc.canBig(), "a scripted hit cannot stack on a personal one");
+  let stole = 0, opened = false;
+  for (let i = 0; i < T(60_000) && !opened; i++) { room.tick++; if (pc.canBig()) opened = true; else if (pc.ready(pl as any, "hands")) { stole++; pc.take(pl as any, "hands"); } }
+  check(opened && stole === 0, "a waiting scripted hit holds back personal scares until its gap opens");
+}
+// ── the first floors build ──
+console.log("Rising dread");
+{
+  const { room, pl } = mkRoom();
+  const pc = new Pacing(room); room.director.pacing = pc; pc.reset();
+  const got: string[] = [];
+  room.fx = (_p: unknown, kind: string) => { got.push(kind); };
+  room.split.audio = (_p: unknown, kind: string) => { got.push(kind); };
+  room.enemies.enemies = [];
+  room.floor = 1; room.tick = 5000;
+  const s = (pc as any).p(pl);
+  const rungs: string[] = [];
+  for (let i = 0; i < 11; i++) { got.length = 0; (pc as any).climb(pl, s, room.tick); rungs.push(got[0] ?? (s.foot ? "follow" : "")); s.foot = null; room.tick += T(31_000); }
+  check(rungs.slice(0, 6).join() === "knock,chain,follow,knock,first_scare,breath", "each cue is a step nearer: " + rungs.slice(0, 6).join());
+  check(rungs.filter((k) => k === "first_scare").length === 1, "someone is seen only once a floor");
+  check((pc as any).rising(pl) && !(pc as any).rising({ ...pl, scarePref: 2 }), "Scares Off keeps the slow mine");
+  room.floor = 3; check(!(pc as any).rising(pl), "floor 3 on keeps the slow mine");
+}
 console.log("director tests passed");

@@ -149,7 +149,7 @@ body { margin: 0; -webkit-tap-highlight-color: transparent; }
 .hud.shaky .vitals, .hud.shaky .hotbar { animation: hjit2 .5s steps(2) infinite; }
 @keyframes hjit { 0%, 88%, 100% { transform: none; } 90% { transform: translate(2px, -1px); } 94% { transform: translate(-3px, 1px); } }
 @keyframes hjit2 { 0% { transform: translate(1px, 0); } 50% { transform: translate(-2px, 1px); } 100% { transform: translate(0, -1px); } }
-.vig { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 18vmin 6vmin rgba(190, 20, 10, .85); background: radial-gradient(ellipse at center, transparent 55%, rgba(120, 0, 0, .55) 100%); }
+.vig { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 12vmin 3vmin rgba(190, 20, 10, .85); background: radial-gradient(ellipse at center, transparent 66%, rgba(120, 0, 0, .55) 100%); }
 .lowvig { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 14vmin 3vmin rgba(120, 0, 0, .8); }
 .hudflash { position: absolute; inset: 0; opacity: 0; }
 .dustfog { position: fixed; inset: 0; z-index: 12; opacity: 0; pointer-events: none; background:

@@ -403,7 +403,10 @@ export class SplitReality {
     src.infected.add(to.id);
     const arch = src.archetype as PrivateArchetype;
     // Wall-bound eyes keep their wall; roaming ones re-materialise at a fresh spot around the verifier.
-    return this.spawnPrivate(to, arch, arch === "eye_cluster" ? { x: src.x, z: src.z, yaw: src.yaw } : undefined);
+    const c = this.spawnPrivate(to, arch, arch === "eye_cluster" ? { x: src.x, z: src.z, yaw: src.yaw } : undefined);
+    // the copy remembers who has already had it, so two shaky miners cannot pass it back and forth forever
+    if (c) for (const id of [src.ownerId, ...src.infected]) c.infected.add(id);
+    return c;
   }
 
   // ───────────── Reality check ─────────────
@@ -547,7 +550,9 @@ export class SplitReality {
           if (q.id === e.ownerId || e.infected.has(q.id) || q.lucidity >= 45) continue;
           if (Math.hypot(q.x - mx, q.z - mz) > 7 || !room.lineClear(mx, mz, q.x, q.z, false)) continue;
           if (this.privateCount(q) >= 4 || Math.random() > 0.12) continue;
-          this.clonePrivate(e, q);
+          // catching it is a scare like any other: it waits for the teammate's turn
+          if (room.director?.pacing && !room.director.pacing.ready(q, "contagion")) continue;
+          if (this.clonePrivate(e, q)) room.director?.pacing?.take(q, "contagion");
         }
       }
     }
@@ -574,11 +579,20 @@ export class SplitReality {
         const p0 = alive[0]!;
         // a passage behind them, never the cell someone is standing in (that buried the player in their own rubble)
         const [px, py] = worldToCell(p0.x, p0.z);
-        // a tunnel behind them if there is one, else any open cell a couple of cells off everyone
         const clear = (x: number, y: number) => isWalkable(room.level, x, y) && alive.every((q) => { const [qx, qy] = worldToCell(q.x, q.z); return Math.hypot(qx - x, qy - y) >= 2; });
-        let cell = pickChangedCell(room.level, px, py, [-Math.sin(p0.yaw), -Math.cos(p0.yaw)], (room.runSeed ^ Math.imul(room.tick, 2654435761)) >>> 0, clear);
+        let cell: readonly [number, number] | null | undefined;
+        // between two of the squad if there is room there, else a tunnel behind, else any open cell off everyone
+        if (alive.length >= 2) {
+          const p1 = alive[1]!;
+          const [mx, my] = worldToCell((p0.x + p1.x) * 0.5, (p0.z + p1.z) * 0.5);
+          if (clear(mx, my)) cell = [mx, my];
+        }
+        cell ??= pickChangedCell(room.level, px, py, [-Math.sin(p0.yaw), -Math.cos(p0.yaw)], (room.runSeed ^ Math.imul(room.tick, 2654435761)) >>> 0, clear);
         for (let d = 2; !cell && d <= 3; d++) for (const [dx, dy] of [[0, d], [d, 0], [0, -d], [-d, 0]] as const) { if (!cell && clear(px + dx, py + dy)) cell = [px + dx, py + dy]; }
-        if (cell) this.tryStartTwoRooms(cell[0], cell[1], minBlockedSec, scaresOffIds);
+        const pacing = this.room.director?.pacing;
+        // everyone who will see a facade must be free for one
+        const free = !pacing || alive.map((q) => pacing.ready(q, "tworooms")).every(Boolean);
+        if (cell && free && this.tryStartTwoRooms(cell[0], cell[1], minBlockedSec, scaresOffIds) !== "none") for (const q of alive) pacing?.take(q, "tworooms");
       }
     }
 
@@ -589,8 +603,12 @@ export class SplitReality {
       for (const q of alive) {
         if (q.scarePref === 2 || q.lucidity < 40 || q.lucidity > 70) continue;
         const mate = alive.find((o) => o !== q);
-        this.tryEmitPrivateVoice(q, this.scareModeOf(q), nowMs, this.inBlockedWindow(q), this.voiceSeed(q), mate?.name);
-        this.tryFalseExit(q);
+        // a voice that lies, or a lamp that is not there, waits its turn like any scare
+        const pacing = room.director?.pacing;
+        if (pacing && !pacing.ready(q, "voice")) continue;
+        const spoke = this.tryEmitPrivateVoice(q, this.scareModeOf(q), nowMs, this.inBlockedWindow(q), this.voiceSeed(q), mate?.name);
+        if (this.tryFalseExit(q) || spoke) pacing?.take(q, "voice");
+        else pacing?.pass(q, "voice");
       }
     }
   }

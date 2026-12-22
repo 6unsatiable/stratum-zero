@@ -5,6 +5,17 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.13.76] - 2026-12-22
+
+### Fixed
+- **Swings no longer vanish on a shaky connection:** one that arrives a moment early is held and performed, not dropped. An attack tapped just before the weapon is ready now goes too.
+- **Monsters and teammates move steadily:** they are placed by server time, so jitter and short stalls no longer make them freeze and jump.
+- **Less snapping back:** sprint and connection stalls no longer pull you backwards, and movement starts as soon as you push the stick.
+- **The connection bars stop crying POOR** over one slow reading.
+
+### Changed
+- **Slow connections get a fair fight:** hits count against what you saw and a dodge gets a little extra time (both capped, never through walls). Your blows thud when they land on screen, and your hand reaches for loot at once.
+
 ## [0.13.73] - 2026-12-22
 
 ### Fixed
@@ -475,6 +486,32 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
 ### Fixed
 - A teammate in a black coat no longer disappears into the dark.
+
+## [0.13.78] - 2026-12-21
+
+### Changed
+- Hits and movement feel instant: the server now accounts for what you saw when you acted.
+- Playing alone no longer reads as co-op with friends missing.
+
+## [0.13.79] - 2026-12-21
+
+### Changed
+- Taking a hit reddens the edges of the screen and leaves the middle clear.
+
+## [0.13.80] - 2026-12-21
+
+### Changed
+- Scares are spaced out so the quiet lands, and footsteps, hits and rockfall warnings are easier to hear.
+
+## [0.13.81] - 2026-12-21
+
+### Changed
+- Monsters lean into a chase, draw back and lunge; several pale ones are darker and the Tick Heap lurches.
+
+## [0.13.82] - 2026-12-21
+
+### Added
+- Floors 1 and 2 build dread: something is heard every half minute, each time nearer, and once you may see someone down the tunnel.
 
 ## [0.12.34] - 2026-12-21
 

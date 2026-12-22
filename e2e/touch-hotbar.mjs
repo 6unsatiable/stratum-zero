@@ -35,7 +35,8 @@ try {
     const gestures = [
       ["quick tap", async (c) => { await touch("touchStart", [c]); await sleep(60); await touch("touchEnd", []); }],
       ["slow tap 450ms", async (c) => { await touch("touchStart", [c]); await sleep(450); await touch("touchEnd", []); }],
-      ["jittery tap", async (c) => { await touch("touchStart", [c]); for (const dx of [3, -4, 5, -2]) { await sleep(60); await touch("touchMove", [{ x: c.x + dx, y: c.y + 2 }]); } await touch("touchEnd", []); }],
+      // sends are not awaited one by one: on a slow machine each CDP ack waits for a frame, which stretched this "tap" past the 600 ms hold
+      ["jittery tap", async (c) => { const sent = [touch("touchStart", [c])]; for (const dx of [3, -4, 5, -2]) { await sleep(60); sent.push(touch("touchMove", [{ x: c.x + dx, y: c.y + 2 }])); } sent.push(touch("touchEnd", [])); await Promise.all(sent); }],
       // the page stalls (slow frame / GC / swiftshader) for 800 ms mid-press: the 600 ms long-press timer comes due while the finger's release is still queued.
       // A tap that was released in time must stay a tap (this was the flaky "jittery tap dropped my item" on loaded machines)
       ["tap released during an 800ms main-thread stall", async (c) => { await touch("touchStart", [c]); await sleep(150);
