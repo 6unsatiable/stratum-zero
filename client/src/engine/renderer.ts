@@ -273,10 +273,12 @@ void main(){
     col = acc;
   } else {
     col = vec3(tap(uv + d * ca * 2.0).r, tap(uv).g, tap(uv - d * ca * 2.0).b);
+    if (uSharp > 0.001) {
     // contrast-limited unsharp mask: crisper edges without halos (the result stays inside the neighbourhood's range)
     vec3 n = tap(uv + vec2(0.0, px.y)), s = tap(uv - vec2(0.0, px.y)), e = tap(uv + vec2(px.x, 0.0)), w = tap(uv - vec2(px.x, 0.0));
     vec3 lo = min(col, min(min(n, s), min(e, w))), hi = max(col, max(max(n, s), max(e, w)));
     col = clamp(col + (col * 4.0 - n - s - e - w) * uSharp * 0.25, lo, hi);
+    }
   }
   if (uGlow > 0.001) {
     vec3 halo = vec3(0.0);
@@ -431,7 +433,7 @@ export class Renderer {
         tDiffuse: { value: this.rt.texture },
         uRes: { value: new THREE.Vector2(2, 2) },
         uTime: { value: 0 }, uIns: { value: 0 }, uBlur: { value: 0 }, uBreath: { value: 0 },
-        uLevels: { value: this.gradeLevels }, uDither: { value: 1 }, uDitherScale: { value: 1 }, uBlackPt: { value: 0 }, uCurve: { value: 0 }, uExpo: { value: 1 }, uWarmCool: { value: 0.18 }, uExtractBleed: { value: 0 }, uFlash: { value: 0 }, uInk: { value: 0 }, uSharp: { value: 0.6 }, uGlow: { value: this.isMobile || quality.level !== "high" ? 0 : 0.5 }, uFlashColor: { value: this.flashColor },
+        uLevels: { value: this.gradeLevels }, uDither: { value: 1 }, uDitherScale: { value: 1 }, uBlackPt: { value: 0 }, uCurve: { value: 0 }, uExpo: { value: 1 }, uWarmCool: { value: 0.18 }, uExtractBleed: { value: 0 }, uFlash: { value: 0 }, uInk: { value: 0 }, uSharp: { value: 0 }, uGlow: { value: this.isMobile || quality.level !== "high" ? 0 : 0.5 }, uFlashColor: { value: this.flashColor },
         uRamp: { value: rampFor(undefined).map((h) => new THREE.Color(h)) }, uPalMix: { value: this.tintOn ? PALETTE_MIX : 0 }, uRaw: { value: 0 },
       },
     });
@@ -449,7 +451,10 @@ export class Renderer {
 
   /** Call on window resize (auto-called from constructor; hook into window 'resize' yourself). */
   resize(cssW = this.canvas.clientWidth || window.innerWidth, cssH = this.canvas.clientHeight || window.innerHeight) {
-    const dpr = Math.min(window.devicePixelRatio || 1, quality.maxDpr);
+    // a phone that is struggling also gives up canvas pixels and the sharpen taps: the blit's cost does not shrink with the scene target
+    const struggling = this.isMobile && this.adapt.factor < 0.7;
+    const dpr = Math.min(window.devicePixelRatio || 1, struggling ? 1 : quality.maxDpr);
+    this.blitMat.uniforms.uSharp!.value = struggling || quality.level === "low" ? 0 : 0.6;
     if (this.gl.getPixelRatio() !== dpr) this.gl.setPixelRatio(dpr);
     if (cssW !== this.width || cssH !== this.height || !this.sized) { this.gl.setSize(cssW, cssH, false); this.sized = true; }
     this.width = cssW; this.height = cssH;

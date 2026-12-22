@@ -48,7 +48,7 @@ export class AdaptiveScale {
     this.cool -= dtSec;
     if (this.cool > 0) return false;
     let f = this.factor;
-    if (this.ema > this.budgetMs * 1.2 && f > this.min) f = Math.max(this.min, f - 0.08);
+    if (this.ema > this.budgetMs * 1.2 && f > this.min) f = Math.max(this.min, f - (this.ema > this.budgetMs * 2 ? 0.2 : 0.08)); // a slow phone should not stutter for ten seconds first
     else if (this.ema < this.budgetMs && f < 1) f = Math.min(1, f + 0.04);
     if (f === this.factor) return false;
     this.cool = f > this.factor ? 5 : 1.2; // climb back slowly so it does not bounce

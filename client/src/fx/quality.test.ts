@@ -1,0 +1,20 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { AdaptiveScale, PRESETS } from "./quality";
+
+const run = (a: AdaptiveScale, frameMs: number, seconds: number) => { for (let t = 0; t < seconds; t += frameMs / 1000) a.tick(frameMs / 1000); };
+
+test("phones keep a small pixel ratio and no desktop extras", () => {
+  for (const p of [PRESETS.low, PRESETS.medium]) assert.ok(p.maxDpr <= 1.5 && p.msaa === 0 && !p.shadows);
+});
+test("a slow phone drops to the floor within a few seconds", () => {
+  const a = new AdaptiveScale(PRESETS.medium.budgetMs);
+  run(a, 50, 6);
+  assert.equal(a.factor, a.min);
+});
+test("the scale climbs back on a 60 Hz screen that keeps pace", () => {
+  const a = new AdaptiveScale(PRESETS.medium.budgetMs);
+  run(a, 50, 6);
+  run(a, 1000 / 60, 90);
+  assert.equal(a.factor, 1);
+});
