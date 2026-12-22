@@ -322,6 +322,11 @@ function cachedPaint(kind: SurfaceKind) {
   return p;
 }
 
+/** A plain rock skin for loose stone (cave-ins, rubble), so it matches the tunnel walls. Caller owns the texture; null without a DOM. */
+export function rockSkin(): THREE.CanvasTexture | null {
+  return typeof document === "undefined" ? null : toTexture(cachedPaint("rock").albedo, true);
+}
+
 /** Per-floor textures with ownership (dispose on floor swap). Low quality skips the normal maps. */
 export class SurfaceSet {
   private cache = new Map<string, { map: THREE.Texture; normalMap?: THREE.Texture }>();

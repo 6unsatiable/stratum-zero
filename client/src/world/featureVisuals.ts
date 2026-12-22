@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { capPropLight } from "../fx/closeLight";
-import { paintSurface, SURFACE_SIZE } from "./surfaces";
+import { paintSurface, rockSkin, SURFACE_SIZE } from "./surfaces";
 import { CELL_SIZE, CEILING_HEIGHT, computeFloorProps, isFlooded, isWalkable, mulberry32, type FloorFeatures, type ItemView, type Level, type Room, type RoomVariant } from "@stratum/shared";
 
 /**
@@ -85,11 +85,9 @@ export class FeatureVisuals {
     });
   }
   private rockTex(): THREE.CanvasTexture {
-    return this.tex("rock", 64, 64, (g, w, h) => {
-      g.fillStyle = "#4a463e"; g.fillRect(0, 0, w, h);
-      let s = 7; const r = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
-      for (let i = 0; i < 260; i++) { const v = 50 + r() * 50; g.fillStyle = `rgb(${v},${v - 4},${v - 10})`; g.fillRect(r() * w, r() * h, 2 + r() * 5, 2 + r() * 4); }
-    }, true);
+    let t = this.texCache.get("rock");
+    if (!t) { t = rockSkin()!; this.texCache.set("rock", t); this.disposables.push(t); }
+    return t;
   }
   private crackTex(): THREE.CanvasTexture {
     // the same broken rock as the tunnel walls, split by dark fissures with one pale fracture that says "break me"
@@ -297,7 +295,7 @@ export class FeatureVisuals {
         break;
       }
       case "rubble": {
-        const rub = this.lambert("rubblepile", 0x5d574d, { map: this.rockTex() });
+        const rub = this.lambert("rubblepile", 0xc8c0b0, { map: this.rockTex() });
         for (let k = 0; k < 26; k++) {
           const sz = 0.5 + rnd() * 0.9, b = this.mesh(this.box, rub, sz, sz * (0.6 + rnd() * 0.7), sz);
           const a = rnd() * 6.283, rad = rnd() * 1.5;
