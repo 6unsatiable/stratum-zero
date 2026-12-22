@@ -56,6 +56,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - Solid red screen on phones: the biome colour tint is off on touch devices.
 - The lobby resets the collapse alarm, and two keyboard-only tips are reworded.
 
+## [0.13.9] - 2026-12-22
+
+### Fixed
+- **Solo stalker** (`server/systems/scares.ts`): the shadow it can leave now only stands at least 6 m away and behind you, not point-blank.
+
 ## [0.13.8] - 2026-12-21
 
 ### Added

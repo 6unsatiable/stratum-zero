@@ -10,6 +10,7 @@ import { DEG, gazeAngle } from "./perception";
  * Tells: the lookalike has no name tag; the hands scratch for 1.2 s first; the stalker takes one step after you stop;
  * the blocked passage can be walked through. Scares Off gets none of it; Soft gets half as much and no slow.
  */
+const STAND_MIN_M = 6;
 const ticks = (ms: number) => Math.round(ms / TICK_MS);
 
 interface S {
@@ -109,7 +110,9 @@ export class Scares {
     if (t >= k.until) {
       s.stalk = null;
       // sometimes it is standing there when you turn round
-      if (Math.random() < 0.35 && room.enemies.privateOf(p.id).length < 2) room.split.spawnPrivate(p, "shadow_tall", { x: k.trail[0]?.[1] ?? p.x, z: k.trail[0]?.[2] ?? p.z });
+      // only from a distance and behind: a tall shadow point-blank fills the screen with a pale wash
+      const spot = k.trail.find(([, x, z]) => Math.hypot(x - p.x, z - p.z) >= STAND_MIN_M && gazeAngle(p, x, z) / DEG > 90);
+      if (spot && Math.random() < 0.35 && room.enemies.privateOf(p.id).length < 2) room.split.spawnPrivate(p, "shadow_tall", { x: spot[1], z: spot[2] });
       return;
     }
     if (p.moving) { k.trail.push([t, p.x, p.z]); k.stillSince = 0; k.extra = false; }

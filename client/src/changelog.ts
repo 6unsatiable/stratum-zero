@@ -119,6 +119,18 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.9",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "**Solo stalker** (server/systems/scares.ts): the shadow it can leave now only stands at least 6 m away and behind you, not point-blank."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.8",
     "date": "2026-12-21",
     "sections": [
