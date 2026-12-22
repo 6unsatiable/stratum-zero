@@ -1134,6 +1134,16 @@ export class Game {
       },
       noteDissolve: () => { this.lastDissolveFx = performance.now(); },
       tossOrigin: (at: Vec3) => this.tossOrigin(at),
+      playerAct: (at: Vec3, kind: "swing" | "fire") => {
+        // a swing is reported 0.8 m ahead of the miner; your own body is not in this map
+        let best: Avatar | null = null, bd = 1.1;
+        for (const a of this.avatars.values()) {
+          const reach = kind === "swing" ? 0.8 : 0, x = a.group.position.x - Math.sin(a.group.rotation.y) * reach, z = a.group.position.z - Math.cos(a.group.rotation.y) * reach;
+          const d = Math.hypot(x - at[0], z - at[2]);
+          if (d < bd) { bd = d; best = a; }
+        }
+        best?.act(kind);
+      },
       viewTrigger: (name: string) => { this.view3d.trigger(name as never); },
       atmo: (): AtmoFrame => ({ floor: this.floor, collapse01: clamp((0.5 - (this.snap?.collapse ?? 1)) / 0.5, 0, 1), lucidity: this.snap?.self?.lucidity ?? 100, lamp01: this.snap?.self?.lamp, theme: this.theme }),
       playerPose: () => ({ x: this.pred?.x ?? this.camera.position.x, z: this.pred?.z ?? this.camera.position.z, yaw: this.yaw }),

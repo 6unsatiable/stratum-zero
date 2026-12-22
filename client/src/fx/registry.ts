@@ -23,6 +23,8 @@ export interface FxEnv {
   noteDissolve(): void;
   /** nearest living player to a drop point (the dropper), hand-height origin for the toss arc */
   tossOrigin(at: Vec3): Vec3 | null;
+  /** animate the teammate standing at (or just behind) `at` (optional in tests) */
+  playerAct?(at: Vec3, kind: "swing" | "fire"): void;
   /** first-person viewmodel animation trigger (hurt / swing / ...) */
   viewTrigger(name: string): void;
   /** per-frame inputs for the atmosphere layer (floor, collapse, lucidity, lamp battery, theme) */
