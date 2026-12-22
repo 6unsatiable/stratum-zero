@@ -4,7 +4,7 @@
 
 **A co-op extraction horror game where you and your squad each see a different mine.**
 
-[![version](https://img.shields.io/badge/version-0.13.70-b8860b)](CHANGELOG.md) [![play](https://img.shields.io/badge/play-stratum.noahs.world-8b0000)](https://stratum.noahs.world) ![players](https://img.shields.io/badge/co--op-1--4-444) ![platform](https://img.shields.io/badge/browser-desktop%20%2B%20phone-444)
+[![version](https://img.shields.io/badge/version-0.13.74-b8860b)](CHANGELOG.md) [![play](https://img.shields.io/badge/play-stratum.noahs.world-8b0000)](https://stratum.noahs.world) ![players](https://img.shields.io/badge/co--op-1--4-444) ![platform](https://img.shields.io/badge/browser-desktop%20%2B%20phone-444)
 
 **[Play it now: stratum.noahs.world](https://stratum.noahs.world)** (no install, works on desktop and phone)
 

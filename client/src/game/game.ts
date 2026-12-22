@@ -1,9 +1,13 @@
 import type { Emitter } from "../audio/worldSfx";
 import { FEEL, NAIL_JAM, NailHeat, repeatsWhileHeld, useCooldownMs } from "./weaponFeel";
 import { addSurveyPage } from "./surveyLog";
+import { tagsHeld, takeTag } from "./story";
+import { showEnding } from "../ui/ending";
+import { buildMusterRoom, disposeRoom } from "../world/musterBoard";
+import { BOTTOM_CALLS, STORY_OPENING } from "@stratum/shared";
 import { privateVoiceReaction } from "../ui/twoRoomsNote";
 import { pickAimed, assistYaw, ASSIST_CONE, ASSIST_RANGE } from "./aim";
-import { SLEDGE_CHARGE, setSiteCollider, encodePingHint, type PingKind } from "@stratum/shared";
+import { type OnceId, SLEDGE_CHARGE, setSiteCollider, encodePingHint, type PingKind } from "@stratum/shared";
 import { showBeam } from "../ui/beamOverlay";
 import { TwoRoomsVisual } from "../world/twoRoomsVisual";
 import { track, setErrorContext, deathCauseTag } from "../ops/telemetry";
@@ -50,6 +54,7 @@ import { h, money } from "../ui/dom";
 import { chat } from "./chat";
 import { HubScene } from "./hubScene";
 import { FeatureLayer, setDenList } from "./featureLayer";
+import { recordTodayBest } from "../ui/today";
 import { selectedDarkRun, selectedStartFloor, selectedMode, selectedMutators, selectedTier } from "../ui/modeSelect";
 import { rankToast, rankUpToast, clearRankToasts } from "../ui/rankToast";
 import { revealUnlocks } from "../ui/unlockReveal";
@@ -235,6 +240,8 @@ export class Game {
   private auth = new AuthScreen();
   private myCfg: CharacterConfig = meta.data.character;
   private cashApplied = false;
+  /** set while the current solo descent is today's mine or the weekly, so "again" repeats it */
+  private soloDaily: { weekly: boolean } | null = null;
   private joining = false;
 
   // run state
@@ -357,13 +364,14 @@ export class Game {
       social: this.social,
       ready: (r) => this.net.setReady(r), kick: (id) => this.net.kick(id), setPublic: (p) => this.net.setRoomPublic(p),
       solo: () => this.startRoom(randCode(6, "S"), true),
-      resume: () => { if (this.roomCode) this.net.send({ t: "start", resume: true }); else this.startRoom(randCode(6, "S"), true, false, true); },
+      daily: (weekly) => this.startDaily(weekly),
+      resume: () => { this.soloDaily = null; if (this.roomCode) this.net.send({ t: "start", resume: true }); else this.startRoom(randCode(6, "S"), true, false, true); },
       logout: () => void this.logout(),
       saveProgress: () => void this.saveGuestProgress(),
       canSaveProgress: () => !account.loggedIn && this.net.guestKey !== "",
       create: () => this.startRoom(randCode(5), false, this.social.createPublic),
       join: (code) => this.startRoom(code, false),
-      start: () => this.net.startRun({ mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators(), darkRun: selectedDarkRun(), startFloor: selectedStartFloor() }),
+      start: () => (this.soloDaily = null, this.net.startRun({ mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators(), darkRun: selectedDarkRun(), startFloor: selectedStartFloor() })),
       leave: () => this.leaveRoom(),
       openSettings: () => this.openSettings(),
       openHelp: () => this.openHelp(),
@@ -434,17 +442,9 @@ export class Game {
     // invite link: ?join=CODE joins that room (after the sign-in / guest choice)
     const invite = this.social.consumeDeepLink();
     const daily = this.social.consumeDailyLink();
-    if (daily && !invite) showDailyInvite(daily, () => this.playDaily());
+    if (daily && !invite) showDailyInvite(daily, () => this.startDaily());
     // Friction budget: a friend on a link goes straight in as a guest (no sign-in gate); they can sign in from the lobby or the recap.
     if (invite) { this.inviteArrived = true; this.expectCrew = true; this.lobby.setInvite(invite); if (!account.loggedIn && !this.authDecided) { this.authDecided = true; this.applyProfile(null); } this.startRoom(invite, false); }
-  }
-
-  /** One tap from a "beat my floor" link into today's mine, guests included. */
-  private forceDaily = false;
-  private playDaily() {
-    if (this.joining || this.roomCode) return;
-    if (!account.loggedIn && !this.authDecided) { this.authDecided = true; this.applyProfile(null); }
-    this.forceDaily = true; this.audio.attachUnlock(); this.shell.title.hide(); this.lobby.show(); this.startRoom(randCode(6, "S"), true);
   }
 
   /** Account gate for the Play flow: shown once (login / create / key / guest). Resolves immediately when already decided. */
@@ -588,6 +588,7 @@ export class Game {
 
   private shellHost() {
     return {
+      daily: () => this.startDaily(),
       inSession: () => this.joining || !!this.roomCode,
       onTitle: () => (this.audio.stopFloorAmbience(), this.audio.setMusicState({ biome: "menu", lucidity: 100, collapse: 0, threat: 0, inElevator: false, down: false, chase: false })),
       openModal: (t: string, c: HTMLElement) => {
@@ -657,12 +658,26 @@ export class Game {
     if (this.joining) return;
     if (autoFullscreen() && (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive !== false) void enterFullscreen(); // an invite link has no user gesture yet: the browser would refuse
     if (this.shell.title.visible) { this.shell.title.hide(); this.lobby.show(); this.audio.setMusicState({ biome: "hub" }); } // invite link / deep join straight from the title screen
-    this.joining = true; this.autoStart = solo; this.autoResume = resume; this.lastRoomCode = code;
+    this.joining = true; this.autoStart = solo; this.autoResume = resume; this.lastRoomCode = code; this.soloDaily = null;
     this.lobby.setBusy(solo ? "Entering the mine..." : "Joining room...");
     void this.shell.screens.cover({ title: solo ? "DESCENDING" : "JOINING", sub: solo ? (this.forceTutorial ? "Training descent" : "Solo descent") : `Room ${code}`, progress: true }, 380);
     this.shell.screens.setProgress(0.25);
     this.myCfg = sanitizeCharacter(meta.data.character, meta.data.upgrades);
     this.net.join({ roomCode: code, name: this.lobby.name, character: this.myCfg, sessionToken: account.token || undefined, public: isPublic, scare: prefs.data.scare as ScarePref });
+  }
+
+  /**
+   * The one way into today's mine (title, hub, ?daily=1 link): solo, one tap, guests included.
+   * `weekly` takes the weekly contract instead. Inside a squad it only shows the lobby: the host picks there.
+   */
+  startDaily(weekly = false) {
+    if (this.joining) return;
+    this.audio.attachUnlock();
+    if (!this.authDecided) { this.authDecided = true; if (!account.token) this.applyAuth({ guest: true }); }
+    this.forceTutorial = false;
+    if (!this.roomCode) { this.startRoom(randCode(6, "S"), true); this.soloDaily = { weekly }; return; }
+    if (this.shell.title.visible) { this.shell.title.hide(); this.lobby.show(); this.audio.setMusicState({ biome: "hub" }); }
+    if (this.hostId === this.selfId && this.lobbyPlayers.length <= 1 && this.mode === "hub") { this.soloDaily = { weekly }; this.net.startRun({ mode: "daily", weekly }); }
   }
 
   private leaveRoom() {
@@ -672,7 +687,7 @@ export class Game {
 
   private toHubOffline(err: string) {
     this.endDeathBeat(); this.heldMsgs = null;
-    this.selfId = ""; this.roomCode = ""; this.hostId = ""; this.crewGo = false; this.forceDaily = false; this.lobbyPlayers = []; this.lobbyMutators = undefined; this.lobbyPhase = "hub"; this.autoStart = false; this.autoResume = false; this.joining = false;
+    this.selfId = ""; this.roomCode = ""; this.hostId = ""; this.crewGo = false; this.lobbyPlayers = []; this.lobbyMutators = undefined; this.lobbyPhase = "hub"; this.autoStart = false; this.autoResume = false; this.joining = false;
     this.syncVoice();
     this.social.reset(); this.runEnd.hide(); this.pause.show(false); this.dropRoomPause(); this.elevator.update(null); this.leaveWarn.set(null, ""); this.hud.show(false); this.input.exitPointerLock();
     this.shell.tutorial.stop(); this.shell.resetRun(); this.shell.endScreen.hide(); this.shell.confirm.dismiss(); this.deathCard = false;
@@ -728,7 +743,7 @@ export class Game {
   private clearRun() {
     showBeam(0, false, false);
     document.body.classList.remove("panel-open"); soul.reset(); this.dropCharge(); this.shots.key = "";
-    this.lampScare = null; this.syncEventSite(); this.story?.dispose(); this.story = null; this.edgeEl?.remove(); this.edged = false; this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null; this.twoRooms?.dispose(); this.twoRooms = null;
+    this.lampScare = null; this.endOnce(); this.syncEventSite(); this.story?.dispose(); this.story = null; this.edgeEl?.remove(); this.edged = false; this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null; this.twoRooms?.dispose(); this.twoRooms = null;
     this.chalkVisuals?.dispose(); this.chalkVisuals = null; this.chalkWheel.close(); this.chalkCounts = {}; resetChalkCounts();
     this.entities.sync([], [], 0); this.entities.resetFloor(); this.feat.clear(); setDenList([]);
     juice.reset(); this.hud.setTarget(null); this.hud.setBoss(null); this.bossId = ""; this.tradeOpen = false; this.trade.hide(); this.themeId = "";
@@ -900,7 +915,7 @@ export class Game {
       if (this.autoStart && m.hostId === this.selfId) { this.autoStart = false; 
         // solo / training: honour the hub picker (mode, Dread tier, mutators); training and resume stay plain. The server re-validates tier + mutators against rank.
         const plain = this.forceTutorial || this.autoResume;
-        this.net.startRun(this.forceDaily ? { mode: "daily" } : plain ? { mode: "normal", resume: this.autoResume } : { mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators(), darkRun: selectedDarkRun(), startFloor: selectedStartFloor() }); this.autoResume = false; this.forceDaily = false;
+        this.net.startRun(plain ? { mode: "normal", resume: this.autoResume } : this.soloDaily ? { mode: "daily", weekly: this.soloDaily.weekly } : { mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators(), darkRun: selectedDarkRun(), startFloor: selectedStartFloor() }); this.autoResume = false;
       }
     } else if (m.phase === "ended" && this.mode === "hub") {
       this.net.send({ t: "return_hub" }); // we missed the run_end (reconnect); just go back to the lobby
@@ -912,6 +927,15 @@ export class Game {
     const ids = new Set(this.lobbyPlayers.map((p) => p.id));
     for (const [id, a] of [...this.avatars]) if (!ids.has(id)) { a.dispose(); this.avatars.delete(id); }
   }
+
+  private storyTimers: number[] = [];
+  private muster: ReturnType<typeof buildMusterRoom> = null;
+
+  /** A story line, once the floor card has left the screen; dropped if the floor or the run ends first. */
+  private tellStory(text: string, ms: number) {
+    this.storyTimers.push(window.setTimeout(() => { if (this.mode === "run") this.hud.notice(text, "info"); }, ms));
+  }
+  private dropStory() { for (const t of this.storyTimers) clearTimeout(t); this.storyTimers = []; }
 
   private onFloorInit(m: Extract<ServerMsg, { t: "floor_init" }>) {
     this.endRoomPause(); this.dropCharge();
@@ -932,12 +956,13 @@ export class Game {
     this.autoStart = false;
     if (this.fm && this.floorSeed === m.seed && this.floor === m.floor) { this.updateBlocking(); return; } // reconnect re-send
     this.tracker.onFloor(m.floor);
+    this.dropStory();
     setErrorContext(m.floor, "run");
     if (first) track("run_start", { floor: m.floor, party: this.lobbyPlayers.length || 1 });
     else if (m.floor > prevFloor) track("floor_reached", { floor: m.floor, party: this.lobbyPlayers.length || 1 });
     this.hud.setQuotaTarget(m.quotaTarget ?? 0);
     if (!first) { this.shell.tutorial.stop(); void this.shell.screens.blip({ title: `FLOOR ${m.floor}`, sub: biomeName(m.biome) }, 900); }
-    this.lampScare = null; this.story?.dispose(); this.story = null; this.dropRigs(); this.fm?.dispose(); this.fm = null;
+    this.lampScare = null; this.endOnce(); this.story?.dispose(); this.story = null; this.dropRigs(); this.fm?.dispose(); this.fm = null;
     this.entities.sync([], [], 0); this.entities.resetFloor(); // frees pose canvases, mark textures, death ghosts; clears the previous floor's den props
     juice.reset(); this.hud.setTarget(null); this.hud.setBoss(null); this.bossId = ""; this.tradeOpen = false; this.trade.hide();
     this.interpP.clear(); this.interpE.clear(); this.downSince.clear(); this.reviveSince = null;
@@ -956,6 +981,17 @@ export class Game {
     this.audio.setMusicState({ biome, theme: this.themeId as never, floor: m.floor, nextBiome: biomeForFloor(m.floor + 1), nextTheme: (m.final ? "" : themeFor(m.seed, m.floor + 1).id) as never });
     this.fm = buildFloorMesh(level, biome);
     this.scene.add(this.fm.group);
+    if (this.muster) disposeRoom(this.muster);
+    this.muster = null;
+    // past a floor = its lamp tag
+    const tag = !first && m.floor > prevFloor ? takeTag(prevFloor) : undefined;
+    if (tag) this.tellStory(`Lamp tag: ${tag.name}. ${tag.memory}`, 5200);
+    else if (first && m.floor === 1 && !tagsHeld().length) this.tellStory(STORY_OPENING, 6000);
+    if (m.final) {
+      this.muster = buildMusterRoom(level, tagsHeld());
+      if (this.muster) this.scene.add(this.muster);
+      BOTTOM_CALLS.forEach((line, i) => this.tellStory(line, 9000 + i * 9000));
+    }
     this.story = new FloorStory(planFloorStory(level, biome, this.themeId));
     this.fm.group.add(this.story.group);
     this.mountTwoRooms();
@@ -1275,9 +1311,36 @@ export class Game {
     });
   }
 
+  /** A once-ever moment (fx/onceMoment), fetched only when the server calls for it. */
+  private onceMoment: import("../fx/onceMoment").OnceMoment | null = null;
+  private onceCamera: THREE.PerspectiveCamera | null = null;
+  private endOnce() { this.onceMoment?.dispose(); this.onceMoment = null; }
+  private startOnce(id: OnceId) {
+    const floor = this.floor;
+    void import("../fx/onceMoment").then(({ OnceMoment }) => {
+      if (this.mode !== "run" || this.floor !== floor || prefs.data.scare === 2) return;
+      this.endOnce();
+      this.onceMoment = new OnceMoment({
+        pose: () => this.pred ?? { x: 0, z: 0 }, yaw: () => this.yaw, turn: (y) => { this.yaw = y; this.pitch = 0; },
+        open: (x, z) => !!this.level && isWalkable(this.level, ...worldToCell(x, z)),
+        lamp: this.renderer.lamp, audio: this.audio, say: (t) => this.hud.notice(t, "warn", undefined, true),
+        scene: this.scene, me: { name: this.lobby.name, character: this.myCfg }, floor, soft: prefs.data.scare === 1 || prefs.data.reducedFlicker,
+      }, id);
+    });
+  }
+  /** What the run frame draws: the mine, or for a few seconds of one moment the lobby, through its own camera. */
+  private drawRun(dt: number) {
+    if (!this.onceMoment?.lobby) { this.renderer.render(this.scene, this.camera, dt); return; }
+    const W = this.renderer.width, H = this.renderer.height, cam = (this.onceCamera ??= new THREE.PerspectiveCamera(36));
+    cam.aspect = W / Math.max(1, H); cam.updateProjectionMatrix();
+    this.hubScene.update(dt, cam, W, H);
+    this.renderer.render(this.hubScene.scene, cam, dt);
+  }
+
   private onFx(m: Extract<ServerMsg, { t: "fx" }>) {
     if (this.mode !== "run") return;
     if (m.kind === "first_scare") { this.startLampScare(); return; }
+    if (m.kind === "once") { this.startOnce(m.text as OnceId); return; }
     if (this.feat.onFx(m)) return;
     if (m.kind.startsWith("rig_")) { this.rigs?.onFx(m.kind, m.value ?? 0); if (m.kind === "rig_drop" && m.pos) this.audio.playAt(m.pos, "thud"); return; }
     const pos = m.pos; const d = this.dist2Self(pos);
@@ -1303,6 +1366,7 @@ export class Game {
   }
 
   private onRunEnd(m: Extract<ServerMsg, { t: "run_end" }>) {
+    if (m.mode === "daily" && !m.weekly && m.dailyId) recordTodayBest(m.dailyId, m.floor);
     if (this.mode === "ended") return;
     soul.emit({ k: "run_end", cause: m.reason }); this.tracker.noteRunStats(m.stats);
     this.mode = "ended";
@@ -1317,6 +1381,12 @@ export class Game {
     // squad stands on the hub landing behind the summary
     this.lobby.setRoom(this.roomView());
     this.enterHubView(false); this.mode = "ended";
+    this.dropStory();
+    if (extracted) {
+      const tag = takeTag(m.floor);
+      if (this.floorFinal) { showEnding(tagsHeld()); this.audio.playLiftDescent(1); }
+      else if (tag) this.hud.notice(`Lamp tag: ${tag.name}. ${tag.memory}`, "good");
+    }
     this.audio.musicSting(extracted ? "extract" : "wipe"); // after the hub state reset so the sting owns the run-end moment
     const sm = this.tracker.summary(this.snap?.self.state ?? "alive", m.reason);
     if (extracted) { if (this.lobbyPlayers.length >= 3) journal.award("c_squad"); if (sm.collapsed) journal.award("c_late_exit"); }
@@ -1690,6 +1760,7 @@ export class Game {
     // ── world: remote players, entities, items ──
     this.updateRemote(dt, px, pz);
     if (this.lampScare) { if (this.beat.active || state !== "alive" || this.cardDraft.open) this.lampScare = null; else if (!this.roomPause) { this.lampScare.update(dt); if (this.lampScare.done) this.lampScare = null; } }
+    if (this.onceMoment) { if (this.beat.active || state !== "alive" || this.cardDraft.open) this.endOnce(); else if (!this.roomPause) { this.onceMoment.update(dt); if (this.onceMoment.done) this.onceMoment = null; } }
     const ents = this.beat.active ? this.beatEntities() : this.lampScare ? this.lampScare.entities(this.sampleEntities()) : this.sampleEntities();
     this.entities.holdOff = !this.beatScene;
     this.entities.sync(ents, this.vanillaItems(snap?.items), dt);
@@ -1708,7 +1779,7 @@ export class Game {
     if (alive && allow) this.audio.moveUpdate(dt, this.speed, crouch, s.sprint && this.speed > 1, quiet);
 
     this.renderer.setDetailBoost(1);
-    this.renderer.render(this.scene, this.camera, dt);
+    this.drawRun(dt);
 
     // ── HUD (after render so projection matrices are current) ──
     this.updateHud(dt, s, self, snap, selIdx, state, level);

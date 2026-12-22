@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.69",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**A reason to go down, and an ending:** the last shift never clocked out. Each floor you get past gives one of their lamp tags, kept between runs and listed in the journal. The lift on floor 12 now stands in the muster room, a timbered hall with a lamp for each of the last shift (lit for every tag you hold) and the board with their names. A voice from topside calls you up, and riding up from there is the ending (all twelve tags for the full one)."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.67",
     "date": "2026-12-22",
     "sections": [
@@ -974,6 +986,54 @@ export const CHANGELOG: ChangelogRelease[] = [
         "title": "Added",
         "items": [
           "Challenge a friend into today's mine with one link, invite from the lobby and results, and go again with the same crew in one tap."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.71",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "A story and an ending, with a muster room on floor 12."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.72",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "The mine remembers which scares you have met: new ones come first and seen ones rest for a few runs. Four new small scares, and four moments that each happen once in a career."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.73",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Today in the mine is on the title screen and hub, days worked replace the daily streak (your best carries over), and the daily has two twists."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.74",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Signs, pipes, cables, chains and planks now sit against the walls, roof and floor instead of hanging in mid-air; less flickering around lift recesses and kerbs."
         ]
       }
     ]
