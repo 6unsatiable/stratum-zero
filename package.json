@@ -32,6 +32,7 @@
     "test:e2e:inventory": "node e2e/inventory.mjs",
     "test:e2e:pause": "node e2e/pause.mjs",
     "test:e2e:touch-ui": "node e2e/touch-ui.mjs",
+    "test:e2e:touch-move": "node e2e/touch-move.mjs",
     "test:e2e:touch-hotbar": "node e2e/touch-hotbar.mjs",
     "test:e2e:day2": "node e2e/day2.mjs",
     "test:balance": "npm run test:balance -w server",
