@@ -58,6 +58,7 @@ import { prefs, applyPrefsToDom } from "./prefs";
 import { dispatchFx, runFrameHooks, type FxEnv } from "../fx/registry";
 import { installFeedback, juice, noteHp } from "../fx/feedback";
 import { haptic } from "../fx/haptics";
+import { mountGfxProbe } from "../ui/gfxProbe";
 import { installAtmosphere, isLastLampActive, type AtmoFrame } from "../fx/atmosphere";
 import { ChalkVisuals } from "../world/chalkVisuals";
 import { ChalkWheel } from "../ui/chalkWheel";
@@ -280,6 +281,7 @@ export class Game {
     soul.on((ev, ctx) => this.soulAudio(ev, ctx.lucidity));
     document.body.classList.toggle("mobile", isMobileDevice);
     this.renderer = new Renderer(canvas);
+    if (new URLSearchParams(location.search).has("gfx")) mountGfxProbe(this.renderer);
     this.camera = this.renderer.createCamera();
     this.input = new Input({ element: canvas });
     this.plock = new PointerLock(canvas, this.input, () => this.wantsLock(), (show) => this.lockHint.classList.toggle("hidden", !show), !isMobileDevice);
@@ -620,6 +622,7 @@ export class Game {
     this.view3d.group.visible = false;
     this.renderer.lamp.setOn(false); this.renderer.lamp.setUpgradeLevel(0); this.renderer.lamp.setConeScale(1); this.renderer.lamp.setCold(0);
     this.renderer.setLucidity(100); this.renderer.setBlur(0); this.renderer.setBreathing(0);
+    this.renderer.lampRed = 0; // the collapse alarm must not follow you into the lobby
     this.renderer.ambient.intensity = 8;
     this.audio.setLucidity(100); this.audio.setTremor(0); this.audio.setMuffle(0);
     this.input.setEnabled(false);

@@ -45,6 +45,12 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - You could be unable to move after starting another run from the lobby, or after reloading mid-run.
 
+## [0.13.7] - 2026-12-21
+
+### Fixed
+- Solid red screen on phones: the biome colour tint is off on touch devices.
+- The lobby resets the collapse alarm, and two keyboard-only tips are reworded.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
