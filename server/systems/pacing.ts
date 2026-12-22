@@ -112,7 +112,8 @@ export class Pacing {
   // ── one rhythm for every personal scare (lookalike, hands, stalker, changed passage, hallucinations...) ──
   private open(s: PP): boolean {
     const t = this.room.tick;
-    return !this.relaxing && t >= s.nextHit && t - this.lastBig >= ticks(PACING.bigGapMs) && t - this.wantBig > ticks(1000) && t - s.lastDmgTick >= ticks(PACING.postDamageQuietMs);
+    // a quiet floor (director.quiet) is left alone
+    return !this.room.director?.quiet && !this.relaxing && t >= s.nextHit && t - this.lastBig >= ticks(PACING.bigGapMs) && t - this.wantBig > ticks(1000) && t - s.lastDmgTick >= ticks(PACING.postDamageQuietMs);
   }
   /** May a scare of this kind land on `pl` now? A refusal holds its place in line: the kind that has waited longest goes first. */
   ready(pl: Player, kind: string): boolean {
