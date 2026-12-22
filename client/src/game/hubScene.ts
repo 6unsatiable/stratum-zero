@@ -3,6 +3,7 @@ import type { CharacterConfig } from "@stratum/shared";
 import { Avatar } from "../world/characterMesh";
 import { generateTexture } from "../world/textures";
 import { applyPS1 } from "../engine/renderer";
+import { chamferBox, drumBand, drumBody, drumHoops, rock as rockLump } from "../world/propKit";
 
 /**
  * The 3D "Surface Hub" stage behind the DOM menus: a lantern-lit timber landing where the squad's avatars stand.
@@ -60,26 +61,54 @@ export class HubScene {
     // back wall of coal rock with timber frame
     const rock = mat(tex("coal", 6, 2), 0x9a9a9a);
     add(geo(new THREE.BoxGeometry(14, 5.2, 1)), rock, 0, 2.2, -5.4);
-    for (const x of [-3.4, 3.4]) add(geo(new THREE.BoxGeometry(0.38, 3.8, 0.38)), timber, x, 1.9, -4.7);
-    add(geo(new THREE.BoxGeometry(7.6, 0.42, 0.42)), timber, 0, 3.8, -4.7);
-    add(geo(new THREE.BoxGeometry(0.22, 1.8, 0.22)), timber, -2.2, 3.0, -4.7, 0, 0, 0.6);
-    add(geo(new THREE.BoxGeometry(0.22, 1.8, 0.22)), timber, 2.2, 3.0, -4.7, 0, 0, -0.6);
+    for (const x of [-3.4, 3.4]) add(geo(chamferBox(0.38, 3.8, 0.38, 0.025).clone()), timber, x, 1.9, -4.7);
+    add(geo(chamferBox(7.6, 0.42, 0.42, 0.025).clone()), timber, 0, 3.8, -4.7);
+    add(geo(chamferBox(0.22, 1.8, 0.22, 0.025).clone()), timber, -2.2, 3.0, -4.7, 0, 0, 0.6);
+    add(geo(chamferBox(0.22, 1.8, 0.22, 0.025).clone()), timber, 2.2, 3.0, -4.7, 0, 0, -0.6);
+    // broken rock standing proud of the back wall and heaped along its foot, so it is not one flat slab
+    for (let i = 0; i < 46; i++) {
+      const h = (k: number) => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
+      const foot = i < 16, sc = foot ? 0.25 + h(1) * 0.35 : 0.45 + h(1) * 0.55;
+      const lump = add(geo(rockLump(i).clone()), rock, -6.5 + h(2) * 13, foot ? sc * 0.25 : 0.4 + h(3) * 4.4, foot ? -4.55 + h(4) * 0.4 : -5.0, h(5), h(6) * 6, h(7));
+      lump.scale.set(sc, sc * (foot ? 0.6 : 0.8), sc * (foot ? 0.8 : 0.45));
+    }
     // rail line toward the shaft
     const rust = mat(tex("rust", 1, 1), 0xb09080);
-    for (const x of [-0.45, 0.45]) add(geo(new THREE.BoxGeometry(0.08, 0.08, 9)), rust, x, 0.04, -1.2);
-    for (let i = 0; i < 9; i++) add(geo(new THREE.BoxGeometry(1.3, 0.06, 0.22)), timber, 0, 0.0, -5 + i * 1.0);
+    for (const x of [-0.45, 0.45]) add(geo(chamferBox(0.08, 0.08, 9, 0.025).clone()), rust, x, 0.04, -1.2);
+    for (let i = 0; i < 9; i++) add(geo(chamferBox(1.3, 0.06, 0.22, 0.025).clone()), timber, 0, 0.0, -5 + i * 1.0);
     // crates & barrel props
+    const crateGeo = (w: number, h: number, d: number) => chamferBox(w, h, d, 0.04).clone();
+    const crateFrame = mat(tex("timber", 1, 1), 0xb09878), crateIron = mat(tex("rust", 1, 1), 0x55555c);
+    /** proud frame boards and iron corners around a crate face box */
+    const frame = (w: number, h: number, d: number, x: number, y: number, z: number, yaw: number) => {
+      const t = 0.08, c = Math.cos(yaw), sn = Math.sin(yaw);
+      const put = (m: THREE.Material, sx: number, sy: number, sz: number, lx: number, ly: number, lz: number) => add(geo(chamferBox(sx, sy, sz, 0.016).clone()), m, x + lx * c + lz * sn, y + ly, z - lx * sn + lz * c, 0, yaw, 0);
+      for (const a of [-w / 2 + t / 3, w / 2 - t / 3]) for (const b of [-d / 2 + t / 3, d / 2 - t / 3]) {
+        put(crateFrame, t, h + 0.01, t, a, 0, b);
+        for (const e of [-h / 2 + 0.05, h / 2 - 0.05]) put(crateIron, 0.11, 0.11, 0.11, a, e, b);
+      }
+      for (const ly of [-h / 2 + t / 3, h / 2 - t / 3]) {
+        for (const b of [-d / 2 + t / 3, d / 2 - t / 3]) put(crateFrame, w - t, t, t * 0.9, 0, ly, b);
+        for (const a of [-w / 2 + t / 3, w / 2 - t / 3]) put(crateFrame, t * 0.9, t, d - t, a, ly, 0);
+      }
+    };
+    frame(0.9, 0.9, 0.9, -3.7, 0.45, -2.2, 0.4); frame(0.7, 0.7, 0.7, -3.9, 1.25, -2.1, -0.2); frame(1.0, 0.7, 0.8, 3.8, 0.35, -2.6, -0.5);
     const crate = mat(tex("crate", 1, 1));
-    add(geo(new THREE.BoxGeometry(0.9, 0.9, 0.9)), crate, -3.7, 0.45, -2.2, 0, 0.4, 0);
-    add(geo(new THREE.BoxGeometry(0.7, 0.7, 0.7)), crate, -3.9, 1.25, -2.1, 0, -0.2, 0);
-    add(geo(new THREE.BoxGeometry(1.0, 0.7, 0.8)), crate, 3.8, 0.35, -2.6, 0, -0.5, 0);
+    add(geo(crateGeo(0.9, 0.9, 0.9)), crate, -3.7, 0.45, -2.2, 0, 0.4, 0);
+    add(geo(crateGeo(0.7, 0.7, 0.7)), crate, -3.9, 1.25, -2.1, 0, -0.2, 0);
+    add(geo(crateGeo(1.0, 0.7, 0.8)), crate, 3.8, 0.35, -2.6, 0, -0.5, 0);
     const barrel = mat(tex("rust", 1, 1), 0x8a7a68);
-    add(geo(new THREE.CylinderGeometry(0.4, 0.4, 0.9, 8)), barrel, 3.3, 0.45, -1.2);
+    const drum = add(geo(drumBody().clone()), barrel, 3.3, 0, -1.2); drum.scale.set(1.15, 1, 1.15);
+    for (const [g, y] of [[drumHoops(), 0], [drumBand(), 0.26], [drumBand(), 0.57]] as const) add(geo(g.clone()), crateIron, 3.3, y, -1.2).scale.set(1.15, 1, 1.15);
     // hanging lantern
     const chain = mat(tex("rust", 1, 1));
-    add(geo(new THREE.BoxGeometry(0.04, 1.4, 0.04)), chain, 0, 3.0, -2.6);
+    for (let i = 0; i < 12; i++) add(geo(new THREE.TorusGeometry(0.055, 0.014, 4, 8)), chain, 0, 3.64 - i * 0.104, -2.6, 0, i % 2 ? Math.PI / 2 : 0, 0);
     const glow = new THREE.MeshBasicMaterial({ color: 0xffb060 }); this.mats.push(glow);
     this.lanternMesh = add(geo(new THREE.BoxGeometry(0.22, 0.3, 0.22)), glow, 0, 2.2, -2.6);
+    // the lantern's cap, base and cage bars
+    add(geo(new THREE.ConeGeometry(0.2, 0.14, 8)), chain, 0, 2.43, -2.6);
+    add(geo(new THREE.CylinderGeometry(0.15, 0.17, 0.06, 8)), chain, 0, 2.03, -2.6);
+    for (const x of [-0.115, 0.115]) for (const z of [-0.115, 0.115]) add(geo(new THREE.CylinderGeometry(0.012, 0.012, 0.36, 4)), chain, x, 2.21, -2.6 + z);
     this.lantern = new THREE.PointLight(0xff9a50, 38, 14, 2);
     this.lantern.position.set(0, 2.1, -2.2);
     this.scene.add(this.lantern);

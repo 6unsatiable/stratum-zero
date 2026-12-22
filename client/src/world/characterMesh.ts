@@ -105,7 +105,7 @@ export class Kit {
     const thin = Math.min(w, h, d), g = this.overlay && thin > 0.009 ? new RoundedBoxGeometry(w, h, d, 1, thin * 0.24) : new THREE.BoxGeometry(w, h, d);
     return this.add(g, m, parent, p, r);
   }
-  cyl(parent: THREE.Object3D, rt: number, rb: number, h: number, seg: number, m: THREE.Material, p: Vec3 = [0, 0, 0], r: Vec3 = [0, 0, 0]) { return this.add(new THREE.CylinderGeometry(rt, rb, h, this.overlay && seg >= 5 ? seg * 2 : seg), m, parent, p, r); }
+  cyl(parent: THREE.Object3D, rt: number, rb: number, h: number, seg: number, m: THREE.Material, p: Vec3 = [0, 0, 0], r: Vec3 = [0, 0, 0]) { return this.add(new THREE.CylinderGeometry(rt, rb, h, (this.overlay || this.batch) && seg >= 5 ? seg * 2 : seg), m, parent, p, r); }
   /** Bake and merge many geometries (already positioned) into one mesh: detailed viewmodel parts for one draw call each. */
   merged(parent: THREE.Object3D, m: THREE.Material, geos: THREE.BufferGeometry[], fade?: (p: THREE.Vector3) => number) {
     const flat = geos.map((g) => (g.index ? g.toNonIndexed() : g));
@@ -117,6 +117,7 @@ export class Kit {
     return mesh;
   }
   sph(parent: THREE.Object3D, rad: number, m: THREE.Material, p: Vec3 = [0, 0, 0], ws = 6, hs = 4, part?: [number, number]) {
+    if (this.batch && !this.overlay) { ws *= 2; hs *= 2; } // worn and carried gear reads round up close in the lobby
     return this.add(part ? new THREE.SphereGeometry(rad, ws, hs, 0, Math.PI * 2, part[0], part[1]) : new THREE.SphereGeometry(rad, ws, hs), m, parent, p, [0, 0, 0]);
   }
   cone(parent: THREE.Object3D, rad: number, h: number, seg: number, m: THREE.Material, p: Vec3 = [0, 0, 0], r: Vec3 = [0, 0, 0]) { return this.add(new THREE.ConeGeometry(rad, h, seg), m, parent, p, r); }
