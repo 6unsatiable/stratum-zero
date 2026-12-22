@@ -20,6 +20,14 @@ const xyz = (p: XYZ): Vec3 => (Array.isArray(p) ? [p[0]!, p[1]!, p[2]!] : [(p as
 /** sfx bus makeup so one-shots sit clearly above the (quiet) score */
 const SFX_TRIM = 1.5;
 const rr = (a: number, b: number) => a + Math.random() * (b - a); // audio-only randomness (never used for generation)
+/** Silence first: the constant drone sits this far down, so a footstep or a far voice stands clear of it. */
+export const BED_TRIM = 0.25;
+/** Exploring (nothing near, no boss or chase): the score steps back too. */
+const MUSIC_EXPLORE = 0.55;
+/** Enemy voices fall off gentler than other positional sounds, so they are heard well before they are seen. */
+const ENEMY_ROLLOFF = 0.35;
+/** Measured makeup (dB) so every signature sound clears the bed at 20 m. Attacks get half. Hollow Miner is silent by design. */
+const ENEMY_TRIM_DB: Record<string, number> = { spiral_hound: 6, eye_cluster: 2, lamp_eater: 3, weight: 2, shadowcaster: 2, scrivener: 15, tick_heap: 16, occupant: 17 };
 
 export type WeaponSound = "swing" | "charge" | "fire" | "hit" | "use" | "equip" | "empty";
 
@@ -39,6 +47,7 @@ export class AudioEngine {
   private timers = { creak: 5, drip: 2, thud: 18, zap: 9, whisper: 14 };
   private voices = 0;
   private tremor = 0;
+  private carry = false; private calmS = 0; private breathT = 6; private musicBed!: GainNode;
   // dread layer (B3)
   private threat = 0; private threatS = 0; private foreDist = Infinity; private hush = 0; private hushS = 0; private tinn = 0; private fracPan = 0;
   private thr: { sub: GainNode; subLfo: OscillatorNode; dis: GainNode; amb: BiquadFilterNode } | null = null;
@@ -98,7 +107,7 @@ export class AudioEngine {
     this.bus = c.createGain(); this.ambBus = c.createGain(); this.mixIn = c.createGain(); this.master = c.createGain();
     this.sfxG = c.createGain(); this.ambG = c.createGain(); this.musicG = c.createGain(); this.duckG = c.createGain();
     this.sfxG.gain.value = this.sfxVol * SFX_TRIM; this.ambG.gain.value = this.sfxVol; this.musicG.gain.value = this.musicVol;
-    this.bus.connect(this.sfxG); this.sfxG.connect(this.mixIn); const ambLP = c.createBiquadFilter(); ambLP.type = "lowpass"; ambLP.frequency.value = 20000; this.ambBus.connect(ambLP); ambLP.connect(this.ambG); this.threatNodes(ambLP); this.ambG.connect(this.mixIn); this.duckG.connect(this.musicG); this.musicG.connect(this.mixIn);
+    this.bus.connect(this.sfxG); this.sfxG.connect(this.mixIn); const ambLP = c.createBiquadFilter(); ambLP.type = "lowpass"; ambLP.frequency.value = 20000; this.ambBus.connect(ambLP); ambLP.connect(this.ambG); this.threatNodes(ambLP); this.ambG.connect(this.mixIn); this.musicBed = c.createGain(); this.duckG.connect(this.musicBed); this.musicBed.connect(this.musicG); this.musicG.connect(this.mixIn);
     this.muffle = c.createBiquadFilter(); this.muffle.type = "lowpass"; this.muffle.frequency.value = 22000; this.muffle.Q.value = 0.4;
     this.comp = c.createDynamicsCompressor(); this.comp.threshold.value = -16; this.comp.ratio.value = 5; this.comp.attack.value = 0.005; this.comp.release.value = 0.2;
     // master: mix → muffle → compressor → brickwall limiter → soft clip → master gain
@@ -135,7 +144,7 @@ export class AudioEngine {
   /** returns an output gain connected to bus (+reverb send) or to a panner at `pos`. */
   out(opts: { pos?: XYZ; rev?: number; gain?: number } = {}): GainNode {
     const c = this.ctx!;
-    const g = c.createGain(); g.gain.value = opts.gain ?? 1;
+    const g = c.createGain(); g.gain.value = (opts.gain ?? 1) * this.makeup;
     let tail: AudioNode = g;
     if (opts.pos) {
       const pp = xyz(opts.pos);
@@ -156,7 +165,7 @@ export class AudioEngine {
       if (d > 8) { const a = (Math.random() * 2 - 1) * 0.26 * this.fracPan, ca = Math.cos(a), sa = Math.sin(a); p = [this.lpos[0] + dx * ca - dz * sa, p[1], this.lpos[2] + dx * sa + dz * ca]; }
     }
     const n = c.createPanner();
-    n.panningModel = "HRTF"; n.distanceModel = "inverse"; n.refDistance = 1.5; n.maxDistance = 60; n.rolloffFactor = 1.3;
+    n.panningModel = "HRTF"; n.distanceModel = "inverse"; n.refDistance = 1.5; n.maxDistance = 60; n.rolloffFactor = this.carry ? ENEMY_ROLLOFF : 1.3;
     if (n.positionX) { n.positionX.value = p[0]; n.positionY.value = p[1]; n.positionZ.value = p[2]; } else (n as unknown as { setPosition(x: number, y: number, z: number): void }).setPosition(p[0], p[1], p[2]);
     return n;
   }
@@ -284,7 +293,20 @@ export class AudioEngine {
     this.ambG.gain.setTargetAtTime(Math.min(1, this.sfxVol * (0.9 + g * 1.5)), t, 0.8);
   }
   /** Per-archetype positional vocalisation (HRTF). */
-  enemy(archetype: string, kind: sfx.EnemyVoiceKind, pos?: XYZ) { sfx.enemyVoice(this, archetype, kind, pos); }
+  enemy(archetype: string, kind: sfx.EnemyVoiceKind, pos?: XYZ) {
+    const db = (ENEMY_TRIM_DB[archetype] ?? 0) * (kind === "attack" ? 0.5 : 1);
+    this.carry = true; this.makeup = Math.pow(10, db / 20);
+    try { sfx.enemyVoice(this, archetype, kind, pos); } finally { this.carry = false; this.makeup = 1; }
+  }
+  private makeup = 1;
+  /** Total drop of drone and score (the breath before a strike or a scripted hit). Scares Off: none; Soft: partial. */
+  dropout(seconds = 0.8) {
+    const scare = this.joltPrefs.scare;
+    if (scare === 2 || !this.ctx) return;
+    const depth = scare === 1 ? 0.6 : 0.97, t = this.ctx.currentTime;
+    this.duck(depth, seconds);
+    this.ambG.gain.cancelScheduledValues(t); this.ambG.gain.setTargetAtTime(this.sfxVol * (1 - depth), t, 0.05); this.ambG.gain.setTargetAtTime(this.sfxVol, t + seconds, 0.25);
+  }
   /** 0..100 */
   setLucidity(l: number) { this.lucidity = l; }
   /** 0..1 muffle (rx_pills). */
@@ -331,6 +353,10 @@ export class AudioEngine {
     }
     if (Math.abs(this.hush - this.hushS) > 0.01) { this.hushS = this.hush; this.musicG.gain.setTargetAtTime(this.muted ? 0 : this.musicVol * (1 - this.hush * 0.88), t, 0.3); }
     if (this.tinn > 0) this.tinn -= dt;
+    this.calmS = th < 0.1 && near === 0 ? this.calmS + dt : 0;
+    const st = this.musicState, loud = th >= 0.2 || near > 0 || !!st.chase || !!st.boss || !!st.foreman || (st.collapse ?? 0) > 0;
+    this.musicBed.gain.setTargetAtTime(loud ? 1 : MUSIC_EXPLORE, t, loud ? 0.4 : 2.5);
+    if (this.quietness >= 1) { this.breathT -= dt; if (this.breathT <= 0) { this.breathT = rr(5, 8); this.breath(0.25); } }
     // heartbeat rises only when the threat is real and the player is idle; close Foreman = fast heartbeat + breath
     if (th > 0.25 || near > 0) {
       this.thbT -= dt;
@@ -338,8 +364,10 @@ export class AudioEngine {
     }
   }
   private thbT = 0;
+  /** 0..1: how long it has been quiet (nothing near). Footsteps and breathing come forward as it rises. */
+  get quietness() { return Math.min(1, this.calmS / 8); }
   /** 0..1 floor-collapse tremor rumble. */
-  setTremor(a: number) { this.tremor = a; if (this.drone) this.drone.gains.rumble!.gain.setTargetAtTime(0.05 + a * 0.5, this.ctx!.currentTime, 0.4); }
+  setTremor(a: number) { this.tremor = a; if (this.drone) this.drone.gains.rumble!.gain.setTargetAtTime(0.05 * BED_TRIM + a * 0.5, this.ctx!.currentTime, 0.4); }
   setBiome(b: Biome) {
     this.biome = b;
     if (!this.ctx) { this.pendingBiome = b; return; }
@@ -362,7 +390,7 @@ export class AudioEngine {
     mk("a", "sawtooth", 41, 150); mk("b", "sawtooth", 41.4, 130); mk("c", "sine", 55, 200); mk("hum", "square", 100, 600);
     // rumble noise
     const n = this.noiseSrc(this.brown, true); const nf = c.createBiquadFilter(); nf.type = "lowpass"; nf.frequency.value = 180;
-    const ng = c.createGain(); ng.gain.value = 0.05; n.connect(nf); nf.connect(ng); ng.connect(this.ambBus); n.start();
+    const ng = c.createGain(); ng.gain.value = 0.05 * BED_TRIM; n.connect(nf); nf.connect(ng); ng.connect(this.ambBus); n.start();
     gains.rumble = ng; filters.rumble = nf; nodes.push(n, nf, ng);
     // air / wind noise
     const w = this.noiseSrc(this.white, true); const wf = c.createBiquadFilter(); wf.type = "bandpass"; wf.frequency.value = 600; wf.Q.value = 0.6;
@@ -378,7 +406,7 @@ export class AudioEngine {
   private applyBiome() {
     if (!this.drone || !this.ctx) return;
     const t = this.ctx.currentTime, g = this.drone.gains, f = this.drone.filters, o = this.drone.oscs;
-    const set = (n: string, v: number) => g[n]!.gain.setTargetAtTime(v, t, 1.5);
+    const set = (n: string, v: number) => g[n]!.gain.setTargetAtTime(v * BED_TRIM, t, 1.5);
     switch (this.biome) {
       case "timber_shafts": o[0]!.frequency.setTargetAtTime(41, t, 1); o[1]!.frequency.setTargetAtTime(41.4, t, 1); set("a", 0.07); set("b", 0.05); set("c", 0.04); set("hum", 0); set("air", 0.02); this.reverbGain.gain.setTargetAtTime(0.45, t, 1); break;
       case "seepage": o[0]!.frequency.setTargetAtTime(36, t, 1); o[1]!.frequency.setTargetAtTime(36.5, t, 1); set("a", 0.05); set("b", 0.05); set("c", 0.06); set("hum", 0); set("air", 0.05); f.air!.frequency.setTargetAtTime(380, t, 1); this.reverbGain.gain.setTargetAtTime(0.8, t, 1); break;
@@ -427,7 +455,7 @@ export class AudioEngine {
   // ───────── sfx ─────────
   footstep(crouch = false, sprint = false, quiet = 1, surface?: sfx.Surface) {
     if (!this.ready()) return;
-    sfx.footstep(this, surface ?? sfx.surfaceFor(this.biome), crouch, sprint, quiet);
+    sfx.footstep(this, surface ?? sfx.surfaceFor(this.biome), crouch, sprint, quiet * (1 + 1.5 * this.quietness));
   }
   headlampClick(on: boolean) {
     if (!this.ready()) return;

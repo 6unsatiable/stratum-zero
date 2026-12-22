@@ -30,6 +30,7 @@ export function installAtmosphere() {
     env.trauma(prefs.data.reducedShake ? 0 : 0.25);
   });
   registerFx("lull", ({ env }) => { env.audio.silence(0.7, 5); env.audio.setMusicState({ threat: 0 }); });
+  registerFx("hush" as never, ({ m, env }) => { env.audio.dropout((m.value ?? 6000) / 1000); });
   registerFx("swell", ({ env }) => { env.audio.setMusicState({ threat: 0.8 }); if (!calm()) env.renderer.lamp.flicker(0.4); });
   registerFx("steam", ({ m, pos, env }) => { if (pos) { env.entities.dissolve(pos, "chalk", 14); env.audio.playAt(pos, "zap"); } void m; });
   registerFx("foreman_pass", ({ pos, env }) => {

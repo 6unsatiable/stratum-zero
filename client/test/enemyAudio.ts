@@ -2,7 +2,8 @@
  * Section I.3: EnemyAudio leak safety, boss phase hysteresis, Foreman silence, and windup/tell cue tests.
  */
 import assert from "node:assert/strict";
-import { BOSS_R, EnemyAudio, FOREMAN_R, type AEnt } from "../src/audio/enemies";
+import { BOSS_R, EnemyAudio, FOREMAN_R, HEARD_R, type AEnt } from "../src/audio/enemies";
+import { FAR_M } from "../src/fx/enemyVisibility";
 
 function makeAudioStub() {
   const calls: string[] = [];
@@ -11,6 +12,7 @@ function makeAudioStub() {
     silence(depth: number, dur: number) { calls.push(`silence:${depth}:${dur}`); },
     playAt(_p: readonly number[], id: string) { calls.push(`playAt:${id}`); },
     playHallucination(id: string) { calls.push(`hallu:${id}`); },
+    dropout() {},
     setThreat() {},
   };
   return { calls, audio: audio as never };
@@ -66,3 +68,22 @@ function makeAudioStub() {
 }
 
 console.log("enemyAudio tests ok");
+
+// 4. Hear before you see: every enemy's sound lands at least 3 s before it can be seen (approach at a hunter's 4.5 m/s)
+{
+  const SEEN_M = FAR_M * 1.4; // the farthest any lamp can show anything
+  for (const arch of ["static_husk", "matron_static", "mimic", "shadow_tall", "eye_cluster", "whisperer", "grinning_man", "spiral_hound", "alpha_spiral", "foreman", "occupant", "lamp_eater", "tessellate", "scrivener", "surveyor", "tick_heap", "weight", "shadowcaster"]) {
+    const ea = new EnemyAudio();
+    const { calls, audio } = makeAudioStub();
+    let heard = -1, seen = -1;
+    for (let t = 0, d = 45; d > 3; t += 0.05, d -= 4.5 * 0.05) {
+      ea.update(0.05, [{ id: "e", archetype: arch, scope: "shared", pos: [d, 0, 0], alert: 0, anim: "walk" }], 0, 0, audio);
+      if (heard < 0 && calls.some((c) => c.startsWith(`enemy:${arch}:`))) heard = t;
+      if (seen < 0 && d <= SEEN_M) seen = t;
+    }
+    console.log(`  ${arch}: heard ${(seen - heard).toFixed(1)} s before first sight`);
+    assert.ok(heard >= 0 && seen - heard >= 3, `${arch} heard too late`);
+  }
+}
+console.log("enemy audio: hear-before-see OK");
+

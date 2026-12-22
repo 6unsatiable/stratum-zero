@@ -90,6 +90,16 @@ export class Pacing {
   private swellAt = 0;
   private lastDecision = 0;
   private lastCue = 0;
+  /** tick of the last squad-wide big scare (scripted hit, Foreman, jolt) */
+  private lastBig = -1e9;
+  noteBig(): void { this.lastBig = this.room.tick; this.lastCue = this.room.tick; }
+  /** May a squad-wide big scare land now? Not within bigGapMs of another one or of any player's private shock. */
+  canBig(): boolean {
+    const t = this.room.tick, gap = ticks(PACING.bigGapMs);
+    if (t - this.lastBig < gap) return false;
+    for (const s of this.pp.values()) if (t - s.lastShockTick < gap) return false;
+    return true;
+  }
   private caches = 0;
   private lootSeenTotal = -1;
   /** Counters for tests / telemetry. */
@@ -119,7 +129,7 @@ export class Pacing {
   noteJolt(): void {
     const t = this.room.tick;
     for (const pl of this.room.players.values()) this.p(pl).lastShockTick = t;
-    this.stats.shocks++;
+    this.stats.shocks++; this.noteBig();
     this.relax(JOLT_RELAX_MS);
   }
 
@@ -136,6 +146,7 @@ export class Pacing {
   }
 
   reset(newbie = false): void {
+    this.lastBig = -1e9;
     const t = this.room.tick;
     this.state = "build"; this.intensity = 0.1; this.until = 0; this.relaxTotal = 0; this.pp.clear();
     this.falseAlarm = null; this.nextAlarm = t + ticks(rnd(60_000, 100_000));
@@ -159,7 +170,7 @@ export class Pacing {
   shock(pl: Player, major = true): boolean {
     const room = this.room, s = this.p(pl), t = room.tick;
     if (!major) return true;
-    if (this.relaxing || t - s.lastDmgTick < ticks(PACING.postDamageQuietMs) || t - s.lastShockTick < ticks(PACING.shockBudgetMs)) {
+    if (this.relaxing || t - this.lastBig < ticks(PACING.bigGapMs) || t - s.lastDmgTick < ticks(PACING.postDamageQuietMs) || t - s.lastShockTick < ticks(PACING.shockBudgetMs)) {
       this.stats.shockTicks++;
       room.fx(pl, "shock_tick", [round2(pl.x), 1, round2(pl.z)], 0.3);
       this.lastCue = t;
@@ -172,7 +183,7 @@ export class Pacing {
   /** Whether a shock would currently be allowed (no side effects). */
   canShock(pl: Player): boolean {
     const s = this.p(pl), t = this.room.tick;
-    return !this.relaxing && t - s.lastDmgTick >= ticks(PACING.postDamageQuietMs) && t - s.lastShockTick >= ticks(PACING.shockBudgetMs);
+    return !this.relaxing && t - this.lastBig >= ticks(PACING.bigGapMs) && t - s.lastDmgTick >= ticks(PACING.postDamageQuietMs) && t - s.lastShockTick >= ticks(PACING.shockBudgetMs);
   }
 
   update(): void {
@@ -310,7 +321,7 @@ export class Pacing {
     const tight = alive.every((p) => Math.hypot(p.x - cx, p.z - cz) <= PACING.huddleRadius);
     if (!tight) { this.huddleSince = -1; return; }
     if (this.huddleSince < 0) this.huddleSince = t;
-    else if (t - this.huddleSince >= ticks(PACING.huddleMs)) {
+    else if (t - this.huddleSince >= ticks(PACING.huddleMs) && this.canBig()) {
       this.huddleSince = -1; this.stats.huddles++;
       room.director.startBlackout();
     }

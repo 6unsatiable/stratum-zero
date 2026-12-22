@@ -1,11 +1,11 @@
 // Dread director event log (Horror Pass P1a). Pure. The server director records every scripted scare/relief here so the recap,
 // tests and tuning can read one structured timeline: { tMs, floor, kind, intensity }.
-export type DreadKind = "blackout" | "whisper_storm" | "power_flicker" | "tremor" | "ambush" | "mini_boss" | "silence" | "relief" | "rest_stop";
+export type DreadKind = "blackout" | "whisper_storm" | "power_flicker" | "tremor" | "ambush" | "mini_boss" | "first_scare" | "silence" | "relief" | "rest_stop";
 export interface DreadEvent { tMs: number; floor: number; kind: DreadKind }
 export type DreadPhase = "calm" | "build" | "release";
 
 /** Scare weight per kind: how much each event raises dread. relief/rest_stop/silence lower it. */
-export const DREAD_WEIGHT: Record<DreadKind, number> = { blackout: 3, whisper_storm: 2, power_flicker: 2, tremor: 1, ambush: 4, mini_boss: 4, silence: 0, relief: 0, rest_stop: 0 };
+export const DREAD_WEIGHT: Record<DreadKind, number> = { blackout: 3, whisper_storm: 2, power_flicker: 2, tremor: 1, ambush: 4, mini_boss: 4, first_scare: 2, silence: 0, relief: 0, rest_stop: 0 };
 
 export class DreadLog {
   readonly events: DreadEvent[] = [];

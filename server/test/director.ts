@@ -364,4 +364,54 @@ console.log("Newbie grace");
 console.log("Source rules");
 const src = readFileSync(new URL("../systems/mutatorRuntime.ts", import.meta.url), "utf8");
 check(!/Math\.random/.test(src), "mutatorRuntime.ts has no Math.random (daily/weekly sets are seeded)");
+// ── quiet -> hint -> hit -> relief, over 20 runs ──
+console.log("Pacing over 20 runs");
+{
+  const BIG = new Set(["first_scare", "blackout", "whisper_storm", "tremor"]);
+  let minGap = Infinity, maxDead = 0, firstOk = 0, hits = 0, led = 0, relieved = 0;
+  for (let run = 0; run < 20; run++) {
+    const floor = 1 + (run % 8);
+    const { room, pl } = mkRoom({ floor });
+    room.runSeed = 1000 + run; room.tick = 0;
+    const cues: number[] = [0], bigs: number[] = [], beats: string[] = [];
+    let hushAt = -1;
+    const at = () => room.tick * TICK_MS;
+    const cue = () => cues.push(at());
+    room.broadcast = (m: any) => { if (m.kind === "hush") hushAt = at(); if (m.kind === "lull") beats.push("lull"); if ((m.kind === "blackout" || m.kind === "whisper_storm") && m.ms > 0) { hits++; if (at() - hushAt === 6000) led++; beats.push(m.kind); } if (m.kind !== "lull") cue(); };
+    room.fx = () => cue(); room.fxAll = () => cue(); room.split = { audio: () => cue(), spawnPrivate() {} };
+    room.enemies.hasForeman = false; room.shaftDraft = null; room.lucidity = { isPinned: () => false, drain() {} };
+    room.damagePlayer = () => {};
+    Object.assign(pl, { scarePref: 0, yaw: 0, inWard: false, lucidity: 100, pack: [], hotbar: [] });
+    room.director.reset();
+    let seen = 0;
+    for (let i = 0; i < T(420_000); i++) {
+      room.tick++; room.collapseMsLeft = room.collapseTotalMs - at();
+      if (at() > 1000) pl.x += i % 40 < 20 ? 0.3 : -0.3; // a player who keeps moving
+      room.director.update();
+      for (const e of room.director.dread.events.slice(seen)) if (BIG.has(e.kind)) { bigs.push(e.tMs); if (e.kind === "first_scare" && e.tMs >= 60_000 && e.tMs <= 90_000) firstOk++; }
+      seen = room.director.dread.events.length;
+    }
+    for (let i = 1; i < bigs.length; i++) minGap = Math.min(minGap, bigs[i]! - bigs[i - 1]!);
+    for (let i = 1; i < cues.length; i++) maxDead = Math.max(maxDead, cues[i]! - cues[i - 1]!);
+    relieved += beats.filter((b, i) => b !== "lull" && beats[i + 1] === "lull").length;
+    console.log(`  run ${run + 1} floor ${floor}: ${room.director.dread.events.map((e: any) => `${Math.round(e.tMs / 1000)}s ${e.kind}`).join(", ") || "(ambient only)"}`);
+  }
+  console.log(`  longest dead stretch ${maxDead / 1000}s, floor-1 scare ${firstOk}, scripted hits ${hits}`);
+  check(minGap >= 30_000, "no two big scares within 30 s in any run");
+  check(maxDead < 180_000, "no 3-minute dead stretch");
+  check(firstOk === 3, "every floor-1 run gets its harmless scare in 60-90 s");
+  check(hits > 0 && led === hits, "every scripted hit is led by 6 s of quiet");
+  { // worst case: all three scripted hits come due on the same tick
+    const { room, pl } = mkRoom({ floor: 7 });
+    Object.assign(pl, { scarePref: 0, yaw: 0, inWard: false });
+    room.tick = 0; room.split = { audio() {}, spawnPrivate() {} }; room.lucidity = { isPinned: () => false, drain() {} };
+    room.enemies.hasForeman = false; room.shaftDraft = null; room.damagePlayer = () => {};
+    room.director.reset();
+    const d: any = room.director; d.blackoutAt = d.stormAt = d.tremorAt = 100;
+    for (let i = 0; i < T(200_000); i++) { room.tick++; room.director.update(); }
+    const at = d.dread.events.filter((e: any) => BIG.has(e.kind)).map((e: any) => e.tMs);
+    check(at.length === 3 && at.every((t: number, i: number) => i === 0 || t - at[i - 1] >= 30_000), `three hits due at once land ${at.map((t: number) => Math.round(t / 1000)).join("/")} s apart, never stacked`);
+  }
+  check(relieved === hits, "every scripted hit is followed by relief");
+}
 console.log("director tests passed");

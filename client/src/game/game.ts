@@ -753,7 +753,7 @@ export class Game {
       case "event":
         if (isDreadCue(m.kind) && (m.ms > 0 || m.kind === "ambush" || m.kind === "mini_boss")) playDreadCue(this.audio, m.kind);
         if (m.kind === "blackout" && m.ms > 0) soul.emit({ k: "blackout" }); else if (m.kind === "ambush") soul.emit({ k: "ambush" }); else if (m.kind === "held_breath") { if (m.ms <= 0) this.renderer.lamp.flicker(0.35); /* the tell: the lamp ticks, the swell follows in ~3 s */ soul.emit({ k: "held_breath", ms: m.ms }); }
-        if (m.kind === "lull" || m.kind === "swell") dispatchFx({ t: "fx", kind: m.kind as never, value: m.ms, text: m.text }, this.fxEnv(), 99); this.feat.onMsg(m); break;
+        if (m.kind === "lull" || m.kind === "swell" || m.kind === "hush") dispatchFx({ t: "fx", kind: m.kind as never, value: m.ms, text: m.text }, this.fxEnv(), 99); this.feat.onMsg(m); break;
       case "floor_state": case "achievement": this.feat.onMsg(m); break;
       case "bestiary": this.feat.onMsg(m); break; // journal.onServerMsg already ran via shell.onServerMsg above (seen/killed + mutation idx)
       case "trade_state":
@@ -1508,6 +1508,7 @@ export class Game {
     this.roarT = Math.max(0, this.roarT - dt);
     this.audio.setTremor(clamp(tremor + roar * 0.4, 0, 1));
     { // adaptive score: shared-enemy pressure, foreman chase, collapse, elevator, downed
+      this.enemyAudio.onFirstHeard ??= (p) => this.shell.captionFx({ t: "fx", kind: "cue", pos: [p[0], p[1], p[2]] }, this.pred ? [this.pred.x, this.pred.z] : null);
       const pr = this.enemyAudio.update(dt, snap?.entities ? this.sampleEntities() : [], px, pz, this.audio);
       // area flags are raw here: the music engine debounces them (boss/chase on at once, off after 5 s / 2 s; safe/dark on 0.5 s, off 4 s) and gates safe/dark by elevator + downed
       const st = self?.status, fs = this.feat.floorState;

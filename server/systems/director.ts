@@ -1,4 +1,4 @@
-import { DreadLog, type DreadKind, MAX_SHARED_ENEMIES, TICK_MS, bfs, epochFor, hasFreightElevator, isWalkable, mulberry32, mutatorExtras, worldToCell, type Ambush, type EnemyId } from "@stratum/shared";
+import { DreadLog, type DreadKind, MAX_SHARED_ENEMIES, PACING, TICK_MS, bfs, epochFor, hasFreightElevator, isWalkable, mulberry32, mutatorExtras, worldToCell, type Ambush, type EnemyId } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { cellCenter } from "./pathing";
 import { Pacing, beatFor, foremanDue, type Beat } from "./pacing";
@@ -44,6 +44,9 @@ export class Director {
   private stormAt = -1;
   private flickerUntil = 0;
   private bossAnnounced = false;
+  /** a scripted hit in its quiet/hint lead-in */
+  private pending: { kind: "blackout" | "storm"; at: number; hintAt: number } | null = null;
+  private firstScareAt = -1;
   private blackoutLive = false;
   private stormLive = false;
   /** Beat for the current floor (headline, Foreman threshold, rest stop...). */
@@ -102,6 +105,8 @@ export class Director {
     this.tremorAt = rng() < this.beat.tremorP ? now + ticks(total * r(0.25, 0.6)) : -1;
     this.settlingAt = now + ticks(r(35_000, 75_000));
     this.nearClose.clear();
+    this.pending = null;
+    this.firstScareAt = room.floor === 1 ? now + ticks(r(PACING.firstScareMinMs, PACING.firstScareMaxMs - 10_000)) : -1;
     if (this.blackoutAt > 0 && this.stormAt > 0 && Math.abs(this.blackoutAt - this.stormAt) < ticks(40_000)) this.stormAt = this.blackoutAt + ticks(45_000);
     if (this.tremorAt > 0 && this.blackoutAt > 0 && Math.abs(this.tremorAt - this.blackoutAt) < ticks(20_000)) this.tremorAt = this.blackoutAt + ticks(25_000);
   }
@@ -183,15 +188,18 @@ export class Director {
       }
     }
     if (this.ambush2At > 0 && tick >= this.ambush2At && this.ambush2Pos) this.secondAmbush();
-    if (this.tremorAt > 0 && tick >= this.tremorAt && !this.blackoutLive) { this.tremorAt = -1; this.startTremor(); }
+    if (this.tremorAt > 0 && tick >= this.tremorAt && !this.blackoutLive && !this.pending && this.pacing.canBig()) { this.tremorAt = -1; this.startTremor(); }
     if (this.settlingAt > 0 && tick >= this.settlingAt && !this.blackoutLive) { this.settlingAt = -1; room.soul?.settling(); }
     if (tick % 10 === 0) { this.floorBeats(); this.checkNearMiss(); }
-    if (this.blackoutAt > 0 && tick >= this.blackoutAt) { this.blackoutAt = -1; this.startBlackout(); }
-    if (this.stormAt > 0 && tick >= this.stormAt) { this.stormAt = -1; this.startStorm(); }
+    if (this.blackoutAt > 0 && tick >= this.blackoutAt && !this.pending && this.pacing.canBig()) { this.blackoutAt = -1; this.leadIn("blackout"); }
+    if (this.stormAt > 0 && tick >= this.stormAt && !this.pending && this.pacing.canBig()) { this.stormAt = -1; this.leadIn("storm"); }
+    if (this.pending) this.pendingTick();
+    if (this.firstScareAt > 0 && tick >= this.firstScareAt && !this.pending && this.pacing.canBig()) this.firstScare();
 
     if (this.blackoutLive) {
       if (tick >= this.blackoutUntil) {
         this.blackoutLive = false;
+        this.pacing.noteBreather(PACING.reliefMs);
         for (const p of room.enemies.alive) p.stats.eventsSurvived++;
         room.broadcast({ t: "event", kind: "blackout", ms: 0, text: "The lights flutter back." });
       } else if (tick % 30 === 0) {
@@ -202,6 +210,7 @@ export class Director {
     if (this.stormLive) {
       if (tick >= this.stormUntil) {
         this.stormLive = false;
+        this.pacing.noteBreather(PACING.reliefMs);
         for (const p of room.enemies.alive) {
           p.stats.eventsSurvived++;
           if (!p.inWard && p.lucidity < 70 && room.enemies.privateOf(p.id).length < 3) room.split.spawnPrivate(p, "whisperer");
@@ -248,6 +257,7 @@ export class Director {
     if (!room.enemies.hasForeman && this.spawnsAllowed && room.enemies.alive.length > 0
         && foremanDue(room.collapseTotalMs, room.collapseMsLeft, this.beat, this.huntedFrac)) {
       room.enemies.spawnForeman(room);
+      this.pacing.noteBig();
     }
     let boss = false;
     for (const e of room.enemies.enemies) if (e.boss && !e.removed && e.hp > 0) { boss = true; break; }
@@ -255,10 +265,43 @@ export class Director {
     this.bossSeen = boss;
   }
 
+  /** Quiet: the bed drops away. The hint follows, then the hit (pendingTick). */
+  private leadIn(kind: "blackout" | "storm"): void {
+    const tick = this.room.tick;
+    this.pacing.noteBig();
+    this.pending = { kind, at: tick + ticks(PACING.leadMs), hintAt: tick + ticks(PACING.hintAtMs) };
+    this.room.broadcast({ t: "event", kind: "hush", ms: PACING.leadMs, text: "" });
+  }
+
+  private pendingTick(): void {
+    const room = this.room, p = this.pending!;
+    if (p.hintAt > 0 && room.tick >= p.hintAt) {
+      p.hintAt = -1;
+      const pl = room.enemies.alive[0];
+      if (pl) { const a = rnd(0, Math.PI * 2), r = rnd(14, 20); room.fxAll("heard", [pl.x + Math.cos(a) * r, 1.4, pl.z + Math.sin(a) * r], 0.35, "chain"); }
+    }
+    if (room.tick >= p.at) { this.pending = null; if (p.kind === "blackout") this.startBlackout(); else this.startStorm(); }
+  }
+
+  /** Floor 1's guaranteed, harmless scare: steps come up behind you and the lamp catches. Owner-only; Soft gets distant steps only, Off nothing. */
+  private firstScare(): void {
+    const room = this.room;
+    this.firstScareAt = -1;
+    if (room.floor !== 1) return;
+    this.pacing.noteBig();
+    this.noteDread("first_scare");
+    for (const p of room.enemies.alive) {
+      if (p.scarePref === 2) continue;
+      const r = p.scarePref === 1 ? 8 : 3;
+      room.split.audio(p, "footsteps", [Math.sin(p.yaw) * r, 0, Math.cos(p.yaw) * r], 1, 2400);
+      if (p.scarePref !== 1) room.fx(p, "shock_tick", [p.x, 1, p.z], 0.4, "flicker");
+    }
+  }
+
   /** Scripted tremor: the ceiling shudders. Harmless (no damage, no noise): dread plus a tell that things are loosening. */
   startTremor(): void {
     const room = this.room;
-    this.noteDread("tremor");
+    this.noteDread("tremor"); this.pacing.noteBig();
     room.broadcast({ t: "event", kind: "tremor", ms: 2500, text: "The ceiling shudders. Dust sifts down." });
     for (const p of room.enemies.alive) room.fx(p, "flash", [p.x, 2.4, p.z], 2500, "feat:tremor");
     for (const p of room.enemies.alive) p.stats.eventsSurvived++;
@@ -268,7 +311,7 @@ export class Director {
     const ms = Math.round(rnd(7000, 10_000));
     this.blackoutUntil = this.room.tick + ticks(ms);
     this.blackoutLive = true;
-    this.noteDread("blackout");
+    this.noteDread("blackout"); this.pacing.noteBig();
     this.room.broadcast({ t: "event", kind: "blackout", ms, text: "The lights die. Stay close. Do not wander." });
     this.room.soul?.radio("blackout");
   }
@@ -278,7 +321,7 @@ export class Director {
     this.stormUntil = this.room.tick + ticks(ms);
     this.stormNext = this.room.tick;
     this.stormLive = true;
-    this.noteDread("whisper_storm");
+    this.noteDread("whisper_storm"); this.pacing.noteBig();
     this.room.broadcast({ t: "event", kind: "whisper_storm", ms, text: "The walls are whispering. Keep moving. Together." });
   }
 
@@ -289,7 +332,7 @@ export class Director {
     w.powerReadyTick = room.tick + ticks(ms);
     this.flickerUntil = w.powerReadyTick;
     w.dirty = true;
-    this.noteDread("power_flicker");
+    this.noteDread("power_flicker"); this.pacing.noteBig();
     room.broadcast({ t: "event", kind: "power_flicker", ms, text: hasFreightElevator(room.floor) ? "Power surging! Hold the line while the elevator stabilises." : "Power surging! Something heard that. Get to the lift." });
     const ex = room.level.exit;
     const [exx, exz] = cellCenter(ex.x, ex.y);
@@ -313,7 +356,7 @@ export class Director {
     const [tx, tz] = cellCenter(a.tx, a.ty);
     room.emitNoise(tx, tz, 40, "", "ambush");
     room.fxAll("flash", [tx, 1.2, tz], 0, "feat:slam");
-    this.noteDread("ambush");
+    this.noteDread("ambush"); this.pacing.noteBig();
     room.broadcast({ t: "event", kind: "ambush", ms: 0, text: "The hall is not empty. Something at each end.", pos: [tx, 1, tz] });
     if (this.beat.ambushes >= 2) { this.ambush2At = room.tick + ticks(rnd(24_000, 32_000)); this.ambush2Pos = { x: tx, z: tz }; } // "The Long Hall": it was not alone
   }
