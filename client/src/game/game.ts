@@ -1883,6 +1883,13 @@ export class Game {
     return [(v.x * 0.5 + 0.5) * W, (-v.y * 0.5 + 0.5) * H, v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1, v.z];
   }
 
+  /** "It is locked" notes have nothing to press; they step aside while a monster is on top of you, so the fight is not read through a text box. */
+  private fightPrompt(prompt: string, snap: Snap): string {
+    if (!this.pred || !/LOCKED|^Elevator dead|fuses? missing/.test(prompt)) return prompt;
+    const { x, z } = this.pred;
+    return snap.entities.some((e) => Math.hypot(e.pos[0] - x, e.pos[2] - z) < 4.5) ? "" : prompt;
+  }
+
   private updateHud(dt: number, s: InputState, self: Snap["self"] | null, snap: Snap | null, selIdx: number, state: "alive" | "down" | "dead", level: Level) {
     if (!self || !snap) return;
     const lies = snap.hudOverride?.fakeTeammateHp;
@@ -1932,7 +1939,7 @@ export class Game {
     const hs: HudState = {
       hp: self.hp, maxHp: self.maxHp, stamina: self.stamina, lucidity: self.lucidity, state, bleedMs: self.bleedMs ?? 0,
       hotbar: self.hotbar, sel: selIdx, pack: self.pack, packCap: self.packCap, carried: self.carried, banked: self.banked,
-      prompt: self.prompt ?? "", collapse: snap.collapse, floor: this.floor, biomeName: biomeName(this.biome),
+      prompt: this.fightPrompt(self.prompt ?? "", snap), collapse: snap.collapse, floor: this.floor, biomeName: biomeName(this.biome),
       fakeAmmo: this.fakeAmmo, fakeTeammateHp: lies, roster, tags, markers,
       noise: self?.noise, lamp: self?.lamp, rtt: this.net.rtt, fps: this.fps, showStats: meta.data.settings.showStats, checking: s.realityCheck,
       spectating: this.spectateName, offline: this.net.status !== "open", hasElevator: this.hasElevator,

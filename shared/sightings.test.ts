@@ -33,4 +33,6 @@ assert.equal(bestMismatch(many, "a", 5)?.label, bestMismatch(many, "a", 5)?.labe
 
 const share = formatMismatchShare("You saw a door. Nobody else did.", 3, "https://x/?room=ABCD");
 assert.ok(share.includes("https://x/?room=ABCD") && share.includes("Floor 3"));
+assert.equal(sightingLine(rec({ kind: "voice", label: "a voice in the dark" }), "a", 1), "You heard a voice in the dark. It was never there.");
+assert.equal(pickSightings([rec(), rec({ tMs: 60000 })]).length, 1, "no repeated lines");
 console.log("sightings ok");
