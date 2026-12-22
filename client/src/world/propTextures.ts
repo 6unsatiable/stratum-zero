@@ -7,5 +7,6 @@ import { TextureSet, type TexKind } from "./textures";
 let set: TextureSet | null = null;
 export function propMaterial(color: number, kind: TexKind, glow = 0.05): THREE.MeshLambertMaterial {
   set ??= new TextureSet(7);
-  return capPropLight(new THREE.MeshLambertMaterial({ color, map: set.get(kind), emissive: new THREE.Color(color).multiplyScalar(glow) }));
+  const map = typeof document === "undefined" ? null : set.get(kind); // headless tests have nothing to paint on
+  return capPropLight(new THREE.MeshLambertMaterial({ color, map, emissive: new THREE.Color(color).multiplyScalar(glow) }));
 }
