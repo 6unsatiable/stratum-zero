@@ -12,7 +12,7 @@ export type FxKind =
   | "hit" | "hurt" | "shatter" | "static_shriek" | "flash" | "pickup" | "down" | "revive"
   | "gunshot" | "swing" | "flare_burst" | "break_barricade" | "banked" | "foreman_roar" | "dust_pop" | "drop"
   // fun & fear batch (additive): 1.5s blackout, "that noise was heard", chalk note, minor shock, glimpse dissolve
-  | "blackout" | "heard" | /** boss-arena traps (shared/arenaRigs.ts); value = rig index */ "rig_arm" | "rig_drop" | "rig_ready" | "chalk_note" | "shock_tick" | "glimpse_fade"
+  | "blackout" | "heard" | /** boss-arena traps (shared/arenaRigs.ts); value = rig index */ "rig_arm" | "rig_drop" | "rig_ready" | "chalk_note" | "shock_tick" | /** a new player's floor-1 scare, played on the owner's client (fx/lampScare) */ "first_scare" | "glimpse_fade"
   // enemies batch (additive). den_tell: pos=den, value=ms of tell left. den_open: pos=den, value=variant 0..3 (0 locker, 1 vent, 2 doorway, 3 dead end), text=den id.
   // jolt: pos=occupant face, value=intensity 0..1 (already scaled for the viewer's scare pref), text="hit"|"miss" (hit = the viewer landed melee on it).
   // mon_death: pos, value=yaw, text=archetype id (client plays the death ghost). peek_hint: pos=edge of a peeking monster, value=ms visible.

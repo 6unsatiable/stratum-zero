@@ -1,4 +1,5 @@
 import { DreadLog, type DreadKind, MAX_SHARED_ENEMIES, PACING, TICK_MS, bfs, epochFor, hasFreightElevator, isWalkable, mulberry32, mutatorExtras, worldToCell, type Ambush, type EnemyId } from "@stratum/shared";
+import { round2 } from "../rooms/state";
 import type { GameRoom } from "../rooms/GameRoom";
 import { cellCenter } from "./pathing";
 import { Pacing, beatFor, foremanDue, type Beat } from "./pacing";
@@ -30,6 +31,8 @@ export function waveComposition(kind: WaveKind, floor: number, players: number):
 /** Seeded stream for scripted event rolls: a daily run shows every squad the same events at the same relative times. */
 /** B07: floor-1 grace for accounts with fewer than this many completed runs. */
 export const GRACE_RUNS = 3, GRACE_MOVE_M = 15, GRACE_MAX_MS = 90_000, GRACE_HUSK_WAKE_M = 10, GRACE_DAMAGE_SCALE = 0.4;
+/** metres walked after the power comes back before the lamp scare fires */
+export const LAMP_SCARE_WALK_M = 5;
 const room1 = (r: { floor: number }): boolean => r.floor === 1;
 
 export function directorRng(runSeed: number, floor: number): () => number {
@@ -106,6 +109,7 @@ export class Director {
     this.settlingAt = now + ticks(r(35_000, 75_000));
     this.nearClose.clear();
     this.pending = null;
+    this.lampFrom.clear(); this.lampDone.clear();
     this.firstScareAt = room.floor === 1 ? now + ticks(r(PACING.firstScareMinMs, PACING.firstScareMaxMs - 10_000)) : -1;
     if (this.blackoutAt > 0 && this.stormAt > 0 && Math.abs(this.blackoutAt - this.stormAt) < ticks(40_000)) this.stormAt = this.blackoutAt + ticks(45_000);
     if (this.tremorAt > 0 && this.blackoutAt > 0 && Math.abs(this.tremorAt - this.blackoutAt) < ticks(20_000)) this.tremorAt = this.blackoutAt + ticks(25_000);
@@ -235,6 +239,7 @@ export class Director {
     }
     if (!this.bossAnnounced && tick % 10 === 0) this.checkBoss();
     this.graceTick();
+    if (tick % 5 === 0) this.lampScareTick();
     this.pacing.update();
   }
 
@@ -295,6 +300,25 @@ export class Director {
       const r = p.scarePref === 1 ? 8 : 3;
       room.split.audio(p, "footsteps", [Math.sin(p.yaw) * r, 0, Math.cos(p.yaw) * r], 1, 2400);
       if (p.scarePref !== 1) room.fx(p, "shock_tick", [p.x, 1, p.z], 0.4, "flicker");
+    }
+  }
+
+  // ── the first-shift scare: once a new player has restored the power and walked on, their lamp plays it (client fx/lampScare) ──
+  private lampFrom = new Map<string, { x: number; z: number }>();
+  private lampDone = new Set<string>();
+  private lampScareTick(): void {
+    const room = this.room;
+    if (room.floor !== 1 || room.mode === "daily" || !room.world.powered) return;
+    for (const p of room.enemies.alive) {
+      if (this.lampDone.has(p.id) || p.scarePref === 2 || p.inWard || (p.meta?.profile?.runs ?? 0) >= GRACE_RUNS) continue;
+      const from = this.lampFrom.get(p.id);
+      if (!from) { this.lampFrom.set(p.id, { x: p.x, z: p.z }); continue; }
+      // never on top of a real fight
+      if (Math.hypot(p.x - from.x, p.z - from.z) < LAMP_SCARE_WALK_M || room.enemies.enemies.some((e) => e.scope === "shared" && !e.removed && e.hp > 0 && Math.hypot(e.x - p.x, e.z - p.z) < 10)) continue;
+      this.lampDone.add(p.id);
+      this.pacing.noteBig(); this.noteDread("first_scare");
+      room.fx(p, "first_scare", [round2(p.x), 1, round2(p.z)]);
+      room.meta?.sight(p, "entity", "someone standing where your lamp came back on");
     }
   }
 

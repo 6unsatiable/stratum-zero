@@ -734,6 +734,8 @@ export class EntityRenderer {
   }
 
   // ───── 3D models ─────
+  /** Fetch a model ahead of an entity that will appear without warning. */
+  preload(arch: EnemyId) { if (modelAllowed(this.modelGate(), arch)) this.models.request(modelIdFor(arch, 0)); }
   private modelGate() {
     const f = this.modelForce;
     return { enabled: f === "0" ? false : f === "1" ? true : prefs.data.monsterModels, lowTier: this.lowTier && f !== "1", scare: prefs.data.scare, reducedFlicker: prefs.data.reducedFlicker };

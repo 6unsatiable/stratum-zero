@@ -21,6 +21,16 @@ const SMALL = `(() => { const out = []; const vw = innerWidth, vh = innerHeight;
 const rect = (page, sel) => page.evaluate((s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); const st = getComputedStyle(e); return r.width && st.display !== "none" ? { l: r.left, t: r.top, r: r.right, b: r.bottom } : null; }, sel);
 const hit = (a, b) => a && b && a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
 try {
+  {
+    section("brand new player");
+    const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, userAgent: UA });
+    const page = await ctx.newPage();
+    await page.goto(S.base);
+    await waitFor(page, "g && g.mode==='hub'", 30000, "boot");
+    await page.tap("#warn-ok"); await page.tap("#menu-play");
+    check("first Play goes straight into a solo run, no forms", await waitFor(page, "g.mode==='run'", 30000));
+    await ctx.close();
+  }
   for (const [w, h] of [[390, 844], [844, 390], [360, 640]]) {
     const tag = `${w}x${h}`;
     section(`touch ui ${tag}`);
@@ -28,6 +38,8 @@ try {
     const page = await ctx.newPage(); page.errs = [];
     page.on("pageerror", (e) => page.errs.push(e.message));
     const cdp = await ctx.newCDPSession(page);
+    // a returning visitor (a brand new one goes from Play straight into the mine, checked below)
+    await ctx.addInitScript(() => { if (!localStorage.getItem("stratum-zero/prefs/v1")) localStorage.setItem("stratum-zero/prefs/v1", JSON.stringify({ tutorialDone: true })); });
     const tap = async (locOrSel) => { const loc = typeof locOrSel === "string" ? page.locator(locOrSel).first() : locOrSel; const b = await loc.boundingBox(); if (!b) throw new Error("no box for " + locOrSel); const x = b.x + b.width / 2, y = b.y + b.height / 2;
       await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 0 }] }); await sleep(60); await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(250); };
     const shot = async (n) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${tag}-${n}.png` }); };
