@@ -3,7 +3,7 @@ import { FEEL, NAIL_JAM, NailHeat, useCooldownMs } from "./weaponFeel";
 import { addSurveyPage } from "../ui/journalUi";
 import { privateVoiceReaction } from "../ui/twoRoomsNote";
 import { pickAimed, assistYaw, ASSIST_CONE, ASSIST_RANGE } from "./aim";
-import { setSiteCollider, encodePingHint, type PingKind } from "@stratum/shared";
+import { SLEDGE_CHARGE, setSiteCollider, encodePingHint, type PingKind } from "@stratum/shared";
 import { showBeam } from "../ui/beamOverlay";
 import { TwoRoomsVisual } from "../world/twoRoomsVisual";
 import { track, setErrorContext, deathCauseTag } from "../ops/telemetry";
@@ -257,6 +257,9 @@ export class Game {
   private punch = 0; private punchSm = 0; // camera kick from your own weapon (visual only)
   private nailHeat = new NailHeat();
   private heldFeel = "";
+  private chargeTimer = 0;
+  /** A wind-up that will not land: hit out of it, hands changed, or down. */
+  private dropCharge() { if (!this.chargeTimer) return; clearTimeout(this.chargeTimer); this.chargeTimer = 0; this.hud.charge(0); this.view3d.lower(); this.cooldownUntil = Math.min(this.cooldownUntil, performance.now() + SLEDGE_CHARGE.recoverMs); }
   private shakeT = 0; private rollSm = 0; private heartT = 0; private fovSprint = 0;
   private roarT = 0;
   private flickerT = 6;
@@ -1163,6 +1166,7 @@ export class Game {
         return [(v.x * 0.5 + 0.5) * w, (-v.y * 0.5 + 0.5) * hh];
       },
       ownWeapon: () => this.heldFeel,
+      dropCharge: () => this.dropCharge(),
       recentOwnAction: () => {
         const now = performance.now();
         return now - this.lastActionAt < 500 || this.lateHits.some(([from, to]) => now >= from && now <= to);
@@ -1590,7 +1594,7 @@ export class Game {
     this.hud.setBoss(alive ? this.bossInFight(px, pz) : null);
     const selIdx = performance.now() < this.selUntil ? this.selLocal : (self?.sel ?? 0);
     const held = self?.hotbar[selIdx]?.itemId || null;
-    if (held !== this.viewItem) { this.viewItem = held ?? ""; this.view3d.setItem(held); this.heldFeel = held ?? ""; if (held) this.audio.weapon(held, "equip"); }
+    if (held !== this.viewItem) { this.viewItem = held ?? ""; if (this.chargeTimer && held !== "sledgehammer") this.dropCharge(); this.view3d.setItem(held); this.heldFeel = held ?? ""; if (held) this.audio.weapon(held, "equip"); }
     this.view3d.update(dt, { speed: this.speed, sprint: s.sprint && this.speed > 1, crouch, yawDelta: s.yawDelta, pitchDelta: s.pitchDelta, lampOn: s.headlamp, down: state === "down" });
     if (this.input.isMobile && self) this.input.setHotbar(self.hotbar.map((sl) => ({ itemId: sl.itemId || undefined, count: sl.count })), selIdx);
     if (s.headlampToggled) this.audio.headlampClick(s.headlamp);
@@ -1683,8 +1687,20 @@ export class Game {
         else { this.view3d.trigger("use"); this.audio.weapon(item, "use"); }
       }
     } else if (s.secondary && item && ready) {
-      this.cooldownUntil = nowMs + (item === "pickaxe" ? Math.round(1100 * (stack?.cd ?? 1)) + 25 : useCooldownMs(item, stack?.cd));
-      if (item === "pickaxe") {
+      const k = stack?.cd ?? 1;
+      this.cooldownUntil = nowMs + (item === "pickaxe" ? Math.round(1100 * k) + 25 : item === "sledgehammer" ? Math.round((SLEDGE_CHARGE.windupMs + SLEDGE_CHARGE.recoverMs) * k) + 25 : useCooldownMs(item, stack?.cd));
+      if (item === "sledgehammer") {
+        const ms = Math.round(SLEDGE_CHARGE.windupMs * k);
+        this.send({ t: "action", kind: "secondary", slot: sel, dir });
+        this.lateHits = [...this.lateHits.filter(([, to]) => to > nowMs), [nowMs + ms - 100, nowMs + ms + 600]];
+        this.view3d.trigger("charge", ms / 1000); this.audio.weapon(item, "charge"); this.hud.charge(ms);
+        clearTimeout(this.chargeTimer);
+        this.chargeTimer = window.setTimeout(() => {
+          this.chargeTimer = 0; this.hud.charge(0);
+          if (this.heldFeel !== item || this.snap?.self?.state !== "alive") return;
+          this.view3d.release(); this.audio.weapon(item, "swing"); this.shake = Math.max(this.shake, 0.4);
+        }, ms);
+      } else if (item === "pickaxe") {
         this.send({ t: "action", kind: "secondary", slot: sel, dir }); this.lastActionAt = nowMs + 400;
         this.view3d.trigger("charge"); this.audio.weapon(item, "charge");
         setTimeout(() => { this.view3d.release(); this.audio.weapon(item, "swing"); }, 380);

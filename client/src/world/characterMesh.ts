@@ -716,12 +716,13 @@ export class ViewModel {
     this.trigger("equip");
   }
   /** Play an animation. "charge" holds at wind-up until release(). */
-  trigger(kind: ViewAnim) {
+  trigger(kind: ViewAnim, seconds?: number) {
     const hold = kind === "charge";
     const f = FEEL[this.itemId ?? ""];
     let dur = DUR[kind] ?? 0.4;
     if (kind === "swing" && f?.swing) dur = f.swing.dur;
     if (kind === "fire") dur = f?.fire === "throw" ? 0.6 : f?.fire === "zap" ? 1.2 : (f?.recoil ?? 1) > 1.5 ? 0.45 : DUR.fire!;
+    if (seconds) dur = seconds;
     this.anim = { kind, t: 0, dur, hold };
     if (kind === "fire") {
       this.fired = !!this.item?.muzzle && f?.fire === "gun";
@@ -731,6 +732,8 @@ export class ViewModel {
   }
   /** The nail gun wedges: the hands fight it until it clears. */
   jam(seconds: number) { this.cycle = { style: "jam", t: 0, at: 0.12, dur: seconds - 0.12, cues: [] }; }
+  /** Abandon a held charge without swinging. */
+  lower() { if (this.anim?.kind === "charge") this.anim = null; }
   /** Release a held charge into a heavy swing. */
   release() { if (this.anim?.kind === "charge") this.anim = { kind: "swing", t: 0.1, dur: this.itemId === "sledgehammer" ? 0.66 : 0.38 }; }
   /** Dev/test: freeze an animation at progress 0..1 (null = resume normal playback). */
@@ -784,8 +787,10 @@ export class ViewModel {
       let u01 = clamp01(a.t / a.dur);
       if (a.hold) { // charge: ease into wind-up then tremble
         const w = ease(clamp01(a.t / a.dur));
-        px += 0.06 * w; py += 0.1 * w; pz += 0.0 * w; rx += 0.6 * w; rz -= 0.3 * w; wx += 0.2 * w;
-        if (a.t > a.dur) px += Math.sin(this.t * 60) * 0.003;
+        const big = id === "sledgehammer" ? 1.35 : 1;
+        px += 0.06 * w; py += 0.1 * w * big; pz += 0.04 * w * (big - 1); rx += 0.6 * w * big; rz -= 0.3 * w * big; wx += 0.2 * w;
+        const strain = a.t > a.dur ? 1 : big > 1 ? w * w : 0; // the sledge shakes harder the higher it goes
+        px += Math.sin(this.t * 60) * 0.004 * strain; rz += Math.sin(this.t * 47) * 0.02 * strain * (big - 1);
         u01 = 0.5;
       } else switch (a.kind) {
         case "swing": {

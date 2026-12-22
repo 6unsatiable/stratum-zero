@@ -99,6 +99,7 @@ export function installFeedback() {
       const [, who = "", kind] = m.text.split(":");
       env.addPing(who, pos, parsePingHint(kind).kind);
     }
+    else if (m.text === "feat:charge_broken") env.dropCharge?.();
     else if (m.text === "feat:unlock") env.audio.world("door_unlock", pos);
     else if (m.text === "feat:fuse") env.audio.world("fuse_seat", pos);
     else if (m.text === "feat:tremor") env.audio.world("rock_warn", pos);

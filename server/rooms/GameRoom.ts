@@ -378,7 +378,7 @@ export class GameRoom {
       case "input": this.handleInput(p, msg); return;
       case "hotbar":
         if (this.phase === "run" && p.state === "alive") {
-          if (p.sel !== msg.slot && p.channel?.kind === "medkit") cancelChannel(this, p, "Interrupted");
+          if (p.sel !== msg.slot && (p.channel?.kind === "medkit" || p.channel?.kind === "charge")) cancelChannel(this, p, "Interrupted");
           p.sel = msg.slot;
         }
         return;
@@ -1035,7 +1035,7 @@ export class GameRoom {
 
   private promptFor(p: Player): string {
     if (p.state !== "alive") return "";
-    if (p.channel) return p.channel.kind === "medkit" ? "Applying med kit..." : "Stabilising...";
+    if (p.channel) return p.channel.kind === "medkit" ? "Applying med kit..." : p.channel.kind === "charge" ? "Winding up..." : "Stabilising...";
     const t = this.findInteract(p);
     if (!t) return this.blockerHint(p);
     if (t.kind === "item") return promptForItem(t.item);

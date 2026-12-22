@@ -162,6 +162,11 @@ export function weapon(a: AudioEngine, id: string, kind: string, pos?: XYZ): boo
   switch (id) {
     case "pickaxe": case "shovel": case "sledgehammer": case "pipe_wrench": {
       const heavy = id === "sledgehammer";
+      if (heavy && kind === "charge") { // leather creaks and the head scrapes up, rising until it is ready
+        a.tone(55, "sawtooth", t, 0.75, 0.16, o, 150);
+        for (let i = 0; i < 5; i++) a.burst(t + i * i * 0.028 + i * 0.05, 0.04, o, { f0: 380 + i * 130, q: 6, gain: 0.18 + i * 0.05, attack: 0.004 });
+        a.tone(880, "sine", t + 0.74, 0.14, 0.2, o, 1320); // ready
+      }
       // the wrench ratchets as it swings
       if (id === "pipe_wrench" && kind === "swing") for (let i = 0; i < 3; i++) a.burst(t + i * 0.035, 0.015, o, { type: "highpass", f0: 2600, gain: 0.2, attack: 0.001 });
       if (kind === "swing" || kind === "charge") a.burst(t, kind === "charge" || heavy ? 0.34 : 0.22, o, { f0: heavy ? 170 : 250, f1: heavy ? 1100 : 1800, q: 0.9, gain: kind === "charge" ? 0.38 : 0.27, attack: 0.08 });

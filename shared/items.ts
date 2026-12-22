@@ -20,7 +20,7 @@ export const ITEMS: Record<string, ItemDef> = {
   rx_pills:       { id: "rx_pills", name: "Rx Pills", category: "grounding", noise: 0, maxStack: 4 },
   pocket_watch:   { id: "pocket_watch", name: "Pocket Watch", category: "grounding", noise: 0 },
   med_kit:        { id: "med_kit", name: "Med Kit", category: "healing", noise: 3, maxStack: 3 },
-  sledgehammer:   { id: "sledgehammer", name: "Sledgehammer", category: "melee", damage: 42, chargedDamage: 72, noise: 15, range: 2.3, desc: "Slow and loud. Staggers, wrecks barricades, cracks walls, clears rubble." },
+  sledgehammer:   { id: "sledgehammer", name: "Sledgehammer", category: "melee", damage: 42, chargedDamage: 72, noise: 15, range: 2.3, desc: "Slow and loud. Staggers, wrecks barricades, cracks walls, clears rubble. Use (Q, pad Y, or tap its slot again) winds up a heavy swing: you crawl while you do, and a hit breaks it." },
   blast_charge:   { id: "blast_charge", name: "Shotgun", category: "ranged", damage: 105, noise: 42, lucidityCost: 3, range: 8, desc: "Sawn-off shotgun. Devastating up close, deafening everywhere. Also blows rubble and cracks walls." },
   noise_maker:    { id: "noise_maker", name: "Noise-Maker", category: "utility", noise: 6, maxStack: 4, desc: "Throw it. It clatters for 8s and drags every ear in the mine toward it." },
   chalk_ward:     { id: "chalk_ward", name: "Chalk Ward", category: "grounding", noise: 1, maxStack: 3, desc: "Salt-and-chalk circle. Nothing private can form inside it for 45s, and it steadies the mind." },
@@ -75,3 +75,6 @@ export const UPGRADES: UpgradeDef[] = [
 export const UPGRADE_MAX = (id: string): number => UPGRADES.find((u) => u.id === id)?.costs.length ?? 0;
 export const BASE_PACK = 6;
 export const HOTBAR_SLOTS = 4;
+
+/** The sledgehammer's charged swing: a committed wind-up, then a long recovery. 72 damage every 2.1 s against 42 every 1.2 s for plain swings. */
+export const SLEDGE_CHARGE = { windupMs: 750, recoverMs: 1350 };

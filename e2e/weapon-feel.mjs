@@ -9,8 +9,9 @@ try {
   for (const [label, viewport] of [["desk", { width: 1280, height: 720 }], ["phone", { width: 844, height: 390 }]]) {
     section(label);
     const { page } = await newPage(browser, { viewport });
-    let swings = 0;
-    page.on("websocket", (ws) => ws.on("framereceived", (f) => { const s = String(f.payload); if (s.includes('"kind":"swing"')) swings++; }));
+    let swings = 0, sentAt = 0, swungAt = 0;
+    page.on("websocket", (ws) => ws.on("framereceived", (f) => { const s = String(f.payload); if (s.includes('"kind":"swing"')) { swings++; swungAt = Date.now(); } }));
+    page.on("websocket", (ws) => ws.on("framesent", (f) => { if (String(f.payload).includes('"kind":"secondary"')) sentAt = Date.now(); }));
     await openGame(page, S.base);
     await page.click("text=Solo Descent");
     await waitFor(page, "g.mode==='run' && g.snap && g.fm && !g.shell.screens.isActive", 90000, "solo run start");
@@ -43,6 +44,23 @@ try {
       const accepted = melee ? swings : before - (await ammo());
       check(`${label} ${item}: shown uses match accepted uses`, shown > 0 && shown === accepted, `shown ${shown}, accepted ${accepted}`);
     }
+    // the sledge's charged swing: Q on a keyboard, tapping the held slot again on a phone
+    await S.T("clearinv", { room, player });
+    await S.T("give", { room, player, item: "sledgehammer", count: 1 });
+    await waitFor(page, "g.snap.self.hotbar.some((s)=>s.itemId==='sledgehammer')", 20000, "sledge");
+    const at = await G(page, "g.snap.self.hotbar.findIndex((s)=>s.itemId==='sledgehammer')");
+    await page.keyboard.press(`Digit${at + 1}`);
+    await sleep(2500);
+    swings = 0;
+    if (label === "desk") await page.keyboard.press("KeyQ");
+    else await page.evaluate(() => { window.__game.input.secondaryEdge = true; });
+    await sleep(350);
+    check(`${label}: charge bar shows during the wind-up`, await page.locator(".chargebar").isVisible());
+    await shot(page, `feel-${label}-charge`);
+    await sleep(1400);
+    check(`${label}: the charged blow lands once`, swings === 1, `swings ${swings}`);
+    check(`${label}: and only after the wind-up`, swungAt - sentAt >= 650, `${swungAt - sentAt} ms`);
+    check(`${label}: charge bar gone`, (await page.locator(".chargebar").count()) === 0);
     const errs = page.errs.filter((e) => e.startsWith("PAGEERROR") || e.startsWith("error"));
     check(`${label}: no page errors`, errs.length === 0, errs.slice(0, 3).join(" | "));
     await page.context().close();

@@ -18,7 +18,7 @@ export interface QueuedInput {
 }
 
 export interface Channel {
-  kind: "medkit" | "revive";
+  kind: "medkit" | "revive" | "charge";
   targetId: string; // player id (self id for self-heal)
   totalMs: number;
   remainingMs: number;
