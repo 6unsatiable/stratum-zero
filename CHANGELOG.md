@@ -185,6 +185,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - Event rooms now show a cart, vault or radio desk with a lantern; before, they were announced but invisible.
 
+## [0.13.31] - 2026-12-21
+
+### Fixed
+- The event room cart, safe and radio desk are now solid.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
