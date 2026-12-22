@@ -151,7 +151,37 @@ async function serverChecks() {
   } finally { server.kill(); }
 }
 
+/** A new client (lobby -> new run, or a page reload) numbers its movement inputs from 1 again: they must still move the miner. */
+function inputSeqChecks() {
+  const room = new GameRoom("TSEQ") as any;
+  room.send = () => {}; room.broadcast = () => {};
+  const p = createPlayer({ name: "Ann", character: DEFAULT_CHARACTER, token: "seq", ws: null as never, upgrades: {} });
+  p.connected = true; room.players.set(p.id, p); room.hostId = p.id;
+  const walks = (from: number, label: string) => {
+    let moved = false;
+    for (const [i, yaw] of [0, Math.PI / 2, Math.PI, -Math.PI / 2].entries()) { // any one direction may face a wall
+      const x = p.x, z = p.z;
+      room.handleMessage(p, { t: "input", seq: from + i, dt: 0.05, move: [0, 1], yaw, pitch: 0, headlamp: true, crouch: false, sprint: false });
+      room.step();
+      moved ||= Math.hypot(p.x - x, p.z - z) > 0.01;
+    }
+    assert.ok(moved, label);
+  };
+  room.handleMessage(p, { t: "start" });
+  walks(5000, "first run");
+  room.testEnd("wipe"); room.handleMessage(p, { t: "return_hub" });
+  room.tick += 100;
+  room.handleMessage(p, { t: "start" });
+  assert.equal(room.phase, "run");
+  walks(1, "second run in the same room: inputs counted from 1 again");
+  walks(9000, "later in the second run");
+  room.join({ close() {} }, { roomCode: "TSEQ", name: "Ann", character: DEFAULT_CHARACTER, token: p.token });
+  walks(1, "after a reload mid-run");
+  room.dispose();
+}
+
 roomChecks();
+inputSeqChecks();
 await lootChecks();
 await serverChecks();
 console.log("bugsweep regressions ok");
