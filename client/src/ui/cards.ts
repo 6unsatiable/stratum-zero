@@ -4,6 +4,8 @@ import { h, clear } from "./dom";
 import { renderCardArt } from "./cardArt";
 import "./cardArt.css";
 
+const touch = () => document.body.classList.contains("mobile");
+
 type Offer = Extract<ServerMsg, { t: "cards_offer" }>;
 
 /** Dread Card draft: shown when the squad takes the exit; vote for one card (keys 1-3 or tap). The server resolves on majority / timeout. */
@@ -73,7 +75,7 @@ export class CardDraft {
     this.el.append(h("div", { class: "px cd-box" },
       h("div", { class: "cd-h" }, h("span", { class: "k" }, this.kind === "card" ? "DREAD CARD" : "THE SHAFT"), h("b", null, m.picked ? "The squad has chosen" : this.kind === "card" ? "Choose what follows you down" : "Choose the way down"), this.timer),
       h("div", { class: "cd-row" }, ...cards),
-      h("div", { class: "cd-f" }, m.picked ? "Descending..." : this.mine ? "Vote cast. Majority wins, the host breaks ties." : this.kind === "card" ? "Press 1-3 or tap a card. No vote picks the first." : "Press 1-2 or tap a shaft. No vote takes the safe one.")));
+      h("div", { class: "cd-f" }, m.picked ? "Descending..." : this.mine ? "Vote cast. Majority wins, the host breaks ties." : this.kind === "card" ? `${touch() ? "Tap" : "Press 1-3 or tap"} a card. No vote picks the first.` : `${touch() ? "Tap" : "Press 1-2 or tap"} a shaft. No vote takes the safe one.`)));
     this.tick();
   }
 }
