@@ -255,7 +255,7 @@ export class Shell {
     for (const e of s.entities) {
       const b = BEAST_BY_ID.get(e.archetype as EnemyId);
       // B08: never spoil a brand-new archetype's name or counter on first sight; wait until revealed
-      if (b && journal.isRevealed(b.id)) hp.trigger(`beast_${b.id}`, `${b.name}: ${b.hint}`);
+      if (b && journal.isRevealed(b.id)) hp.trigger(`beast_${b.id}`, `${b.name}: ${(solo && b.soloHint) || b.hint}`);
     }
     for (const p of s.players) {
       if (p.state === "down" && !this.seenTeammateDown.has(p.id)) { this.seenTeammateDown.add(p.id); hp.trigger("mate_down", `A teammate is down. Stand over them and hold ${isMobileDevice ? "the hand button" : keyLabel(prefs.data.bindings.interact)} with a Med Kit to bring them back.`); }
