@@ -193,6 +193,12 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
       if (q("clear") === "1") for (const e of room.enemies.enemies) if (e.scope === "shared") e.removed = true;
       return out(200, room.enemies.enemies.filter((e) => !e.removed).map((e) => ({ id: e.id, archetype: e.archetype, scope: e.scope, x: e.x, z: e.z, hp: e.hp })));
     }
+    case "strike": { // a real lethal blow from the given enemy (e2e: deaths that must name their killer)
+      const p = player("player"), e = room.enemies.enemies.find((x) => x.id === q("enemy"));
+      if (!p || !e) return out(404, { error: "no player or enemy" });
+      room.damagePlayer(p, 9999, e.x, e.z);
+      return out(200, { state: p.state });
+    }
     case "spawnshared": {
       const o = [...room.players.values()][0];
       const arch = q("arch");

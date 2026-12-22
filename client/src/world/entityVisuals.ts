@@ -578,19 +578,6 @@ export class EntityRenderer {
   private planeGeo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
   private centerGeo = new THREE.PlaneGeometry(1, 1);
   private glintTex = glintTexture();
-  /** the lamp a returning grudge took from you: one amber light on its chest */
-  private grudgeLamp?: THREE.Sprite;
-  private wearLamp(e: { pos: Vec3 } | undefined): void {
-    if (!e) { if (this.grudgeLamp) this.grudgeLamp.visible = false; return; }
-    if (!this.grudgeLamp) {
-      this.grudgeLamp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.amberTex, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-      this.grudgeLamp.scale.setScalar(0.55);
-      this.group.add(this.grudgeLamp);
-    }
-    this.grudgeLamp.visible = true;
-    this.grudgeLamp.position.set(e.pos[0], e.pos[1] + 1.15, e.pos[2]);
-    this.grudgeLamp.material.opacity = 0.55 + 0.25 * Math.sin(this.t * 7) * Math.sin(this.t * 2.3);
-  }
   private glowTex = radialTexture([[0, "rgba(255,200,120,1)"], [0.35, "rgba(255,110,40,0.55)"], [1, "rgba(255,60,0,0)"]]);
   private amberTex = radialTexture([[0, "rgba(255,240,190,1)"], [0.3, "rgba(255,170,50,0.5)"], [1, "rgba(255,120,0,0)"]]);
   private crateTex = generateTexture("crate", 7);
@@ -875,7 +862,6 @@ export class EntityRenderer {
     const fwd = this.fwd;
     if (this.camera) this.camera.getWorldDirection(fwd);
     this.pickModels(entities, cam);
-    this.wearLamp(entities.find((e) => e.nm));
     for (const e of entities) {
       seen.add(e.id);
       let v = this.ents.get(e.id);
@@ -1571,7 +1557,6 @@ export class EntityRenderer {
   get counts() { return { entities: this.ents.size, items: this.items.size }; }
 
   dispose() {
-    this.grudgeLamp?.material.dispose(); this.grudgeLamp = undefined;
     this.disposeCasts();
     this.disposeInk();
     for (const id of [...this.ents.keys()]) this.removeEntity(id, false);

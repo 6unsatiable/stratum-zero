@@ -45,6 +45,7 @@ export interface Prefs {
   // onboarding / flags
   scare: ScareLevel; /** true once the player picked a Scares level themselves (so onboarding never overrides it) */ scareChosen: boolean;
   /** proximity voice chat (beta): off until the player turns it on, since it uses the microphone */ voiceChat: boolean;
+  /** let the dark replay a few seconds of my voice to the squad (or to me, alone); needs voice chat */ voiceEcho: boolean;
   photoAck: boolean; tutorialDone: boolean; hintsSeen: string[]; seenTitleIntro: boolean;
 }
 
@@ -55,7 +56,7 @@ export const DEFAULT_PREFS: Prefs = {
   invertY: false, leftHanded: false, buttonSize: 1, gamepadSens: 1, gamepadSensX: 1, gamepadSensY: 1, gamepadDeadzone: 0.18, gamepadPreset: "default", gamepadVibStrength: 1, gamepadMap: { ...DEFAULT_PAD_MAP }, bindings: { ...DEFAULT_BINDINGS },
   reducedFlicker: false, reducedShake: false, haptics: true, aimAssist: true, captions: "hallucinations", colorMode: "off", textScale: 1,
   sprintToggle: false, crouchHold: false, realityToggle: false, hints: true, highContrast: false,
-  scare: 0, scareChosen: false, voiceChat: false,
+  scare: 0, scareChosen: false, voiceChat: false, voiceEcho: false,
   photoAck: false, tutorialDone: false, hintsSeen: [], seenTitleIntro: false,
 };
 
@@ -86,7 +87,7 @@ function load(): Prefs {
     colorMode: cm === "deuteranopia" || cm === "protanopia" || cm === "tritanopia" || cm === "mono" ? cm : "off",
     textScale: num(raw.textScale, 0.85, 1.5, 1), sprintToggle: bool(raw.sprintToggle, false), crouchHold: bool(raw.crouchHold, false),
     realityToggle: bool(raw.realityToggle, false), hints: bool(raw.hints, true), highContrast: bool(raw.highContrast, false),
-    scare: normScare(raw.scare), scareChosen: bool(raw.scareChosen, false), voiceChat: bool(raw.voiceChat, false),
+    scare: normScare(raw.scare), scareChosen: bool(raw.scareChosen, false), voiceChat: bool(raw.voiceChat, false), voiceEcho: bool(raw.voiceEcho, false),
     photoAck: bool(raw.photoAck, false), tutorialDone: bool(raw.tutorialDone, false), seenTitleIntro: bool(raw.seenTitleIntro, false),
     hintsSeen: Array.isArray(raw.hintsSeen) ? raw.hintsSeen.filter((x): x is string => typeof x === "string").slice(0, 200) : [],
   };

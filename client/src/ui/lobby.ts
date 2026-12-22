@@ -268,7 +268,7 @@ export class Lobby {
     return h("div", { class: "play" },
       busy ? h("div", { class: "busy" }, h("span", { class: "spin" }), busy) : null,
       invited ? join : null,
-      meta.grudge ? h("p", { class: "grudge", role: "note" }, `${grudgeTitle(meta.grudge)} took you on floor ${meta.grudge.floor}. It is still down there, wearing your lamp.`) : null,
+      meta.grudge ? h("p", { class: "grudge", role: "note" }, `${grudgeTitle(meta.grudge)} took you on floor ${meta.grudge.floor}. It is still down there.`) : null,
       meta.resume ? h("button", { class: `btn big${invited ? "" : " primary"}`, id: "resume-btn", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.resume(); } } }, `Resume Run (Floor ${meta.resume.floor})`) : null,
       h("button", { class: `btn big${meta.resume || invited ? "" : " primary"}`, type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.solo(); } } }, meta.resume ? "New Solo Descent" : "Solo Descent"),
       h("button", { class: "btn", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.create(); } } }, "Create Room"),

@@ -3,6 +3,19 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.55",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**The one that got you:** the monster that kills you comes back on a later run at that depth, named, tougher and marked with a boss bar. Kill it for a bounty paid straight to your stash. Die to its kind again and it grows.",
+          "**The mine borrows your voice** (voice chat, opt-in under Settings): now and then something repeats a few seconds of what a consenting teammate (or you, alone) said, from the wrong direction. Held in memory only, never uploaded; Scares Off stops it."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.0",
     "date": "2026-12-21",
     "sections": [

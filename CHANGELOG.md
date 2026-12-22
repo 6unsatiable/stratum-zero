@@ -5,6 +5,12 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.13.55] - 2026-12-22
+
+### Added
+- **The one that got you:** the monster that kills you comes back on a later run at that depth, named, tougher and marked with a boss bar. Kill it for a bounty paid straight to your stash. Die to its kind again and it grows.
+- **The mine borrows your voice** (voice chat, opt-in under Settings): now and then something repeats a few seconds of what a consenting teammate (or you, alone) said, from the wrong direction. Held in memory only, never uploaded; Scares Off stops it.
+
 ## [0.13.0] - 2026-12-21
 
 
