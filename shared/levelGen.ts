@@ -1,5 +1,5 @@
 import { mulberry32, floorSeed, rngInt, rngShuffle, type Rng } from "./rng";
-import { CELL_SIZE, biomeForFloor, type Biome } from "./constants";
+import { CAMPAIGN_FLOORS, CELL_SIZE, biomeForFloor, type Biome } from "./constants";
 import { decorateLevel, type FloorFeatures } from "./features";
 
 /** Cell kinds in the grid. */
@@ -33,6 +33,8 @@ export interface Level {
   exitDistance: number;
   /** deterministic floor content (ore, doors, hazards, secrets...); attached by generateLevel */
   features?: FloorFeatures;
+  /** bottom floor only: the muster room opened round the lift (client/src/world/musterBoard.ts) */
+  hall?: { x: number; y: number; w: number; h: number };
 }
 
 /**
@@ -221,6 +223,14 @@ function shapeBiome(l: Level): void {
   }
 }
 
+/** The muster room: a 7x7 hall round the bottom lift. Only rock is opened, so every path stays as it was. */
+function openHall(l: Level): void {
+  const clamp = (v: number) => Math.max(1, Math.min(l.w - 8, v - 3));
+  const hall = { x: clamp(l.exit.x), y: clamp(l.exit.y), w: 7, h: 7 };
+  for (let y = hall.y; y < hall.y + hall.h; y++) for (let x = hall.x; x < hall.x + hall.w; x++) if (l.cells[idx(l, x, y)] === Cell.Wall) l.cells[idx(l, x, y)] = Cell.Floor;
+  l.hall = hall;
+}
+
 const center = (r: Room) => ({ x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) });
 
 function attempt(floor: number, seed: number, rng: Rng): Level | null {
@@ -296,6 +306,7 @@ function attempt(floor: number, seed: number, rng: Rng): Level | null {
   l.rooms.push(exitRoom);
   l.exit = { x: bx, y: by };
   l.exitDistance = best;
+  if (floor === CAMPAIGN_FLOORS) openHall(l);
 
   // Validate connectivity.
   const d2 = bfs(l, sc.x, sc.y);

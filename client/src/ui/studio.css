@@ -145,3 +145,16 @@ body .sz-touch { font-family: var(--mono); }
 .ending-tags { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .ending-tags li { border: 1px solid #554; border-radius: 4px; padding: 4px; opacity: 0.4; }
 .ending-tags li.got { border-color: #c9a24b; opacity: 1; }
+.ending.riding { background: #000; overflow: hidden; }
+.ending.riding .ending-card { display: none; }
+.ride { position: absolute; inset: 0; cursor: pointer; }
+.ride-shaft { position: absolute; inset: -200px 18% 0; border: solid #2c2014; border-width: 0 14px;
+  background: repeating-linear-gradient(to bottom, transparent 0 150px, #3d2c1a 150px 172px, transparent 172px 200px), #0b0806;
+  animation: ride-fall 0.55s linear infinite; }
+.ride-sky { position: absolute; inset: 0; opacity: 0; pointer-events: none; animation: ride-dawn 9s ease-in forwards;
+  background: radial-gradient(ellipse 80% 70% at 50% 0%, #fff6df 0%, #f0c67a 35%, rgba(240, 198, 122, 0) 100%); }
+.ride-name { position: absolute; left: 0; right: 0; top: -2em; font-size: 1.8rem; opacity: 0; text-shadow: 0 0 8px #000, 0 0 2px #000; animation: ride-name 2.6s linear forwards; }
+.ride-skip { position: absolute; bottom: 10px; right: 14px; font-size: 0.8rem; opacity: 0.6; }
+@keyframes ride-fall { to { transform: translateY(200px); } }
+@keyframes ride-dawn { 45% { opacity: 0.05; } 100% { opacity: 1; } }
+@keyframes ride-name { 0% { top: -2em; opacity: 0; } 20%, 80% { opacity: 1; } 100% { top: 100%; opacity: 0; } }

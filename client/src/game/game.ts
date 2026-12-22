@@ -3,7 +3,7 @@ import { FEEL, NAIL_JAM, NailHeat, repeatsWhileHeld, useCooldownMs } from "./wea
 import { addSurveyPage } from "./surveyLog";
 import { tagsHeld, takeTag } from "./story";
 import { showEnding } from "../ui/ending";
-import { buildMusterBoard, disposeBoard } from "../world/musterBoard";
+import { buildMusterRoom, disposeRoom } from "../world/musterBoard";
 import { BOTTOM_CALLS, STORY_OPENING } from "@stratum/shared";
 import { privateVoiceReaction } from "../ui/twoRoomsNote";
 import { pickAimed, assistYaw, ASSIST_CONE, ASSIST_RANGE } from "./aim";
@@ -891,7 +891,7 @@ export class Game {
   }
 
   private storyTimers: number[] = [];
-  private muster: ReturnType<typeof buildMusterBoard> = null;
+  private muster: ReturnType<typeof buildMusterRoom> = null;
 
   /** A story line, once the floor card has left the screen; dropped if the floor or the run ends first. */
   private tellStory(text: string, ms: number) {
@@ -942,14 +942,14 @@ export class Game {
     this.audio.setMusicState({ biome, theme: this.themeId as never, floor: m.floor, nextBiome: biomeForFloor(m.floor + 1), nextTheme: (m.final ? "" : themeFor(m.seed, m.floor + 1).id) as never });
     this.fm = buildFloorMesh(level, biome);
     this.scene.add(this.fm.group);
-    if (this.muster) disposeBoard(this.muster);
+    if (this.muster) disposeRoom(this.muster);
     this.muster = null;
     // past a floor = its lamp tag
     const tag = !first && m.floor > prevFloor ? takeTag(prevFloor) : undefined;
     if (tag) this.tellStory(`Lamp tag: ${tag.name}. ${tag.memory}`, 5200);
     else if (first && m.floor === 1 && !tagsHeld().length) this.tellStory(STORY_OPENING, 6000);
     if (m.final) {
-      this.muster = buildMusterBoard(level, m.spawn[0], m.spawn[2], tagsHeld());
+      this.muster = buildMusterRoom(level, tagsHeld());
       if (this.muster) this.scene.add(this.muster);
       BOTTOM_CALLS.forEach((line, i) => this.tellStory(line, 9000 + i * 9000));
     }
@@ -1317,7 +1317,7 @@ export class Game {
     this.dropStory();
     if (extracted) {
       const tag = takeTag(m.floor);
-      if (this.floorFinal) showEnding(tagsHeld());
+      if (this.floorFinal) { showEnding(tagsHeld()); this.audio.playLiftDescent(1); }
       else if (tag) this.hud.notice(`Lamp tag: ${tag.name}. ${tag.memory}`, "good");
     }
     this.audio.musicSting(extracted ? "extract" : "wipe"); // after the hub state reset so the sting owns the run-end moment
