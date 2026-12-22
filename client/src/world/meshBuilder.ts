@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { FIXTURE_GAIN } from "../fx/lightTuning";
 import {
   Cell, CELL_SIZE, CEILING_HEIGHT, computeFloorProps, hasFreightElevator, isWalkable, mirrorFaceFor, mulberry32, roomCenterWorld,
   type Biome, type Level, type Rng, type Room, type Vec3,
@@ -770,7 +771,7 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
           slot.light.position.copy(s.pos);
           slot.light.color.copy(s.color);
           slot.light.distance = s.distance;
-          slot.light.intensity = s.intensity * 3 * slot.k * (s.flicker ? s.flicker(time) : 1);
+          slot.light.intensity = s.intensity * FIXTURE_GAIN * slot.k * (s.flicker ? s.flicker(time) : 1);
         } else slot.light.intensity = 0;
       }
       dust.update(time, cam, beamState.dir, beamState.on, beamState.viewH);

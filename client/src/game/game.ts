@@ -485,7 +485,7 @@ export class Game {
     this.audio.setMix({ master: s.volume, music: s.musicVolume, sfx: s.sfxVolume, muted: s.muted });
     ps1Uniforms.uJitter.value = s.jitter ? 1 : 0;
     if (Math.abs(this.renderer.resScale - s.resScale) > 0.001) this.renderer.setResolutionScale(s.resScale);
-    this.renderer.ditherStrength = p.dither;
+    this.renderer.ditherStrength = p.dither; this.renderer.brightness = p.brightness;
     const calm = p.reducedFlicker ? 0.2 : 1;
     this.renderer.flashScale = calm; this.hud.flashScale = calm; this.renderer.lamp.flickerScale = p.reducedFlicker ? 0 : 1;
     this.view3d.bobScale = p.viewBob;

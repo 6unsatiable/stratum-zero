@@ -11,8 +11,20 @@ export interface LightTuning {
   /** 0..1 chance weight of dropout flicker (0 = steady) */
   flicker: number;
 }
-export const AMBIENT_BASE: Record<string, number> = { timber_shafts: 3.6, seepage: 3.0, sub_basalt: 2.6, scribble_core: 3.4 }; // horror pass: without the lamp a room is near black (was 3.9-5.0)
+export const AMBIENT_BASE: Record<string, number> = { timber_shafts: 2.6, seepage: 2.2, sub_basalt: 1.9, scribble_core: 2.4 }; // the lamp is the only real light
 export const LOW_BATTERY = 0.3;
+export const LAMP_INTENSITY = 455;
+export const LAMP_DECAY = 1.75;
+export const LAMP_PENUMBRA = 0.85;
+/** Ceiling and wall fixtures (lanterns, tubes) light only their own patch. */
+export const FIXTURE_GAIN = 1.5;
+
+/** Final-image darkness grade. Phones are read in daylight on dimmer screens, so they crush less. */
+export function darkGrade(brightness: number, mobile: boolean, inRun: boolean): { black: number; curve: number; expo: number } {
+  if (!inRun) return { black: 0, curve: 0, expo: 1 };
+  const b = cl(brightness), k = Math.max(0, 1 - (b - 0.5) * 2); // 1 at the default, 0 at full brightness
+  return { black: (mobile ? 0.01 : 0.02) * k, curve: (mobile ? 0.14 : 0.26) * Math.min(1, k), expo: 1 + (b - 0.5) * 0.9 };
+}
 export const HARD_RANGE_MIN = 3.5;
 export const HARD_RANGE_AT_LOW = 6;
 
