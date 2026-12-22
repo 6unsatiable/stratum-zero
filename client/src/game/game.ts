@@ -72,6 +72,7 @@ import { DeathBeat, BEAT_S, LAMP_OUT_AT, STING_AT, beatMode, lungeAmount } from 
 import { THEMES, type ChalkKind } from "@stratum/shared";
 import { Objective } from "../ui/objective";
 import { ProximityVoice } from "../audio/voice";
+import { VoiceEcho } from "../audio/voiceEcho";
 
 import { DEFAULT_CHARACTER, meta, rankTitle, sanitizeCharacter, type Settings } from "./meta";
 
@@ -257,9 +258,29 @@ export class Game {
   private punch = 0; private punchSm = 0; // camera kick from your own weapon (visual only)
   private nailHeat = new NailHeat();
   private heldFeel = "";
-  private chargeTimer = 0;
+  /** Rounds left by our own count, for the moment before the snapshot catches up: the last one must not be shown twice. */
+  private shots = { key: "", left: 0, until: 0 };
+  private chargeTimer = 0; private chargeDue = 0; private chargeLeft = 0; // chargeTimer -1 = wind-up held by a room pause
+  private armCharge(item: string, ms: number) {
+    this.chargeDue = performance.now() + ms;
+    this.chargeTimer = window.setTimeout(() => {
+      this.chargeTimer = 0; this.hud.charge(0);
+      if (this.heldFeel !== item || this.snap?.self?.state !== "alive") return;
+      this.view3d.release(); this.audio.weapon(item, "swing"); this.shake = Math.max(this.shake, 0.4);
+    }, ms);
+  }
+  /** The server's wind-up stands still while the room is paused, so the one you see does too. */
+  private holdCharge() { if (this.chargeTimer <= 0) return; clearTimeout(this.chargeTimer); this.chargeTimer = -1; this.chargeLeft = Math.max(0, this.chargeDue - performance.now()); this.hud.holdCharge(true); }
   /** A wind-up that will not land: hit out of it, hands changed, or down. */
   private dropCharge() { if (!this.chargeTimer) return; clearTimeout(this.chargeTimer); this.chargeTimer = 0; this.hud.charge(0); this.view3d.lower(); this.cooldownUntil = Math.min(this.cooldownUntil, performance.now() + SLEDGE_CHARGE.recoverMs); }
+  private jamUntil = 0;
+  /** Lock and shake the nail gun, once per jam: our own heat count calls it, and so does the server, whose count wins when frame timing makes them differ. */
+  private nailJam() {
+    const now = performance.now();
+    if (now < this.jamUntil || this.heldFeel !== "nail_gun") return;
+    this.jamUntil = now + NAIL_JAM.jamMs + 200; this.cooldownUntil = Math.max(this.cooldownUntil, this.jamUntil);
+    this.view3d.jam(NAIL_JAM.jamMs / 1000); this.audio.weapon("nail_gun", "jam"); haptic("hit");
+  }
   private shakeT = 0; private rollSm = 0; private heartT = 0; private fovSprint = 0;
   private roarT = 0;
   private flickerT = 6;
@@ -680,7 +701,7 @@ export class Game {
 
   private clearRun() {
     showBeam(0, false, false);
-    document.body.classList.remove("panel-open"); soul.reset();
+    document.body.classList.remove("panel-open"); soul.reset(); this.dropCharge(); this.shots.key = "";
     this.syncEventSite(); this.story?.dispose(); this.story = null; this.edgeEl?.remove(); this.edged = false; this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null; this.twoRooms?.dispose(); this.twoRooms = null;
     this.chalkVisuals?.dispose(); this.chalkVisuals = null; this.chalkWheel.close(); this.chalkCounts = {}; resetChalkCounts();
     this.entities.sync([], [], 0); this.entities.resetFloor(); this.feat.clear(); setDenList([]);
@@ -808,7 +829,7 @@ export class Game {
     if (this.mode !== "run") return;
     if (!m.on) { this.endRoomPause(); return; }
     const now = performance.now();
-    if (!this.roomPause) { this.pausedSince = now; soul.emit({ k: "paused", by: m.pausedBy?.name ?? m.by, self: m.byId === this.selfId }); }
+    if (!this.roomPause) { this.pausedSince = now; this.holdCharge(); soul.emit({ k: "paused", by: m.pausedBy?.name ?? m.by, self: m.byId === this.selfId }); }
     this.roomPause = { by: m.by, byMe: m.byId === this.selfId, left: m.left, autoAt: m.until > 0 ? now + m.until : 0, countdownAt: m.cd ? now + m.cd : 0 };
     this.pause.setRoom(this.roomPause);
     if (!this.pause.visible) { this.closeInventory(false); this.pause.show(true); this.input.exitPointerLock(); }
@@ -821,6 +842,7 @@ export class Game {
     this.pausedClock += d; this.pausedSince = 0;
     this.leaveWarn.shift(d); this.cardDraft.shift(d); this.elevAt += d; this.cooldownUntil += d; for (const p of this.pings) p.until += d;
     this.roomPause = null; this.pause.setRoom(null); this.pause.show(false); this.updateBlocking();
+    if (this.chargeTimer < 0) { this.hud.holdCharge(false); this.armCharge("sledgehammer", this.chargeLeft); }
     soul.emit({ k: "resumed" });
   }
   private dropRoomPause() { this.roomPause = null; this.pausedSince = 0; this.pauseReq = false; this.pause.setRoom(null); }
@@ -855,7 +877,7 @@ export class Game {
   }
 
   private onFloorInit(m: Extract<ServerMsg, { t: "floor_init" }>) {
-    this.endRoomPause();
+    this.endRoomPause(); this.dropCharge();
     this.cardDraft.hide(); this.leaveWarn.set(null, "");
     this.shell.toasts.holdFor(5000); // the floor card owns the centre of the screen for ~4.6 s; mark/journal toasts wait their turn
     const first = this.mode !== "run"; const prevFloor = this.floor;
@@ -1169,6 +1191,7 @@ export class Game {
       },
       ownWeapon: () => this.heldFeel,
       dropCharge: () => this.dropCharge(),
+      nailJam: () => this.nailJam(),
       recentOwnAction: () => {
         const now = performance.now();
         return now - this.lastActionAt < 500 || this.lateHits.some(([from, to]) => now >= from && now <= to);
@@ -1644,6 +1667,7 @@ export class Game {
     if (this.net.status === "reconnecting" && this.reconnectAt && performance.now() - this.reconnectAt > 1200 && !this.shell.reconnect.visible) { this.shell.reconnect.show(); this.input.exitPointerLock(); this.updateBlocking(); }
     if (state === "dead" && !this.deathCard && !this.beat.active && !this.runEnd.visible && self) this.startDeathBeat();
     if (this.voice?.active) this.voice.pollLevel(performance.now(), (level) => { if (state === "alive") this.net.send({ t: "voice_level", level }); });
+    this.borrowVoices(state === "alive" && !!self, px, pz);
     if (this.voice?.active && self) this.voice.update({ x: px, z: pz, yaw: this.yaw, lucidity: self.lucidity }, this.interpP.sample().map((p) => ({ id: p.id, x: p.pos[0], z: p.pos[2] })));
     this.shell.frame(dt, { self, state, rtt: this.net.rtt, status: this.net.status, stale: this.roomPause ? 0 : this.tracker.snapAge(), tracker: this.tracker, floor: this.floor, spectatorName: this.spectateName, mode: this.mode });
   }
@@ -1673,9 +1697,12 @@ export class Game {
     if ((s.primary || repeat) && item && ready) {
       const def = ITEMS[item];
       const ranged = def?.category === "ranged";
-      if (ranged && (stack?.count ?? 0) <= 0) { this.audio.weapon(item, "empty"); this.view3d.trigger("dry"); this.cooldownUntil = nowMs + 300; }
+      const key = `${sel}:${item}`, seen = stack?.count ?? 0;
+      const left = this.shots.key === key && nowMs < this.shots.until ? Math.min(seen, this.shots.left) : seen;
+      if (ranged && left <= 0) { this.audio.weapon(item, "empty"); this.view3d.trigger("dry"); this.cooldownUntil = nowMs + 300; }
       else {
         this.cooldownUntil = nowMs + useCooldownMs(item, stack?.cd);
+        if (ranged) this.shots = { key, left: left - 1, until: nowMs + 1500 };
         this.send({ t: "action", kind: "primary", slot: sel, dir }); this.lastActionAt = nowMs;
         const late = LATE_HITS[item];
         if (late) this.lateHits = [...this.lateHits.filter(([, to]) => to > nowMs), [nowMs + late[0], nowMs + late[1]]];
@@ -1687,7 +1714,7 @@ export class Game {
           this.shake = Math.max(this.shake, f?.shake ?? 0);
           if (!prefs.data.reducedShake) this.punch += (f?.punch ?? 0) * Math.min(1, prefs.data.fxIntensity);
           if ((stack?.count ?? 0) <= 1) haptic("last_round");
-          if (item === "nail_gun" && this.nailHeat.shot(nowMs)) { this.cooldownUntil = nowMs + NAIL_JAM.jamMs * (stack?.cd ?? 1); this.view3d.jam(NAIL_JAM.jamMs / 1000); this.audio.weapon(item, "jam"); haptic("hit"); }
+          if (item === "nail_gun" && this.nailHeat.shot(nowMs)) this.nailJam();
         }
         else { this.view3d.trigger("use"); this.audio.weapon(item, "use"); }
       }
@@ -1700,11 +1727,7 @@ export class Game {
         this.lateHits = [...this.lateHits.filter(([, to]) => to > nowMs), [nowMs + ms - 100, nowMs + ms + 600]];
         this.view3d.trigger("charge", ms / 1000); this.audio.weapon(item, "charge"); this.hud.charge(ms);
         clearTimeout(this.chargeTimer);
-        this.chargeTimer = window.setTimeout(() => {
-          this.chargeTimer = 0; this.hud.charge(0);
-          if (this.heldFeel !== item || this.snap?.self?.state !== "alive") return;
-          this.view3d.release(); this.audio.weapon(item, "swing"); this.shake = Math.max(this.shake, 0.4);
-        }, ms);
+        this.armCharge(item, ms);
       } else if (item === "pickaxe") {
         this.send({ t: "action", kind: "secondary", slot: sel, dir }); this.lastActionAt = nowMs + 400;
         this.view3d.trigger("charge"); this.audio.weapon(item, "charge");
@@ -1793,11 +1816,24 @@ export class Game {
   private voiceStarting = false;
   private voiceDenied = false;
   /** Match voice to the Settings toggle and the room: start when on and in a room, stop otherwise. A refused mic is not asked again until the toggle is flipped. */
+  private voiceEcho = new VoiceEcho(() => this.audio.ctx);
+  /** "The mine borrows your voice": record consenting voices, and now and then give one back from the wrong place. */
+  private borrowVoices(alive: boolean, x: number, z: number) {
+    if (!this.voice?.active) return;
+    const now = performance.now();
+    this.voiceEcho.sync(this.voice.echoSources());
+    this.voiceEcho.listen(now);
+    if (!alive || this.floor < 2 || this.roomPause) return;
+    const where = (id: string) => { const p = this.interpP.sample().find((q) => q.id === id); return p && { x: p.pos[0], z: p.pos[2] }; };
+    const from = this.voiceEcho.haunt(now, prefs.data.scare, { x, z, yaw: this.yaw }, where);
+    if (from) setTimeout(() => this.hud.notice(from === this.selfId ? "That was your voice." : `That sounded like ${this.lobbyPlayers.find((p) => p.id === from)?.name ?? "one of you"}.`, "info"), 2500);
+  }
   private syncVoice() {
     const v = this.voice; if (!v) return;
+    v.setShareEcho(prefs.data.voiceEcho);
     if (!prefs.data.voiceChat) this.voiceDenied = false;
     const want = prefs.data.voiceChat && !!this.selfId;
-    if (!want) { if (v.active) v.stop(); this.voicePanel?.remove(); this.voicePanel = null; return; }
+    if (!want) { if (v.active) v.stop(); this.voiceEcho.clear(); this.voicePanel?.remove(); this.voicePanel = null; return; }
     if (v.active || this.voiceStarting || this.voiceDenied) return;
     this.voiceStarting = true;
     void v.start(this.selfId, this.lobbyPlayers.map((p) => p.id)).then((ok) => {
@@ -1869,7 +1905,7 @@ export class Game {
       this.bossId = e.id;
       const def = bestiaryDef(e.archetype)?.name ?? e.archetype.replace("_", " ");
       const named = e.archetype === "static_husk" ? "The Bloated Husk" : e.archetype === "grinning_man" ? "The Grin Warden" : def; // as the director announces it
-      return { name: e.el === 2 ? `Apex ${def}` : named, frac: e.hp / e.maxHp };
+      return { name: e.nm ? e.nm : e.el === 2 ? `Apex ${def}` : named, frac: e.hp / e.maxHp };
     }
     return null;
   }

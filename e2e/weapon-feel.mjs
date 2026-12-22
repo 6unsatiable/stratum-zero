@@ -52,15 +52,26 @@ try {
     await page.keyboard.press(`Digit${at + 1}`);
     await sleep(2500);
     swings = 0;
+    // the bar only lives for the wind-up, so note that it appeared: a slow machine can miss it by looking later
+    await page.evaluate(() => { window.__bar = false; new MutationObserver(() => { if (document.querySelector(".chargebar")?.getClientRects().length) window.__bar = true; }).observe(document.body, { childList: true, subtree: true }); });
     if (label === "desk") await page.keyboard.press("KeyQ");
     else await page.evaluate(() => { window.__game.input.secondaryEdge = true; });
     await sleep(350);
-    check(`${label}: charge bar shows during the wind-up`, await page.locator(".chargebar").isVisible());
+    check(`${label}: charge bar shows during the wind-up`, await G(page, "window.__bar"));
     await shot(page, `feel-${label}-charge`);
     await sleep(1400);
     check(`${label}: the charged blow lands once`, swings === 1, `swings ${swings}`);
     check(`${label}: and only after the wind-up`, swungAt - sentAt >= 650, `${swungAt - sentAt} ms`);
     check(`${label}: charge bar gone`, (await page.locator(".chargebar").count()) === 0);
+    // a room pause holds the wind-up: nothing swings while the mine is frozen, and it finishes after the countdown
+    await sleep(2500);
+    swings = 0;
+    await page.evaluate(() => { const g = window.__game; g.input.secondaryEdge = true; setTimeout(() => g.showPause(), 200); });
+    await sleep(2000);
+    check(`${label}: a pause holds the wind-up`, swings === 0 && await G(page, "g.chargeTimer===-1 && !!document.querySelector('.chargebar.held')"), `swings ${swings}`);
+    await page.evaluate(() => window.__game.resume());
+    await sleep(6000);
+    check(`${label}: and it lands after resuming`, swings === 1 && await G(page, "g.chargeTimer===0 && !document.querySelector('.chargebar')"), `swings ${swings}`);
     const errs = page.errs.filter((e) => e.startsWith("PAGEERROR") || e.startsWith("error"));
     check(`${label}: no page errors`, errs.length === 0, errs.slice(0, 3).join(" | "));
     await page.context().close();

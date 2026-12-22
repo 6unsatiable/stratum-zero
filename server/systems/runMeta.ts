@@ -82,6 +82,7 @@ export class RunMeta {
   onKill(e: Enemy): void {
     const room = this.room;
     if (e.scope !== "shared") return;
+    room.grudge?.onKill(e);
     const killer = room.players.get(e.lastHitBy);
     const credit = killer ? [killer] : [...room.players.values()].filter((p) => p.state === "alive");
     for (const p of credit) {

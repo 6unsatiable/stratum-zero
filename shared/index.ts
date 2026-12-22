@@ -64,3 +64,4 @@ export * from "./pings";
 export * from "./sideObjectives";
 export * from "./wave3";
 export * from "./composition";
+export * from "./grudge";

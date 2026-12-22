@@ -158,7 +158,8 @@ export class FeatureLayer {
       case "slam": h.shake(0.8 * Math.max(near, 0.3)); h.playFx("break_barricade", pos); break;
       case "surge": h.lampFlicker(1.2); h.flash("#ffe2aa", 300); break;
       case "battery": h.playFx("pickup"); h.flash("#fff2c0", 240); break;
-      default: break;
+      case "altar": case "arc": break; // nothing to add here, and the generic flash sound is not wanted
+      default: return false; // not a world effect (e.g. charge_broken, nail_jam): let the fx registry have it
     }
     return true;
   }
