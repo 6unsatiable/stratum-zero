@@ -71,7 +71,7 @@ try {
       check("a barricade is near", !near.error, JSON.stringify(near));
       await S.T("enemies", { room, clear: 1 });
       await sleep(800);
-      await page.evaluate(() => { const g = window.__game; for (const [n, d] of [["Scribbled", "Mark one"], ["Hoarder", "Mark two"], ["Deep Diver", "Mark three"], ["Witness", "Mark four"]]) g.shell.toasts.show({ kind: "achievement", id: n, name: n, desc: d }); });
+      await page.evaluate(() => { const g = window.__game; for (const [n, d] of [["Scribbled", "Mark one"], ["Hoarder", "Mark two"], ["Deep Diver", "Mark three"], ["Witness", "Mark four"], ["Lamplighter", "Mark five"]]) g.shell.toasts.show({ kind: "achievement", id: n, name: n, desc: d }); });
       await waitFor(page, "document.querySelectorAll('.unlocks .unlock').length>=1", 12000, "first toast"); await snap(page, `toasts-${w}x${h}`); await sleep(200);
       const rect = (sel) => page.evaluate((s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return r.width ? { t: r.top, b: r.bottom, l: r.left, r: r.right, v: getComputedStyle(e).visibility } : null; }, sel);
       const prompt = await rect(".hud .prompt:not(.hidden)");

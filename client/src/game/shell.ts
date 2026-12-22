@@ -236,14 +236,14 @@ export class Shell {
       if (e.archetype === "whisperer") continue;
       if (Math.hypot(e.pos[0] - self.pos[0], e.pos[2] - self.pos[2]) <= 12) { this.noteHostileSeen(now); break; }
     }
-    if (!ctx.headlamp && self.state === "alive") { this.darkFor += ctx.dt; if (this.darkFor > 6) hp.trigger("dark", `Darkness drains your Lucidity. Press ${keyLabel(prefs.data.bindings.lamp)} to relight your headlamp.`); } else this.darkFor = 0;
+    if (!ctx.headlamp && self.state === "alive") { this.darkFor += ctx.dt; if (this.darkFor > 6) hp.trigger("dark", isMobileDevice ? "Darkness drains your Lucidity. Tap the bulb button to relight your headlamp." : `Darkness drains your Lucidity. Press ${keyLabel(prefs.data.bindings.lamp)} to relight your headlamp.`); } else this.darkFor = 0;
     if (self.lucidity < 70) hp.trigger("reality_hint", isMobileDevice ? "Hold the Eye button to Reality Check suspicious sights with a clear-minded teammate." : "Hold Right Mouse to Reality Check suspicious sights with a clear-minded teammate.");
     if (self.lucidity < 55) hp.trigger("low_luc", "Your Lucidity is falling. Stay near your squad, stand in flare light, or take Rx Pills.");
     if (self.lucidity < 30) hp.trigger("psychosis", "Psychosis: some of what you see is not there. Ask a teammate to Reality Check it before you trust it.");
     if (self.hp / self.maxHp < 0.35 && self.state === "alive") hp.trigger("low_hp", "You are badly hurt. A Med Kit heals you: select it and use it.");
     if (self.pack.length >= self.packCap) hp.trigger("pack_full", "Your pack is full. Bank at a Freight Elevator on an even floor to make room.");
     if (s.collapse < 0.3 && s.collapse > 0) hp.trigger("collapse", "The structure is failing. Head for the lift before the Foreman comes.");
-    if (self.state === "down") hp.trigger("down", `You are down. A teammate with a Med Kit can stabilise you before you bleed out. Press ${keyLabel(prefs.data.bindings.interact)} to watch your squad meanwhile.`);
+    if (self.state === "down") hp.trigger("down", `You are down. A teammate with a Med Kit can stabilise you before you bleed out. ${isMobileDevice ? "Tap the hand button" : `Press ${keyLabel(prefs.data.bindings.interact)}`} to watch your squad meanwhile.`);
     if (ctx.exhausted) hp.trigger("stamina", "Out of stamina. Walk or crouch to recover before you sprint again.");
     for (const e of s.entities) {
       const b = BEAST_BY_ID.get(e.archetype as EnemyId);
@@ -251,9 +251,9 @@ export class Shell {
       if (b && journal.isRevealed(b.id)) hp.trigger(`beast_${b.id}`, `${b.name}: ${b.hint}`);
     }
     for (const p of s.players) {
-      if (p.state === "down" && !this.seenTeammateDown.has(p.id)) { this.seenTeammateDown.add(p.id); hp.trigger("mate_down", `A teammate is down. Stand over them and hold ${keyLabel(prefs.data.bindings.interact)} with a Med Kit to bring them back.`); }
+      if (p.state === "down" && !this.seenTeammateDown.has(p.id)) { this.seenTeammateDown.add(p.id); hp.trigger("mate_down", `A teammate is down. Stand over them and hold ${isMobileDevice ? "the hand button" : keyLabel(prefs.data.bindings.interact)} with a Med Kit to bring them back.`); }
     }
-    if (ctx.roster > 0) hp.trigger("squad_chat", `Teammates around? Hold ${keyLabel(prefs.data.bindings.chat)} for the quick-chat wheel (try Raise lamp: if they answer, you both steady), or press ${keyLabel(prefs.data.bindings.ping)} to ping.`);
+    if (ctx.roster > 0) hp.trigger("squad_chat", isMobileDevice ? "Teammates around? The CHAT button has quick calls (try Raise lamp: if they answer, you both steady)." : `Teammates around? Hold ${keyLabel(prefs.data.bindings.chat)} for the quick-chat wheel (try Raise lamp: if they answer, you both steady), or press ${keyLabel(prefs.data.bindings.ping)} to ping.`);
   }
   hintBreaker() { this.hints.trigger("breaker", isMobileDevice ? "Find the breaker fuse and seat it at the panel to unlock the exit." : `Find the breaker fuse and press ${keyLabel(prefs.data.bindings.interact)} at the panel to unlock the exit.`); }
   /** C4 onboarding: four non-blocking event toasts (first pickup / sighting / low stamina / lucidity < 60). */
@@ -296,6 +296,7 @@ export class Shell {
 
   // ───────── notices ─────────
   private onNotice(n: UnlockNotice) {
+    if (this.host.mode() === "run") return; // marks and journal entries are listed on the death card, never popped mid-run
     this.toasts.drop = () => this.recap.visible || this.endScreen.visible;
     this.toasts.hold = () => this.scareActive || this.screens.isActive || !!document.querySelector(".pause:not(.hidden), .modal:not(.hidden), #trade-panel:not(.hidden), #note-card:not(.hidden)") /* a scare, pause menu, dialog, or a trade / bench / altar panel or note card owns the screen: queue marks until it closes */
     this.toasts.show(n);

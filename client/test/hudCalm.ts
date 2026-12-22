@@ -127,8 +127,7 @@ assert.equal(hudC.queuedToasts, 1, "info toast waits for the scare to end");
 hud.setTarget({ name: "Static Husk", frac: 1, unknown: true });
 const tgtEl = (hud as any).tgt as FakeEl;
 const tgtName = (hud as any).tgtName as FakeEl;
-assert.equal(tgtEl.classList.contains("unknown"), true, "unknown target gets .unknown class (hides health bar)");
-assert.equal(tgtName.textContent, "something", "unknown target displays 'something'");
+assert.equal(tgtEl.classList.contains("hidden"), true, "a creature not yet fought gets no label at all");
 // stale floor toast: jumping floors quickly must replace the previous "Floor N" toast instead of leaving it up
 const hudF = new Hud();
 hudF.notice("Floor 2", "info", 200000);
@@ -140,7 +139,18 @@ assert.equal(hudF.currentToastText, null, "on-screen floor toast dropped");
 assert.equal(hudF.queuedToasts, 1, "queued floor toasts dropped, other toasts kept");
 
 hud.setTarget({ name: "Static Husk", frac: 0.7, unknown: false });
-assert.equal(tgtEl.classList.contains("unknown"), false, "revealed target clears .unknown class");
+assert.equal(tgtEl.classList.contains("hidden"), false, "revealed target shows its readout");
 assert.equal(tgtName.textContent, "Static Husk", "revealed target displays real name");
 
-console.log("hudCalm tests ok (critical warn toasts bypass scare, 4-step training, scare-window queue, unnamed first sight)");
+console.log("hudCalm tests ok (critical warn toasts bypass scare, 4-step training, scare-window queue, no label at first sight)");
+
+// floor opening / a tip on screen: info toasts wait, warnings still surface
+const hudH = new Hud();
+hudH.setHold(true);
+hudH.notice("Event room spotted", "info", 300000);
+assert.equal(hudH.currentToastText, null, "info toast waits while held");
+hudH.notice("Rotten timber snaps underfoot!", "warn", 300100);
+assert.equal(hudH.currentToastText, "Rotten timber snaps underfoot!", "warn toast passes the hold");
+hudH.setHold(false);
+hudH.tickToasts(10, 301000);
+assert.equal(hudH.currentToastText, "Event room spotted", "held toast shows afterwards");

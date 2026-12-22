@@ -1,4 +1,5 @@
 import { mulberry32, floorSeed, rngInt, rngShuffle, type Rng } from "./rng";
+import { CELL_SIZE } from "./constants";
 import { decorateLevel, type FloorFeatures } from "./features";
 
 /** Cell kinds in the grid. */
@@ -204,6 +205,37 @@ export function generateLevel(runSeed: number, floor: number): Level {
     if (lvl) { decorateLevel(lvl); return lvl; }
   }
   throw new Error(`levelGen failed for runSeed=${runSeed} floor=${floor}`);
+}
+
+/**
+ * Yaw (forward = -z at 0) with the longest clear view from a world position, so a player never starts a floor nose to a wall.
+ * `solid` adds world-space blockers (doors, tall props). A few parallel rays keep slivers between posts from counting as a view.
+ */
+export function openViewYaw(level: Pick<Level, "w" | "h" | "cells">, x: number, z: number, solid: (x: number, z: number) => boolean = () => false): number {
+  const N = 72, STEP = 0.15, MAX = 48;
+  const clear: number[] = [];
+  for (let i = 0; i < N; i++) {
+    const yaw = (i / N) * Math.PI * 2, dx = -Math.sin(yaw), dz = -Math.cos(yaw);
+    let d = MAX;
+    for (let side = -0.45; side <= 0.46; side += 0.15) { // spaced closer than a lift post is wide
+      let t = 0;
+      while (t < d) {
+        const px = x + dx * (t + STEP) - dz * side, pz = z + dz * (t + STEP) + dx * side;
+        if (!isWalkable(level, Math.floor(px / CELL_SIZE), Math.floor(pz / CELL_SIZE)) || solid(px, pz)) break;
+        t += STEP;
+      }
+      d = Math.min(d, t);
+    }
+    clear.push(d);
+  }
+  // prefer the middle of a wide opening over a grazing line along one wall
+  let best = 0, score = -1;
+  for (let i = 0; i < N; i++) {
+    let s = clear[i]! * 2;
+    for (let k = 1; k <= 3; k++) s += Math.min(clear[i]!, clear[(i + k) % N]!) + Math.min(clear[i]!, clear[(i + N - k) % N]!);
+    if (s > score) { score = s; best = i; }
+  }
+  return (best / N) * Math.PI * 2;
 }
 
 export function renderAscii(l: Level): string {
