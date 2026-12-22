@@ -342,6 +342,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - The monster that kills you comes back on a later run at that depth, named and tougher, with a bounty for killing it.
 - Opt-in under Settings: the mine sometimes repeats a few seconds of a consenting voice from the wrong direction. Held in memory only; Scares Off stops it.
 
+## [0.13.58] - 2026-12-21
+
+### Fixed
+- A pause now holds the sledgehammer wind-up, jams and broken wind-ups show on your hands, and the last round no longer shows a phantom extra shot.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
