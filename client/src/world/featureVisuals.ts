@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { capPropLight } from "../fx/closeLight";
+import * as kit from "./propKit";
 import { CELL_SIZE, CEILING_HEIGHT, computeFloorProps, isFlooded, isWalkable, mulberry32, type FloorFeatures, type ItemView, type Level, type Room, type RoomVariant } from "@stratum/shared";
 
 /**
@@ -12,6 +13,8 @@ export const FEATURE_KINDS: ReadonlySet<string> = new Set(["door", "crack", "rub
 
 const LOCK_COLOR: Record<string, number> = { rust: 0x9a4a28, brass: 0xc09a38 };
 const ORE_TINT = [0xc87a45, 0x6fd0c8, 0xf0c850];
+
+const GRIMY: ReadonlySet<string> = new Set(["steel", "rustmetal", "iron", "tank", "wheel", "pipe", "wood", "timber", "rubble", "panelbody", "paneldoor", "mr_robe", "mr_hood", "mr_steel", "mr_vise", "decoybody"]);
 
 interface Vis {
   group: THREE.Group;
@@ -60,6 +63,7 @@ export class FeatureVisuals {
     if (m) return m;
     const params: THREE.MeshLambertMaterialParameters = { color, emissive: new THREE.Color(color).multiplyScalar(o.emissive ?? 0.05), opacity: o.opacity ?? 1 };
     if (o.map) params.map = o.map;
+    else if (GRIMY.has(key)) params.map = this.grimeTex();
     if (o.transparent) params.transparent = true;
     if (o.side !== undefined) params.side = o.side;
     m = capPropLight(new THREE.MeshLambertMaterial(params));
@@ -82,6 +86,17 @@ export class FeatureVisuals {
       gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.5, "rgba(255,255,255,.45)"); gr.addColorStop(1, "rgba(255,255,255,0)");
       g.fillStyle = gr; g.fillRect(0, 0, w, h);
     });
+  }
+  /** near-white wear (mottling, scratches, rust weeps) multiplied over flat-coloured props so none reads as a blank slab */
+  private grimeTex(): THREE.CanvasTexture {
+    return this.tex("grime", 64, 64, (g, w, h) => {
+      g.fillStyle = "#e8e6e2"; g.fillRect(0, 0, w, h);
+      let s = 53; const r = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+      for (let i = 0; i < 240; i++) { const v = 120 + r() * 135; g.fillStyle = `rgba(${v},${v - 6},${v - 14},0.55)`; g.fillRect(r() * w, r() * h, 2 + r() * 6, 2 + r() * 5); }
+      for (let i = 0; i < 14; i++) { g.fillStyle = "rgba(70,38,18,0.35)"; g.fillRect(r() * w, r() * h, 1 + r() * 2, 8 + r() * 24); }
+      for (let i = 0; i < 12; i++) { g.fillStyle = r() < 0.5 ? "rgba(255,255,255,0.7)" : "rgba(30,28,26,0.5)"; g.fillRect(r() * w, r() * h, 5 + r() * 14, 1); }
+      g.strokeStyle = "rgba(40,36,32,0.5)"; g.lineWidth = 3; g.strokeRect(1.5, 1.5, w - 3, h - 3); // worn dark edges
+    }, true);
   }
   private rockTex(): THREE.CanvasTexture {
     return this.tex("rock", 64, 64, (g, w, h) => {
@@ -148,6 +163,32 @@ export class FeatureVisuals {
     return m;
   }
 
+  /** A placed part of a composed prop (bake() merges them, so parts cost triangles rather than draw calls). */
+  private part(to: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): THREE.Mesh {
+    const me = new THREE.Mesh(g, m); me.rotation.order = "YXZ"; me.position.set(x, y, z); me.rotation.set(rx, ry, rz); to.add(me); return me;
+  }
+  private beam(to: THREE.Object3D, m: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, bevel = 0.03): THREE.Mesh {
+    return this.part(to, kit.chamferBox(w, h, d, bevel), m, x, y, z, rx, ry, rz);
+  }
+  /** Merge `src` into one mesh per material under `into`; the merged geometry is released through `onDispose`. */
+  private bakeInto(src: THREE.Object3D, into: THREE.Object3D, onDispose: (f: () => void) => void) {
+    const { group, geos } = kit.bake(src);
+    if (group.children.length) into.add(...group.children); // bare meshes, so fog culling judges each by its own bounds
+    onDispose(() => geos.forEach((g) => g.dispose()));
+  }
+  private contactMat?: THREE.MeshBasicMaterial;
+  /** soft shadow on the floor under a solid prop */
+  private contact(x: number, z: number, sx: number, sz = sx, yaw = 0): THREE.Mesh {
+    if (!this.contactMat) {
+      const t = kit.shadowTexture();
+      this.contactMat = kit.shadowMaterial(t);
+      this.disposables.push(t, this.contactMat);
+    }
+    const m = new THREE.Mesh(this.plane, this.contactMat);
+    m.rotation.set(-Math.PI / 2, 0, yaw); m.position.set(x, 0.025, z); m.scale.set(sx, sz, 1); m.renderOrder = 1;
+    return m;
+  }
+
   // ───────────────────────── static decor ─────────────────────────
   private buildDecor() {
     const l = this.level, f: FloorFeatures | undefined = l.features;
@@ -156,30 +197,70 @@ export class FeatureVisuals {
     const wood = this.lambert("wood", 0x6b5230);
     const props = computeFloorProps(l);
     // Solid room-variant props (exact coordinates shared with shared/props.ts)
+    /** one bake per prop, so each is culled (by fog and frustum) on its own */
+    const place = (src: THREE.Group) => this.bakeInto(src, this.group, (f) => this.disposables.push({ dispose: f }));
+    const iron = this.lambert("iron", 0x2b2c2e), brass = this.lambert("brass", 0x8a6c2c), face = this.lambert("gaugeface", 0xc9c2a8, { emissive: 0.2 });
+    const lampA = this.basic("lampA", { color: 0xe0a030 });
+    const gauge = (to: THREE.Object3D, x: number, y: number, z: number) => {
+      this.part(to, kit.cyl(0.09, 0.09, 0.05, 10), brass, x, y, z, Math.PI / 2);
+      this.part(to, kit.cyl(0.07, 0.07, 0.06, 10), face, x, y, z, Math.PI / 2);
+      this.beam(to, iron, 0.012, 0.075, 0.012, x + 0.018, y + 0.02, z + 0.033, 0, 0, -0.7, 0.002);
+    };
+    // a dead winding engine: skid, block, finned cylinder, flywheel, exhaust stack
     for (const mp of props.machines) {
-      const mach = new THREE.Group();
-      mach.add(this.mesh(this.box, steel, 1.2, 1.3, 0.9).translateY(0.65));
-      mach.add(this.mesh(this.box, rust, 0.5, 0.7, 0.5).translateY(1.65).translateX(0.2));
-      mach.add(this.mesh(this.box, this.basic("lampA", { color: 0xe0a030 }), 0.1, 0.1, 0.05).translateY(1.1).translateX(-0.35).translateZ(0.46));
-      mach.position.set(mp.x, 0, mp.z); mach.rotation.y = mp.yaw;
-      this.group.add(mach);
+      const m = new THREE.Group();
+      for (const z of [-0.36, 0.36]) this.beam(m, iron, 1.34, 0.14, 0.14, 0, 0.07, z);
+      this.beam(m, steel, 1.12, 0.68, 0.78, 0, 0.5, 0, 0, 0, 0, 0.08);
+      this.beam(m, rust, 1.2, 0.09, 0.86, 0, 0.87, 0, 0, 0, 0, 0.025);
+      this.part(m, kit.cyl(0.24, 0.27, 0.52, 10), rust, 0.22, 1.16, 0);
+      for (let k = 0; k < 4; k++) this.part(m, kit.cyl(0.33, 0.33, 0.035, 10), iron, 0.22, 1.03 + k * 0.11, 0);
+      this.part(m, kit.cyl(0.15, 0.2, 0.16, 8), iron, 0.22, 1.5, 0);
+      this.part(m, kit.cyl(0.07, 0.07, 0.95, 8), iron, -0.34, 1.38, -0.22);
+      this.part(m, kit.cyl(0.1, 0.1, 0.09, 8), rust, -0.34, 1.86, -0.22);
+      this.part(m, kit.torus(0.38, 0.06, 14), iron, 0.66, 0.68, 0, 0, Math.PI / 2);
+      for (let k = 0; k < 3; k++) this.beam(m, iron, 0.045, 0.74, 0.045, 0.66, 0.68, 0, (k * Math.PI) / 3, 0, 0, 0.01);
+      this.part(m, kit.cyl(0.08, 0.08, 0.16, 8), brass, 0.66, 0.68, 0, 0, 0, Math.PI / 2);
+      this.beam(m, rust, 0.5, 0.4, 0.04, -0.2, 0.52, 0.4, 0, 0, 0, 0.012); // access hatch
+      for (const x of [-0.41, 0.01]) for (const y of [0.36, 0.68]) this.part(m, kit.cyl(0.022, 0.022, 0.03, 6), iron, x, y, 0.43, Math.PI / 2);
+      gauge(m, -0.3, 0.86, 0.43);
+      this.beam(m, lampA, 0.07, 0.07, 0.04, -0.06, 0.82, 0.41, 0, 0, 0, 0.012);
+      m.position.set(mp.x, 0, mp.z); m.rotation.y = mp.yaw;
+      place(m);
     }
     for (const wb of props.wallBenches) {
-      const bench = this.mesh(this.box, wood, wb.sx, 0.12, wb.sz);
-      bench.position.set(wb.x, 0.9, wb.z); this.group.add(bench);
-      const alongZ = wb.sz > wb.sx;
-      for (const o of [-1.0, 1.0]) {
-        const leg = this.mesh(this.box, wood, 0.1, 0.9, 0.1);
-        leg.position.set(wb.x + (alongZ ? 0 : o), 0.45, wb.z + (alongZ ? o : 0)); this.group.add(leg);
-      }
+      const alongZ = wb.sz > wb.sx, len = alongZ ? wb.sz : wb.sx, dep = alongZ ? wb.sx : wb.sz;
+      const b = new THREE.Group();
+      for (const z of [-dep / 4, dep / 4]) this.beam(b, wood, len, 0.09, dep / 2 - 0.02, 0, 0.9, z, 0, 0, 0, 0.018);
+      for (const x of [-len / 2 + 0.16, len / 2 - 0.16]) for (const z of [-dep / 2 + 0.09, dep / 2 - 0.09]) this.beam(b, wood, 0.11, 0.86, 0.11, x, 0.43, z);
+      this.beam(b, wood, len - 0.3, 0.06, dep - 0.2, 0, 0.3, 0, 0, 0, 0, 0.012);
+      this.beam(b, iron, len - 0.3, 0.07, 0.05, 0, 0.8, dep / 2 - 0.04, 0, 0, 0, 0.012);
+      this.beam(b, steel, 0.3, 0.22, 0.24, -len * 0.28, 1.06, 0, 0, 0.3); // vice block
+      this.part(b, kit.cyl(0.02, 0.02, 0.3, 6), iron, -len * 0.28, 1.04, 0.16, 0, 0, 1.2);
+      for (let k = 0; k < 3; k++) this.beam(b, iron, 0.05, 0.03, 0.34 - k * 0.05, 0.05 + k * 0.17, 0.965, 0.02, 0, (k - 1) * 0.5, 0, 0.008);
+      this.part(b, kit.cyl(0.11, 0.09, 0.2, 9), rust, len * 0.32, 1.045, -0.05);
+      b.position.set(wb.x, 0, wb.z); if (alongZ) b.rotation.y = Math.PI / 2;
+      place(b);
     }
     if (props.pumpTanks.length) {
-      const tankGeo = new THREE.CylinderGeometry(0.75, 0.75, 1.9, 10); this.disposables.push(tankGeo);
-      const wheelGeo = new THREE.TorusGeometry(0.28, 0.05, 6, 10); this.disposables.push(wheelGeo);
       const tankMat = this.lambert("tank", 0x3d4c4a), wheelMat = this.lambert("wheel", 0x8a2a1c);
+      const shell = kit.lathe("tank", [[0, 0.16], [0.62, 0.2], [0.74, 0.34], [0.75, 1.72], [0.66, 1.93], [0.4, 2.07], [0.12, 2.12], [0, 2.12]], 16);
+      const band = kit.lathe("tankband", [[0.74, 0], [0.785, 0.015], [0.785, 0.075], [0.74, 0.09]], 16);
       for (const pt of props.pumpTanks) {
-        const t = new THREE.Mesh(tankGeo, tankMat); t.position.set(pt.x, 0.95, pt.z); this.group.add(t);
-        const wheel = new THREE.Mesh(wheelGeo, wheelMat); wheel.position.set(pt.x, 1.2, pt.z + 0.78); this.group.add(wheel);
+        const t = new THREE.Group();
+        this.part(t, shell, tankMat, 0, 0, 0);
+        for (const y of [0.34, 0.98, 1.62]) {
+          this.part(t, band, iron, 0, y, 0);
+          for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2; this.part(t, kit.cyl(0.022, 0.022, 0.03, 6), rust, Math.sin(a) * 0.79, y + 0.045, Math.cos(a) * 0.79, Math.PI / 2, a); }
+        }
+        for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI * 2 + 0.785; this.beam(t, iron, 0.13, 0.36, 0.13, Math.sin(a) * 0.56, 0.18, Math.cos(a) * 0.56, 0, a); }
+        this.part(t, kit.cyl(0.1, 0.1, CEILING_HEIGHT - 2.05, 8), rust, 0, (CEILING_HEIGHT + 2.05) / 2, 0);
+        this.part(t, kit.cyl(0.17, 0.17, 0.09, 10), iron, 0, 2.2, 0);
+        this.part(t, kit.torus(0.27, 0.042, 12), wheelMat, 0, 1.3, 0.86);
+        for (const a of [0, Math.PI / 2]) this.beam(t, wheelMat, 0.52, 0.035, 0.035, 0, 1.3, 0.86, 0, 0, a, 0.008);
+        this.part(t, kit.cyl(0.05, 0.05, 0.16, 8), iron, 0, 1.3, 0.8, Math.PI / 2);
+        gauge(t, 0.34, 1.34, 0.7);
+        t.position.set(pt.x, 0, pt.z);
+        place(t);
       }
     }
     l.rooms.forEach((r, i) => {
@@ -195,6 +276,9 @@ export class FeatureVisuals {
           for (let k = 0; k < 3; k++) {
             const p = new THREE.Mesh(cyl, pipe); p.rotation.z = Math.PI / 2; p.scale.set(1, r.w * CELL_SIZE, 1);
             p.position.set((r.x + r.w / 2) * CELL_SIZE, 2.4 + k * 0.35, (r.y + 0.3 + (k + 0.5) * (r.h - 0.6) / 3) * CELL_SIZE); this.group.add(p);
+            const joints = new THREE.Group();
+            for (let j = 0.6; j < r.w * CELL_SIZE; j += 1.9) this.part(joints, kit.cyl(0.22, 0.22, 0.09, 10), rust, r.x * CELL_SIZE + j, p.position.y, p.position.z, 0, 0, Math.PI / 2);
+            this.bakeInto(joints, this.group, (f) => this.disposables.push({ dispose: f }));
           }
           break;
         }
@@ -220,15 +304,16 @@ export class FeatureVisuals {
         }
         case "collapsed_hall": {
           // Low scattered stone rubble + flat fallen timber on floor (visibly step-overable, non-solid)
-          const rub = this.lambert("rubble", 0x57524a);
+          const rub = this.lambert("rubble", 0x57524a), heap = new THREE.Group();
           for (const [x, z] of this.roomSpots(r, rng, 3)) {
             for (let k = 0; k < 7; k++) {
-              const s = 0.16 + rng() * 0.24, b = this.mesh(this.box, rub, s, s * (0.35 + rng() * 0.35), s);
-              b.position.set(x + (rng() - 0.5) * 1.8, s * 0.2, z + (rng() - 0.5) * 1.8); b.rotation.set(rng() * 0.4, rng() * 3, rng() * 0.4); this.group.add(b);
+              const s = 0.16 + rng() * 0.24, b = this.mesh(kit.rock(k), rub, s * 0.6, s * (0.22 + rng() * 0.2), s * 0.6);
+              b.position.set(x + (rng() - 0.5) * 1.8, s * 0.2, z + (rng() - 0.5) * 1.8); b.rotation.set(rng() * 0.4, rng() * 3, rng() * 0.4); heap.add(b);
             }
           }
-          const beam = this.mesh(this.box, wood, 0.22, 0.16, 2.6);
-          const [bx, bz] = this.roomSpots(r, rng, 1)[0]!; beam.position.set(bx, 0.08, bz); beam.rotation.set(0, rng() * 3, 0); this.group.add(beam);
+          const [bx, bz] = this.roomSpots(r, rng, 1)[0]!;
+          this.beam(heap, wood, 0.22, 0.16, 2.6, bx, 0.08, bz, 0, rng() * 3);
+          this.bakeInto(heap, this.group, (f) => this.disposables.push({ dispose: f }));
           break;
         }
         default: break;
@@ -275,6 +360,14 @@ export class FeatureVisuals {
           g.fillStyle = "#222"; for (const y of [4, 26]) g.fillRect(0, y, w, 3);
         }) }), alongX ? 0.4 : 3.9, 3.3, alongX ? 3.9 : 0.4);
         slab.position.y = 1.65; group.add(slab);
+        const trim = new THREE.Group(), iron = this.lambert("iron", 0x2b2c2e);
+        for (const y of [0.34, 1.35, 2.9]) {
+          this.beam(trim, iron, alongX ? 0.5 : 3.86, 0.2, alongX ? 3.86 : 0.5, 0, y, 0, 0, 0, 0, 0.025);
+          for (const side of [-1, 1]) for (let k = -3; k <= 3; k++) {
+            this.part(trim, kit.cyl(0.035, 0.035, 0.05, 6), this.lambert("shackle", 0x777777), alongX ? side * 0.26 : k * 0.55, y, alongX ? k * 0.55 : side * 0.26, alongX ? 0 : Math.PI / 2, 0, alongX ? Math.PI / 2 : 0);
+          }
+        }
+        this.bakeInto(trim, group, (f) => vis.extra.push(f));
         const lockBox = this.mesh(this.box, this.lambert(`lock${lock}`, col, { emissive: 0.5 }), 0.4, 0.45, 0.4); lockBox.position.set(0, 1.35, 0); group.add(lockBox);
         const shackle = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.045, 6, 10, Math.PI), this.lambert("shackle", 0x777777)); this.disposables.push(shackle.geometry);
         shackle.position.set(0, 1.6, 0); group.add(shackle);
@@ -289,11 +382,16 @@ export class FeatureVisuals {
       }
       case "rubble": {
         const rub = this.lambert("rubblepile", 0x5d574d, { map: this.rockTex() });
-        for (let k = 0; k < 26; k++) {
-          const sz = 0.5 + rnd() * 0.9, b = this.mesh(this.box, rub, sz, sz * (0.6 + rnd() * 0.7), sz);
+        const heap = new THREE.Group(), wood = this.lambert("timber", 0x6e5532);
+        for (let k = 0; k < 30; k++) {
+          const sz = 0.5 + rnd() * 0.9, b = this.mesh(kit.rock(k), rub, sz * 0.58, sz * (0.34 + rnd() * 0.3), sz * 0.58);
           const a = rnd() * 6.283, rad = rnd() * 1.5;
-          b.position.set(Math.cos(a) * rad, 0.3 + (1.5 - rad) * 0.5 + rnd() * 0.3, Math.sin(a) * rad); b.rotation.set(rnd(), rnd() * 3, rnd()); group.add(b);
+          b.position.set(Math.cos(a) * rad, 0.3 + (1.5 - rad) * 0.5 + rnd() * 0.3, Math.sin(a) * rad); b.rotation.set(rnd(), rnd() * 3, rnd()); heap.add(b);
         }
+        // the snapped timbers that let it through
+        for (let k = 0; k < 3; k++) this.beam(heap, wood, 0.18, 0.2, 2.4 + rnd() * 0.8, (rnd() - 0.5) * 1.4, 0.9 + rnd() * 0.9, (rnd() - 0.5) * 1.4, (rnd() - 0.5) * 1.1, rnd() * 3, (rnd() - 0.5) * 0.8, 0.04);
+        this.bakeInto(heap, group, (f) => vis.extra.push(f));
+        group.add(this.contact(0, 0, 4.6));
         break;
       }
       case "ore": {
@@ -331,8 +429,28 @@ export class FeatureVisuals {
         break;
       }
       case "panel": {
-        const body = this.mesh(this.box, this.lambert("panelbody", 0x3a3f42), 1.1, 1.8, 0.5); body.position.y = 0.9; group.add(body);
-        const door = this.mesh(this.box, this.lambert("paneldoor", 0x4a5054), 0.95, 1.6, 0.06); door.position.set(0, 0.9, 0.28); group.add(door);
+        const cab = new THREE.Group(), body = this.lambert("panelbody", 0x3a3f42), door = this.lambert("paneldoor", 0x4a5054);
+        const iron = this.lambert("iron", 0x2b2c2e), brass = this.lambert("brass", 0x8a6c2c), face = this.lambert("gaugeface", 0xc9c2a8, { emissive: 0.2 });
+        this.beam(cab, iron, 1.22, 0.12, 0.6, 0, 0.06, 0);
+        this.beam(cab, body, 1.1, 1.72, 0.5, 0, 0.96, 0, 0, 0, 0, 0.05);
+        this.beam(cab, iron, 1.2, 0.09, 0.6, 0, 1.87, 0, 0, 0, 0, 0.03);
+        this.beam(cab, door, 0.95, 1.56, 0.06, 0, 0.92, 0.275, 0, 0, 0, 0.022);
+        for (const y of [0.35, 1.5]) this.part(cab, kit.cyl(0.03, 0.03, 0.16, 6), iron, -0.49, y, 0.3);
+        this.beam(cab, iron, 0.82, 0.2, 0.04, 0, 1.45, 0.3, 0, 0, 0, 0.012); // lamp bezel
+        for (const x of [-0.24, 0.24]) {
+          this.part(cab, kit.cyl(0.11, 0.11, 0.05, 10), brass, x, 1.1, 0.31, Math.PI / 2);
+          this.part(cab, kit.cyl(0.085, 0.085, 0.06, 10), face, x, 1.1, 0.31, Math.PI / 2);
+          this.beam(cab, iron, 0.014, 0.09, 0.014, x, 1.125, 0.345, 0, 0, x * 3, 0.002);
+        }
+        this.beam(cab, iron, 0.3, 0.4, 0.04, 0, 0.66, 0.31, 0, 0, 0, 0.012); // switch plate
+        this.beam(cab, this.lambert("wheel", 0x8a2a1c), 0.07, 0.3, 0.07, 0.04, 0.72, 0.37, 0.35);
+        for (let k = 0; k < 4; k++) this.beam(cab, iron, 0.62, 0.025, 0.03, 0, 0.24 + k * 0.06, 0.31, 0, 0, 0, 0.006); // vents
+        for (const x of [-0.36, 0.36]) {
+          this.part(cab, kit.cyl(0.055, 0.055, CEILING_HEIGHT - 1.9, 7), iron, x, (CEILING_HEIGHT + 1.9) / 2, -0.08);
+          this.part(cab, kit.cyl(0.085, 0.085, 0.1, 7), brass, x, 1.96, -0.08);
+        }
+        this.bakeInto(cab, group, (f) => vis.extra.push(f));
+        group.add(this.contact(0, 0, 1.9, 1.25));
         const lamps: THREE.Mesh[] = [];
         for (let k = 0; k < 3; k++) {
           const lm = this.mesh(this.box, this.basic(`lamp${k}`, { color: 0xff3020 }).clone(), 0.12, 0.12, 0.05); lm.position.set(-0.28 + k * 0.28, 1.45, 0.33); lamps.push(lm); group.add(lm);
@@ -383,14 +501,24 @@ export class FeatureVisuals {
       g.fillStyle = "#7a5a3a"; g.fillRect(0, 0, w, h); g.fillStyle = "#4a3620"; for (let y = 0; y < h; y += 8) g.fillRect(0, y, w, 1); g.fillStyle = "#5a4228"; for (let i = 0; i < 18; i++) g.fillRect(rnd() * w, rnd() * h, 2, 1);
     }, true) });
     group.rotation.y = rnd() * 6.283;
+    if (iv.kind === "bench") group.add(this.contact(0, 0, 3.0, 1.6));
+    else if (iv.kind === "altar") group.add(this.contact(0, 0, 2.1));
+    else if (iv.kind === "trader") group.add(this.contact(0, 0.05, 3.0, 1.5), this.contact(0, -0.9, 1.4));
     if (iv.kind === "trader") {
       // a hooded figure behind a plank table, a long pole lantern, wares on the board, a crate
       const robe = this.lambert("mr_robe", 0x3a2f28);
-      const body = this.mesh(this.box, robe, 0.8, 1.45, 0.6); body.position.set(0, 0.72, -0.9); group.add(body);
-      const hood = this.mesh(this.box, this.lambert("mr_hood", 0x2a221d), 0.55, 0.5, 0.55); hood.position.set(0, 1.62, -0.9); group.add(hood);
+      const cloak = new THREE.Group(), hoodMat = this.lambert("mr_hood", 0x2a221d);
+      this.part(cloak, kit.lathe("robe", [[0, 0], [0.47, 0], [0.4, 0.45], [0.31, 0.95], [0.38, 1.3], [0.3, 1.45], [0.12, 1.52], [0, 1.52]], 9), robe, 0, 0, -0.9);
+      this.part(cloak, kit.lathe("hood", [[0.26, 0], [0.33, 0.16], [0.3, 0.34], [0.18, 0.47], [0, 0.55]], 9), hoodMat, 0, 1.4, -0.9);
+      for (const sx of [-1, 1]) this.beam(cloak, robe, 0.16, 0.72, 0.18, sx * 0.4, 1.12, -0.62, -0.75, 0, sx * 0.12, 0.05); // sleeves reaching to the table
+      this.bakeInto(cloak, group, (f) => vis.extra.push(f));
       const face = this.mesh(this.box, this.basic("mr_face", { color: 0x0a0806 }), 0.34, 0.3, 0.06); face.position.set(0, 1.62, -0.6); group.add(face);
       const eyes = this.mesh(this.box, this.basic("mr_eyes", { color: 0xffe9a8 }), 0.2, 0.05, 0.02); eyes.position.set(0, 1.64, -0.57); group.add(eyes);
-      const table = this.mesh(this.box, wood, 2.2, 0.1, 0.85); table.position.set(0, 0.9, 0.0); group.add(table);
+      const board = new THREE.Group();
+      for (const k of [-1, 0, 1]) this.beam(board, wood, 2.2, 0.1, 0.275, 0, 0.9, k * 0.285, 0, 0, 0, 0.018);
+      for (const sx of [-1, 1]) this.beam(board, wood, 0.07, 0.07, 0.62, sx * 0.95, 0.35, 0, 0, 0, 0, 0.012);
+      this.beam(board, wood, 1.9, 0.07, 0.07, 0, 0.35, 0, 0, 0, 0, 0.012);
+      this.bakeInto(board, group, (f) => vis.extra.push(f));
       for (const sx of [-1, 1]) { const leg = this.mesh(this.box, wood, 0.1, 0.9, 0.1); leg.position.set(sx * 0.95, 0.45, 0.3); group.add(leg); const leg2 = leg.clone(); leg2.position.z = -0.3; group.add(leg2); }
       const cols = [0xc0392b, 0x5aa0d0, 0xe8d070, 0x7bd88f, 0xd8d0b8];
       for (let k = 0; k < 6; k++) { const w = this.mesh(this.box, this.lambert(`mr_w${k % 5}`, cols[k % 5]!, { emissive: 0.15 }), 0.2 + rnd() * 0.15, 0.14 + rnd() * 0.12, 0.2); w.position.set(-0.8 + k * 0.32, 1.02, 0.05 + rnd() * 0.15); w.rotation.y = rnd(); group.add(w); }
@@ -402,7 +530,8 @@ export class FeatureVisuals {
       vis.update = (t) => { lantern.rotation.z = Math.sin(t * 1.3 + vis.seed) * 0.05; g1.scale.setScalar(3.2 * (0.94 + 0.06 * Math.sin(t * 7 + vis.seed))); };
     } else if (iv.kind === "bench") {
       const steel = this.lambert("mr_steel", 0x6a6e72);
-      const top = this.mesh(this.box, wood, 2.4, 0.14, 0.95); top.position.y = 0.95; group.add(top);
+      const top = this.mesh(kit.chamferBox(2.4, 0.14, 0.95, 0.03).clone(), wood); top.position.y = 0.95; group.add(top);
+      vis.extra.push(() => top.geometry.dispose());
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const l = this.mesh(this.box, wood, 0.14, 0.95, 0.14); l.position.set(sx * 1.05, 0.47, sz * 0.38); group.add(l); }
       const shelf = this.mesh(this.box, wood, 2.2, 0.08, 0.5); shelf.position.set(0, 0.35, 0); group.add(shelf);
       const anvil = this.mesh(this.box, steel, 0.55, 0.25, 0.3); anvil.position.set(-0.7, 1.15, 0); group.add(anvil);
@@ -420,8 +549,12 @@ export class FeatureVisuals {
     } else if (iv.kind === "altar") {
       const stone = this.lambert("mr_stone", 0x8a8678, { map: this.rockTex() });
       const ring = this.mesh(this.plane, this.basic("mr_circle", { map: this.chalkTex("circle"), transparent: true, depthWrite: false, opacity: 0.9 }), 3.4, 3.4, 1); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; group.add(ring);
-      const base = this.mesh(this.box, stone, 1.2, 0.5, 1.2); base.position.y = 0.25; group.add(base);
-      const mid = this.mesh(this.box, stone, 0.8, 0.5, 0.8); mid.position.y = 0.75; group.add(mid);
+      const plinth = new THREE.Group();
+      this.beam(plinth, stone, 1.3, 0.16, 1.3, 0, 0.08, 0, 0, 0, 0, 0.05);
+      this.beam(plinth, stone, 1.06, 0.36, 1.06, 0, 0.34, 0, 0, 0.04, 0, 0.07);
+      this.beam(plinth, stone, 0.74, 0.4, 0.74, 0, 0.72, 0, 0, -0.05, 0, 0.09);
+      this.beam(plinth, stone, 0.92, 0.1, 0.92, 0, 0.95, 0, 0, 0, 0, 0.03);
+      this.bakeInto(plinth, group, (f) => vis.extra.push(f));
       const idolMat = this.lambert("mr_idol", 0xe6e0cc, { emissive: 0.25 });
       const idol = this.mesh(this.box, idolMat, 0.34, 0.8, 0.34); idol.position.y = 1.4; group.add(idol);
       const head = this.mesh(this.box, idolMat, 0.3, 0.3, 0.3); head.position.y = 1.95; group.add(head);
@@ -489,7 +622,8 @@ export class FeatureVisuals {
       const wood = this.lambert("timber", 0x6e5532);
       const sprung = vis.state === 1;
       for (let k = 0; k < 6; k++) {
-        const p = this.mesh(this.box, wood, sprung ? 0.7 + rnd() * 0.7 : 1.6, 0.08, 0.26);
+        const p = this.mesh(kit.chamferBox(sprung ? 0.7 + rnd() * 0.7 : 1.6, 0.08, 0.26, 0.015).clone(), wood);
+        vis.extra.push(() => p.geometry.dispose());
         p.position.set((rnd() - 0.5) * (sprung ? 2.6 : 0.9), 0.05 + k * 0.012, (k - 2.5) * 0.28 + (sprung ? (rnd() - 0.5) * 1.4 : 0));
         p.rotation.y = sprung ? rnd() * 3 : (rnd() - 0.5) * 0.12; if (sprung) p.rotation.z = (rnd() - 0.5) * 0.4;
         group.add(p);
@@ -538,7 +672,7 @@ export class FeatureVisuals {
     for (const id of [...this.items.keys()]) this.remove(id);
     this.water?.dispose();
     for (const d of this.disposables) d.dispose();
-    this.disposables = []; this.texCache.clear(); this.matCache.clear(); this.anim = [];
+    this.disposables = []; this.contactMat = undefined; this.texCache.clear(); this.matCache.clear(); this.anim = [];
     this.group.removeFromParent(); this.group.clear();
   }
 }

@@ -9,6 +9,7 @@ import { TextureSet, type TexKind } from "./textures";
 import { BeamDust, beamState } from "../fx/beamDust";
 import { quality } from "../fx/quality";
 import { dressFloor, type DressKey } from "./horrorDressing";
+import * as kit from "./propKit";
 
 /**
  * buildFloorMesh(level, biome) -> FloorMesh
@@ -344,14 +345,37 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
   const addCyl = (key: MatKey, pos: Vec3, r: number, len: number, rot: Vec3 = [0, 0, 0], seg: 6 | 8 = 6, opts: { shadow?: boolean } = {}) =>
     B(key, pos[0], pos[2], { shadow: opts.shadow ?? true }).add(seg === 6 ? CYL6 : CYL8, pos, [r, len, r], rot, 1.5);
   const floorProps = computeFloorProps(level, biome);
+  const put: kit.Put<MatKey> = (key, geo, pos, rot = [0, 0, 0]) => { B(key, pos[0], pos[2], { shadow: true }).add(geo, pos, [1, 1, 1], rot, 1.5); };
+  const putCrate: kit.Put<MatKey> = (key, geo, pos, rot = [0, 0, 0]) => { B(key, pos[0], pos[2], { shadow: true }).add(geo, pos, [1, 1, 1], rot, 1.5, key === "crate"); };
+  /** bevelled box at real size */
+  const beam = (key: MatKey, pos: Vec3, size: Vec3, rot: Vec3 = [0, 0, 0], bevel = 0.03) => put(key, kit.chamferBox(size[0], size[1], size[2], bevel), pos, rot);
+  // soft contact shadows: grounds every prop on the floor (one extra draw call per wide chunk)
+  const shadowTex = kit.shadowTexture();
+  mats.extraTex.push(shadowTex);
+  const shadowMat = kit.shadowMaterial(shadowTex);
+  const contact = (x: number, z: number, sx: number, sz = sx, yaw = 0, y = 0.02) => {
+    const g = B("dark", x / 2, z / 2, { name: "contact", mat: shadowMat, reflect: false, order: 1 });
+    const base = g.p.length / 3, c = Math.cos(yaw), sn = Math.sin(yaw);
+    for (const [a, b] of [[-1, 1], [1, 1], [1, -1], [-1, -1]] as const) {
+      const lx = (a * sx) / 2, lz = (b * sz) / 2;
+      g.p.push(x + lx * c + lz * sn, y, z - lx * sn + lz * c);
+      g.n.push(0, 1, 0); g.t.push((a + 1) / 2, (b + 1) / 2);
+    }
+    g.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  };
   const addRock = (key: MatKey, pos: Vec3, r: number) => {
-    B(key, pos[0], pos[2], { shadow: true }).add(ROCK, pos, [r * rnd(0.8, 1.3), r * rnd(0.32, 0.55), r * rnd(0.8, 1.2)], [rnd(0, 6), rnd(0, 6), rnd(0, 0.4)], 1.2);
+    const sx = r * rnd(0.8, 1.3), sy = r * rnd(0.32, 0.55), sz = r * rnd(0.8, 1.2);
+    B(key, pos[0], pos[2], { shadow: true }).add(kit.rock(rint(0, 5)), pos, [sx, sy, sz], [0, rnd(0, 6), rnd(0, 0.2)], 1.2);
+    contact(pos[0], pos[2], sx * 2.6, sz * 2.6);
   };
   const crate = (x: number, y: number, z: number, s = 0.8, yaw = 0) => {
-    addBoxAt("crate", [x, y + s / 2, z], [s, s, s], [0, yaw, 0], { localUv: true });
-    return y + s;
+    if (y === 0) contact(x, z, s * 1.55, s * 1.55, yaw);
+    return kit.crate(putCrate, "crate", "timber", "dark", x, y, z, s, yaw);
   };
-  const barrel = (x: number, z: number, y = 0) => addCyl("rust", [x, y + 0.45, z], 0.34, 0.9, [0, 0, 0], 8);
+  const barrel = (x: number, z: number, y = 0) => {
+    contact(x, z, 1.05);
+    kit.drum(put, "rust", "dark", x, y, z, hash3(x, y, z) * 6.28);
+  };
   const lamp = (pos: Vec3, color: number, intensity: number, distance: number, flick?: (t: number) => number) =>
     lightSources.push({ pos: new THREE.Vector3(...pos), color: new THREE.Color(color), intensity, distance, flicker: flick });
 
@@ -369,16 +393,27 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
       const r = cellRng(cx, cy, 1);
       if (!(((ew ? cx : cy) % 2 === 0) && r() < 0.8)) continue;
       const x = cx * C + C / 2, z = cy * C + C / 2;
-      if (ew) {
-        for (const dz of [-1, 1]) addBoxAt("timber", [x, H / 2, z + dz * (C / 2 - 0.22)], [0.34, H, 0.34], [0, 0, dz * 0.03]);
-        addBoxAt("timber", [x, H - 0.22, z], [0.4, 0.4, C], [0, 0, 0]);
-        if (r() < 0.4) addBoxAt("timber", [x, H - 0.9, z - 0.8], [0.18, 1.4, 0.18], [0.9, 0, 0]);
-      } else {
-        for (const dx of [-1, 1]) addBoxAt("timber", [x + dx * (C / 2 - 0.22), H / 2, z], [0.34, H, 0.34], [0, 0, 0]);
-        addBoxAt("timber", [x, H - 0.22, z], [C, 0.4, 0.4], [0, 0, 0]);
-        if (r() < 0.4) addBoxAt("timber", [x - 0.8, H - 0.9, z], [0.18, 1.4, 0.18], [0, 0, 0.9]);
+      // a mine set: two tapered legs on stone footings, a cap beam on wedges, iron straps and knee braces
+      const yaw = ew ? 0 : Math.PI / 2;
+      const at = (along: number, y: number, across: number): Vec3 => (ew ? [x + along, y, z + across] : [x + across, y, z + along]);
+      const side = C / 2 - 0.22;
+      const lean = r() * 0.03;
+      for (const d of [-1, 1]) {
+        const p = at(0, 0, d * side);
+        beam("concrete", [p[0], 0.07, p[2]], [0.5, 0.14, 0.5], [0, 0, 0], 0.04);
+        contact(p[0], p[2], 1.0);
+        beam("timber", [p[0], 0.14 + (H - 0.58) / 2, p[2]], [0.3, H - 0.54, 0.3], [ew ? -d * lean : 0, yaw, ew ? 0 : -d * lean], 0.06);
+        beam("dark", [p[0], 0.34, p[2]], [0.35, 0.09, 0.35], [0, yaw, 0], 0.015);
+        beam("dark", at(0, H - 0.53, d * side), [0.36, 0.1, 0.36], [0, yaw, 0], 0.015);
+        beam("timber", at(0, H - 0.45, d * (side - 0.02)), [0.5, 0.1, 0.44], [0, yaw, 0], 0.02); // head wedge
+        for (const a of [-1, 1]) put("dark", kit.cyl(0.028, 0.028, 0.04, 6), at(a * 0.17, H - 0.53, d * side), [ew ? 0 : Math.PI / 2, 0, ew ? Math.PI / 2 : 0]); // strap bolts
+        // knee brace from leg to cap, at 45 degrees, well above head height
+        beam("timber", at(0, H - 0.76, d * (side - 0.34)), [0.16, 0.16, 0.86], [d * (ew ? -0.78 : 0.78), yaw, 0], 0.03);
       }
-      if (r() < 0.12) addBoxAt("timber", [x + rnd(-1, 1), 0.08, z + rnd(-1, 1)], [1.6, 0.1, 0.25], [0, rnd(0, 3), 0]); // fallen plank
+      beam("timber", at(0, H - 0.22, 0), [0.4, 0.36, C], [0, yaw, 0], 0.07);
+      for (const d of [-0.9, 0.9]) beam("dark", at(0, H - 0.22, d), [0.44, 0.4, 0.07], [0, yaw, 0], 0.012);
+      if (r() < 0.4) beam("timber", at(0.5, H - 0.09, rnd(-1, 1)), [1.0, 0.1, 0.24], [0, yaw, 0]); // roof lagging
+      if (r() < 0.12) beam("timber", [x + rnd(-1, 1), 0.06, z + rnd(-1, 1)], [1.6, 0.1, 0.25], [0, rnd(0, 3), 0]); // fallen plank
     }
     // minecart rails along long straight corridor runs
     const rails = (alongX: boolean) => {
@@ -390,15 +425,21 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
           if (ok) { run++; continue; }
           if (run >= 4 && cellRng(alongX ? b : a, alongX ? a : b, 2)() < 0.6) {
             const b0 = b - run;
-            for (let k = 0; k < run * 4; k++) { // sleepers every 1m
+            for (let k = 0; k < run * 4; k++) { // sleepers every 1m, a little crooked, spiked at each rail
               const t = b0 * C + k * (C / 4) + 0.5;
-              const pos: Vec3 = alongX ? [t, 0.04, a * C + C / 2] : [a * C + C / 2, 0.04, t];
-              addBoxAt("timber", pos, alongX ? [0.22, 0.08, 1.5] : [1.5, 0.08, 0.22], [0, 0, 0], { shadow: false });
+              const pos: Vec3 = alongX ? [t, 0.035, a * C + C / 2] : [a * C + C / 2, 0.035, t];
+              const skew = (hash3(t, a, 3) - 0.5) * 0.12;
+              beam("timber", pos, alongX ? [0.22, 0.08, 1.56] : [1.56, 0.08, 0.22], [0, skew, 0], 0.015);
+              for (const off of [-0.68, -0.52, 0.52, 0.68]) {
+                put("dark", kit.chamferBox(0.05, 0.035, 0.05, 0.008), alongX ? [t, 0.085, a * C + C / 2 + off] : [a * C + C / 2 + off, 0.085, t]);
+              }
             }
             for (const off of [-0.6, 0.6]) {
               const c0 = b0 * C, len = run * C;
-              const pos: Vec3 = alongX ? [c0 + len / 2, 0.1, a * C + C / 2 + off] : [a * C + C / 2 + off, 0.1, c0 + len / 2];
-              addBoxAt("rust", pos, alongX ? [len, 0.1, 0.08] : [0.08, 0.1, len], [0, 0, 0], { shadow: false });
+              for (const [y, w, h] of [[0.083, 0.11, 0.022], [0.108, 0.035, 0.05], [0.14, 0.065, 0.035]] as const) { // foot, web, head
+                const pos: Vec3 = alongX ? [c0 + len / 2, y, a * C + C / 2 + off] : [a * C + C / 2 + off, y, c0 + len / 2];
+                addBoxAt("rust", pos, alongX ? [len, h, w] : [w, h, len], [0, 0, 0], { shadow: false });
+              }
             }
           }
           run = 0;
@@ -417,6 +458,11 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
       if (band > 0.72) {
         const along = f.side < 2;
         addCyl("rust", [fc.p[0], 2.9, fc.p[2]], 0.09, C, [along ? 0 : Math.PI / 2, 0, along ? Math.PI / 2 : 0], 8, { shadow: false });
+        for (const k of [-1.9, 0.1]) { // bolted flange joints and the wall strap holding the run up
+          const jx = fc.p[0] + fc.u[0] * k, jz = fc.p[2] + fc.u[2] * k;
+          put("dark", kit.cyl(0.13, 0.13, 0.07, 8), [jx, 2.9, jz], [along ? 0 : Math.PI / 2, 0, along ? Math.PI / 2 : 0]);
+          beam("dark", [fc.p[0] + fc.u[0] * (k + 0.8) - fc.n[0] * 0.1, 2.9, fc.p[2] + fc.u[2] * (k + 0.8) - fc.n[2] * 0.1], [along ? 0.08 : 0.2, 0.24, along ? 0.2 : 0.08], [0, 0, 0], 0.01);
+        }
         if (r() < 0.5) addBoxAt("rust", [fc.p[0], 2.9, fc.p[2]], along ? [0.2, 0.28, 0.28] : [0.28, 0.28, 0.2], [0, 0, 0], { shadow: false });
       }
     }
@@ -441,11 +487,12 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
       const t = cellAt(cx, cy);
       const x = cx * C + C / 2, z = cy * C + C / 2;
       // ceiling beams in rooms
-      if (t !== Cell.Floor && r() < 0.5) addBoxAt("concrete", [x, H - 0.18, z], [C, 0.36, 0.4], [0, 0, 0], { shadow: false });
+      if (t !== Cell.Floor && r() < 0.5) beam("concrete", [x, H - 0.18, z], [C, 0.36, 0.4], [0, 0, 0], 0.08);
       if (r() < 0.3) { // fluorescent fixture
         const along = isCorridorNS(cx, cy) ? 1 : 0;
         const gi = tubeIdx++ % 3;
-        addBoxAt("dark", [x, H - 0.1, z], along ? [0.2, 0.1, 1.5] : [1.5, 0.1, 0.2], [0, 0, 0], { shadow: false });
+        beam("dark", [x, H - 0.09, z], along ? [0.26, 0.12, 1.56] : [1.56, 0.12, 0.26], [0, 0, 0], 0.04);
+        for (const k of [-0.71, 0.71]) beam("rust", [x + (along ? 0 : k), H - 0.17, z + (along ? k : 0)], along ? [0.18, 0.09, 0.08] : [0.08, 0.09, 0.18], [0, 0, 0], 0.012); // end caps
         B("lampWarm", x, z, { name: `tube${gi}`, mat: mats.getTube(gi), reflect: true }).add(BOX, [x, H - 0.17, z], along ? [0.1, 0.05, 1.35] : [1.35, 0.05, 0.1], [0, 0, 0], 1);
         if (r() < 0.7) lamp([x, H - 0.5, z], 0xdfeaff, 14 + r() * 5, 11, (tt) => tubeFlicker(gi, tt));
       }
@@ -460,8 +507,20 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
       const yaw = faceYaw(fc.n);
       if (r() < 0.07 || (cellAt(f.cx, f.cy) === Cell.Alcove && r() < 0.8)) {
         // recessed industrial steel breaker cabinet with outer rust trim so it clearly reads against concrete walls
-        addBoxAt("rust", [fc.p[0] - fc.n[0] * 0.02, 1.5, fc.p[2] - fc.n[2] * 0.02], [0.94, 1.18, 0.22], [0, yaw, 0], { shadow: false });
-        addBoxAt("dark", [fc.p[0] + fc.n[0] * 0.02, 1.5, fc.p[2] + fc.n[2] * 0.02], [0.8, 1.04, 0.24], [0, yaw, 0], { shadow: false });
+        /** wall-local: s along the face, y height, out off the wall */
+        const w = (s: number, y: number, out: number): Vec3 => [fc.p[0] + fc.u[0] * s + fc.n[0] * out, y, fc.p[2] + fc.u[2] * s + fc.n[2] * out];
+        beam("rust", w(0, 1.5, -0.02), [0.96, 1.2, 0.22], [0, yaw, 0], 0.035);
+        beam("dark", w(0, 1.5, 0.025), [0.8, 1.04, 0.22], [0, yaw, 0], 0.025);
+        for (const y of [1.14, 1.86]) put("dark", kit.cyl(0.025, 0.025, 0.14, 6), w(-0.43, y, 0.11)); // hinges
+        beam("rust", w(0.31, 1.5, 0.15), [0.045, 0.24, 0.05], [0, yaw, 0], 0.012); // throw handle
+        for (const s of [-0.41, 0.41]) for (const y of [0.97, 2.03]) put("dark", kit.cyl(0.028, 0.028, 0.03, 6), w(s, y, 0.1), [Math.PI / 2, yaw, 0]);
+        for (let k = 0; k < 4; k++) beam("rust", w(-0.06, 1.02 + k * 0.045, 0.14), [0.42, 0.016, 0.02], [0, yaw, 0], 0.004); // vent slats
+        addBoxAt("hazard", w(0, 2.06, 0.105), [0.66, 0.09, 0.02], [0, yaw, 0], { shadow: false, localUv: true });
+        // conduit feeding it from the roof
+        for (const s of [-0.22, 0.26]) {
+          put("dark", kit.cyl(0.035, 0.035, H - 2.1, 6), w(s, (H + 2.1) / 2, 0.03));
+          for (const y of [2.16, H - 0.28]) put("rust", kit.cyl(0.055, 0.055, 0.07, 6), w(s, y, 0.03));
+        }
         const lo: Vec3 = [fc.p[0] + fc.n[0] * 0.15, 1.78, fc.p[2] + fc.n[2] * 0.15];
         B("lampRed", lo[0], lo[2], { name: "bkGreen", mat: mats.get("screen") }).add(BOX, [lo[0] - fc.u[0] * 0.16, lo[1], lo[2] - fc.u[2] * 0.16], [0.1, 0.07, 0.05], [0, yaw, 0], 1);
         B("lampRed", lo[0], lo[2], {}).add(BOX, [lo[0] + fc.u[0] * 0.16, lo[1], lo[2] + fc.u[2] * 0.16], [0.1, 0.07, 0.05], [0, yaw, 0], 1);
@@ -475,13 +534,14 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
 
   if (biome === "scribble_core") {
     for (const s of floorProps.coalSlabs) {
+      contact(s.x, s.z, s.r * 3.4);
       B("coal", s.x, s.z, { shadow: true }).add(PRISM, [s.x, s.h * 0.48, s.z], [s.r, s.h, s.r], [s.rx, s.ry, s.rz], 1.5);
     }
     for (let cy = 0; cy < level.h; cy++) for (let cx = 0; cx < level.w; cx++) {
       if (!walk(cx, cy)) continue;
       const r = cellRng(cx, cy, 7);
       const x = cx * C + C / 2, z = cy * C + C / 2;
-      if (r() < 0.12) for (let k = 0; k < 4; k++) addBoxAt("timber", [x + rnd(-1.3, 1.3), 0.05 + k * 0.04, z + rnd(-1.3, 1.3)], [rnd(1, 1.8), 0.05, 0.2], [0, rnd(0, 6), 0]);
+      if (r() < 0.12) for (let k = 0; k < 4; k++) beam("timber", [x + rnd(-1.3, 1.3), 0.05 + k * 0.04, z + rnd(-1.3, 1.3)], [rnd(1, 1.8), 0.05, 0.2], [0, rnd(0, 6), 0], 0.012);
     }
   }
 
@@ -503,7 +563,7 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
       const n = rint(2, 4);
       for (let k = 0; k < n; k++) addRock(biome === "sub_basalt" ? "concrete" : "coal", [x + rnd(0.5, 3.5), 0.08, z + rnd(0.5, 3.5)], rnd(0.16, 0.34));
     } else if (roll >= 0.19 && roll < 0.22 && biome === "timber_shafts") { // low fallen timber on floor (step-overable)
-      addBoxAt("timber", [x + C / 2, 0.09, z + C / 2], [2.4, 0.16, 0.22], [0, rnd(0, 3), 0]);
+      beam("timber", [x + C / 2, 0.09, z + C / 2], [2.4, 0.16, 0.22], [0, rnd(0, 3), 0]);
     }
   }
 
@@ -550,17 +610,34 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
   // spawn lift
   {
     const x = spX, z = spZ;
-    addBoxAt("plate", [x, 0.07, z], [3.8, 0.14, 3.8], [0, 0, 0], { shadow: false });
+    beam("plate", [x, 0.07, z], [3.8, 0.14, 3.8], [0, 0, 0], 0.035);
+    contact(x, z, 4.9, 4.9, 0, 0.022);
     for (const [dx, dz, sx, sz] of [[0, -1.8, 3.8, 0.3], [0, 1.8, 3.8, 0.3], [-1.8, 0, 0.3, 3.8], [1.8, 0, 0.3, 3.8]] as const)
       addBoxAt("hazard", [x + dx, 0.15, z + dz], [sx, 0.02, sz], [0, 0, 0], { shadow: false });
-    for (const [dx, dz] of [[-1.8, -1.8], [1.8, -1.8], [-1.8, 1.8], [1.8, 1.8]] as const) addBoxAt("dark", [x + dx, H / 2, z + dz], [0.16, H, 0.16]);
-    addBoxAt("dark", [x, H - 0.1, z - 1.8], [3.8, 0.14, 0.14]); addBoxAt("dark", [x, H - 0.1, z + 1.8], [3.8, 0.14, 0.14]);
-    addBoxAt("dark", [x - 1.8, H - 0.1, z], [0.14, 0.14, 3.8]); addBoxAt("dark", [x + 1.8, H - 0.1, z], [0.14, 0.14, 3.8]);
-    addBoxAt("dark", [x, H - 0.1, z], [0.1, 0.1, 3.8]);
+    for (let k = -4; k <= 4; k++) addBoxAt("dark", [x + k * 0.34, 0.145, z], [0.035, 0.012, 3.2], [0, 0, 0], { shadow: false }); // deck grooves
+    for (const [dx, dz] of [[-1.8, -1.8], [1.8, -1.8], [-1.8, 1.8], [1.8, 1.8]] as const) {
+      kit.ibeam(put, "dark", "rust", x + dx, z + dz, H, 0.17);
+      // corner gussets under the head frame
+      beam("dark", [x + dx * 0.82, H - 0.4, z + dz], [0.8, 0.07, 0.07], [0, 0, Math.sign(dx) * 0.7], 0.012);
+      beam("dark", [x + dx, H - 0.4, z + dz * 0.82], [0.07, 0.07, 0.8], [-Math.sign(dz) * 0.7, 0, 0], 0.012);
+    }
+    for (const d of [-1.8, 1.8]) {
+      beam("dark", [x, H - 0.11, z + d], [3.8, 0.18, 0.15], [0, 0, 0], 0.035);
+      beam("dark", [x + d, H - 0.11, z], [0.15, 0.18, 3.8], [0, 0, 0], 0.035);
+    }
+    beam("dark", [x, H - 0.1, z], [0.12, 0.12, 3.8]);
+    // sheave and cables overhead
+    put("rust", kit.torus(0.24, 0.045, 12), [x + 0.5, H - 0.3, z], [0, Math.PI / 2, 0]);
+    put("dark", kit.cyl(0.05, 0.05, 0.3, 6), [x + 0.5, H - 0.3, z], [0, 0, Math.PI / 2]);
+    for (const k of [-0.24, 0.24]) put("dark", kit.cyl(0.012, 0.012, 0.32, 4), [x + 0.5, H - 0.14, z + k]);
     addCyl("dark", [x, H - 0.5, z], 0.015, 0.8);
     B("lampWarm", x, z, { name: "lampWarm" }).add(BOX, [x, H - 0.95, z], [0.22, 0.2, 0.22], [0, 0, 0], 1);
-    addBoxAt("dark", [x, H - 0.81, z], [0.34, 0.07, 0.34]); // lamp shade: the bulb reads as a lamp, not a floating tan card
-    addBoxAt("dark", [x + 1.4, 0.55, z - 1.4], [0.5, 1.1, 0.4]);
+    put("dark", kit.lathe("shade", [[0.03, 0.14], [0.08, 0.12], [0.24, 0], [0.22, -0.01], [0.06, 0.09]], 10), [x, H - 0.87, z]); // lamp shade: the bulb reads as a lamp, not a floating tan card
+    for (const [a, b] of [[-0.12, -0.12], [0.12, -0.12], [-0.12, 0.12], [0.12, 0.12]] as const) beam("dark", [x + a, H - 0.97, z + b], [0.018, 0.22, 0.018], [0, 0, 0], 0.003); // bulb guard
+    contact(x + 1.4, z - 1.4, 0.95, 0.8, 0, 0.16);
+    beam("dark", [x + 1.4, 0.55, z - 1.4], [0.5, 1.1, 0.4], [0, 0, 0], 0.05);
+    beam("rust", [x + 1.4, 1.13, z - 1.4], [0.54, 0.07, 0.44], [0, 0, 0], 0.02);
+    for (const k of [-0.14, 0, 0.14]) put("rust", kit.cyl(0.035, 0.035, 0.04, 6), [x + 1.4 + k, 0.66, z - 1.19], [Math.PI / 2, 0, 0]); // call buttons
     addBoxAt("rust", [x + 1.4, 0.9, z - 1.195], [0.28, 0.18, 0.03], [0, 0, 0], { shadow: false });
     B("screen", x, z, { name: "screen", mat: mats.get("screen") }).add(BOX, [x + 1.4, 0.9, z - 1.175], [0.22, 0.12, 0.03], [0, 0, 0], 1);
     lamp([x, H - 1.6, z], 0xc9dcff, 20, 16, (t) => 0.9 + 0.1 * Math.sin(t * 17) * (Math.sin(t * 3.1) > 0.8 ? 1 : 0.2));
@@ -570,21 +647,47 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
     const x = exX, z = exZ;
     const key: MatKey = freight ? "plate" : "rust";
     B("pit", x, z, { name: "pit", reflect: false }).grid([x - 3.4, 0.012, z - 3.4], [0, 0, 6.8], [6.8, 0, 0], 1, 1, 1);
-    addBoxAt(key, [x, 0.1, z], [5.2, 0.2, 5.2], [0, 0, 0], { shadow: false });
+    beam(key, [x, 0.1, z], [5.2, 0.2, 5.2], [0, 0, 0], 0.05);
+    contact(x, z, 6.9, 6.9, 0, 0.022);
+    for (let k = -6; k <= 6; k++) addBoxAt("dark", [x + k * 0.33, 0.206, z], [0.035, 0.012, 4.3], [0, 0, 0], { shadow: false }); // deck grating
     for (const [dx, dz, sx, sz] of [[0, -2.4, 5.2, 0.4], [0, 2.4, 5.2, 0.4], [-2.4, 0, 0.4, 5.2], [2.4, 0, 0.4, 5.2]] as const)
       addBoxAt("hazard", [x + dx, 0.205, z + dz], [sx, 0.012, sz], [0, 0, 0], { shadow: false });
     for (const [dx, dz] of [[-2.45, -2.45], [2.45, -2.45], [-2.45, 2.45], [2.45, 2.45]] as const) {
-      addBoxAt("dark", [x + dx, H / 2, z + dz], [0.2, H, 0.2]);
-      addBoxAt("dark", [x + dx, 1.0, z + dz * 0.96], [0.1, 0.1, 0.1]);
+      kit.ibeam(put, "dark", "rust", x + dx, z + dz, H, 0.21);
+      beam("hazard", [x + dx, 0.34, z + dz], [0.25, 0.16, 0.25], [0, 0, 0], 0.03);
+      beam("dark", [x + dx, 1.0, z + dz * 0.96], [0.1, 0.1, 0.1]);
+      // gussets under the head frame
+      beam("dark", [x + dx * 0.84, H - 0.48, z + dz], [1.0, 0.08, 0.08], [0, 0, Math.sign(dx) * 0.68], 0.014);
+      beam("dark", [x + dx, H - 0.48, z + dz * 0.84], [0.08, 0.08, 1.0], [-Math.sign(dz) * 0.68, 0, 0], 0.014);
     }
     for (const sgn of [-1, 1]) {
-      addBoxAt("dark", [x, H - 0.12, z + sgn * 2.45], [5.1, 0.2, 0.2]);
-      addBoxAt("dark", [x + sgn * 2.45, H - 0.12, z], [0.2, 0.2, 5.1]);
+      beam("dark", [x, H - 0.12, z + sgn * 2.45], [5.1, 0.22, 0.2], [0, 0, 0], 0.04);
+      beam("dark", [x + sgn * 2.45, H - 0.12, z], [0.2, 0.22, 5.1], [0, 0, 0], 0.04);
       addBoxAt("dark", [x, 1.05, z + sgn * 2.45], [4.7, 0.06, 0.06]); // cage rails
       addBoxAt("dark", [x + sgn * 2.45, 1.05, z], [0.06, 0.06, 4.7]);
+      // lattice apron above head height
+      addBoxAt("dark", [x, H - 0.58, z + sgn * 2.45], [4.7, 0.045, 0.045], [0, 0, 0], { shadow: false });
+      addBoxAt("dark", [x + sgn * 2.45, H - 0.58, z], [0.045, 0.045, 4.7], [0, 0, 0], { shadow: false });
+      for (let k = -5; k <= 5; k++) {
+        const t = k * 0.42, tilt = k % 2 ? 0.72 : -0.72;
+        addBoxAt("rust", [x + t, H - 0.4, z + sgn * 2.45], [0.035, 0.52, 0.025], [0, 0, tilt], { shadow: false });
+        addBoxAt("rust", [x + sgn * 2.45, H - 0.4, z + t], [0.025, 0.52, 0.035], [tilt, 0, 0], { shadow: false });
+      }
+    }
+    // winch gear in the head frame: two sheaves, their axle and the cables running up into the dark
+    for (const d of [-1.5, 1.5]) {
+      put("rust", kit.torus(0.3, 0.055, 12), [x + d, H - 0.36, z - 2.2], [0, 0, 0]);
+      put("dark", kit.cyl(0.07, 0.07, 0.3, 8), [x + d, H - 0.36, z - 2.25], [Math.PI / 2, 0, 0]);
+      for (const k of [-0.3, 0.3]) put("dark", kit.cyl(0.014, 0.014, 0.36, 4), [x + d + k, H - 0.18, z - 2.2]);
     }
     if (freight) {
-      addBoxAt("dark", [x + 3.2, 0.8, z + 1.2], [0.7, 1.6, 0.6]);
+      contact(x + 3.2, z + 1.2, 1.3, 1.2);
+      beam("dark", [x + 3.2, 0.8, z + 1.2], [0.7, 1.6, 0.6], [0, 0, 0], 0.06);
+      beam("rust", [x + 3.2, 1.63, z + 1.2], [0.76, 0.08, 0.66], [0, 0, 0], 0.025);
+      beam("rust", [x + 3.2, 0.07, z + 1.2], [0.8, 0.14, 0.7], [0, 0, 0], 0.025);
+      beam("rust", [x + 2.85, 1.25, z + 1.2], [0.03, 0.5, 0.5], [0, 0, 0], 0.008); // screen bezel
+      put("dark", kit.cyl(0.018, 0.018, 0.42, 6), [x + 2.78, 0.98, z + 1.42], [0, 0, 0.55]); // throw lever
+      put("rust", kit.cyl(0.05, 0.05, 0.07, 8), [x + 2.67, 1.16, z + 1.42], [0, 0, 0.55]);
       B("screen", x, z, { name: "screen", mat: mats.get("screen") }).add(BOX, [x + 2.87, 1.25, z + 1.2], [0.04, 0.4, 0.4], [0, 0, 0], 1);
       B("lampRed", x, z, { name: "lampRed", mat: mats.get("lampRed") }).add(BOX, [x + 2.87, 0.8, z + 1.0], [0.05, 0.1, 0.1], [0, 0, 0], 1);
       B("lampWarm", x, z, { name: "lampWarm" }).add(BOX, [x, H - 0.3, z], [0.28, 0.12, 0.28], [0, 0, 0], 1);
@@ -597,7 +700,7 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
       lamp([x, H - 0.8, z], 0xff5a3a, 22, 14, (t) => 0.8 + 0.2 * Math.sin(t * 2.4) * Math.sin(t * 2.4));
     }
     // chains hanging
-    for (let k = 0; k < 2; k++) addCyl("dark", [x - 1.5 + k * 3, H - 0.8, z - 2.3], 0.03, 1.6, [0, 0, 0.05 * (k ? 1 : -1)]);
+    for (let k = 0; k < 2; k++) kit.chain(put, "dark", [x - 0.9 + k * 1.8, H - 0.15, z - 2.3], 1.5 - k * 0.3);
     if (mirrorFace) {
       const f = mirrorFace;
       const fc = faceCenter(f, 0.0);
@@ -639,7 +742,19 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
     if (c.barrel) barrel(c.barrel.x, c.barrel.z);
   }
   for (const tb of floorProps.alcoveTables) {
-    addBoxAt("timber", [tb.x, 0.5, tb.z], [tb.w, 1.0, tb.d], [0, tb.yaw, 0]);
+    const c = Math.cos(tb.yaw), sn = Math.sin(tb.yaw);
+    const at = (lx: number, y: number, lz: number): Vec3 => [tb.x + lx * c + lz * sn, y, tb.z - lx * sn + lz * c];
+    const yaw: Vec3 = [0, tb.yaw, 0];
+    contact(tb.x, tb.z, tb.w * 1.5, tb.d * 1.35, tb.yaw);
+    for (const k of [-1, 0, 1]) beam("timber", at((k * tb.w) / 3, 0.96, 0), [tb.w / 3 - 0.014, 0.08, tb.d], yaw, 0.016); // plank top
+    for (const a of [-1, 1]) for (const b of [-1, 1]) beam("timber", at(a * (tb.w / 2 - 0.09), 0.46, b * (tb.d / 2 - 0.09)), [0.11, 0.92, 0.11], yaw, 0.022);
+    for (const b of [-1, 1]) beam("timber", at(0, 0.3, b * (tb.d / 2 - 0.09)), [tb.w - 0.18, 0.08, 0.06], yaw, 0.012);
+    for (const a of [-1, 1]) beam("timber", at(a * (tb.w / 2 - 0.09), 0.85, 0), [0.05, 0.12, tb.d - 0.18], yaw, 0.01);
+    beam("timber", at(0, 0.3, 0), [0.07, 0.06, tb.d - 0.18], yaw, 0.012);
+    // what the last shift left behind: a tin mug, a lidded box, a coil of fuse cord
+    put("rust", kit.lathe("mug", [[0, 0], [0.055, 0], [0.062, 0.13], [0.05, 0.13], [0.046, 0.02], [0, 0.02]], 8), at(0.18, 1.0, -0.3));
+    beam("dark", at(-0.15, 1.07, 0.24), [0.3, 0.14, 0.22], [0, tb.yaw + 0.35, 0], 0.025);
+    put("dark", kit.torus(0.11, 0.022, 10), at(0.14, 1.022, 0.28), [Math.PI / 2, 0, 0]);
     if (tb.barrel) barrel(tb.barrel.x, tb.barrel.z);
   }
   for (const room of level.rooms) {
@@ -649,9 +764,15 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
     const lx = rx + rw / 2, lz = rz + rh / 2;
     addCyl("dark", [lx, H - 0.35, lz], 0.012, 0.7);
     B("lampWarm", lx, lz, { name: "lampWarm" }).add(BOX, [lx, H - 0.8, lz], [0.2, 0.26, 0.2], [0, 0, 0], 1);
-    addBoxAt("dark", [lx, H - 0.64, lz], [0.32, 0.07, 0.32]);
+    put("dark", kit.lathe("shade", [[0.03, 0.14], [0.08, 0.12], [0.24, 0], [0.22, -0.01], [0.06, 0.09]], 10), [lx, H - 0.69, lz]);
+    for (const [a, b] of [[-0.11, -0.11], [0.11, -0.11], [-0.11, 0.11], [0.11, 0.11]] as const) beam("dark", [lx + a, H - 0.83, lz + b], [0.018, 0.28, 0.018], [0, 0, 0], 0.003);
     lamp([lx, H - 0.9, lz], 0xffc07a, 15, 12, (t) => 0.85 + 0.15 * Math.sin(t * 9.7 + lx) * Math.sin(t * 2.3));
   }
+
+  // contact shadows under the solid room fittings featureVisuals draws
+  for (const m of floorProps.machines) contact(m.x, m.z, 2.0, 1.6, m.yaw);
+  for (const t of floorProps.pumpTanks) contact(t.x, t.z, 2.3);
+  for (const w of floorProps.wallBenches) contact(w.x, w.z, w.sx + 0.5, w.sz + 0.5);
 
   // ── horror set dressing (visual only) ──
   dressFloor({
@@ -783,6 +904,7 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
       group.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) geos.add(m.geometry); });
       geos.forEach((g) => g.dispose());
       mats.all().forEach((m) => m.dispose());
+      shadowMat.dispose();
       mats.extraTex.forEach((t) => t.dispose());
       mats.tex.dispose();
       dust.dispose();
