@@ -6,7 +6,7 @@ import { computeDens } from "./dens";
 import { Cell, type Level } from "./levelGen";
 import { MEMOS } from "./memos";
 import { midrunCells } from "./midrun";
-import { propCollidersAt } from "./props";
+import { baseFloorProps } from "./props";
 import { floorSeed, mulberry32, rngShuffle } from "./rng";
 import { VIGNETTES, type VignetteDef } from "./vignettes";
 
@@ -54,9 +54,10 @@ export function planFloorStory(level: Level, biome: VignetteDef["biome"], themeI
   for (const d of computeDens(level, mid)) mark(d.cx, d.cy);
 
   const wall = (cx: number, cy: number) => cx < 0 || cy < 0 || cx >= level.w || cy >= level.h || level.cells[cy * level.w + cx] === Cell.Wall;
+  const props = baseFloorProps(level, biome).buckets;
   const faces: Array<{ cx: number; cy: number; x: number; z: number; yaw: number }> = [];
   for (let cy = 0; cy < level.h; cy++) for (let cx = 0; cx < level.w; cx++) {
-    if (level.cells[cy * level.w + cx] !== Cell.Floor || taken.has(cy * level.w + cx) || propCollidersAt(level, cx, cy)?.length) continue;
+    if (level.cells[cy * level.w + cx] !== Cell.Floor || taken.has(cy * level.w + cx) || props.get(cy * level.w + cx)?.length) continue;
     const mx = (cx + 0.5) * CELL_SIZE, mz = (cy + 0.5) * CELL_SIZE, h = CELL_SIZE / 2;
     if (wall(cx, cy - 1)) faces.push({ cx, cy, x: mx, z: mz - h, yaw: 0 });
     if (wall(cx, cy + 1)) faces.push({ cx, cy, x: mx, z: mz + h, yaw: Math.PI });
@@ -81,7 +82,8 @@ export function planFloorStory(level: Level, biome: VignetteDef["biome"], themeI
   };
 
   put("landmark", LANDMARKS[biome], 3);
-  const themed = VIGNETTES.filter((v) => v.biome === biome && (!v.theme || v.theme === themeId));
+  // not filtered by theme: these are solid, and collision is computed from the level alone
+  const themed = VIGNETTES.filter((v) => v.biome === biome);
   rngShuffle(rng, themed);
   for (const v of themed.slice(0, 2)) put("vignette", { id: v.id, title: v.name, text: v.inspectText }, 3);
   if (level.floor >= 2) {

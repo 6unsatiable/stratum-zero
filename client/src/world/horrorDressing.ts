@@ -4,7 +4,10 @@
  * Deterministic per level (cell-seeded PRNG), merged into the floor mesh's per-chunk builders.
  */
 import * as THREE from "three";
-import { Cell, CELL_SIZE, computeDens, midrunCells, type Biome, type Level, type Rng, type Room, type Vec3 } from "@stratum/shared";
+import {
+  Cell, CELL_SIZE, DRESS_MIX, cellDressing, corridorAxis, dressClear, planFloorStory, roomRibs, wallGrowth,
+  type Biome, type Level, type Rng, type Room, type Vec3,
+} from "@stratum/shared";
 
 const C = CELL_SIZE;
 
@@ -48,18 +51,8 @@ export function dressFloor(ctx: DressCtx): void {
     for (let i = 0; i + 1 < pts.length; i++) strut(key, pts[i]!, pts[i + 1]!, r0 * (1 - (i / pts.length) * 0.75));
   };
 
-  // Faces that must stay readable: secrets, doors, the breaker, lockers, stations, and both lift rooms.
-  const clear = new Set<number>();
-  const mark = (cx: number, cy: number) => clear.add(cy * level.w + cx);
-  const f = level.features;
-  for (const d of f?.doors ?? []) mark(d.cx, d.cy);
-  for (const s of f?.secrets ?? []) mark(s.cx, s.cy);
-  if (f?.panel) mark(f.panel.cx, f.panel.cy);
-  for (const d of computeDens(level, midrunCells(level))) mark(d.cx, d.cy);
-  for (const r of level.rooms) if (r.kind === "exit" || r.kind === "spawn") {
-    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) mark(x, y);
-  }
-
+  // Faces that must stay readable. Placement of everything solid is shared with the server (shared/dressing.ts).
+  const clear = dressClear(level, biome, planFloorStory(level, biome));
   /** wall-local point: s = metres along the face (-2..2), y = height, out = metres off the wall */
   const on = (face: Face, s: number, y: number, out = 0.12): Vec3 => {
     const fc = faceCenter(face, out);
@@ -76,13 +69,7 @@ export function dressFloor(ctx: DressCtx): void {
     decal([x - (ux + vx) / 2, 0.035, z - (uz + vz) / 2], [ux, 0, uz], [vx, 0, vz], cell);
   };
 
-  // How much of each thing this biome gets.
-  const mix = {
-    timber_shafts: { growth: 0.3, claws: 0.2, hands: 0.08, smear: 0.16, figure: 0.05, growthKey: "flesh" as DressKey },
-    seepage: { growth: 0.36, claws: 0.08, hands: 0.22, smear: 0.1, figure: 0.06, growthKey: "bone" as DressKey },
-    sub_basalt: { growth: 0.22, claws: 0.18, hands: 0.18, smear: 0.28, figure: 0.06, growthKey: "flesh" as DressKey },
-    scribble_core: { growth: 0.34, claws: 0.2, hands: 0.08, smear: 0.1, figure: 0.26, growthKey: "flesh" as DressKey },
-  }[biome];
+  const mix = { ...DRESS_MIX[biome], growthKey: DRESS_MIX[biome].growthKey as DressKey };
 
   // ── walls ──
   for (const face of wallFaces) {
@@ -90,22 +77,11 @@ export function dressFloor(ctx: DressCtx): void {
     const r = cellRng(face.cx, face.cy, 40 + face.side);
     const rnd = (a: number, b: number) => a + r() * (b - a);
 
-    if (r() < mix.growth) {
-      // a starved black (or bloodless) limb of growth: up the wall, then clawing across the ceiling
-      const s = rnd(-1.6, 1.6);
-      const fingers = 2 + Math.floor(r() * 3);
-      for (let k = 0; k < fingers; k++) {
-        const s2 = s + rnd(-0.9, 0.9);
-        const top = rnd(1.6, H - 0.15);
-        const pts: Vec3[] = [on(face, s + rnd(-0.15, 0.15), 0, 0.14), on(face, (s + s2) / 2 + rnd(-0.35, 0.35), top * 0.5, rnd(0.08, 0.26)), on(face, s2, top, 0.1)];
-        if (top > H - 0.9) pts.push(on(face, s2 + rnd(-0.4, 0.4), H - 0.08, 0.3), on(face, s2 + rnd(-0.7, 0.7), H - rnd(0.15, 0.55), rnd(0.7, 1.3)));
-        creep(mix.growthKey, pts, rnd(0.09, 0.2));
-      }
-      if (r() < 0.45) for (let k = 0; k < 4; k++) { // clutch of pale sacs where the growth knots
-        const rad = rnd(0.07, 0.19);
-        add("sac", LUMP, on(face, s + rnd(-0.4, 0.4), H - rnd(0.25, 0.8), 0.14), [rad, rad * rnd(1.1, 1.7), rad], [r() * 3, r() * 3, 0]);
-      }
-    }
+    // a starved black (or bloodless) limb of growth: up the wall, then clawing across the ceiling
+    const growth = wallGrowth(r, biome);
+    for (const f of growth.fingers) creep(mix.growthKey, f.pts.map((p) => on(face, p[0], p[1], p[2])), f.r);
+    // clutch of pale sacs where the growth knots
+    for (const q of growth.sacs) add("sac", LUMP, on(face, q.at[0], q.at[1], q.at[2]), [q.rad, q.rad * q.tall, q.rad], [q.rx, q.ry, 0]);
     if (r() < mix.claws) wallDecal(face, CLAWS, rnd(-0.9, 0.9), rnd(0.5, 1.4), rnd(1.5, 2.3), rnd(1.6, 2.4));
     if (r() < mix.hands) wallDecal(face, HANDS, rnd(-1, 1), rnd(0.4, 1.1), 1.9, 1.9);
     if (r() < mix.figure) wallDecal(face, FIGURE, rnd(-1, 1), 0, rnd(1.2, 1.6), rnd(2.7, H - 0.1));
@@ -116,29 +92,18 @@ export function dressFloor(ctx: DressCtx): void {
     const i = cy * level.w + cx;
     const t = level.cells[i] as Cell;
     if (t === Cell.Wall || clear.has(i)) continue;
-    const r = cellRng(cx, cy, 50);
+    const dress = cellDressing(level, biome, cx, cy);
+    const r = dress.r;
     const rnd = (a: number, b: number) => a + r() * (b - a);
     const x = cx * C + C / 2, z = cy * C + C / 2;
-    if (r() < mix.smear) floorDecal(SMEAR, x + rnd(-0.8, 0.8), z + rnd(-0.8, 0.8), rnd(1.6, 2.4), rnd(2.8, 4.2), rnd(0, Math.PI * 2));
+    if (dress.smear) floorDecal(SMEAR, x + dress.smear.dx, z + dress.smear.dz, dress.smear.w, dress.smear.len, dress.smear.yaw);
 
     // a corridor the growth has swallowed: jointed ribs up both walls and across the roof, so the tunnel reads as a throat
-    const open = (dx: number, dy: number) => { const nx = cx + dx, ny = cy + dy; return nx >= 0 && ny >= 0 && nx < level.w && ny < level.h && level.cells[ny * level.w + nx] !== Cell.Wall; };
-    const ew = !open(0, -1) && !open(0, 1) && open(-1, 0) && open(1, 0);
-    const ns = !open(-1, 0) && !open(1, 0) && open(0, -1) && open(0, 1);
-    if (t === Cell.Floor && (ew || ns) && r() < 0.34) {
-      const ribs = 2 + Math.floor(r() * 2);
-      for (let k = 0; k < ribs; k++) {
-        const s = -1.2 + k * 1.1 + rnd(-0.25, 0.25);
-        const p = (across: number, y: number, along: number): Vec3 => (ew ? [x + along, y, z + across] : [x + across, y, z + along]);
-        const pts: Vec3[] = [
-          p(-1.86, 0, s), p(-1.66, rnd(1, 1.5), s + rnd(-0.25, 0.25)), p(rnd(-1.6, -1.3), rnd(2.5, 2.8), s + rnd(-0.3, 0.3)),
-          p(rnd(-0.5, 0.5), H - rnd(0.08, 0.45), s + rnd(-0.5, 0.5)),
-          p(rnd(1.3, 1.6), rnd(2.5, 2.8), s + rnd(-0.3, 0.3)), p(1.66, rnd(1, 1.5), s + rnd(-0.25, 0.25)), p(1.86, 0, s),
-        ];
-        const thick = rnd(0.1, 0.17);
-        for (let j = 0; j + 1 < pts.length; j++) strut(mix.growthKey, pts[j]!, pts[j + 1]!, thick * (j === 2 || j === 3 ? 0.7 : 1));
-        for (let j = 2; j <= 4; j++) { const q = pts[j]!, len = rnd(0.2, 0.6); add(mix.growthKey, SPIKE, [q[0], q[1] - len / 2, q[2]], [0.06, len, 0.06], [Math.PI + rnd(-0.4, 0.4), 0, rnd(-0.4, 0.4)]); }
-      }
+    const ew = corridorAxis(level, cx, cy) === "ew";
+    for (const rib of dress.ribs) {
+      const pts: Vec3[] = rib.pts.map(([across, y, along]) => (ew ? [x + along, y, z + across] : [x + across, y, z + along]));
+      for (let j = 0; j + 1 < pts.length; j++) strut(mix.growthKey, pts[j]!, pts[j + 1]!, rib.thick * (j === 2 || j === 3 ? 0.7 : 1));
+      for (const sp of rib.spikes) { const q = pts[sp.j]!; add(mix.growthKey, SPIKE, [q[0], q[1] - sp.len / 2, q[2]], [0.06, sp.len, 0.06], [Math.PI + sp.rx, 0, sp.rz]); }
     }
 
     if (biome === "timber_shafts") {
@@ -190,12 +155,8 @@ export function dressFloor(ctx: DressCtx): void {
 
     if (biome === "seepage") {
       // the ribs of something far too large, arching over the room
-      for (let k = 0; k < 4; k++) {
-        const z = z0 + 0.7 + (k * (d - 1.4)) / 3;
-        for (const side of [-1, 1]) {
-          const ex = mx + side * (w / 2 - 0.2);
-          creep("bone", [[ex, 0, z], [ex - side * 0.05, 1.7, z], [ex - side * 0.6, H - 0.45, z], [mx + side * 0.35, H - 0.12, z]], 0.17);
-        }
+      for (const { x: ex, z, side } of roomRibs(level, biome).filter((q) => q.room === n)) {
+        creep("bone", [[ex, 0, z], [ex - side * 0.05, 1.7, z], [ex - side * 0.6, H - 0.45, z], [mx + side * 0.35, H - 0.12, z]], 0.17);
       }
       strut("bone", [mx, H - 0.14, z0], [mx, H - 0.14, z0 + d], 0.16);
       glow(0x58ffc0, 9);

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import {
-  Cell, CELL_SIZE, CEILING_HEIGHT, computeFloorProps, hasFreightElevator, isWalkable, mulberry32, roomCenterWorld,
+  Cell, CELL_SIZE, CEILING_HEIGHT, computeFloorProps, hasFreightElevator, isWalkable, mirrorFaceFor, mulberry32, roomCenterWorld,
   type Biome, type Level, type Rng, type Room, type Vec3,
 } from "@stratum/shared";
 import { applyPS1 } from "../engine/renderer";
@@ -279,16 +279,7 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
   };
 
   // pick the elevator mirror face (middle cell of an exit-room side that borders solid rock)
-  let mirrorFace: { cx: number; cy: number; side: number } | null = null;
-  if (freight) {
-    const mx = exitRoom.x + 1, my = exitRoom.y + 1;
-    const cands: { cx: number; cy: number; side: number }[] = [
-      { cx: mx, cy: exitRoom.y, side: 0 }, { cx: mx, cy: exitRoom.y + 2, side: 1 },
-      { cx: exitRoom.x, cy: my, side: 2 }, { cx: exitRoom.x + 2, cy: my, side: 3 },
-    ];
-    const dirs = [[0, -1], [0, 1], [-1, 0], [1, 0]] as const;
-    mirrorFace = cands.find((c) => !walk(c.cx + dirs[c.side]![0], c.cy + dirs[c.side]![1])) ?? null;
-  }
+  const mirrorFace = mirrorFaceFor(level);
 
   // ── tunnel shell ──
   const wallSides = [

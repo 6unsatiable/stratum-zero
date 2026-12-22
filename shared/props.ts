@@ -1,5 +1,6 @@
 import { CELL_SIZE, biomeForFloor, hasFreightElevator, needsBreaker, type Biome } from "./constants";
 import { computeDens } from "./dens";
+import { dressColliders } from "./dressing";
 import { Cell, isWalkable, type Level, type Room } from "./levelGen";
 import { midrunCells, placeMidrun } from "./midrun";
 import { mulberry32 } from "./rng";
@@ -62,13 +63,29 @@ function addBucket(level: Level, buckets: Map<number, PropCollider[]>, c: PropCo
   }
 }
 
+const baseCache = new WeakMap<Level, Map<Biome, FloorProps>>();
+
+/** Crates, barrels, lift fittings and stations only. The wall dressing plans itself around these. */
+export function baseFloorProps(level: Level, biome: Biome = biomeForFloor(level.floor)): FloorProps {
+  let byBiome = baseCache.get(level);
+  if (!byBiome) { byBiome = new Map(); baseCache.set(level, byBiome); }
+  let hit = byBiome.get(biome);
+  if (!hit) byBiome.set(biome, (hit = buildFloorProps(level, biome)));
+  return hit;
+}
+
+/** Every solid thing on the floor: the base props plus the big wall dressing (shared/dressing.ts). */
 export function computeFloorProps(level: Level, biome: Biome = biomeForFloor(level.floor)): FloorProps {
   let byBiome = cache.get(level);
   if (!byBiome) { byBiome = new Map(); cache.set(level, byBiome); }
   const hit = byBiome.get(biome);
   if (hit) return hit;
 
-  const props = buildFloorProps(level, biome);
+  const base = baseFloorProps(level, biome);
+  const colliders = [...base.colliders];
+  const buckets = new Map([...base.buckets].map(([k, v]) => [k, [...v]]));
+  for (const c of dressColliders(level, biome)) { colliders.push(c); addBucket(level, buckets, c); }
+  const props = { ...base, colliders, buckets };
   byBiome.set(biome, props);
   return props;
 }
