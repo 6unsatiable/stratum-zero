@@ -27,5 +27,8 @@ export const DIM_ENEMY_GLSL = `{
   float taken = dot(refl, vec3(0.333)) / max(dot(diffuseColor.rgb, vec3(0.333)), 0.004);
   float facing = abs(dot(normalize(vViewPosition), normal));
   refl *= (0.2 + 0.8 * facing * facing) / (1.0 + taken / 0.36);
+  // within a few metres of a lit lamp the outline catches the light, so a black body still reads against a black wall
+  float nearLit = (1.0 - smoothstep(4.0, 9.0, length(vViewPosition))) * smoothstep(0.0, 0.08, taken);
+  refl += nearLit * (vec3(0.16, 0.17, 0.20) * pow(1.0 - facing, 2.0) + diffuseColor.rgb * 0.07);
   outgoingLight = refl + totalEmissiveRadiance;
 }`;
