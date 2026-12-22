@@ -906,7 +906,9 @@ export class Game {
     const dens = computeDens(level, midrunCells(level)); this.entities.buildDens(dens); setDenList(dens);
     this.mirrors.setPlanes(this.fm.mirrors);
     if (!this.pred) this.pred = new Prediction(level, m.spawn[0], m.spawn[2]); else this.pred.setLevel(level, m.spawn[0], m.spawn[2]);
-    this.pred.setBlocker((cx, cy) => this.barricades.has(cy * level.w + cx));
+    const barred = (cx: number, cy: number) => this.barricades.has(cy * level.w + cx);
+    this.pred.setBlocker(barred);
+    this.entities.world = { level, blocked: barred };
     this.prevSim = [m.spawn[0], m.spawn[2]]; this.lastRender = [m.spawn[0], m.spawn[2]];
     this.yaw = this.openingYaw(level, biome, m.spawn[0], m.spawn[2]); this.pitch = 0; this.acc = 0; this.auto = null; this.faceOpen = true;
     this.camera.position.set(m.spawn[0], EYE_HEIGHT, m.spawn[2]);
