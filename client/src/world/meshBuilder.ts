@@ -638,10 +638,10 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
     const fc = faceCenter(f, 0);
     const yaw = faceYaw(fc.n);
     const at = (s: number, y: number, out: number): Vec3 => [fc.p[0] + fc.u[0] * s + fc.n[0] * out, y, fc.p[2] + fc.u[2] * s + fc.n[2] * out];
-    const bar = (key: MatKey, y: number, h: number, d: number) => addBoxAt(key, at(0, y, d / 2 - 0.04), [C - 0.02, h, d], [0, yaw, 0], { shadow: false });
+    const bar = (key: MatKey, y: number, h: number, d: number) => addBoxAt(key, at(0, y, d / 2 - 0.04), [C - 0.04, h, d], [0, yaw, 0], { shadow: false });
     if (biome === "timber_shafts") {
       bar("timber", H - 0.1, 0.2, 0.2); // head board under the roof
-      if (r() < 0.5) bar("timber", 0.07, 0.14, 0.14);
+      if (r() < 0.5) bar("timber", 0.065, 0.13, 0.14);
     } else if (biome === "sub_basalt") {
       bar("concrete", 0.09, 0.18, 0.14); bar("dark", H - 0.07, 0.14, 0.12); // kerb and cornice
     }
@@ -774,7 +774,7 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
       beam("rust", [x + 2.85, 1.25, z + 1.2], [0.03, 0.5, 0.5], [0, 0, 0], 0.008); // screen bezel
       put("dark", kit.cyl(0.018, 0.018, 0.42, 6), [x + 2.78, 0.98, z + 1.42], [0, 0, 0.55]); // throw lever
       put("rust", kit.cyl(0.05, 0.05, 0.07, 8), [x + 2.67, 1.16, z + 1.42], [0, 0, 0.55]);
-      B("screen", x, z, { name: "screen", mat: mats.get("screen") }).add(BOX, [x + 2.87, 1.25, z + 1.2], [0.04, 0.4, 0.4], [0, 0, 0], 1);
+      B("screen", x, z, { name: "screen", mat: mats.get("screen") }).add(BOX, [x + 2.862, 1.25, z + 1.2], [0.04, 0.4, 0.4], [0, 0, 0], 1);
       B("lampRed", x, z, { name: "lampRed", mat: mats.get("lampRed") }).add(BOX, [x + 2.87, 0.8, z + 1.0], [0.05, 0.1, 0.1], [0, 0, 0], 1);
       B("lampWarm", x, z, { name: "lampWarm" }).add(BOX, [x, H - 0.3, z], [0.28, 0.12, 0.28], [0, 0, 0], 1);
       addCyl("dark", [x, H - 0.15, z], 0.02, 0.3);
@@ -810,11 +810,11 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
       const slab = (t: number, depth: number, y: number, wide: number, tall: number, thick: number) =>
         addBoxAt("dark", [o[0] + u[0] * t - nn[0] * depth, y, o[2] + u[2] * t - nn[2] * depth], along ? [wide, tall, thick] : [thick, tall, wide], [0, 0, 0], { shadow: false });
       const D = C - 0.1;
-      for (const t of [0.04, 0.96]) slab(t, 0.06, H / 2, 0.08 * C, H, 0.12); // jambs
-      slab(0.5, 0.06, 0.175, C, 0.35, 0.12); // sill
-      slab(0.5, 0.06, (3.05 + H) / 2, C, H - 3.05, 0.12); // head
+      for (const t of [0.04, 0.96]) slab(t, 0.072, H / 2, 0.08 * C, H, 0.12); // jambs (all a hair behind the rock face, or they flicker against it)
+      slab(0.5, 0.072, 0.175, C, 0.35, 0.12); // sill
+      slab(0.5, 0.072, (3.05 + H) / 2, C, H - 3.05, 0.12); // head
       slab(0.5, D, H / 2, C, H, 0.1); // back
-      for (const t of [0, 1]) slab(t, D / 2, H / 2, 0.08, H, D);
+      for (const t of [0, 1]) slab(t, D / 2 + 0.015, H / 2, 0.08, H, D);
       for (const y of [-0.05, H + 0.05]) addBoxAt("dark", [o[0] + u[0] * 0.5 - nn[0] * D / 2, y, o[2] + u[2] * 0.5 - nn[2] * D / 2], along ? [C, 0.1, D] : [D, 0.1, C], [0, 0, 0], { shadow: false });
       mirrors.push({
         kind: "elevator",
