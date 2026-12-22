@@ -155,14 +155,14 @@ export class AccountService {
   }
 
   /** Snapshot a player's run progress for later resume. */
-  checkpoint(p: Player, runId: string, runSeed: number, floor: number, carried: number, mode: RunMode = "normal", dailyId?: string, cards: readonly string[] = [], tier = 0, mutators: readonly string[] = [], collapseLeft = 1, shaft?: string) {
+  checkpoint(p: Player, runId: string, runSeed: number, floor: number, carried: number, mode: RunMode = "normal", dailyId?: string, cards: readonly string[] = [], tier = 0, mutators: readonly string[] = [], collapseLeft = 1, shaft?: string, darkRun = 0) {
     if (!p.accountId) return;
     const a = this.store.get(p.accountId);
     if (!a) return;
     const copy = (l: InventorySlot[]) => l.map((s) => (s.value === undefined ? { itemId: s.itemId, count: s.count } : { itemId: s.itemId, count: s.count, value: s.value }));
     const swf = sanitizeSecondWindFloor(p.secondWindUsedFloor);
     const scars = sanitizeLastStandScars(p.lastStandScars);
-    a.run = { runId, runSeed, floor, mode, dailyId, hp: Math.round(p.hp), lucidity: Math.round(p.lucidity), hotbar: copy(p.hotbar), pack: copy(p.pack), banked: p.banked, carried, mods: Object.keys(p.mods).length ? { ...p.mods } : undefined, cards: cards.length ? [...cards] : undefined, tier: tier || undefined, mutators: mutators.length ? [...mutators] : undefined, collapseLeft: collapseLeft < 1 ? Math.round(Math.max(0, collapseLeft) * 1000) / 1000 : undefined, ...(swf !== undefined ? { secondWindUsedFloor: swf } : {}), ...(scars > 0 ? { lastStandScars: scars } : {}), ...(shaft ? { shaft } : {}), savedAt: Date.now() };
+    a.run = { runId, runSeed, floor, mode, dailyId, hp: Math.round(p.hp), lucidity: Math.round(p.lucidity), hotbar: copy(p.hotbar), pack: copy(p.pack), banked: p.banked, carried, mods: Object.keys(p.mods).length ? { ...p.mods } : undefined, cards: cards.length ? [...cards] : undefined, tier: tier || undefined, mutators: mutators.length ? [...mutators] : undefined, collapseLeft: collapseLeft < 1 ? Math.round(Math.max(0, collapseLeft) * 1000) / 1000 : undefined, ...(swf !== undefined ? { secondWindUsedFloor: swf } : {}), ...(scars > 0 ? { lastStandScars: scars } : {}), ...(shaft ? { shaft } : {}), ...(darkRun > 0 ? { darkRun } : {}), savedAt: Date.now() };
     this.store.touch();
   }
 

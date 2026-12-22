@@ -170,6 +170,17 @@ export class Pad {
     };
   }
 
+  /** Treat every button that is down now as already seen: it was pressed for a menu, not for the game. */
+  consumeHeld() {
+    const g = this.pad();
+    if (!g) return;
+    for (let i = 0; i < g.buttons.length; i++) {
+      const d = this.btn(g, i);
+      this.lastGame[i] = d;
+      if (i === prefs.data.gamepadMap.primary || i === prefs.data.gamepadMap.reality) this.lastGameEdge[i] = d;
+    }
+  }
+
   /** Gameplay frame (called from Input.poll, once per rendered frame). */
   frame(): PadFrame | null {
     const g = this.pickActivePad();

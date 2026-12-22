@@ -432,13 +432,13 @@ export class GameRoom {
     this.weekly = !resume && weekly && mode === "daily";
     beginRun(this, p, mode, resume, this.weekly); // mode/seed/floor (or the host's saved run), restored players (+ loadout start item), per-run stats
     this.weekly = this.weekly && this.mode === "daily";
-    const saved = resume ? accounts().runOf(p) : undefined; // a resumed run keeps the Dread tier and mutators it was started with
+    const saved = resume ? accounts().runOf(p) : undefined; // a resumed run keeps the Dread tier, Dark Run dial and mutators it was started with
     this.resumeCollapse = saved?.collapseLeft ?? null; // leaving and coming back keeps the collapse timer (and so the Foreman) instead of resetting it
     this.tier = saved ? Math.max(0, Math.min(3, saved.tier ?? 0)) : allowedTier(p, tier, this.mode, this.weekly);
     // run mutators: unknown / locked (host account rank) / conflicting ids are dropped; daily/weekly runs use the day's fixed set (P6 seam)
     this.mutators = resolveRunMutators(this, saved ? saved.mutators ?? [] : mutators, p.accountId ? profileRank(p.meta.profile) : 0);
     this.mutatorFlags = mutatorFlagsFor(this.mutators);
-    this.darkRun = saved || this.mode === "daily" ? 0 : Math.max(0, Math.min(DARK_RUN_MAX_LEVEL, dark));
+    this.darkRun = this.mode === "daily" ? 0 : Math.max(0, Math.min(DARK_RUN_MAX_LEVEL, saved ? saved.darkRun ?? 0 : dark));
     // Depth C4: a campaign may start at an elevator stop the host has already reached
     const from = !saved && this.mode === "normal" && p.accountId && startFloors(STOPS.filter((f) => f <= p.meta.profile.bestFloor)).includes(stop) ? stop : 1;
     if (from > 1) { this.floor = from; for (const q of this.players.values()) q.stats.startFloor = from; }
