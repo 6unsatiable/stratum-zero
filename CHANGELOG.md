@@ -249,6 +249,12 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - Monster models now download compressed, about 5x smaller.
 
+## [0.13.43] - 2026-12-21
+
+### Added
+- First-time players get two tips on floor 1 for walking, swinging, picking up and the lamp.
+- Bosses have a named health bar.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
