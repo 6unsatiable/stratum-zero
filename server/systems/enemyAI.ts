@@ -1828,7 +1828,7 @@ export class Weight extends Walker {
       const busy = room.enemies.enemies.some((e) => e !== this && e instanceof Weight && e.pinning !== "");
       if (t && !busy && Math.hypot(t.x - this.x, t.z - this.z) <= WEIGHT.pinReach) {
         this.state = "pin"; this.victim = t.id; this.liftMs = 0; this.acc = 0; this.stateMs = 0;
-        this.breathMs = WEIGHT.breathMs * (t.scarePref === 1 ? 0.5 : 1);
+        this.breathMs = WEIGHT.breathMs; // same on every Scares setting: Soft is never harsher than Full
         this.x = t.x; this.z = t.z; this.holdAnim("attack", 250);
       } else { this.state = "crawl"; this.stateMs = WEIGHT.exposedMs; }
       return;
