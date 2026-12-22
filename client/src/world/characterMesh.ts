@@ -5,6 +5,9 @@ import { applyPS1 } from "../engine/renderer";
 import { dressAvatar, gloveColor, sleeveInfo, col as colA, type DressResult, type Sway } from "./avatarParts";
 import type { MirrorPlane } from "./meshBuilder";
 import { addNewWeaponParts } from "./newWeaponModels";
+import { buildArm } from "./vmHands";
+import { bakeLight, grimeTexture, MuzzleFx } from "./vmSurface";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { bodyLight, lampGlint, type FriendLook } from "./friendLook";
 
 /**
@@ -62,7 +65,7 @@ export class Kit {
     const common = { depthTest: true, transparent, opacity: o.opacity ?? 1, blending: o.additive ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: !transparent, ...(this.overlay ? { fog: false } : {}), ...(o.map ? { map: o.map } : {}) };
     if (this.overlay && !o.basic) {
       // viewmodel: unlit + baked per-face shading (the headlamp sits centimetres away and would blow out Lambert)
-      m = new THREE.MeshBasicMaterial({ color: c.clone().multiplyScalar(1.0 + (o.emissive ?? 0.1)), vertexColors: true, ...common });
+      m = new THREE.MeshBasicMaterial({ color: c.clone().multiplyScalar(1.15 * (1.0 + (o.emissive ?? 0.1))), vertexColors: true, map: o.map ?? (transparent ? null : grimeTexture()), ...common });
       m.userData.base = (m as THREE.MeshBasicMaterial).color.clone();
     } else if (o.basic) {
       m = new THREE.MeshBasicMaterial({ color: c, ...common });
@@ -78,6 +81,10 @@ export class Kit {
   setBrightness(k: number) { this.mats.forEach((m) => { const b = m.userData.base as THREE.Color | undefined; if (b) (m as THREE.MeshBasicMaterial).color.copy(b).multiplyScalar(k); }); }
   private add(g: THREE.BufferGeometry, m: THREE.Material, parent: THREE.Object3D, p: Vec3, r: Vec3): THREE.Mesh {
     if (this.batch && !this.overlay) {
+      // miners' clothes and gear get soft edges, so a teammate reads as a person and not a stack of crates
+      const dim = g.type === "BoxGeometry" ? (g as THREE.BoxGeometry).parameters : null;
+      if (dim && Math.min(dim.width, dim.height, dim.depth) > 0.045) { g.dispose(); g = new RoundedBoxGeometry(dim.width, dim.height, dim.depth, 1, Math.min(dim.width, dim.height, dim.depth) * 0.26); }
+      if (g.index) { const flat = g.toNonIndexed(); g.dispose(); g = flat; }
       g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), new THREE.Vector3(1, 1, 1)));
       const key = `${parent.uuid}|${m.uuid}`;
       let b = this.buckets.get(key); if (!b) this.buckets.set(key, (b = { parent, mat: m, geos: [] }));
@@ -85,11 +92,7 @@ export class Kit {
       return undefined as unknown as THREE.Mesh;
     }
     this.geos.push(g);
-    if (this.overlay) {
-      const n = g.attributes.normal!, cols = new Float32Array(n.count * 3), L = new THREE.Vector3(-0.35, 0.75, 0.55).normalize();
-      for (let i = 0; i < n.count; i++) { const sh = 0.5 + 0.5 * Math.max(0, n.getX(i) * L.x + n.getY(i) * L.y + n.getZ(i) * L.z); cols[i * 3] = cols[i * 3 + 1] = cols[i * 3 + 2] = sh; }
-      g.setAttribute("color", new THREE.BufferAttribute(cols, 3));
-    }
+    if (this.overlay) bakeLight(g);
     const mesh = new THREE.Mesh(g, m);
     mesh.position.set(...p); mesh.rotation.set(...r);
     // opaque overlay parts rely on the depth buffer; only transparent/additive parts (glass, glows, muzzle flash) are ordered, after all opaque
@@ -97,8 +100,22 @@ export class Kit {
     parent.add(mesh);
     return mesh;
   }
-  box(parent: THREE.Object3D, w: number, h: number, d: number, m: THREE.Material, p: Vec3 = [0, 0, 0], r: Vec3 = [0, 0, 0]) { return this.add(new THREE.BoxGeometry(w, h, d), m, parent, p, r); }
-  cyl(parent: THREE.Object3D, rt: number, rb: number, h: number, seg: number, m: THREE.Material, p: Vec3 = [0, 0, 0], r: Vec3 = [0, 0, 0]) { return this.add(new THREE.CylinderGeometry(rt, rb, h, seg), m, parent, p, r); }
+  box(parent: THREE.Object3D, w: number, h: number, d: number, m: THREE.Material, p: Vec3 = [0, 0, 0], r: Vec3 = [0, 0, 0]) {
+    // held items are inches from the lens: chamfer their edges so they catch light instead of reading as crates
+    const thin = Math.min(w, h, d), g = this.overlay && thin > 0.009 ? new RoundedBoxGeometry(w, h, d, 1, thin * 0.24) : new THREE.BoxGeometry(w, h, d);
+    return this.add(g, m, parent, p, r);
+  }
+  cyl(parent: THREE.Object3D, rt: number, rb: number, h: number, seg: number, m: THREE.Material, p: Vec3 = [0, 0, 0], r: Vec3 = [0, 0, 0]) { return this.add(new THREE.CylinderGeometry(rt, rb, h, this.overlay && seg >= 5 ? seg * 2 : seg), m, parent, p, r); }
+  /** Bake and merge many geometries (already positioned) into one mesh: detailed viewmodel parts for one draw call each. */
+  merged(parent: THREE.Object3D, m: THREE.Material, geos: THREE.BufferGeometry[], fade?: (p: THREE.Vector3) => number) {
+    const flat = geos.map((g) => (g.index ? g.toNonIndexed() : g));
+    flat.forEach((g) => bakeLight(g, fade));
+    const out = mergeGeometries(flat, false)!;
+    new Set([...geos, ...flat]).forEach((g) => g.dispose());
+    this.geos.push(out);
+    const mesh = new THREE.Mesh(out, m); parent.add(mesh);
+    return mesh;
+  }
   sph(parent: THREE.Object3D, rad: number, m: THREE.Material, p: Vec3 = [0, 0, 0], ws = 6, hs = 4, part?: [number, number]) {
     return this.add(part ? new THREE.SphereGeometry(rad, ws, hs, 0, Math.PI * 2, part[0], part[1]) : new THREE.SphereGeometry(rad, ws, hs), m, parent, p, [0, 0, 0]);
   }
@@ -165,6 +182,7 @@ export class Avatar {
   private heldItemId: string | null = null;
   private holdK = 0;
   private idleT = 0;
+  private act_: { kind: "swing" | "fire"; t: number } | null = null;
   private armL = new THREE.Group(); private armR = new THREE.Group();
   private legL = new THREE.Group(); private legR = new THREE.Group();
   private beam!: THREE.Mesh;
@@ -222,6 +240,9 @@ export class Avatar {
     this.update(0, { pos: [0, 0, 0], yaw: 0, pitch: 0, headlamp: true, crouch: false, state: "alive" });
   }
 
+  /** Play a one-off action on top of the walk cycle. */
+  act(kind: "swing" | "fire") { this.act_ = { kind, t: 0 }; }
+
   /** Drive transform + animation. Call every frame with interpolated network state. */
   update(dt: number, s: AvatarState) {
     this.t += dt;
@@ -263,6 +284,23 @@ export class Avatar {
       this.armL.rotation.x = THREE.MathUtils.lerp(this.armL.rotation.x, twoHand ? 0.85 : 0.25, this.holdK * 0.7);
       if (twoHand) this.armL.rotation.z = THREE.MathUtils.lerp(this.armL.rotation.z, 0.22, this.holdK);
     }
+    // a swing or a shot, so teammates are seen to fight: wind up and chop, or level the gun and kick
+    if (this.act_) {
+      const a = this.act_, dur = a.kind === "swing" ? 0.45 : 0.35;
+      a.t += dt;
+      const u = Math.min(1, a.t / dur);
+      if (down || u >= 1) this.act_ = null;
+      else if (a.kind === "swing") {
+        const wind = Math.min(1, u / 0.3), strike = THREE.MathUtils.clamp((u - 0.3) / 0.25, 0, 1), rec = THREE.MathUtils.clamp((u - 0.65) / 0.35, 0, 1);
+        const k = wind * (1 - rec);
+        this.armR.rotation.x = THREE.MathUtils.lerp(this.armR.rotation.x, 2.5 - 1.9 * strike, k);
+        this.torso.rotation.y = (-0.3 + 0.65 * strike) * k;
+      } else {
+        const k = Math.sin(Math.min(1, u * 1.15) * Math.PI) ** 0.4;
+        this.armR.rotation.x = THREE.MathUtils.lerp(this.armR.rotation.x, 1.5 + 0.35 * Math.exp(-u * 9), k);
+        this.torso.rotation.y = 0;
+      }
+    } else this.torso.rotation.y = 0;
     this.held?.update(dt, this.t);
     for (const w of this.swayers) { const v = Math.sin(this.idleT * w.speed + w.ph) * w.amp + this.speed * 0.04 * Math.sin(this.phase * 2 + w.ph); if (w.axis === "x") w.o.rotation.x = v; else w.o.rotation.z = v; }
     if (this.blinkMat) this.blinkMat.color.setRGB(Math.sin(this.idleT * 5) > 0.55 ? 1 : 0.15, 0.1, 0.05);
@@ -599,7 +637,8 @@ export class ViewModel {
   /** settings: 0..1.5 multiplier for the walking bob of the held item */ bobScale = 1;
   private t = 0; private bob = 0; private sway = new THREE.Vector2(); private swayV = new THREE.Vector2();
   private sprintK = 0; private crouchK = 0; private downK = 0; private grabK = 0;
-  private lastMuzzle = 0;
+  private muzzleFx = new MuzzleFx();
+  private fired = false;
   private lampK = 1;
   // scratch (no per-frame allocation)
   private v1 = new THREE.Vector3(); private v2 = new THREE.Vector3(); private v3 = new THREE.Vector3(); private v4 = new THREE.Vector3();
@@ -614,26 +653,20 @@ export class ViewModel {
 
   constructor(cfg: CharacterConfig) {
     const k = this.kit, coat = col(cfg.coatColor, "#5a6b4a");
-    const mGlove = k.mat(gloveColor(cfg), { emissive: 0.4 });
+    const glove = new THREE.Color(gloveColor(cfg));
     const si = sleeveInfo(cfg), skinC = colA(cfg.skinTone, "#c68642");
-    const mSleeve = k.mat(si.sleeve ?? skinC, { emissive: 0.4 }), mCuff = k.mat(si.sleeve ? si.cuff : skinC, { emissive: 0.4 });
-    for (const m of [mGlove, mSleeve, mCuff]) if (m.transparent) throw new Error("viewmodel hand materials must be opaque");
-    const buildArm = (root: THREE.Group, side: number) => {
-      // forearm extends from lower-back to the hand at origin (-Z forward); the hand is a child of the arm so it moves with the root
-      const arm = new THREE.Group(); root.add(arm);
-      k.box(arm, 0.1, 0.1, 0.42, mSleeve, [0, -0.02, 0.28], [0.12, 0, 0]);
-      k.box(arm, 0.112, 0.112, 0.07, mCuff, [0, -0.005, 0.06], [0.12, 0, 0]);
-      const hand = new THREE.Group(); hand.position.set(0, 0.005, 0); arm.add(hand);
-      k.box(hand, 0.095, 0.055, 0.105, mGlove, [0, 0, -0.03]);
-      for (let i = 0; i < 4; i++) k.box(hand, 0.022, 0.03, 0.068, mGlove, [-0.034 + i * 0.023, -0.012, -0.098], [side === 1 ? 0.85 : 0.72, 0, 0]);
-      k.box(hand, 0.026, 0.03, 0.058, mGlove, [side * -0.056, 0.014, -0.052], [0.2, side * 0.55, 0]);
-      return hand;
+    const sleeveC = new THREE.Color(si.sleeve ?? skinC);
+    const mats = {
+      glove: k.mat(glove.clone().multiplyScalar(0.6), { emissive: 0.1 }), pad: k.mat(glove.clone().multiplyScalar(0.45), { emissive: 0.1 }),
+      sleeve: k.mat(sleeveC.clone().multiplyScalar(0.75), { emissive: 0.08 }), cuff: k.mat(new THREE.Color(si.sleeve ? si.cuff : skinC).multiplyScalar(0.7), { emissive: 0.1 }),
+      strap: k.mat("#241c16", { emissive: 0.1 }), metal: k.mat("#8f8a78", { emissive: 0.2 }),
     };
+    for (const m of Object.values(mats)) if (m.transparent) throw new Error("viewmodel hand materials must be opaque");
     this.rightRoot.position.copy(this.rBase);
     this.leftRoot.position.copy(this.lBase); this.leftRoot.quaternion.copy(this.lQ);
-    this.rightHand = buildArm(this.rightRoot, 1); this.leftHand = buildArm(this.leftRoot, -1);
+    this.rightHand = buildArm(k, this.rightRoot, 1, mats); this.leftHand = buildArm(k, this.leftRoot, -1, mats);
     this.rightHand.add(this.hand); this.hand.add(this.itemHolder);
-    this.group.add(this.leftRoot, this.rightRoot);
+    this.group.add(this.leftRoot, this.rightRoot, this.muzzleFx.group);
     this.group.scale.setScalar(VM_SCALE);
     this.setAspect(16 / 9);
     // charm
@@ -677,7 +710,7 @@ export class ViewModel {
     let dur = DUR[kind] ?? 0.4;
     if (kind === "swing" && this.itemId === "sledgehammer") dur = 0.62;
     this.anim = { kind, t: 0, dur, hold };
-    if (kind === "fire" && this.item?.muzzle) { this.item.muzzle.visible = true; this.lastMuzzle = 0.06; this.item.muzzle.rotation.z = Math.random() * 3; }
+    if (kind === "fire") this.fired = !!this.item?.muzzle;
   }
   /** Release a held charge into a heavy swing. */
   release() { if (this.anim?.kind === "charge") this.anim = { kind: "swing", t: 0.1, dur: this.itemId === "sledgehammer" ? 0.58 : 0.38 }; }
@@ -840,8 +873,13 @@ export class ViewModel {
     }
     if (this.item) {
       this.item.update(dt, this.t);
-      if (this.item.muzzle && this.lastMuzzle > 0) { this.lastMuzzle -= dt; if (this.lastMuzzle <= 0) this.item.muzzle.visible = false; }
+      if (this.fired && this.item.muzzle) { // placed after the recoil pose so the flash sits on the barrel
+        this.fired = false;
+        this.group.updateWorldMatrix(true, false); this.item.muzzle.updateWorldMatrix(true, false);
+        this.muzzleFx.fire(this.group.worldToLocal(this.item.muzzle.getWorldPosition(this.v4)), this.itemId === "blast_charge" ? 1.4 : 1);
+      }
     }
+    this.muzzleFx.update(dt);
 
     // wrist charm spring (camera space), hangs off the right wrist
     const anchor = this.v1.set(0.24 * this.xK + px, -0.34 + py, -0.42 + pz).add(this.v4.set(this.group.position.x, this.group.position.y, 0));
@@ -863,6 +901,7 @@ export class ViewModel {
 
   dispose() {
     this.item?.dispose(); this.item = null;
+    this.muzzleFx.dispose();
     this.group.removeFromParent();
     this.kit.dispose();
   }

@@ -9,15 +9,17 @@ export interface QualityPreset {
   /** max canvas devicePixelRatio (the blit target; the scene RT is already low-res) */
   maxDpr: number;
   shadows: boolean;
+  /** MSAA samples on the scene target (0 = off; kept off on phones) */
+  msaa: number;
   /** beam dust motes */
   dust: number;
   /** target frame time (ms) for adaptive scaling */
   budgetMs: number;
 }
 export const PRESETS: Record<QualityLevel, QualityPreset> = {
-  low: { level: "low", resMul: 0.8, maxDpr: 1, shadows: false, dust: 36, budgetMs: 22 },
-  medium: { level: "medium", resMul: 1, maxDpr: 1.5, shadows: false, dust: 80, budgetMs: 18 },
-  high: { level: "high", resMul: 1, maxDpr: 2, shadows: true, dust: 150, budgetMs: 17 },
+  low: { level: "low", resMul: 0.7, maxDpr: 1, shadows: false, msaa: 0, dust: 36, budgetMs: 22 },
+  medium: { level: "medium", resMul: 1, maxDpr: 1.5, shadows: false, msaa: 0, dust: 80, budgetMs: 18 },
+  high: { level: "high", resMul: 1, maxDpr: 2, shadows: true, msaa: 4, dust: 150, budgetMs: 17 },
 };
 
 export function detectQuality(): QualityPreset {
@@ -31,14 +33,14 @@ export function detectQuality(): QualityPreset {
 export const quality: QualityPreset = detectQuality();
 
 /**
- * Adaptive render scale: watches smoothed frame time and nudges a 0.55..1 multiplier down when over budget,
- * back up when comfortably under. Hysteresis + 1s cooldown avoid oscillating RT re-allocations.
+ * Adaptive render scale: watches smoothed frame time and nudges a 0.45..1 multiplier down when over budget,
+ * back up when keeping pace (vsync pins frames at ~16.7 ms, so "keeping pace" counts). Hysteresis + 1s cooldown avoid oscillating RT re-allocations.
  */
 export class AdaptiveScale {
   factor = 1;
   private ema = 16;
   private cool = 1.5;
-  constructor(public budgetMs: number, public min = 0.55) {}
+  constructor(public budgetMs: number, public min = 0.45) {}
   /** returns true when factor changed (caller should resize) */
   tick(dtSec: number): boolean {
     const ms = Math.min(dtSec * 1000, 200);
@@ -47,9 +49,10 @@ export class AdaptiveScale {
     if (this.cool > 0) return false;
     let f = this.factor;
     if (this.ema > this.budgetMs * 1.2 && f > this.min) f = Math.max(this.min, f - 0.08);
-    else if (this.ema < this.budgetMs * 0.7 && f < 1) f = Math.min(1, f + 0.04);
+    else if (this.ema < this.budgetMs && f < 1) f = Math.min(1, f + 0.04);
     if (f === this.factor) return false;
-    this.factor = f; this.cool = 1.2;
+    this.cool = f > this.factor ? 5 : 1.2; // climb back slowly so it does not bounce
+    this.factor = f;
     return true;
   }
 }

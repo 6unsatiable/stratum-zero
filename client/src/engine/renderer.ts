@@ -12,7 +12,7 @@ import { rampFor, ditherConfigFor, PALETTE_MIX } from "../fx/biomePalettes";
 import { VM_NEAR, VM_FAR, vmFovFor, fovKickAmount, VM_FOV } from "./vmMath";
 
 /**
- * Renderer: low-res offscreen RT + ONE fullscreen blit pass (Bayer dither, grit, CA, vignette, grain).
+ * Renderer: offscreen RT + ONE fullscreen blit pass (Bayer dither, grit, CA, vignette, grain).
  * Usage:
  *   const r = new Renderer(canvas); const cam = r.createCamera(); r.applyBiome(scene, "seepage");
  *   r.lamp.setTint(cfg.lampTint); r.setLucidity(l); r.render(scene, cam, dt);
@@ -91,24 +91,17 @@ function makeCookie(size = 256): THREE.CanvasTexture {
   for (let i = 0; i < 26; i++) {
     const x = r() * size, y = r() * size, rad = 6 + r() * 26;
     const sg = g.createRadialGradient(x, y, 0, x, y, rad);
-    const a = 0.12 + r() * 0.32;
+    const a = 0.08 + r() * 0.2;
     sg.addColorStop(0, `rgba(30,25,20,${a})`);
     sg.addColorStop(1, "rgba(255,255,255,0)");
     g.fillStyle = sg;
     g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
   }
-  // lens ridges (concentric rings) and scratches
-  g.strokeStyle = "rgba(60,55,50,0.12)";
-  for (let i = 1; i < 6; i++) { g.beginPath(); g.arc(h, h, h * (i / 6.5), 0, Math.PI * 2); g.lineWidth = 1.5; g.stroke(); }
+  // the faintest lens ridge; anything stronger reads as a target painted on a near wall
+  g.strokeStyle = "rgba(60,55,50,0.05)";
+  g.lineWidth = 4;
+  for (const k of [0.34, 0.62]) { g.beginPath(); g.arc(h, h, h * k, 0, Math.PI * 2); g.stroke(); }
   g.globalCompositeOperation = "source-over";
-  g.strokeStyle = "rgba(0,0,0,0.25)";
-  for (let i = 0; i < 18; i++) {
-    g.lineWidth = 0.6 + r();
-    g.beginPath(); const x = r() * size, y = r() * size; g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 90, y + (r() - 0.5) * 90); g.stroke();
-  }
-  // dark hotspot filament shadow cross
-  g.fillStyle = "rgba(0,0,0,0.18)";
-  g.fillRect(h - 1.5, h - h * 0.7, 3, h * 1.4);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.minFilter = t.magFilter = THREE.LinearFilter;
@@ -155,7 +148,9 @@ export class Headlamp {
     this.light.target.position.set(0, 0, -5);
     if (shadows) {
       this.light.castShadow = true;
-      this.light.shadow.mapSize.set(512, 512);
+      this.light.shadow.mapSize.set(1024, 1024);
+      // a helmet lamp sits above and beside the eyes, so pillars, props and monsters throw shadows the player can see
+      this.light.position.set(0.2, 0.22, 0.4);
       this.light.shadow.camera.near = 0.2;
       this.light.shadow.camera.far = 18;
       this.light.shadow.bias = -0.002;
@@ -246,6 +241,8 @@ uniform float uCurve;    // darkness grade: contrast s-curve amount
 uniform float uExpo;     // player brightness
 uniform float uRaw;     // ?gfx diagnostic: 1 = show the 3D picture without any filter
 uniform float uInk;     // whisperer lock-on: ink creeping from the edges
+uniform float uSharp;   // 0..1 edge sharpening (counters the upscale to the canvas)
+uniform float uGlow;    // 0 = off (phones): soft halo around lanterns, tubes and eyes
 
 float bayer4(vec2 p){
   int x = int(mod(p.x, 4.0)); int y = int(mod(p.y, 4.0));
@@ -276,6 +273,19 @@ void main(){
     col = acc;
   } else {
     col = vec3(tap(uv + d * ca * 2.0).r, tap(uv).g, tap(uv - d * ca * 2.0).b);
+    // contrast-limited unsharp mask: crisper edges without halos (the result stays inside the neighbourhood's range)
+    vec3 n = tap(uv + vec2(0.0, px.y)), s = tap(uv - vec2(0.0, px.y)), e = tap(uv + vec2(px.x, 0.0)), w = tap(uv - vec2(px.x, 0.0));
+    vec3 lo = min(col, min(min(n, s), min(e, w))), hi = max(col, max(max(n, s), max(e, w)));
+    col = clamp(col + (col * 4.0 - n - s - e - w) * uSharp * 0.25, lo, hi);
+  }
+  if (uGlow > 0.001) {
+    vec3 halo = vec3(0.0);
+    float gr0 = uRes.x / 180.0;
+    for (int i = 0; i < 8; i++) {
+      float a = float(i) * 0.785398;
+      halo += max(tap(uv + px * vec2(cos(a), sin(a)) * gr0 * (i % 2 == 0 ? 1.0 : 2.0)) - 0.55, 0.0);
+    }
+    col += halo * uGlow * 0.125;
   }
   // sickly desaturation / tint with insanity
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
@@ -290,7 +300,7 @@ void main(){
   // film grain
   vec2 gp = floor(uv * uRes);
   float gr = hash(gp + floor(uTime * 24.0) * 17.3) - 0.5;
-  col += gr * (0.035 + 0.1 * uIns);
+  col += gr * (0.02 + 0.1 * uIns);
   // rare scanline crawl at low lucidity
   col *= 1.0 - uIns * 0.08 * step(0.5, fract(uv.y * uRes.y * 0.5 + uTime * 3.0));
   // vignette
@@ -307,10 +317,11 @@ void main(){
   col = mix(col, uFlashColor, uFlash * 0.55);
   // ballpoint/charcoal cross-hatching in the shadows: diagonal pen strokes darken the dim areas, a 2nd direction in the deepest
   float lm = dot(col, vec3(0.333));
-  vec2 hp = floor(uv * uRes);
+  // pen strokes keep the same on-screen width however sharp the picture is
+  vec2 hp = floor(uv * uRes / max(1.0, uRes.x / 640.0));
   float h1 = step(0.5, fract((hp.x + hp.y) * 0.25 + floor(uTime * 6.0) * 0.17));
   float h2 = step(0.5, fract((hp.x - hp.y) * 0.25 + 0.31));
-  col *= 1.0 - (smoothstep(0.34, 0.08, lm) * 0.22 * h1 + smoothstep(0.14, 0.02, lm) * 0.18 * h2);
+  col *= 1.0 - (smoothstep(0.34, 0.08, lm) * (0.1 + 0.12 * uIns) * h1 + smoothstep(0.14, 0.02, lm) * (0.08 + 0.1 * uIns) * h2);
   // biome palette: remap hue through a 5-stop ramp, keeping luminance
   if (uPalMix > 0.001) {
     float pl = clamp(dot(col, vec3(0.333)) * 2.4, 0.0, 1.0) * 4.0;
@@ -362,7 +373,7 @@ export class Renderer {
   private fogBase = 0.09;
   private fog?: THREE.FogExp2;
   private culled: THREE.Object3D[] = [];
-  private gradeLevels = 26;
+  private gradeLevels = 72;
   private ambBase = 5.4; private ambColor = new THREE.Color(); private ambRed = new THREE.Color("#5a0c08");
   private fogColor = new THREE.Color(); private floorN = 1;
   /** 0 cozy / 1 standard / 2 grim (C owns prefs.darkness and sets this). */
@@ -374,8 +385,8 @@ export class Renderer {
   private theme: { fogMul?: number; fogColor?: string; amb?: string; ambMul?: number } | null = null;
   width = 1; height = 1;
   rtWidth = 1; rtHeight = 1;
-  /** Internal render-target width as a fraction of the viewport (settings: low-res scale). */
-  resScale = 0.6;
+  /** Internal render-target width as a fraction of the viewport (settings: render scale). */
+  resScale = 1;
   /** hub creator preview renders sharper (1 = normal) */
   detailBoost = 1;
   /** accessibility / settings hooks: Bayer strength 0..1 and a multiplier for full-screen flashes */
@@ -408,7 +419,7 @@ export class Renderer {
     this.gl.setClearColor(0x000000, 1);
     this.gl.info.autoReset = false;
     ps1Uniforms.uJitter.value = (opts.ps1 ?? true) ? 1 : 0;
-    this.rt = new THREE.WebGLRenderTarget(2, 2, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true, generateMipmaps: false });
+    this.rt = new THREE.WebGLRenderTarget(2, 2, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, generateMipmaps: false, samples: quality.msaa });
     this.rt.texture.colorSpace = THREE.SRGBColorSpace;
     this.lamp = new Headlamp(shadows);
     this.ambient = new THREE.AmbientLight(0x1b1c24, 4);
@@ -420,7 +431,7 @@ export class Renderer {
         tDiffuse: { value: this.rt.texture },
         uRes: { value: new THREE.Vector2(2, 2) },
         uTime: { value: 0 }, uIns: { value: 0 }, uBlur: { value: 0 }, uBreath: { value: 0 },
-        uLevels: { value: this.gradeLevels }, uDither: { value: 1 }, uDitherScale: { value: 1 }, uBlackPt: { value: 0 }, uCurve: { value: 0 }, uExpo: { value: 1 }, uWarmCool: { value: 0.18 }, uExtractBleed: { value: 0 }, uFlash: { value: 0 }, uInk: { value: 0 }, uFlashColor: { value: this.flashColor },
+        uLevels: { value: this.gradeLevels }, uDither: { value: 1 }, uDitherScale: { value: 1 }, uBlackPt: { value: 0 }, uCurve: { value: 0 }, uExpo: { value: 1 }, uWarmCool: { value: 0.18 }, uExtractBleed: { value: 0 }, uFlash: { value: 0 }, uInk: { value: 0 }, uSharp: { value: 0.6 }, uGlow: { value: this.isMobile || quality.level !== "high" ? 0 : 0.5 }, uFlashColor: { value: this.flashColor },
         uRamp: { value: rampFor(undefined).map((h) => new THREE.Color(h)) }, uPalMix: { value: this.tintOn ? PALETTE_MIX : 0 }, uRaw: { value: 0 },
       },
     });
@@ -443,7 +454,7 @@ export class Renderer {
     if (cssW !== this.width || cssH !== this.height || !this.sized) { this.gl.setSize(cssW, cssH, false); this.sized = true; }
     this.width = cssW; this.height = cssH;
     const eff = this.resScale * quality.resMul * this.adapt.factor * this.detailBoost;
-    const rtW = Math.min(640 * this.detailBoost, Math.max(Math.round(cssW * eff), Math.min(cssW, 240)));
+    const rtW = Math.min((this.isMobile ? 960 : 1600) * this.detailBoost, Math.max(Math.round(cssW * eff), Math.min(cssW, 240)));
     const rtH = Math.max(2, Math.round(rtW * (cssH / cssW)));
     this.rtWidth = rtW; this.rtHeight = rtH;
     this.rt.setSize(rtW, rtH);
@@ -491,8 +502,8 @@ export class Renderer {
   }
 
   setDetailBoost(b: number) { if (b !== this.detailBoost) { this.detailBoost = b; this.resize(this.width, this.height); } }
-  /** Change the low-res scale (0.25..0.7) and re-fit the render target. */
-  setResolutionScale(s: number) { this.resScale = THREE.MathUtils.clamp(s, 0.25, 0.7); this.resize(this.width, this.height); }
+  /** Change the render scale (0.35..1) and re-fit the render target. */
+  setResolutionScale(s: number) { this.resScale = THREE.MathUtils.clamp(s, 0.35, 1); this.resize(this.width, this.height); }
 
   /** Lucidity 0..100. Drives chromatic aberration, vignette, grain, fog tightening and breathing walls. */
   setLucidity(l: number) { this.lucidity = THREE.MathUtils.clamp(l, 0, 100); }
@@ -571,7 +582,7 @@ export class Renderer {
     const u = this.blitMat.uniforms;
     u.uTime!.value = this.time; u.uIns!.value = ins; u.uBlur!.value = this.blur; u.uBreath!.value = breath;
     u.uFlash!.value = this.flash; u.uInk!.value = inkState.edge;
-    u.uLevels!.value = 30 - ins * 10; u.uDither!.value = this.ditherStrength;
+    u.uLevels!.value = this.gradeLevels - ins * 50; // fine steps when calm, gritty as the mind goes u.uDither!.value = this.ditherStrength;
     const grade = darkGrade(this.brightness, this.isMobile, !!this.fog && scene === this.sceneRef);
     u.uBlackPt!.value = grade.black; u.uCurve!.value = grade.curve; u.uExpo!.value = grade.expo;
     if (this.fog) this.fog.density = this.fogBase * (1 + ins * 0.22);

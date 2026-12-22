@@ -69,7 +69,7 @@ export class MonsterRig {
     const m = makeMaterial(id === "whisperer"); this.mat = m.mat; this.u = m.u; this.clips = tpl.clips;
     scene.traverse((o) => {
       const mesh = o as THREE.Mesh;
-      if (mesh.isMesh) { mesh.material = this.mat; mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = false; }
+      if (mesh.isMesh) { mesh.material = this.mat; mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = false; } // the lamp throws their shadow up the wall (desktop only)
       if (WHISPER_MARKS.includes(o.name as (typeof WHISPER_MARKS)[number])) this.marks.push(o);
     });
     this.root.add(scene);

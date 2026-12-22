@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { DIM_ENEMY_GLSL } from "../fx/closeLight";
 import { mulberry32, ENEMY_STATS, RG_STRIDE, SURVEYOR, type CharacterConfig, type EnemyId, type ItemView, type Rng, type Vec3 } from "@stratum/shared";
+import { Particles, type ImpactKind } from "./particles";
+import * as kit from "./propKit";
 import { Avatar, buildItemModel, type ItemModel } from "./characterMesh";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { generateTexture } from "./textures";
@@ -27,6 +29,9 @@ import { poseFor, deathPose, canonAnim, defaultDurMs, isThreatAnim, mutationLook
  */
 
 /** Tier-coloured glint ramp for loot value (white -> warm -> amber -> gold). */
+/** radius of the soft contact shadow under each pickup */
+const ITEM_SHADOW: Partial<Record<ItemView["kind"], number>> = { loot: 0.3, tool: 0.34, crate: 0.55 };
+
 export function lootGlintStyle(value = 0): { color: number; scale: number } {
   if (value >= 400) return { color: 0xffd23a, scale: 0.52 };
   if (value >= 150) return { color: 0xffb347, scale: 0.42 };
@@ -582,7 +587,7 @@ export class EntityRenderer {
     else { s.pos.set(x, y, z); s.color = color; s.intensity = intensity; s.dist = dist; s.id = id; }
     this.lightCount++;
   }
-  private particles: { pts: THREE.Points; geo: THREE.BufferGeometry; pos: Float32Array; col: Float32Array; vel: Float32Array; life: Float32Array; max: number; next: number };
+  private particles = new Particles();
   private markTex: THREE.CanvasTexture[] = [];
   private smearTex: THREE.CanvasTexture | null = null;
   private ghostTex: THREE.CanvasTexture[] = [];
@@ -611,15 +616,7 @@ export class EntityRenderer {
       this.shMesh = new THREE.InstancedMesh(this.shGeo, this.shMat, SHADOW_MAX); this.shMesh.count = 0; this.shMesh.frustumCulled = false; this.shMesh.renderOrder = -2; this.group.add(this.shMesh); }
     this.dens = new DenLayer(this.group, { dust: (pos, n) => this.dissolve(pos, "graphite", n) });
     for (let i = 0; i < 2; i++) { const l = new THREE.PointLight(0xff5a2a, 0, 10, 2); this.group.add(l); this.lights.push({ light: l, k: 0, src: -1 }); }
-    const max = 220;
-    const geo = new THREE.BufferGeometry();
-    const pos = new Float32Array(max * 3), col = new Float32Array(max * 4), vel = new Float32Array(max * 3), life = new Float32Array(max);
-    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.BufferAttribute(col, 4));
-    const pm = new THREE.PointsMaterial({ size: 0.028, vertexColors: true, transparent: true, depthWrite: false });
-    const pts = new THREE.Points(geo, pm); pts.frustumCulled = false; this.group.add(pts);
-    this.mats.push(pm);
-    for (let i = 0; i < max; i++) pos[i * 3 + 1] = -100;
-    this.particles = { pts, geo, pos, col, vel, life, max, next: 0 };
+    this.group.add(this.particles.group);
   }
 
   setCamera(cam: THREE.Camera) { this.camera = cam; }
@@ -675,20 +672,14 @@ export class EntityRenderer {
     for (const m of this.poseTex.values()) for (const t of m.values()) s.add(t);
     for (const t of this.markTexs) if (t) s.add(t);
     for (const t of this.dens.ownedTextures()) s.add(t);
+    for (const t of this.particles.textures) s.add(t);
     return s;
   }
-  dissolve(pos: Vec3, kind: "chalk" | "graphite" | "spark" = "chalk", count = 46) {
-    const p = this.particles;
-    const c = kind === "chalk" ? [0.92, 0.9, 0.82] : kind === "graphite" ? [0.35, 0.35, 0.38] : [1, 0.6, 0.25];
-    for (let n = 0; n < count; n++) {
-      const i = p.next; p.next = (p.next + 1) % p.max;
-      const a = Math.random() * 6.283, r = Math.random() * 0.45, up = Math.random();
-      p.pos[i * 3] = pos[0] + Math.cos(a) * r * 0.3; p.pos[i * 3 + 1] = pos[1] + 0.3 + Math.random() * 1.6; p.pos[i * 3 + 2] = pos[2] + Math.sin(a) * r * 0.3;
-      p.vel[i * 3] = Math.cos(a) * (0.4 + r * 2.5); p.vel[i * 3 + 1] = up * 1.6 - 0.2; p.vel[i * 3 + 2] = Math.sin(a) * (0.4 + r * 2.5);
-      p.life[i] = 0.7 + Math.random() * 0.9;
-      p.col[i * 4] = c[0]!; p.col[i * 4 + 1] = c[1]!; p.col[i * 4 + 2] = c[2]!; p.col[i * 4 + 3] = 1;
-    }
-  }
+  dissolve(pos: Vec3, kind: "chalk" | "graphite" | "spark" = "chalk", count = 46) { this.particles.puff(pos, kind, count); }
+  /** Powder smoke at a teammate's gun. */
+  muzzleSmoke(pos: Vec3) { this.particles.smoke(pos, 5); }
+  /** A blow landing on something: spatter, splinters or rock chips, sprayed back toward the camera. */
+  impact(pos: Vec3, kind: ImpactKind, count: number) { this.particles.impact(pos, kind, count, this.camera?.position); }
   /** Remove (and dissolve) the nearest entity within radius of pos right now. */
   dissolveNear(pos: Vec3, radius = 2.5) {
     let best: string | null = null, bd = radius * radius;
@@ -853,10 +844,10 @@ export class EntityRenderer {
     this.updateNotes(dt);
     this.updateGhosts(dt, cam);
     this.dens.update(dt);
-    this.flushShadows();
     this.syncItems(items, dt);
+    this.flushShadows();
     this.updateLights(dt);
-    this.updateParticles(dt);
+    this.particles.update(dt);
   }
 
   private spawn(e: EntityView, broken: boolean): EntVis {
@@ -1011,6 +1002,7 @@ export class EntityRenderer {
   }
 
   resetFloor() {
+    this.particles.clear();
     this.disposeCasts();
     this.disposeInk();
     this.disposePose(); this.dens.clear();
@@ -1359,9 +1351,19 @@ export class EntityRenderer {
         if (["pickaxe", "shovel"].includes(iv.itemId)) { vis.model.group.rotation.set(0.0, 0.6, 0); vis.model.group.position.y = 0.05; vis.model.group.scale.setScalar(1.0); }
         group.add(vis.model.group); addGlint(0.45, 0.3); break; }
       case "crate": {
-        const crate = new THREE.Mesh(this.boxGeo, this.itemMat(0xe8e0d8, { map: this.crateTex })); crate.scale.set(0.72, 0.5, 0.52); crate.position.y = 0.25; group.add(crate);
-        const lid = new THREE.Mesh(this.boxGeo, this.itemMat(0x6a6a6e)); lid.scale.set(0.74, 0.04, 0.12); lid.position.set(0, 0.52, 0); group.add(lid);
-        const strap = new THREE.Mesh(this.boxGeo, this.itemMat(0x2a2a2e)); strap.scale.set(0.08, 0.52, 0.54); strap.position.set(0.2, 0.25, 0); group.add(strap);
+        const tmp = new THREE.Group();
+        const body = this.itemMat(0xe8e0d8, { map: this.crateTex }), frame = this.itemMat(0xb09878, { map: this.woodTex }), iron = this.itemMat(0x3c3d42);
+        const put: kit.Put<THREE.Material> = (m, geo, pos, rot = [0, 0, 0]) => { const me = new THREE.Mesh(geo, m); me.rotation.order = "YXZ"; me.position.set(...pos); me.rotation.set(...rot); tmp.add(me); };
+        // an ammunition chest: framed planks, a proud lid, iron straps and a hasp
+        put(body, kit.chamferBox(0.7, 0.42, 0.5, 0.02), [0, 0.23, 0]);
+        put(frame, kit.chamferBox(0.76, 0.07, 0.56, 0.022), [0, 0.475, 0]);
+        put(frame, kit.chamferBox(0.74, 0.05, 0.54, 0.014), [0, 0.035, 0]);
+        for (const x of [-0.345, 0.345]) for (const z of [-0.245, 0.245]) put(frame, kit.chamferBox(0.06, 0.44, 0.06, 0.012), [x, 0.23, z]);
+        for (const x of [-0.19, 0.19]) { put(iron, kit.chamferBox(0.06, 0.45, 0.53, 0.01), [x, 0.23, 0]); put(iron, kit.chamferBox(0.065, 0.025, 0.58, 0.006), [x, 0.515, 0]); }
+        put(iron, kit.chamferBox(0.11, 0.12, 0.04, 0.008), [0, 0.42, 0.285]);
+        const baked = kit.bake(tmp);
+        vis.extraDispose.push(() => baked.geos.forEach((g) => g.dispose()));
+        group.add(baked.group);
         addGlint(0.72, 0.36); break; }
       case "barricade": {
         // A solid, cell-filling timber bulwark (the cell is impassable): dark core so there are no see-through gaps, four boarded
@@ -1455,6 +1457,7 @@ export class EntityRenderer {
         this.pushLight(v.base[0], 0.6, v.base[2], 0xff5a2a, 20 * f, 10, iv.id);
         if (Math.random() < dt * 14) this.dissolve([v.base[0], v.base[1] - 0.2, v.base[2]], "spark", 1);
       }
+      if (ITEM_SHADOW[iv.kind] && !v.toss) this.addShadow(v.base[0], v.base[1], v.base[2], ITEM_SHADOW[iv.kind]!, 1);
       if (iv.kind === "crate" && !iv.fake) v.group.rotation.y = (v.seed % 6.28) * 0.1;
     }
     this.deadIds.length = 0;
@@ -1486,22 +1489,6 @@ export class EntityRenderer {
       else { slot.k = Math.max(0, slot.k - dt * 4); slot.light.intensity *= slot.k > 0 ? 1 : 0; }
     }
   }
-  private updateParticles(dt: number) {
-    const p = this.particles;
-    let any = false;
-    for (let i = 0; i < p.max; i++) {
-      if (p.life[i]! <= 0) continue;
-      any = true;
-      p.life[i] = p.life[i]! - dt;
-      p.vel[i * 3 + 1] = p.vel[i * 3 + 1]! - dt * 1.2;
-      p.vel[i * 3] = p.vel[i * 3]! * (1 - dt * 1.5); p.vel[i * 3 + 2] = p.vel[i * 3 + 2]! * (1 - dt * 1.5);
-      p.pos[i * 3] = p.pos[i * 3]! + p.vel[i * 3]! * dt; p.pos[i * 3 + 1] = p.pos[i * 3 + 1]! + p.vel[i * 3 + 1]! * dt; p.pos[i * 3 + 2] = p.pos[i * 3 + 2]! + p.vel[i * 3 + 2]! * dt;
-      p.col[i * 4 + 3] = Math.max(0, Math.min(1, p.life[i]! * 1.4));
-      if (p.life[i]! <= 0) p.pos[i * 3 + 1] = -100;
-    }
-    if (any) { p.geo.attributes.position!.needsUpdate = true; p.geo.attributes.color!.needsUpdate = true; }
-  }
-
   /** Number of live entity/item visuals (debug). */
   get counts() { return { entities: this.ents.size, items: this.items.size }; }
 
@@ -1521,7 +1508,7 @@ export class EntityRenderer {
     this.planeGeo.dispose(); this.centerGeo.dispose(); this.boxGeo.dispose();
     this.glintTex.dispose(); this.glowTex.dispose(); this.amberTex.dispose(); this.crateTex.dispose(); this.woodTex.dispose();
     this.mats.forEach((m) => m.dispose());
-    this.particles.geo.dispose();
+    this.particles.dispose();
     this.lights.forEach((l) => l.light.dispose());
     this.group.removeFromParent(); this.group.clear();
   }

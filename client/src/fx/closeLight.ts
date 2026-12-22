@@ -1,12 +1,22 @@
 /**
  * Keeps things dark and detailed at arm's length under the headlamp.
- *  - the lamp (the only spot light) stops getting brighter inside LAMP_MIN_M, so walls, props and teammates never blow out;
+ *  - the lamp (the only spot light) stops getting brighter inside LAMP_MIN_M, and very strong light rolls off above LAMP_KNEE,
+ *    so walls, props and teammates keep their texture up close instead of clipping to a flat disc;
  *  - monsters take a capped amount of light and darken as their faces turn away, so they keep their own tones
  *    while its eyes and self-lit parts keep their full punch.
  */
 import * as THREE from "three";
 
 export const LAMP_MIN_M = 3;
+/** Irradiance where the lamp starts to roll off (about 7 m away); it approaches twice this and never passes it. */
+export const LAMP_KNEE = 13;
+
+const KNEE_GLSL = `
+		{
+			float lampPeak = max( max( light.color.r, light.color.g ), light.color.b );
+			float lampOver = max( lampPeak - ${LAMP_KNEE.toFixed(1)}, 0.0 );
+			if ( lampOver > 0.0 ) light.color *= ( ${LAMP_KNEE.toFixed(1)} + lampOver / ( 1.0 + lampOver / ${LAMP_KNEE.toFixed(1)} ) ) / lampPeak;
+		}`;
 
 const SPOT = "getDistanceAttenuation( lightDistance, spotLight.distance, spotLight.decay )";
 
@@ -14,7 +24,10 @@ const SPOT = "getDistanceAttenuation( lightDistance, spotLight.distance, spotLig
 export function clampLampDistance(): boolean {
   const chunk = THREE.ShaderChunk.lights_pars_begin;
   if (!chunk.includes(SPOT)) return chunk.includes("max( lightDistance");
-  THREE.ShaderChunk.lights_pars_begin = chunk.replace(SPOT, SPOT.replace("lightDistance,", `max( lightDistance, ${LAMP_MIN_M.toFixed(1)} ),`));
+  const clamped = chunk.replace(SPOT, SPOT.replace("lightDistance,", `max( lightDistance, ${LAMP_MIN_M.toFixed(1)} ),`));
+  // the roll-off goes right after the spot light's attenuation statement
+  const at = clamped.indexOf(";", clamped.indexOf(`max( lightDistance, ${LAMP_MIN_M.toFixed(1)} )`));
+  THREE.ShaderChunk.lights_pars_begin = clamped.slice(0, at + 1) + KNEE_GLSL + clamped.slice(at + 1);
   return true;
 }
 
