@@ -1,5 +1,7 @@
 import { ITEMS, bestMismatch, formatMismatchShare, formatShareRecapCard, formatWhatYouNoticed, pickEpitaph, sightingLine, type RunStats, type RunRewards, type PrivateSighting } from "@stratum/shared";
 import { shareCard } from "./shareCard";
+import { nextGoal } from "./deathBeat";
+import { meta } from "../game/meta";
 import { Social } from "./social";
 import { getLastStandScars, resetLastStandScars } from "../fx/feedback";
 import type { PlayerStat, RunSummary } from "../game/runTracker";
@@ -127,7 +129,8 @@ export function chalkRecapCard(counts: Partial<Record<"safe" | "danger" | "verif
 
 export class RecapPanel {
   readonly el = h("div", { class: "runend recap hidden" });
-  onLobby: () => void = () => {};
+  /** `again` = the player asked for another descent straight from a wipe */
+  onLobby: (again: boolean) => void = () => {};
   onLeave: () => void = () => {};
   onSpectate: () => void = () => {};
   /** set by the game: when it returns true the guest sees a "Save your progress" button that opens account creation. */
@@ -222,28 +225,41 @@ export class RecapPanel {
         ...luc.map((l) => h("div", { class: "lrow" }, h("span", null, l.cause), h("div", { class: "lbar" }, h("i", { style: { width: `${Math.round((l.amount / maxL) * 100)}%` } })), h("em", null, `-${Math.round(l.amount)}`)))) : null,
       sm.players.length > 1 ? h("div", { class: "squadwrap" }, h("span", { class: "k" }, "SQUAD"), squadTable(sm.players),
         (r.stats?.clasps ?? 0) === 0 ? h("p", { class: "clasp-tip" }, "Tip: Stand beside a squadmate and press E to clasp hands and steady each other's nerve.") : null) : null);
-    this.el.append(h("div", { class: `px runbox ${ok ? "good" : "bad"}${died ? " died" : ""}` },
-      h("div", { class: "rtitle" }, title), h("div", { class: "rsub" }, sub), h("div", { class: "recap-epitaph", style: { fontStyle: "italic", opacity: "0.82", marginBottom: "0.45em" } }, `"${epitaph}"`),
-      noticedLine ? h("div", { class: "recap-noticed", id: "recap-noticed", style: { color: "#d8e6b8", fontSize: "0.9em", marginBottom: "0.45em" } }, noticedLine) : null,
-      scars > 0 ? h("div", { class: "recap-scar", style: { color: "#ffb8a8", fontSize: "0.88em", marginBottom: "0.35em" } }, `Last Stand: ${scars >= 2 ? "Scar II (twice back up)" : "Scar I (once back up)"}`) : null,
-      sights,
-      chalkCard,
-      cause,
-      h("div", { class: "rgrid" },
-        h("div", null, h("span", { class: "k" }, "FLOOR"), h("b", null, String(r.floor))),
-        h("div", null, h("span", { class: "k" }, "BANKED"), h("b", { class: "banked" }, money(r.banked))),
-        h("div", null, h("span", { class: "k" }, ok ? "CARRIED OUT" : "LOST CARRYING"), h("b", { class: ok ? "carried" : "lost" }, money(r.carried)))),
+    const marks = [...new Set([...(r.marks ?? []), ...journal.runUnlocks])];
+    const titleEl = h("div", { class: "rtitle" }, title);
+    const subEl = h("div", { class: "rsub" }, sub);
+    const flavour = [
+      h("div", { class: "recap-epitaph", style: { fontStyle: "italic", opacity: "0.82" } }, `"${epitaph}"`),
+      noticedLine ? h("div", { class: "recap-noticed", id: "recap-noticed", style: { color: "#d8e6b8", fontSize: "0.9em" } }, noticedLine) : null,
+      scars > 0 ? h("div", { class: "recap-scar", style: { color: "#ffb8a8", fontSize: "0.88em" } }, `Last Stand: ${scars >= 2 ? "Scar II (twice back up)" : "Scar I (once back up)"}`) : null,
+    ];
+    const haul = h("div", { class: "rgrid" },
+      h("div", null, h("span", { class: "k" }, "FLOOR"), h("b", null, String(r.floor))),
+      h("div", null, h("span", { class: "k" }, "BANKED"), h("b", { class: "banked" }, money(r.banked))),
+      h("div", null, h("span", { class: "k" }, ok ? "CARRIED OUT" : "LOST CARRYING"), h("b", { class: ok ? "carried" : "lost" }, money(r.carried))));
+    const rest = [
       lostItems.length && !ok ? h("div", { class: "lostitems" }, h("span", { class: "k" }, "LEFT BEHIND"), ...lostItems.map((i) => h("span", { class: "kititem", title: ITEMS[i.itemId]?.name }, itemIcon(i.itemId)))) : null,
-      r.marks && r.marks.length ? h("div", { class: "newmarks" }, h("span", { class: "k" }, "MARKS EARNED"), h("b", null, r.marks.join(", "))) : null,
+      marks.length ? h("div", { class: "newmarks" }, h("span", { class: "k" }, "MARKS EARNED"), h("b", null, marks.join(", "))) : null,
       r.rewards && !died ? xpSection(r.rewards, (id) => { this.xpRaf = id; }) : null,
       died ? null : h("div", { class: "rmoney" }, h("div", { class: "rearn" }, h("span", { class: "k" }, "EARNED"), earned), h("div", { class: "rstash" }, h("span", { class: "k" }, "STASH"), stash)),
+    ];
+    // Death card: what killed you, what you saw, one next goal. Everything else waits under Details.
+    let body: Array<HTMLElement | null>;
+    if (ok) body = [titleEl, subEl, ...flavour, sights, chalkCard, cause, haul, ...rest, details];
+    else {
+      const firstStat = details.querySelector(".rstats");
+      for (const n of [subEl, ...flavour, chalkCard, haul, ...rest]) if (n) details.insertBefore(n, firstStat);
+      details.querySelector("summary")!.textContent = `Details (${fmtTime(sm.durationMs)} · ${sm.lootCount} loot)`;
+      body = [titleEl, cause, sights, h("div", { class: "recap-goal", id: "recap-goal" }, nextGoal(r.floor, meta.runStats().deepest)), details];
+    }
+    this.el.append(h("div", { class: `px runbox split ${ok ? "good" : "bad death"}${died ? " died" : ""}` },
+      h("div", { class: "rbody" }, ...body),
       h("div", { class: "rbtns" },
         died ? h("button", { class: "btn primary big", type: "button", id: "recap-spectate", "data-autofocus": "1", on: { click: () => this.onSpectate() } }, "Spectate squad") : null,
-        !died && canLobby ? h("button", { class: "btn primary big", type: "button", id: "back-lobby", "data-autofocus": "1", on: { click: () => this.onLobby() } }, "DESCEND AGAIN") : null,
+        !died && canLobby ? h("button", { class: "btn primary big", type: "button", id: "back-lobby", "data-autofocus": "1", on: { click: () => this.onLobby(r.kind === "wipe") } }, "DESCEND AGAIN") : null,
         this.canSaveProgress() ? h("button", { class: "btn primary", type: "button", id: "save-progress", on: { click: () => this.onSaveProgress() } }, "Save your progress") : null,
         h("button", { class: "btn", type: "button", id: "leave-hub", on: { click: () => this.onLeave() } }, died ? "Leave run" : "Surface Hub (Shop)"),
-        shareBtn),
-      details));
+        shareBtn)));
     this.el.classList.remove("hidden");
     if (!died) {
       const t0 = performance.now();

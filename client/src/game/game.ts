@@ -64,6 +64,7 @@ import { installAtmosphere, isLastLampActive, type AtmoFrame } from "../fx/atmos
 import { ChalkVisuals } from "../world/chalkVisuals";
 import { ChalkWheel } from "../ui/chalkWheel";
 import { noteChalkPlaced, resetChalkCounts } from "../ui/recap";
+import { DeathBeat, BEAT_S, LAMP_OUT_AT, STING_AT, beatMode, lungeAmount } from "../ui/deathBeat";
 import { THEMES, type ChalkKind } from "@stratum/shared";
 import { Objective } from "../ui/objective";
 import { ProximityVoice } from "../audio/voice";
@@ -158,6 +159,11 @@ export class Game {
   private lastBan = "";
   private lastRoomCode = "";
   private deathCard = false;
+  private beat = new DeathBeat();
+  /** While the beat plays out a wipe, the server's messages wait here so the mine stays on screen. */
+  private heldMsgs: ServerMsg[] | null = null;
+  private beatScene: { x: number; z: number; eye: number; killer: EntityView | null; from: [number, number] } | null = null;
+  private lastByArch = new Map<string, EntityView>();
   private modalReturn: HTMLElement | null = null;
   private specLatch = 0;
   private lockHint = h("div", { class: "lockhint hidden" }, h("b", null, "Click to look around"));
@@ -449,7 +455,11 @@ export class Game {
     this.inv.onClose = () => this.closeInventory();
     this.hud.onOpenInventory = () => this.toggleInventory(true);
     this.cardDraft.onVote = (id) => this.net.send(this.cardDraft.kind === "shaft" ? { t: "shaft_vote", id } : { t: "card_vote", id });
-    this.runEnd.onLobby = () => { this.net.send({ t: "return_hub" }); this.runEnd.hide(); this.clearRun(); this.enterHubView(); this.lobby.setRoom(this.roomView()); this.shell.resetRun(); this.celebrateRewards(); };
+    this.runEnd.onLobby = (again) => {
+      this.net.send({ t: "return_hub" }); this.runEnd.hide(); this.clearRun(); this.enterHubView(); this.lobby.setRoom(this.roomView()); this.shell.resetRun(); this.celebrateRewards();
+      if (again && this.lobbyPlayers.length <= 1 && this.hostId === this.selfId) this.autoStart = true; // solo: one tap to the next descent
+    };
+    document.body.append(this.beat.el);
     this.runEnd.onLeave = () => { this.leaveRoom(); };
     this.runEnd.canSaveProgress = () => !account.loggedIn && this.net.guestKey !== "";
     this.runEnd.onSaveProgress = () => { void this.saveGuestProgress(); };
@@ -600,6 +610,7 @@ export class Game {
   }
 
   private toHubOffline(err: string) {
+    this.endDeathBeat(); this.heldMsgs = null;
     this.selfId = ""; this.roomCode = ""; this.hostId = ""; this.lobbyPlayers = []; this.lobbyMutators = undefined; this.lobbyPhase = "hub"; this.autoStart = false; this.autoResume = false; this.joining = false;
     this.syncVoice();
     this.social.reset(); this.runEnd.hide(); this.pause.show(false); this.dropRoomPause(); this.elevator.update(null); this.leaveWarn.set(null, ""); this.hud.show(false); this.input.exitPointerLock();
@@ -660,7 +671,7 @@ export class Game {
     this.entities.sync([], [], 0); this.entities.resetFloor(); this.feat.clear(); setDenList([]);
     juice.reset(); this.hud.setTarget(null); this.tradeOpen = false; this.trade.hide(); this.themeId = "";
     this.interpP.clear(); this.interpE.clear(); this.downSince.clear(); this.reviveSince = null;
-    this.snap = null; this.floorSeed = -1; this.elevData = null; this.pings = [];
+    this.lastByArch.clear(); this.snap = null; this.floorSeed = -1; this.elevData = null; this.pings = [];
     for (const a of this.avatars.values()) a.dispose();
     this.avatars.clear(); this.lastFootPos.clear(); this.footAcc.clear();
     this.selfAvatar?.dispose(); this.selfAvatar = null;
@@ -683,6 +694,12 @@ export class Game {
 
   // ───────────────────────── messages ─────────────────────────
   private onMsg(m: ServerMsg) {
+    if (this.heldMsgs) { this.heldMsgs.push(m); return; }
+    if (m.t === "run_end" && m.reason === "wipe" && this.mode === "run" && (this.beat.active || !this.deathCard)) {
+      this.heldMsgs = [m];
+      if (!this.beat.active) this.startDeathBeat();
+      return;
+    }
     this.shell.onServerMsg(m);
     switch (m.t) {
       case "joined":
@@ -948,6 +965,7 @@ export class Game {
   }
 
   private onSnapshot(s: Snap) {
+    for (const e of s.entities) this.lastByArch.set(e.archetype, e);
     if (this.mode !== "run" || !this.pred) return;
     this.debugPatch?.(s);
     this.snap = s;
@@ -1181,11 +1199,11 @@ export class Game {
 
   /** True when nothing intentionally holds the mouse: in a run with no panel/modal/overlay/pause open. */
   private wantsLock() {
-    return this.mode === "run" && !this.uiBlock && !this.inv.isOpen && !this.shell.screens.isCovered && !this.elevatorOpen && !this.tradeOpen && !this.trade.noteOpen && !this.shell.wheel.open && !this.deathCard && this.net.status !== "reconnecting";
+    return this.mode === "run" && !this.uiBlock && !this.inv.isOpen && !this.shell.screens.isCovered && !this.elevatorOpen && !this.tradeOpen && !this.trade.noteOpen && !this.shell.wheel.open && !this.deathCard && !this.beat.active && this.net.status !== "reconnecting";
   }
 
   private updateBlocking() {
-    const blocked = this.mode !== "run" || this.pause.visible || this.modal.isOpen || this.runEnd.visible || !!this.shell?.blocking;
+    const blocked = this.mode !== "run" || this.pause.visible || this.modal.isOpen || this.runEnd.visible || this.beat.active || !!this.shell?.blocking;
     this.uiBlock = blocked;
     this.input.setEnabled(!blocked);
     if (this.mode === "run" && !blocked) this.input.setOverlayVisible(true);
@@ -1193,14 +1211,14 @@ export class Game {
 
   private onLockChange() {
     const locked = document.pointerLockElement === this.canvas;
-    if (this.mode !== "run") return;
+    if (this.mode !== "run" || this.beat.active) return;
     if (!locked && !this.pause.visible && !this.modal.isOpen && !this.elevatorOpen && !this.tradeOpen && !this.trade.noteOpen && !this.inv.isOpen && !isMobileDevice && !this.lockWanted) this.showPause();
     if (locked && this.inv.isOpen) this.closeInventory(false); // clicking back into the game closes the inventory
     this.lockWanted = false;
   }
 
   private showPause() {
-    if (this.mode !== "run") return;
+    if (this.mode !== "run" || this.beat.active) return;
     this.closeInventory(false); // a paused world must not accept inventory moves (the server also drops inv_* while frozen)
     this.pause.show(true); this.input.exitPointerLock(); this.updateBlocking();
     // opening the menu asks the server to pause the whole room (only while alive; the server also enforces the co-op limits and answers with `paused` or a notice)
@@ -1454,6 +1472,7 @@ export class Game {
       this.shell.onboardTick({ stamina: self.stamina, lucidity: self.lucidity, nearestEnemy: near });
     }
     this.updateCamera(dt, px, pz, state, crouch, s);
+    if (this.beat.active) this.beatCamera(dt);
 
     // ── lucidity / status driven rendering ──
     const luc = self?.lucidity ?? 100;
@@ -1463,7 +1482,7 @@ export class Game {
     this.renderer.setBlur(blurring ? 1 : 0); document.body.classList.toggle("room-paused", !!this.roomPause); this.audio.setMuffle(blurring || this.roomPause ? 1 : 0); // a paused room low-passes the music and ambience
     this.lampOut = self?.lampOut === 1;
     showBeam(self?.exposure ?? 0, !!self?.pinned, prefs.data.reducedFlicker || prefs.data.scare > 0);
-    this.renderer.lamp.setOn(s.headlamp && state !== "dead" && !this.lampOut);
+    this.renderer.lamp.setOn(this.beat.active || (s.headlamp && state !== "dead" && !this.lampOut));
     this.renderer.lamp.setLow(s.lampLow);
     this.renderer.lamp.eaten = self?.lampDim ?? 0;
     this.renderer.lamp.setCold(luc < 25 ? (25 - luc) / 25 * 0.8 : 0);
@@ -1513,7 +1532,7 @@ export class Game {
 
     // ── world: remote players, entities, items ──
     this.updateRemote(dt, px, pz);
-    const ents = this.sampleEntities();
+    const ents = this.beat.active ? this.beatEntities() : this.sampleEntities();
     this.entities.sync(ents, this.vanillaItems(snap?.items), dt);
     this.feat.sync(snap?.items ?? [], dt, this.camera.position); this.feat.update(self);
     if (this.selfAvatar) {
@@ -1546,12 +1565,7 @@ export class Game {
     }
     this.plock.tick(); // re-acquires the lock the moment no panel wants the mouse, and shows the hint if the browser refused
     if (this.net.status === "reconnecting" && this.reconnectAt && performance.now() - this.reconnectAt > 1200 && !this.shell.reconnect.visible) { this.shell.reconnect.show(); this.input.exitPointerLock(); this.updateBlocking(); }
-    if (state === "dead" && !this.deathCard && !this.runEnd.visible && self) {
-      this.deathCard = true; this.input.exitPointerLock();
-      track("player_death", { floor: this.floor, party: this.lobbyPlayers.length || 1, cause: deathCauseTag(this.tracker.summary("dead").killedBy) });
-      this.runEnd.show({ kind: "died", floor: this.floor, earned: 0, banked: self.banked, carried: self.carried, stash: meta.data.cash, summary: this.tracker.summary("dead") }, false);
-      this.updateBlocking();
-    }
+    if (state === "dead" && !this.deathCard && !this.beat.active && !this.runEnd.visible && self) this.startDeathBeat();
     if (this.voice?.active) this.voice.pollLevel(performance.now(), (level) => { if (state === "alive") this.net.send({ t: "voice_level", level }); });
     if (this.voice?.active && self) this.voice.update({ x: px, z: pz, yaw: this.yaw, lucidity: self.lucidity }, this.interpP.sample().map((p) => ({ id: p.id, x: p.pos[0], z: p.pos[2] })));
     this.shell.frame(dt, { self, state, rtt: this.net.rtt, status: this.net.status, stale: this.roomPause ? 0 : this.tracker.snapAge(), tracker: this.tracker, floor: this.floor, spectatorName: this.spectateName, mode: this.mode });
@@ -1766,6 +1780,69 @@ export class Game {
       this.lastFootPos.set(p.id, [p.pos[0], p.pos[1], p.pos[2]]);
     }
     for (const [id, a] of [...this.avatars]) if (!this.snapIds.has(id)) { a.dispose(); this.avatars.delete(id); this.lastFootPos.delete(id); }
+  }
+
+  // ───────────────────────── death beat ─────────────────────────
+  private startDeathBeat() {
+    const self = this.snap?.self;
+    this.deathCard = true;
+    this.closeInventory(false); this.shell.wheel.close(); this.chalkWheel.close(); this.cardDraft.hide(); this.trade.hide(); this.tradeOpen = false; this.elevator.update(null);
+    const mode = beatMode(prefs.data.scare);
+    this.beat.start(mode, () => this.afterDeathBeat());
+    this.input.exitPointerLock(); this.updateBlocking();
+    this.hud.show(false); this.lockHint.classList.add("hidden");
+    const x = this.lastRender[0], z = this.lastRender[1];
+    const id = mode === "full" ? this.tracker.summary("dead").killedBy?.id : undefined;
+    const seen = id ? (this.sampleEntities().find((e) => e.archetype === id) ?? this.lastByArch.get(id) ?? null) : null;
+    let from: [number, number] = [x, z];
+    if (seen) {
+      // start where it really was if that is close and in the open; otherwise it comes out of the dark ahead
+      const d = Math.hypot(seen.pos[0] - x, seen.pos[2] - z);
+      const [fx, , fz] = this.forward(), flat = Math.hypot(fx, fz) || 1;
+      from = d > 1.2 && d < 5 && this.wallsTo(seen.pos[0], seen.pos[2]) === 0 ? [seen.pos[0], seen.pos[2]] : [x + (fx / flat) * 2.6, z + (fz / flat) * 2.6];
+    }
+    this.beatScene = { x, z, eye: this.camera.position.y, killer: seen, from };
+    if (self) track("player_death", { floor: this.floor, party: this.lobbyPlayers.length || 1, cause: deathCauseTag(this.tracker.summary("dead").killedBy) });
+  }
+  private beatKillerAt(): [number, number] {
+    const b = this.beatScene!, k = lungeAmount(this.beat.t);
+    const dx = b.from[0] - b.x, dz = b.from[1] - b.z, L = Math.hypot(dx, dz) || 1, stop = 1.15;
+    return [b.from[0] + (b.x + (dx / L) * stop - b.from[0]) * k, b.from[1] + (b.z + (dz / L) * stop - b.from[1]) * k];
+  }
+  private beatEntities(): EntityView[] {
+    const b = this.beatScene, list = this.sampleEntities(), e = b?.killer;
+    if (!b || !e) return list;
+    const [x, z] = this.beatKillerAt();
+    return [...list.filter((o) => o.id !== e.id), { ...e, pos: [x, e.pos[1], z], yaw: Math.atan2(x - b.x, z - b.z), anim: "attack", disguise: undefined }];
+  }
+  private beatCamera(dt: number) {
+    const b = this.beatScene; if (!b) return;
+    this.beat.update(dt);
+    if (!this.beat.active) return;
+    this.view3d.group.visible = false;
+    if (this.beat.mode !== "full") return;
+    const fall = Math.min(1, this.beat.t / 0.7);
+    this.camera.position.set(b.x, b.eye + (1.15 - b.eye) * fall, b.z);
+    if (b.killer) {
+      const [kx, kz] = this.beatKillerAt();
+      this.camera.lookAt(kx, b.killer.pos[1] + 1.45, kz);
+    }
+    if (this.beat.cue("sting", STING_AT)) { this.audio.jolt(2); this.shake = 1; }
+    if (this.beat.cue("dark", LAMP_OUT_AT)) { this.renderer.lamp.blackout(BEAT_S.full, 1); this.audio.cut(true); }
+  }
+  private endDeathBeat() {
+    this.beat.abort(); this.audio.cut(false); this.beatScene = null;
+  }
+  /** The beat is over: show the death card (squad fights on) or play the run end that was waiting behind it. */
+  private afterDeathBeat() {
+    this.audio.cut(false); this.beatScene = null;
+    this.view3d.group.visible = this.mode === "run";
+    const held = this.heldMsgs; this.heldMsgs = null;
+    if (held) { for (const m of held) this.onMsg(m); return; }
+    const self = this.snap?.self;
+    if (this.mode !== "run" || !self) return;
+    this.runEnd.show({ kind: "died", floor: this.floor, earned: 0, banked: self.banked, carried: self.carried, stash: meta.data.cash, summary: this.tracker.summary("dead") }, false);
+    this.updateBlocking();
   }
 
   private sampleEntities(): EntityView[] {

@@ -113,6 +113,12 @@ class Journal {
   data: JournalData = load();
   private subs = new Set<() => void>();
   onNotice: ((n: UnlockNotice) => void) | null = null;
+  /** Names of everything unlocked since beginRun(), for the death card (the play screen need not announce them). */
+  runUnlocks: string[] = [];
+  private announce(n: UnlockNotice) {
+    this.runUnlocks.push(n.kind === "log" ? n.title : n.name);
+    this.onNotice?.(n);
+  }
 
   /** true while the journal mirrors a signed-in account (localStorage is then left alone). */
   bound = false;
@@ -177,6 +183,7 @@ class Journal {
 
   /** Snapshot already-known archetypes at run start so brand-new creatures stay unnamed until first hit (B08). */
   beginRun() {
+    this.runUnlocks = [];
     this.knownBeforeRun = new Set(Object.keys(this.data.seen) as EnemyId[]);
     this.revealedThisRun.clear();
   }
@@ -242,7 +249,7 @@ class Journal {
     const next = MINE_LOGS.find((l) => !this.hasLog(l.id));
     if (!next) return null;
     this.data.logs.push(next.id);
-    this.onNotice?.({ kind: "log", id: next.id, title: next.title });
+    this.announce({ kind: "log", id: next.id, title: next.title });
     this.setProgress("c_readers", this.data.logs.length); this.setProgress("c_archivist", this.data.logs.length);
     this.save();
     return next.id;
@@ -263,7 +270,7 @@ class Journal {
     const def = ACH_BY_ID.get(id);
     this.data.ach[id] = { at: Date.now() };
     if (def) this.data.progress[id] = def.goal;
-    if (announce && def) this.onNotice?.({ kind: "achievement", id, name: def.name, desc: def.desc });
+    if (announce && def) this.announce({ kind: "achievement", id, name: def.name, desc: def.desc });
     this.save();
   }
 

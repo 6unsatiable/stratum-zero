@@ -207,7 +207,15 @@ export class AudioEngine {
     this.musicG.gain.setTargetAtTime(this.musicVol, t, 0.05); this.sfxG.gain.setTargetAtTime(this.sfxVol * SFX_TRIM, t, 0.05); this.ambG.gain.setTargetAtTime(this.sfxVol, t, 0.05); this.applyMaster();
   }
   get isMuted() { return this.muted; }
-  private applyMaster() { if (!this.master || !this.ctx) return; this.master.gain.setTargetAtTime(this.muted ? 0 : this.volume * (1 - this.muffleAmt * 0.25), this.ctx.currentTime, 0.06); }
+  private isCut = false;
+  /** Death beat: every sound stops dead. `cut(false)` brings the mix back. */
+  cut(on: boolean) {
+    if (on === this.isCut) return;
+    this.isCut = on;
+    if (!on) { this.applyMaster(); return; }
+    if (this.master && this.ctx) { this.master.gain.cancelScheduledValues(this.ctx.currentTime); this.master.gain.setTargetAtTime(0, this.ctx.currentTime, 0.015); }
+  }
+  private applyMaster() { if (!this.master || !this.ctx || this.isCut) return; this.master.gain.setTargetAtTime(this.muted ? 0 : this.volume * (1 - this.muffleAmt * 0.25), this.ctx.currentTime, 0.06); }
   /** Duck the music under a loud sfx: depth 0..1 (how much to cut), release seconds. */
   duck(depth = 0.5, release = 0.6) {
     if (!this.ctx) return; const g = this.duckG.gain, t = this.ctx.currentTime;
