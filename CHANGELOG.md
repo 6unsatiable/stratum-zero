@@ -234,6 +234,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - Loads lighter and stutters less: monster models download about 6x smaller, and floors and new monsters no longer hitch as they appear.
 
+## [0.13.40] - 2026-12-21
+
+### Fixed
+- Monsters' feet no longer slide, and they can't get stuck on pillars any more.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
