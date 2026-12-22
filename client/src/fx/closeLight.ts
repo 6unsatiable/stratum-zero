@@ -12,6 +12,9 @@ export const LAMP_MIN_M = 3;
 export const LAMP_KNEE = 13;
 /** Fixtures (lanterns, tubes) stop getting brighter inside this, so rock and pipes beside one do not burn out to flat blobs. */
 export const FIXTURE_MIN_M = 1.6;
+const AMBIENT = "vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );";
+/** Averages about 1 over a scene, so the darkness level stays where it was tuned. */
+const FILL_SHADE = "irradiance *= 0.3 + 1.1 * pow( saturate( dot( geometryNormal, geometryViewDir ) ), 1.5 );";
 const POINT = "getDistanceAttenuation( lightDistance, pointLight.distance, pointLight.decay )";
 
 const KNEE_GLSL = `
@@ -25,6 +28,9 @@ const SPOT = "getDistanceAttenuation( lightDistance, spotLight.distance, spotLig
 
 /** Call once, before the first shader compiles. Returns false if three.js changed the chunk (covered by a test). */
 export function clampLampDistance(): boolean {
+  // flat fill light leaves rock outside the beam as grey cut-outs: shade it by how squarely each face meets the eye
+  if (!THREE.ShaderChunk.lights_fragment_begin.includes(FILL_SHADE))
+    THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(AMBIENT, `${AMBIENT}\n\t${FILL_SHADE}`);
   if (THREE.ShaderChunk.lights_pars_begin.includes(POINT))
     THREE.ShaderChunk.lights_pars_begin = THREE.ShaderChunk.lights_pars_begin.replace(POINT, POINT.replace("lightDistance,", `max( lightDistance, ${FIXTURE_MIN_M.toFixed(1)} ),`));
   const chunk = THREE.ShaderChunk.lights_pars_begin;

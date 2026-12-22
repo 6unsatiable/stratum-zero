@@ -338,7 +338,8 @@ export class FeatureVisuals {
         let s = 3; const r = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
         for (let i = 0; i < 70; i++) { g.fillStyle = r() < 0.5 ? "#2c4752" : "#16242b"; g.fillRect(r() * w, r() * h, 6 + r() * 12, 1 + r() * 2); }
       }, true);
-      const mat = new THREE.MeshBasicMaterial({ map: this.waterTex, transparent: true, opacity: 0.62, depthWrite: false, color: this.biome === "seepage" ? 0x9ab8c4 : 0x8aa0a8 });
+      // lit, not self-lit: unlit water showed as flat grey-blue slabs in the dark
+      const mat = new THREE.MeshLambertMaterial({ map: this.waterTex, transparent: true, opacity: 0.62, depthWrite: false, color: this.biome === "seepage" ? 0x9ab8c4 : 0x8aa0a8, emissive: 0x04090b });
       this.disposables.push(mat);
       this.water = new THREE.InstancedMesh(this.plane, mat, cells.length);
       const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));

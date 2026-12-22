@@ -15,6 +15,8 @@ export interface QualityPreset {
   dust: number;
   /** target frame time (ms) for adaptive scaling */
   budgetMs: number;
+  /** floor of the adaptive scale */
+  minScale?: number;
 }
 export const PRESETS: Record<QualityLevel, QualityPreset> = {
   low: { level: "low", resMul: 0.7, maxDpr: 1, shadows: false, msaa: 0, dust: 36, budgetMs: 22 },
@@ -22,12 +24,18 @@ export const PRESETS: Record<QualityLevel, QualityPreset> = {
   high: { level: "high", resMul: 1, maxDpr: 2, shadows: true, msaa: 4, dust: 150, budgetMs: 17 },
 };
 
+/**
+ * A capable phone. Android often caps a page at 30 fps (battery saver, heat), which is not a struggling GPU: only drop below
+ * ~25 fps, and never so far that the picture turns to blocks.
+ */
+export const PHONE: QualityPreset = { ...PRESETS.medium, budgetMs: 34, minScale: 0.6 };
+
 export function detectQuality(): QualityPreset {
   const forced = typeof location !== "undefined" ? new URLSearchParams(location.search).get("q") : null;
   if (forced === "low" || forced === "medium" || forced === "high") return PRESETS[forced];
   const cores = navigator.hardwareConcurrency ?? 4;
   const mem = (navigator as unknown as { deviceMemory?: number }).deviceMemory ?? 4;
-  if (isMobileDevice) return cores <= 4 || mem <= 3 ? PRESETS.low : PRESETS.medium;
+  if (isMobileDevice) return cores <= 4 || mem <= 3 ? PRESETS.low : PHONE;
   return cores <= 2 || mem <= 2 ? PRESETS.medium : PRESETS.high;
 }
 export const quality: QualityPreset = detectQuality();
