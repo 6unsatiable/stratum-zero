@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { capPropLight } from "../fx/closeLight";
 import * as kit from "./propKit";
+import { paintSurface, rockSkin, SURFACE_SIZE } from "./surfaces";
 import { CELL_SIZE, CEILING_HEIGHT, computeFloorProps, isFlooded, isWalkable, mulberry32, type FloorFeatures, type ItemView, type Level, type Room, type RoomVariant } from "@stratum/shared";
 
 /**
@@ -99,20 +100,26 @@ export class FeatureVisuals {
     }, true);
   }
   private rockTex(): THREE.CanvasTexture {
-    return this.tex("rock", 64, 64, (g, w, h) => {
-      g.fillStyle = "#4a463e"; g.fillRect(0, 0, w, h);
-      let s = 7; const r = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
-      for (let i = 0; i < 260; i++) { const v = 50 + r() * 50; g.fillStyle = `rgb(${v},${v - 4},${v - 10})`; g.fillRect(r() * w, r() * h, 2 + r() * 5, 2 + r() * 4); }
-    }, true);
+    let t = this.texCache.get("rock");
+    if (!t) { t = rockSkin()!; this.texCache.set("rock", t); this.disposables.push(t); }
+    return t;
   }
   private crackTex(): THREE.CanvasTexture {
-    return this.tex("crack", 64, 64, (g, w, h) => {
-      g.fillStyle = "#3b372f"; g.fillRect(0, 0, w, h);
+    // the same broken rock as the tunnel walls, split by dark fissures with one pale fracture that says "break me"
+    const S = SURFACE_SIZE;
+    return this.tex("crack", S, S, (g) => {
+      const img = g.createImageData(S, S);
+      img.data.set(paintSurface("rock", 91, 1.15).albedo);
+      g.putImageData(img, 0, 0);
       let s = 91; const r = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
-      for (let i = 0; i < 180; i++) { const v = 40 + r() * 40; g.fillStyle = `rgb(${v},${v - 3},${v - 8})`; g.fillRect(r() * w, r() * h, 2 + r() * 4, 2 + r() * 3); }
-      g.strokeStyle = "#0c0b09"; g.lineWidth = 2;
-      for (let k = 0; k < 3; k++) { g.beginPath(); let x = 8 + r() * 48, y = 0; g.moveTo(x, y); while (y < h) { x += (r() - 0.5) * 14; y += 6 + r() * 8; g.lineTo(x, y); } g.stroke(); }
-      g.strokeStyle = "#c9c2a8"; g.lineWidth = 1; g.beginPath(); g.moveTo(w / 2, 6); g.lineTo(w / 2 + 3, 30); g.lineTo(w / 2 - 2, 58); g.stroke();
+      const fissure = (x: number, col: string, width: number) => {
+        g.strokeStyle = col; g.lineWidth = width; g.beginPath(); g.moveTo(x, 0);
+        for (let y = 0; y < S;) { x += (r() - 0.5) * 44; y += 14 + r() * 26; g.lineTo(x, y); }
+        g.stroke();
+      };
+      for (let k = 0; k < 3; k++) fissure(40 + r() * 176, "#070605", 6);
+      fissure(S / 2, "#0c0b09", 9); s = 517; fissure(S / 2, "#c9c2a8", 2);
+      s = 517; fissure(S / 2 + 1, "#8d866f", 1);
     });
   }
   private oreTex(tier: number): THREE.CanvasTexture {
@@ -374,14 +381,14 @@ export class FeatureVisuals {
         break;
       }
       case "crack": {
-        const m = this.mesh(this.box, this.lambert("crackwall", 0x8a867c, { map: this.crackTex() }), CELL_SIZE - 0.02, CEILING_HEIGHT - 0.02, CELL_SIZE - 0.02);
+        const m = this.mesh(this.box, this.lambert("crackwall", 0xe8e0d4, { map: this.crackTex() }), CELL_SIZE - 0.02, CEILING_HEIGHT - 0.02, CELL_SIZE - 0.02);
         m.position.y = CEILING_HEIGHT / 2; group.add(m);
         const dustMat = this.basic("crackglow", { map: this.soft(), transparent: true, depthWrite: false, opacity: 0.18, color: 0xcfc6a8 });
         const g = this.billboard(dustMat, 2.2); g.position.y = 1.4; vis.billboards.push(g); group.add(g);
         break;
       }
       case "rubble": {
-        const rub = this.lambert("rubblepile", 0x5d574d, { map: this.rockTex() });
+        const rub = this.lambert("rubblepile", 0xc8c0b0, { map: this.rockTex() });
         const heap = new THREE.Group(), wood = this.lambert("timber", 0x6e5532);
         for (let k = 0; k < 30; k++) {
           const sz = 0.5 + rnd() * 0.9, b = this.mesh(kit.rock(k), rub, sz * 0.58, sz * (0.34 + rnd() * 0.3), sz * 0.58);
