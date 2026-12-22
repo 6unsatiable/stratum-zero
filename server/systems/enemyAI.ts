@@ -1830,7 +1830,8 @@ export class TickHeap extends Walker {
       this.biteAcc += dt;
       if (this.biteAcc >= 1) { this.biteAcc -= 1; hurt(room, t, ENEMY_STATS.tick_heap.dmg * this.dmgScale, this.x, this.z); }
     }
-    if (this.stateMs >= TICK_HEAP.giveUpMs) this.letGo(room);
+    // alone there is nobody to knock it off, so it drops sooner
+    if (this.stateMs >= (room.players.size > 1 ? TICK_HEAP.giveUpMs : TICK_HEAP.soloGiveUpMs)) this.letGo(room);
   }
   protected override decorate(e: SnapshotEntity): void {
     if (this.state === "latched") { e.pos = [e.pos[0], 1.05, e.pos[2]]; e.anim = "latched"; }

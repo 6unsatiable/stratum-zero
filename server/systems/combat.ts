@@ -55,7 +55,7 @@ export function handleAction(room: GameRoom, p: Player, msg: ActionMsg): void {
     case "pickaxe": if (!isUse) melee(room, p, "pickaxe", aim, def.damage ?? 28, 0.9, 65, 600, false); return;
     case "sledgehammer": if (!isUse) melee(room, p, "sledgehammer", aim, def.damage ?? 42, 3.0, 85, 1200, false); return;
     case "shovel": if (!isUse) melee(room, p, "shovel", aim, def.damage ?? 20, 2.4, 65, 450, false); return;
-    case "pipe_wrench": if (!isUse) melee(room, p, "pipe_wrench", aim, def.damage ?? 24, 1.4, 65, 320, false); return;
+    case "pipe_wrench": if (!isUse) melee(room, p, "pipe_wrench", aim, def.damage ?? 22, 1.4, 65, 420, false); return;
     case "flare_gun": if (!isUse) shoot(room, p, stack, slot, aim, "flare_gun"); return;
     case "rivet_gun": if (!isUse) shoot(room, p, stack, slot, aim, "rivet_gun"); return;
     case "rivet_gun_plus": if (!isUse) shoot(room, p, stack, slot, aim, "rivet_gun_plus"); return;

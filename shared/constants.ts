@@ -44,7 +44,7 @@ export const ENEMY_STATS = {
   tick_heap: { hp: 50, dmg: 3, speed: 2.2 },
   weight: { hp: 120, dmg: 8, speed: 1.0 },
   shadowcaster: { hp: 85, dmg: 24, speed: 2.0 },
-  surveyor: { hp: 100, dmg: 24, speed: 3.6 },
+  surveyor: { hp: 100, dmg: 18, speed: 3.6 },
   /** speed is the DARK speed; in light it drops to 1.2 (LAMP_EATER.lightSpeed) */
   lamp_eater: { hp: 80, dmg: 18, speed: 3.0 },
   /** player walk speed; multiplayer only */

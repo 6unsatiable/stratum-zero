@@ -8,7 +8,7 @@ import { modStats } from "./mods";
 
 export const NAIL = { count: 4, spread: 0.03, cdMs: 350, rapidMs: 650, jamAfter: 4, jamMs: 2000 };
 export const CROSSBOW = { cdMs: 2000, unawareMult: 1.5 };
-export const DYNAMITE = { fuseMs: 2500, radius: 5, selfRadius: 4, selfDmg: 45, cdMs: 900 };
+export const DYNAMITE = { fuseMs: 1800, radius: 5, selfRadius: 4, selfDmg: 45, cdMs: 900 };
 export const ARC = { ticks: 4, everyMs: 300, cdMs: 1500, arcCos: Math.cos((35 * Math.PI) / 180) };
 
 const msToTicks = (ms: number) => Math.max(1, Math.ceil(ms / TICK_MS));
