@@ -146,11 +146,11 @@ export type ClientMsg =
 
 // ───────────── Server -> Client ─────────────
 /** Proximity voice prototype (player opt-in in Settings; STRATUM_VOICE=0 turns the relay off): WebRTC signalling only. The server relays it between two players in one room and never sees audio. */
-export type VoiceSignal = { kind: "bye" } | { kind: "offer" | "answer"; sdp: string } | { kind: "ice"; candidate: string; sdpMid?: string | null; sdpMLineIndex?: number | null };
+export type VoiceSignal = { kind: "bye" } | /** "the mine may borrow my voice" consent, told to each peer (client/src/audio/voiceEcho.ts) */ { kind: "echo"; on: boolean } | { kind: "offer" | "answer"; sdp: string } | { kind: "ice"; candidate: string; sdpMid?: string | null; sdpMLineIndex?: number | null };
 export type ServerMsg =
   | { t: "joined"; id: string; token: string; roomCode: string; hostId: string }
   | { t: "profile"; cash: number; upgrades: Record<string, number>; character: CharacterConfig | null; hasRunSave: boolean; resumeFloor?: number; resumeMode?: RunMode; username?: string; /** persisted career: stats, achievements, bestiary (accounts only) */ career?: ProfileData; journal?: JournalData;
-      /** progression spine (accounts only; additive) */ rank?: number; xp?: number; xpInto?: number; xpNeed?: number; unlocks?: string[]; quests?: QuestState; streak?: StreakState; loadout?: LoadoutView; mutatorTokens?: number; /** SOUL B1: persisted recent echoes for Hub Memorial Wall (accounts only) */ echoes?: import("./echoes").EchoRecord[] }
+      /** progression spine (accounts only; additive) */ rank?: number; xp?: number; xpInto?: number; xpNeed?: number; unlocks?: string[]; quests?: QuestState; streak?: StreakState; loadout?: LoadoutView; mutatorTokens?: number; /** SOUL B1: persisted recent echoes for Hub Memorial Wall (accounts only) */ echoes?: import("./echoes").EchoRecord[]; /** the monster that got you (also sent to guests) */ grudge?: import("./grudge").Grudge; settled?: string[] }
   | { t: "lobby"; phase: RunPhase; hostId: string; players: LobbyPlayer[]; public?: boolean; /** mutators the host picked for the next run */ mutators?: string[] }
   | { t: "chat"; from: string; name: string; text: string; preset?: number; ts: number } /* player-authored text only, NEVER game state */
   | { t: "floor_init"; floor: number; seed: number /* runSeed: client calls generateLevel(seed, floor) */; biome: string; gridW: number; gridH: number; spawn: Vec3; collapseTotalMs: number; hasElevator: boolean; mode: RunMode; dailyId?: string; /** deepest campaign floor: elevator only extracts */ final: boolean; breaker: boolean; miniBoss?: EnemyId; theme?: string; title?: string; contracts?: ContractView[]; cards?: string[] /* active card ids */; tier?: number;
@@ -183,7 +183,7 @@ export type ServerMsg =
       };
       hudOverride?: { fakeAmmo?: number; fakeTeammateHp?: Record<string, number>; breathingWallIntensity?: number; fakeTeammateState?: Record<string, "down">; fakeTeammateDot?: { name: string; x: number; z: number }; fakeFuses?: number };
       players: Array<{ id: string; pos: Vec3; yaw: number; pitch: number; headlamp: boolean; crouch: boolean; state: "alive" | "down" | "dead"; distortion?: number; /** 1 = you clasped hands with this player in the last 60 s (handprint on their pip; pair-specific) */ hand?: 1; /** currently selected hotbar itemId (real shared inventory only; omitted when empty) */ held?: string }>;
-      entities: Array<{ id: string; archetype: EnemyId; scope: RealityScope; pos: Vec3; yaw: number; anim: string; frame: number; hp?: number; maxHp?: number; boss?: boolean; disguise?: string /* mimic: player id it imitates */; alert?: number /* 0..1 */; staggered?: boolean;
+      entities: Array<{ id: string; archetype: EnemyId; scope: RealityScope; pos: Vec3; yaw: number; anim: string; frame: number; hp?: number; maxHp?: number; boss?: boolean; /** proper name (a returning grudge) */ nm?: string; disguise?: string /* mimic: player id it imitates */; alert?: number /* 0..1 */; staggered?: boolean;
         /** dead-miner view ONLY: this is another player's private hallucination, sent to a dead/downed spectator and marked unreal. Never set for a living viewer. */ unreal?: true;
         /** mutation bitmask (bit = shared/evolution mutation idx, idx <= 30); omitted when 0 */ mu?: number;
         /** 1 elite, 2 apex; omitted when 0 */ el?: 1 | 2;

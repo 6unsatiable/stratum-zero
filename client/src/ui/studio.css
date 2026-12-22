@@ -134,3 +134,7 @@
 body .sz-touch { font-family: var(--mono); }
 /* the generic focus ring sets position:relative, which dropped a focused close X into the layout and shoved the buttons under the pointer */
 #ui .xclose:focus-visible { position: absolute; z-index: 2; }
+
+/* the one that got you */
+.grudge { margin: 0 0 8px; max-width: 34ch; font-style: italic; color: #e2a34c; font-size: 14px; line-height: 1.35; }
+.grudge.settled { color: inherit; opacity: 0.7; }

@@ -163,6 +163,9 @@ class MetaStore {
   career: ProfileData | null = null;
   /** SOUL B1: persisted recent echoes for the Hub Memorial Wall (accounts only). */
   echoes: EchoRecord[] = [];
+  /** the monster that got you, and the ones you have put down */
+  grudge?: import("@stratum/shared").Grudge;
+  settled: string[] = [];
   /** Server-owned progression spine (rank / xp / unlocks / orders / streak). Zeroed for guests. */
   progress: Progress = { ...NO_PROGRESS, unlocks: [] };
   /** Today's server-announced mutators (GET /api/today, best effort; empty offline). */
@@ -196,7 +199,8 @@ class MetaStore {
     return this.buyHandler(id);
   }
   /** Apply the server-owned profile (cash, upgrades, character). Never written to localStorage. */
-  applyProfile(p: { cash: number; upgrades: Record<string, number>; character: CharacterConfig | null; hasRunSave: boolean; resumeFloor?: number; resumeMode?: string; career?: ProfileData; rank?: number; xp?: number; xpInto?: number; xpNeed?: number; unlocks?: string[]; quests?: QuestState; streak?: StreakState; loadout?: LoadoutView; echoes?: EchoRecord[] }) {
+  applyProfile(p: { cash: number; upgrades: Record<string, number>; character: CharacterConfig | null; hasRunSave: boolean; resumeFloor?: number; resumeMode?: string; career?: ProfileData; rank?: number; xp?: number; xpInto?: number; xpNeed?: number; unlocks?: string[]; quests?: QuestState; streak?: StreakState; loadout?: LoadoutView; echoes?: EchoRecord[]; grudge?: import("@stratum/shared").Grudge; settled?: string[] }) {
+    this.grudge = p.grudge; this.settled = p.settled ?? [];
     this.career = p.career ?? null;
     this.echoes = Array.isArray(p.echoes) ? p.echoes : [];
     const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, v) : 0);

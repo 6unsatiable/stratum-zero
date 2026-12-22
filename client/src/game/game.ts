@@ -72,6 +72,7 @@ import { DeathBeat, BEAT_S, LAMP_OUT_AT, STING_AT, beatMode, lungeAmount } from 
 import { THEMES, type ChalkKind } from "@stratum/shared";
 import { Objective } from "../ui/objective";
 import { ProximityVoice } from "../audio/voice";
+import { VoiceEcho } from "../audio/voiceEcho";
 
 import { DEFAULT_CHARACTER, meta, rankTitle, sanitizeCharacter, type Settings } from "./meta";
 
@@ -1644,6 +1645,7 @@ export class Game {
     if (this.net.status === "reconnecting" && this.reconnectAt && performance.now() - this.reconnectAt > 1200 && !this.shell.reconnect.visible) { this.shell.reconnect.show(); this.input.exitPointerLock(); this.updateBlocking(); }
     if (state === "dead" && !this.deathCard && !this.beat.active && !this.runEnd.visible && self) this.startDeathBeat();
     if (this.voice?.active) this.voice.pollLevel(performance.now(), (level) => { if (state === "alive") this.net.send({ t: "voice_level", level }); });
+    this.borrowVoices(state === "alive" && !!self, px, pz);
     if (this.voice?.active && self) this.voice.update({ x: px, z: pz, yaw: this.yaw, lucidity: self.lucidity }, this.interpP.sample().map((p) => ({ id: p.id, x: p.pos[0], z: p.pos[2] })));
     this.shell.frame(dt, { self, state, rtt: this.net.rtt, status: this.net.status, stale: this.roomPause ? 0 : this.tracker.snapAge(), tracker: this.tracker, floor: this.floor, spectatorName: this.spectateName, mode: this.mode });
   }
@@ -1793,11 +1795,24 @@ export class Game {
   private voiceStarting = false;
   private voiceDenied = false;
   /** Match voice to the Settings toggle and the room: start when on and in a room, stop otherwise. A refused mic is not asked again until the toggle is flipped. */
+  private voiceEcho = new VoiceEcho(() => this.audio.ctx);
+  /** "The mine borrows your voice": record consenting voices, and now and then give one back from the wrong place. */
+  private borrowVoices(alive: boolean, x: number, z: number) {
+    if (!this.voice?.active) return;
+    const now = performance.now();
+    this.voiceEcho.sync(this.voice.echoSources());
+    this.voiceEcho.listen(now);
+    if (!alive || this.floor < 2 || this.roomPause) return;
+    const where = (id: string) => { const p = this.interpP.sample().find((q) => q.id === id); return p && { x: p.pos[0], z: p.pos[2] }; };
+    const from = this.voiceEcho.haunt(now, prefs.data.scare, { x, z, yaw: this.yaw }, where);
+    if (from) setTimeout(() => this.hud.notice(from === this.selfId ? "That was your voice." : `That sounded like ${this.lobbyPlayers.find((p) => p.id === from)?.name ?? "one of you"}.`, "info"), 2500);
+  }
   private syncVoice() {
     const v = this.voice; if (!v) return;
+    v.setShareEcho(prefs.data.voiceEcho);
     if (!prefs.data.voiceChat) this.voiceDenied = false;
     const want = prefs.data.voiceChat && !!this.selfId;
-    if (!want) { if (v.active) v.stop(); this.voicePanel?.remove(); this.voicePanel = null; return; }
+    if (!want) { if (v.active) v.stop(); this.voiceEcho.clear(); this.voicePanel?.remove(); this.voicePanel = null; return; }
     if (v.active || this.voiceStarting || this.voiceDenied) return;
     this.voiceStarting = true;
     void v.start(this.selfId, this.lobbyPlayers.map((p) => p.id)).then((ok) => {
@@ -1869,7 +1884,7 @@ export class Game {
       this.bossId = e.id;
       const def = bestiaryDef(e.archetype)?.name ?? e.archetype.replace("_", " ");
       const named = e.archetype === "static_husk" ? "The Bloated Husk" : e.archetype === "grinning_man" ? "The Grin Warden" : def; // as the director announces it
-      return { name: e.el === 2 ? `Apex ${def}` : named, frac: e.hp / e.maxHp };
+      return { name: e.nm ? e.nm : e.el === 2 ? `Apex ${def}` : named, frac: e.hp / e.maxHp };
     }
     return null;
   }
