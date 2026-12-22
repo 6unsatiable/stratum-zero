@@ -40,6 +40,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - A leaner workbench list.
 
+## [0.13.6] - 2026-12-21
+
+### Fixed
+- You could be unable to move after starting another run from the lobby, or after reloading mid-run.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
