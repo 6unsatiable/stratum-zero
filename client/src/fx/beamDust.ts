@@ -4,6 +4,32 @@ import * as THREE from "three";
 export const beamState = { dir: new THREE.Vector3(0, 0, -1), on: true, viewH: 720 };
 
 /**
+ * One material for the life of the page, never disposed. A fresh ShaderMaterial per floor got a new shader id from three.js, so the
+ * renderer (which holds on to every program, Renderer.keepPrograms) linked and kept one more shader on every floor, without limit.
+ * Only one BeamDust is alive at a time, so sharing its uniforms is safe.
+ */
+let shared: THREE.ShaderMaterial | null = null;
+function material(): THREE.ShaderMaterial {
+  return (shared ??= new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uCam: { value: new THREE.Vector3() }, uDir: { value: new THREE.Vector3(0, 0, -1) }, uCol: { value: new THREE.Color() }, uOn: { value: 1 }, uScale: { value: 300 } },
+    vertexShader: /* glsl */ `
+      uniform vec3 uCam; uniform vec3 uDir; uniform float uScale; varying float vA;
+      void main(){
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vec3 d = position - uCam; float dist = length(d);
+        float cone = smoothstep(0.80, 0.97, dot(d / max(dist, 0.001), uDir));
+        vA = cone * smoothstep(12.0, 2.0, dist) * smoothstep(0.3, 1.0, dist);
+        gl_PointSize = clamp(uScale * 0.035 / max(-mv.z, 0.3), 1.5, 5.0);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uCol; uniform float uOn; varying float vA;
+      void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; gl_FragColor = vec4(uCol * (1.0 - r * 0.5), vA * uOn * 0.8); }`,
+  }));
+}
+
+/**
  * Dust motes that only glow inside the headlamp cone (cheap faux god-rays: one Points draw, no extra passes).
  * update() recycles motes in a box around the camera; zero per-frame allocation.
  */
@@ -22,23 +48,8 @@ export class BeamDust {
     for (let i = 0; i < n * 3; i++) this.seed[i] = seed();
     this.geo.setAttribute("position", new THREE.BufferAttribute(this.pos, 3));
     this.tint = new THREE.Color(tint);
-    this.mat = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      uniforms: { uCam: { value: new THREE.Vector3() }, uDir: { value: new THREE.Vector3(0, 0, -1) }, uCol: { value: this.tint }, uOn: { value: 1 }, uScale: { value: 300 } },
-      vertexShader: /* glsl */ `
-        uniform vec3 uCam; uniform vec3 uDir; uniform float uScale; varying float vA;
-        void main(){
-          vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          vec3 d = position - uCam; float dist = length(d);
-          float cone = smoothstep(0.80, 0.97, dot(d / max(dist, 0.001), uDir));
-          vA = cone * smoothstep(12.0, 2.0, dist) * smoothstep(0.3, 1.0, dist);
-          gl_PointSize = clamp(uScale * 0.035 / max(-mv.z, 0.3), 1.5, 5.0);
-          gl_Position = projectionMatrix * mv;
-        }`,
-      fragmentShader: /* glsl */ `
-        uniform vec3 uCol; uniform float uOn; varying float vA;
-        void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; gl_FragColor = vec4(uCol * (1.0 - r * 0.5), vA * uOn * 0.8); }`,
-    });
+    this.mat = material();
+    this.mat.uniforms.uCol!.value = this.tint;
     this.points = new THREE.Points(this.geo, this.mat);
     this.points.frustumCulled = false;
     this.points.renderOrder = 5;
@@ -59,5 +70,5 @@ export class BeamDust {
     u.uOn!.value = lampOn ? 1 : 0;
     u.uScale!.value = viewportH;
   }
-  dispose() { this.geo.dispose(); this.mat.dispose(); this.points.removeFromParent(); }
+  dispose() { this.geo.dispose(); this.points.removeFromParent(); }
 }
