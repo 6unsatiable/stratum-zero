@@ -613,6 +613,7 @@ export class Game {
 
   // ───────────────────────── view switching ─────────────────────────
   private enterHubView(showLobby = true) {
+    this.obEl?.remove(); this.obEl = null; // only updateOpeningBeat() (run frames) expires the whisper banner: a run that ends first would leave it over the lobby
     this.mode = "hub";
     const sc = this.hubScene.scene;
     sc.add(this.camera); sc.add(this.renderer.ambient);
