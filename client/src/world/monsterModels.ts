@@ -21,6 +21,27 @@ const lib = (): Promise<Libs> => (libP ??= Promise.all([import("three/examples/j
 
 const url = (id: ModelId) => `${(import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? "/"}models/monsters/monster_${id}.glb`;
 
+/**
+ * The build writes a gzipped copy next to each model (about a fifth of the size), so the saving does not depend on how the web server
+ * is configured. Falls back to the plain file: dev server, old browser, or a missing copy (which a static host may answer with HTML).
+ */
+async function fetchModel(plain: string): Promise<ArrayBuffer> {
+  if (typeof DecompressionStream !== "undefined") {
+    try {
+      const r = await fetch(`${plain}.gz`);
+      if (r.ok) {
+        const buf = await r.arrayBuffer();
+        const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
+        if (head[0] === 0x1f && head[1] === 0x8b) return await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+        if (String.fromCharCode(...head) === "glTF") return buf; // the server already decoded it
+      }
+    } catch { /* use the plain file */ }
+  }
+  const r = await fetch(plain);
+  if (!r.ok) throw new Error(`model ${r.status}`);
+  return r.arrayBuffer();
+}
+
 interface Tpl { scene: THREE.Object3D; clips: Map<string, THREE.AnimationClip>; geos: Set<THREE.BufferGeometry> }
 
 /** Per-instance uniforms (also the knobs EntityRenderer turns for hit flash, mutations and hallucination looks). */
@@ -144,7 +165,7 @@ export class MonsterModels {
     if (this.tpl.has(id)) return;
     this.tpl.set(id, "loading");
     const g = this.gen;
-    lib().then((l) => { cloned = l.clone; return l.loader.loadAsync(url(id)); }).then((gltf) => {
+    lib().then((l) => { cloned = l.clone; return fetchModel(url(id)).then((buf) => l.loader.parseAsync(buf, "")); }).then((gltf) => {
       if (g !== this.gen) { disposeTree(gltf.scene); return; } // the floor swapped while it loaded
       const clips = new Map<string, THREE.AnimationClip>(); for (const c of gltf.animations) clips.set(c.name, c);
       const boost = STRIDE_BOOST[id], walk = clips.get("walk");
