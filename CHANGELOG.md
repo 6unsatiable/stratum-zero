@@ -127,6 +127,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - The first-run tip no longer lingers over the lobby.
 - Memory leak: monster textures no longer pile up every floor.
 
+## [0.13.20] - 2026-12-21
+
+### Changed
+- Sharper picture: full-resolution rendering, cleaner shadows, and lamp light that no longer washes out close walls.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
