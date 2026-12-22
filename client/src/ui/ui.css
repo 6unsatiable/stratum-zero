@@ -459,7 +459,7 @@ body.hurt-desat #game { filter: saturate(0.55) contrast(1.06); }
 @keyframes chargefill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
 /* ── loot: the pickup by the crosshair, the money still at risk, and what a lost run paid ── */
-.lootpop { position: absolute; left: 50%; top: calc(50% + 44px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; pointer-events: none; white-space: nowrap; opacity: 0; text-shadow: 2px 2px 0 #000; }
+.lootpop { position: absolute; left: 50%; top: calc(50% - 92px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; pointer-events: none; white-space: nowrap; opacity: 0; text-shadow: 2px 2px 0 #000; }
 .lootpop b { font-size: 1.7em; color: #ffd86a; letter-spacing: .04em; } .lootpop b.rich { color: #ffb02a; font-size: 2.2em; } .lootpop span { font-size: .72em; letter-spacing: .1em; text-transform: uppercase; color: #e8e0c8; }
 .lootpop.go { animation: lootpop 1.7s ease-out forwards; }
 @keyframes lootpop { 0% { opacity: 0; transform: translateX(-50%) scale(1.45); } 8% { opacity: 1; } 18% { transform: translateX(-50%) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translateX(-50%) translateY(-10px); } }
