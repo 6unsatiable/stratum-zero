@@ -25,6 +25,7 @@ import { EnemyAudio } from "../audio/enemies";
 import { isMobileDevice } from "../engine/device";
 import { buildFloorMesh, type FloorMesh } from "../world/meshBuilder";
 import { FloorStory } from "../world/floorStoryVisuals";
+import { edgePanelElement } from "../ui/edgePanel";
 import { Avatar, MirrorRig, ViewModel } from "../world/characterMesh";
 import { GuideCrumbs } from "../world/guideCrumbs";
 import { EntityRenderer, type EntityView } from "../world/entityVisuals";
@@ -174,6 +175,20 @@ export class Game {
   private selfAvatar: Avatar | null = null;
   private fm: FloorMesh | null = null;
   private story: FloorStory | null = null;
+  private edged = false;
+  private edgeEl: HTMLElement | null = null;
+  private edgeTimer = 0;
+  /** "You see: edge / steady": shown for a few seconds when it changes, so a miner knows to double-check with the others. */
+  private showEdge(edge: boolean) {
+    this.edged = edge;
+    this.edgeEl?.remove(); clearTimeout(this.edgeTimer);
+    const el = edgePanelElement(edge ? "edge" : "steady");
+    el.id = "edge-readout";
+    el.style.cssText = "position:fixed;left:8px;top:44%;max-width:min(22em,44vw);z-index:6";
+    document.body.appendChild(el);
+    this.edgeEl = el;
+    this.edgeTimer = window.setTimeout(() => el.remove(), edge ? 7000 : 4000);
+  }
   private twoRooms: TwoRoomsVisual | null = null;
   private lastClaspAt = -1e9;
   private chalkVisuals: ChalkVisuals | null = null;
@@ -636,7 +651,7 @@ export class Game {
   private clearRun() {
     showBeam(0, false, false);
     document.body.classList.remove("panel-open"); soul.reset();
-    this.story?.dispose(); this.story = null; this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null; this.twoRooms?.dispose(); this.twoRooms = null;
+    this.story?.dispose(); this.story = null; this.edgeEl?.remove(); this.edged = false; this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null; this.twoRooms?.dispose(); this.twoRooms = null;
     this.chalkVisuals?.dispose(); this.chalkVisuals = null; this.chalkWheel.close(); this.chalkCounts = {}; resetChalkCounts();
     this.entities.sync([], [], 0); this.entities.resetFloor(); this.feat.clear(); setDenList([]);
     juice.reset(); this.hud.setTarget(null); this.tradeOpen = false; this.trade.hide(); this.themeId = "";
@@ -1488,6 +1503,7 @@ export class Game {
     if (this.input.isMobile && self) this.input.setHotbar(self.hotbar.map((sl) => ({ itemId: sl.itemId || undefined, count: sl.count })), selIdx);
     if (s.headlampToggled) this.audio.headlampClick(s.headlamp);
     this.entities.setWatchActive(performance.now() < this.watchUntil);
+    if ((self?.edge === "edge") !== this.edged && this.mode === "run") this.showEdge(self?.edge === "edge");
     this.story?.update(px, pz, this.yaw, state === "alive" && this.speed < 2.5 && !this.tradeOpen && !this.modal.isOpen && !this.pause.visible);
     this.entities.setSight(this.renderer.lamp.sightScale, (() => { try { return localStorage.getItem("sz_highvis_enemies") === "1"; } catch { return false; } })());
 

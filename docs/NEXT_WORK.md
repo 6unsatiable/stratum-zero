@@ -2,14 +2,14 @@
 
 Never idle. Take the first unclaimed item, claim paths (tools/comms/claim.sh), branch `gemini/<topic>`, build + test, then release in batches (owner authorisation in docs/CLAUDE_TO_GEMINI_HANDOFF.md: full SERIAL gate on a quiet machine, version + changelog + README badge, fast-forward push, verify /health, post on PR #1). Read only what you need (docs/AGENT_BRIEF.md token rules). Pillars (docs/OWNER_RULES.md): horror that is super fun, solo AND party, protagonist's perception handled with care (tone bible in docs/SOUL_PLAN.md). Resume automatically after usage limits.
 
-## Status as of 0.12.27 (2026-12-21): read before claiming anything below
-The sections below are the older queue; CHANGELOG.md is the record of what shipped.
-- A1 walk speed: explained and fixed in 0.12.24 (below 10 fps the client moved you slower; software-GL browsers run that slow).
-- B (Wave B/C): shipped in 0.12.x: Two Rooms, Voices that lie, chalk social and private fake chalk, collapse chase with Last Lamp and cave-in damage, living hub, False Exit, memorial echoes.
-- C: guest progress and Save progress buttons shipped. E: daily board, achievement cosmetics, dead-miner view and haunt shipped. K: monster models shipped.
-- Also live: proximity voice (beta, off by default), extraction greed, per-enemy weapon damage, Lamp Eater, Hollow Miner, Scrivener, monster sounds, horror map dressing.
-- Open: depth modules (shared/shaftChoice, weaponMods, shortcuts, darkRun, setPieces, surveyLog) have tests but nothing in the game calls them. Tessellate is held from spawning (TESSELLATE_LIVE in shared/wave2.ts).
-- Open verification: weapon damage feel, two-player squad cards with a real downed mate, Soft/Off scares in a browser, perf on real low-end hardware, audio mix never listened to.
+## Status as of 0.13.6 (2026-12-22): read before claiming anything below
+Plan files (REFINEMENT_PLAN_v3, the arsenal/depth/menus plan, IMPROVEMENT_PLAN, SOUL_PLAN, FUN_SCARE_PLAN) were checked against the code.
+The sections below are the older queue; CHANGELOG.md is the record of what shipped. Nearly all of it has.
+- Just shipped: wall posters/graffiti, biome landmarks, vignettes and dead miners (shared/floorStory.ts), Dread Card story lines, the "you see: edge/steady" readout, the High-visibility enemies setting, web manifest and home-screen hint.
+- Claimed by another thread ("Make the game feel like real horror"): beckoning lookalike teammate, ankle-grabbing hands, solo stalker, rooms that change.
+- Dropped: rotate-to-landscape veil (portrait play is supported and tested).
+- Open, owner's call: should the Foreman and the Occupant be killable?
+- Open verification: weapon damage feel, two-player squad cards with a real downed mate, Soft/Off scares in a browser, perf on real low-end hardware, audio mix never listened to. check:budget fails on total dist size (first load is within budget).
 
 ## A. Close the loose ends first (verification debt)
 1. Walk speed 0.64 m/s in the playthrough (unexplained): reproduce on 0.8.1 vs 0.9.1 and fix the cause. Run test:audio and the 2-player playtest on the current release.
