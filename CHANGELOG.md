@@ -219,6 +219,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Added
 - A richer world sound pass: more sounds from the mine itself.
 
+## [0.13.37] - 2026-12-21
+
+### Changed
+- Monsters no longer slide or snap round, take corners smoothly, rock back when hit, and search for you after losing you.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
