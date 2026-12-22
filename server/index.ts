@@ -14,6 +14,7 @@ import { installGracefulShutdown, installProcessGuards, registerShutdownFlush } 
 import { flushDefaultStore, getStore } from "./accounts/store";
 import { getVersion } from "./ops/version";
 import { isKicked, setPlayerIp, setPublic } from "./social/rooms";
+import { handleStatsRequest, initRunStats, runStats } from "./ops/runStats";
 
 patchConsole();
 installProcessGuards();
@@ -32,9 +33,11 @@ const MAX_CONNECTIONS = 800;
 const MSGS_PER_SEC = 200;
 
 const TEST_MODE = process.env.STRATUM_TEST === "1";
+if (!TEST_MODE) initRunStats();
 
 const http = createServer((req, res) => {
   if (TEST_MODE && handleTestRequest(rooms, req, res)) return;
+  if (handleStatsRequest(req, res)) return;
   if (handleOpsRequest(req, res, rooms)) return;
   if (handleAccountsRequest(req, res)) return;
   res.writeHead(404); res.end();
@@ -101,7 +104,7 @@ wss.on("connection", (ws: WebSocket, req) => {
       if (isKicked(r, ip) && ![...r.players.values()].some((q) => q.token === msg.token)) { ws.send(JSON.stringify({ t: "notice", text: "You were removed from this room" })); ws.close(1008, "removed"); return; }
       const fresh = r.players.size === 0;
       let p: Player | null = null;
-      try { p = r.join(ws, { roomCode: msg.roomCode, name: msg.name, character: msg.character, token: msg.token, sessionToken: msg.sessionToken, newbie: msg.newbie, scare: msg.scare }); }
+      try { p = r.join(ws, { roomCode: msg.roomCode, name: msg.name, character: msg.character, token: msg.token, sessionToken: msg.sessionToken, newbie: msg.newbie, scare: msg.scare, device: msg.device, auto: msg.auto }); }
       catch (err) { // tell the client why (1008 = it will not retry-loop into a generic "connection lost") instead of a bare 1011
         counters.handlerErrors++; logger.error("join failed", { room: msg.roomCode, err });
         try { ws.send(JSON.stringify({ t: "notice", text: "Could not join: server error. Try again in a moment." })); } catch { /* ignore */ }
@@ -126,6 +129,7 @@ wss.on("connection", (ws: WebSocket, req) => {
     clearTimeout(joinTimer);
     if (!room || !player) return;
     // 4001 = the player deliberately left (Leave Room / Abandon): free the slot now instead of holding it for the 30s grace
+    runStats.dropped(player, code);
     if (code === 4001) room.handleLeave(player, ws); else room.handleDisconnect(player, ws);
   });
   ws.on("error", () => { /* socket errors are followed by close */ });

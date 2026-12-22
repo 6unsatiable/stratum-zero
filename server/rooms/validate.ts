@@ -62,6 +62,8 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
         public: o.public === true ? true : undefined,
         newbie: o.newbie === true ? true : undefined,
         scare: o.scare === undefined ? undefined : scarePref(o.scare),
+        device: o.device === "phone" || o.device === "desktop" ? o.device : undefined,
+        auto: o.auto === true ? true : undefined,
       };
     }
     case "chat": {

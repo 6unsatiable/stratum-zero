@@ -73,7 +73,7 @@ export class SetPieceFight {
       e.stagger(RIG.stunMs);
       e.takeDamage(e.maxHp * (e === this.boss ? RIG.bossFrac : RIG.mobFrac), r.x, r.z, 0, room);
     }
-    for (const p of room.players.values()) if (p.state === "alive" && Math.hypot(p.x - r.x, p.z - r.z) <= RIG.radius) room.damagePlayer(p, RIG.minerDmg, r.x, r.z, 0.8);
+    for (const p of room.players.values()) if (p.state === "alive" && Math.hypot(p.x - r.x, p.z - r.z) <= RIG.radius) room.damagePlayer(p, RIG.minerDmg, r.x, r.z, 0.8, "boss_rig");
   }
 
   /** A weapon connected with `e`. Returns true if this hit finished it off with the class's named method. */

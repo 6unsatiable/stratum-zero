@@ -52,6 +52,7 @@ import { resolveRunMutators, roomTuning, startMutators, tickMutators } from "../
 import { endFloorEvolution, evoInfoFor, prepareFloorEvolution, resetEvolution, sampleEvolution } from "../systems/evolution";
 import { runRewardsFor, setLoadout } from "../accounts/progression";
 import { netStats } from "../ops/metrics";
+import { runStats } from "../ops/runStats";
 import { canStart, handleSocial, isSocialMsg, lobbyExtras, lobbyPlayerExtras } from "../social/rooms";
 
 export const MAX_PLAYERS = 4;
@@ -71,7 +72,7 @@ const ITEM_VIEW_RANGE = 40;
 /** Benchmark/escape hatch: STRATUM_FULL_ITEMS=1 sends the whole item list every snapshot (the pre-delta behaviour). */
 const FULL_ITEMS = process.env.STRATUM_FULL_ITEMS === "1";
 
-export interface JoinRequest { roomCode: string; name: string; character: Player["character"]; token?: string; sessionToken?: string; newbie?: boolean; scare?: 0 | 1 | 2 }
+export interface JoinRequest { roomCode: string; name: string; character: Player["character"]; token?: string; sessionToken?: string; newbie?: boolean; scare?: 0 | 1 | 2; device?: "phone" | "desktop"; auto?: boolean }
 
 /**
  * Authoritative game room. Public fields are intentionally accessible: systems (combat, loot, enemyAI and future
@@ -231,6 +232,7 @@ export class GameRoom {
       if (existing) {
         if (existing.ws && existing.ws !== ws) { try { existing.ws.close(4000, "replaced"); } catch { /* ignore */ } }
         existing.ws = ws; existing.connected = true; existing.disconnectedAt = 0; existing.lastMsgAt = Date.now();
+        runStats.reconnected(existing);
         existing.lastQueuedSeq = 0; existing.inputQueue = []; // a reloaded page counts its inputs from 1 again; a kept one counts on, which passes too
         if (req.scare !== undefined) existing.scarePref = req.scare;
         this.send(existing, { t: "joined", id: existing.id, token: existing.token, roomCode: this.code, hostId: this.hostId });
@@ -254,6 +256,7 @@ export class GameRoom {
     const bound = bindJoin(this, p, req.sessionToken);
     if (!bound.ok) { this.reject(ws, bound.reason); return null; }
     this.players.set(p.id, p);
+    runStats.joined(p, req.device, req.auto);
     if (!this.hostId || !this.players.has(this.hostId)) this.hostId = p.id;
     this.send(p, { t: "joined", id: p.id, token: p.token, roomCode: this.code, hostId: this.hostId });
     sendProfile(this, p);
@@ -300,6 +303,8 @@ export class GameRoom {
       if (had) this.broadcastNotice(`${p.name} left. Their pack is on the ground.`);
     }
     checkpointOne(this, p); // after any drop, so the save never holds what is on the floor
+    if (this.phase === "run") runStats.ended(p, left ? "quit" : "gone", this.floor);
+    else runStats.leftLobby(p);
     this.players.delete(p.id);
     releaseSeat(p);
     if (this.hostId === p.id) this.reassignHost();
@@ -454,6 +459,7 @@ export class GameRoom {
     this.split.resetRun();
     try { this.startFloor(); }
     catch (err) { this.phase = "hub"; this.items.clear(); this.enemies.clear(); this.broadcastLobby(); throw err; } // a failed floor build leaves the lobby usable (the ws handler tells the host), not a half-started run that fails every tick
+    runStats.started(this.players.values(), this.mode, this.floor, resume);
     this.broadcastLobby();
   }
 
@@ -821,6 +827,7 @@ export class GameRoom {
       const scored = Math.round(base * scoreMult); // mutator score multiplier (1 without mutators); xp gets the same factor in accounts/progression
       const earned = reason === "extract" ? scored : base; // a wipe only pays what was already banked, the multiplier is leaderboard-only there
       const stats = this.meta.finish(p, reason === "extract", earned, this.floor);
+      runStats.ended(p, p.connected ? reason : "gone", this.floor);
       const careerMarks = settleRun(this, p, earned + salvaged, stats); // salvage is cash only: stats and scores count what was really got out // credits cash, folds the run into the account's career, clears the run save
       sendProfile(this, p); // before run_end, so the summary screen already sees the new stash
       this.send(p, {
@@ -872,7 +879,7 @@ export class GameRoom {
   }
 
   // ───────────── Player health ─────────────
-  damagePlayer(p: Player, dmg: number, fromX: number, fromZ: number, knock = 0) {
+  damagePlayer(p: Player, dmg: number, fromX: number, fromZ: number, knock = 0, cause?: string) {
     if (p.state === "dead" || this.phase !== "run" || this.draft || this.shaftDraft) return;
     if (p.invulnUntilTick !== undefined && this.tick < p.invulnUntilTick) return;
     if (p.channel) cancelChannel(this, p, "Interrupted");
@@ -893,7 +900,11 @@ export class GameRoom {
         [p.x, p.z] = this.pushOut(p.x + (dx / l) * (knock / 4), p.z + (dz / l) * (knock / 4));
       }
     }
-    if (p.hp <= 0) { this.grudge?.noteDowned(p, fromX, fromZ); this.downPlayer(p); }
+    if (p.hp <= 0) {
+      // enemies pass their own position; anything else names itself
+      runStats.felled(p, cause ?? this.enemies?.enemies.find((e) => e.x === fromX && e.z === fromZ)?.archetype ?? "unknown", this.floor);
+      this.grudge?.noteDowned(p, fromX, fromZ); this.downPlayer(p);
+    }
   }
 
   private pushOut(x: number, z: number): [number, number] {

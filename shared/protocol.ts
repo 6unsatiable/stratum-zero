@@ -100,7 +100,7 @@ export type EventKind = "blackout" | "whisper_storm" | "power_flicker" | "mini_b
 
 // ───────────── Client -> Server ─────────────
 export type ClientMsg =
-  | { t: "join"; roomCode: string; name: string; character: CharacterConfig; token?: string; sessionToken?: string /* account session; omitted = guest */; public?: boolean /* only honoured when this join creates the room */; newbie?: boolean /* client hint: first run, enables tutorial beats */; scare?: ScarePref /* initial scare setting, same as a `prefs` message */ }
+  | { t: "join"; roomCode: string; name: string; character: CharacterConfig; token?: string; sessionToken?: string /* account session; omitted = guest */; public?: boolean /* only honoured when this join creates the room */; newbie?: boolean /* client hint: first run, enables tutorial beats */; scare?: ScarePref /* initial scare setting, same as a `prefs` message */; device?: "phone" | "desktop" /* anonymous run stats only */; auto?: boolean /* automated browser: never counted */ }
   | { t: "chat"; preset?: number /* index into shared QUICK_CHAT */; text?: string /* <=120 chars, filtered server-side */ }
   | { t: "ready"; ready: boolean }                   // lobby ready-up
   | { t: "kick"; id: string }                        // host only, lobby only

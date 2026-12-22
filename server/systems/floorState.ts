@@ -415,7 +415,7 @@ export class FloorState {
         for (const p of alive) {
           if (Math.hypot(p.x - x, p.z - z) > CAVE_IN_RADIUS) continue;
           p.stats.hazardHits++;
-          room.damagePlayer(p, CAVE_IN_DAMAGE, x, z, 1.2);
+          room.damagePlayer(p, CAVE_IN_DAMAGE, x, z, 1.2, "cave_in");
           room.lucidity.drain(p, 5);
         }
         for (const e of room.enemies.getHittable()) if (Math.hypot(e.x - x, e.z - z) <= CAVE_IN_RADIUS) e.takeDamage(40, x, z, 0, room);
@@ -444,7 +444,7 @@ export class FloorState {
       if (p.gasAcc >= 1.5) {
         const dmg = Math.floor(p.gasAcc); p.gasAcc -= dmg;
         p.stats.hazardHits++;
-        this.room.damagePlayer(p, dmg, p.x, p.z, 0);
+        this.room.damagePlayer(p, dmg, p.x, p.z, 0, "gas");
         this.room.fx(p, "hurt", [round2(p.x), 1, round2(p.z)], dmg, "gas");
       }
     }

@@ -26,7 +26,7 @@ async function initUmami() {
   try {
     const r = await fetch("/api/telemetry", { cache: "no-store" });
     const cfg = (await r.json()) as { umami?: { host: string; id: string } };
-    if (!cfg.umami) return;
+    if (!cfg.umami || navigator.webdriver) return; // test browsers are not players
     umamiOn = true;
     const s = document.createElement("script");
     s.defer = true; s.src = `${cfg.umami.host}/script.js`;

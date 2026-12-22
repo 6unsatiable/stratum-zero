@@ -1778,7 +1778,7 @@ export class Scrivener extends Walker {
         if (this.writing === r) { this.writing = null; this.atkWind = 0; this.holdAnim("attack", 300); }
         for (const p of room.enemies.alive) {
           if (Math.hypot(p.x - r.x, p.z - r.z) > r.r + 0.1) continue;
-          room.damagePlayer(p, SCRIVENER.dmg * this.dmgScale * (room.director.graceDamageScale?.() ?? 1), r.x, r.z, 0.8);
+          room.damagePlayer(p, SCRIVENER.dmg * this.dmgScale * (room.director.graceDamageScale?.() ?? 1), r.x, r.z, 0.8, "scrivener");
           room.lucidity.drain(p, SCRIVENER.lucidity);
         }
         room.fxAll("ink_ring", [R2(r.x), 0.1, R2(r.z)], r.r, "close");
@@ -2436,7 +2436,7 @@ export class EnemyManager {
       p.bleedAcc -= 1;
       p.hp -= 2;
       room.fx(p, "hurt", [round2(p.x), 1, round2(p.z)], 2, "bleed");
-      if (p.hp <= 0) room.damagePlayer(p, 0, p.x, p.z, 0);
+      if (p.hp <= 0) room.damagePlayer(p, 0, p.x, p.z, 0, "bleed");
     }
   }
 
