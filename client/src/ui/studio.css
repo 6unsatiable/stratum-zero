@@ -79,7 +79,8 @@
 #ui .stash { border: 1px solid var(--edge); box-shadow: 0 0 0 1px #000; background: var(--panel); }
 #ui .plate { border: 1px solid var(--edge); box-shadow: 0 0 0 1px #000, 0 6px 14px -6px #000; }
 #ui .plate.self { border-color: var(--brass); }
-#ui .hub-content .play > .btn.big:first-of-type { font-family: var(--display); font-weight: 900; font-size: 1.7em; letter-spacing: .18em; }
+#ui .hub-content .play :is(.btn.big.primary) { font-family: var(--display); font-weight: 900; font-size: 1.7em; letter-spacing: .18em; }
+#ui .hub-content .joinrow.invited { grid-template-columns: 1fr; margin-bottom: 8px; }
 #ui .roomcode { border: 1px solid var(--brass-lo); background: radial-gradient(ellipse at 50% 0, rgba(217, 182, 80, .18), rgba(0, 0, 0, .3)); }
 #ui .waiting, #ui .kit { border: 1px dashed var(--edge); }
 @media (max-aspect-ratio: 1/1) { #ui .logo .l1, #ui .logo .l2 { font-size: 1.6em; } }
