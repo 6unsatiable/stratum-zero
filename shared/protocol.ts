@@ -94,7 +94,7 @@ export interface ItemView {
 /** Per-viewer item list delta. Ids only ever refer to items already in that viewer's own list. */
 export interface ItemDelta { add?: ItemView[]; upd?: ItemView[]; del?: string[] }
 export type StatusTag = "gas" | "masked" | "flooded" | "lamp" | "warded" | "blackout" | "smoke";
-export type EventKind = "blackout" | "whisper_storm" | "power_flicker" | "mini_boss" | "ambush" | "tremor" | "lull" | "swell"
+export type EventKind = "blackout" | "whisper_storm" | "power_flicker" | "mini_boss" | "ambush" | "tremor" | "lull" | "swell" | "hush"
   /** soul hook: Held Breath guaranteed calm begins (ms = its length), broadcast, carries no private data */
   | "held_breath";
 

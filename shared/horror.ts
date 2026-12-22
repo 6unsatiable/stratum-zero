@@ -75,6 +75,12 @@ export const HELD_BREATH = {
 export const PACING = {
   relaxMsMin: 60_000, relaxMsMax: 90_000,
   peakMs: 25_000,
+  /** no two big scares closer than this */
+  bigGapMs: 30_000,
+  /** scripted hit: the mine goes quiet (lead), a far sound hints (hintAt into the lead), then it lands; relief after */
+  leadMs: 6000, hintAtMs: 2500, reliefMs: 30_000,
+  /** floor 1: one harmless scare lands in this window */
+  firstScareMinMs: 60_000, firstScareMaxMs: 90_000,
   intensityRiseOnThreat: 0.35, /** per second while a hunter is alerted near */
   decayPerSec: 0.04,
   buildToPeak: 0.8,
