@@ -273,6 +273,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - A graphics memory leak: the lamp-beam dust added a new shader on every floor.
 
+## [0.13.47] - 2026-12-21
+
+### Fixed
+- Monsters no longer get stuck on tables, carts or vaults.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
