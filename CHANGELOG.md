@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.13.85] - 2026-12-22
+
+### Fixed
+- **Moving around:** walking and sprinting are back to how they worked before today's netcode change, after reports of being barely able to move.
+
 ## [0.13.76] - 2026-12-22
 
 ### Fixed

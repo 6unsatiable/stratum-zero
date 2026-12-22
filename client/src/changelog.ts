@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.85",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "**Moving around:** walking and sprinting are back to how they worked before today's netcode change, after reports of being barely able to move."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.76",
     "date": "2026-12-22",
     "sections": [

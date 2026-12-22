@@ -66,8 +66,8 @@ export const MSG_GAP_TICKS: Readonly<Record<string, number>> = {
 
 };
 const TICK_S = TICK_MS / 1000;
-/** seconds of movement a player may have in hand: what a connection stall can deliver late without the server cutting it short */
-const MOVE_BANK_S = 1;
+/** seconds of movement a player may have in hand */
+const MOVE_BANK_S = 0.4;
 /** unsent bytes at which snapshots are skipped: about three seconds of play. Queuing more only shows the player an older world. */
 const SNAPSHOT_BACKLOG = 40 * 1024;
 /** Window in which a second PUSH / EXTRACT / lift press confirms a squad-dragging descent, and the double-tap debounce on the same player. */
@@ -1288,7 +1288,7 @@ export class GameRoom {
   }
 
   private processInputs(p: Player) {
-    // the bank covers a stalled connection (up to 1 s of held-back inputs arriving at once); collision still applies to every step
+    // the bank covers a short burst of late inputs; collision still applies to every step
     p.moveBudget = Math.min(MOVE_BANK_S, p.moveBudget + TICK_S * 1.3);
     let processed = false, moved = false;
     const greed = greedFor(carriedValue(p), this.floor);
