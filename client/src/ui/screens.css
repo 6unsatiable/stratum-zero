@@ -209,6 +209,7 @@ body.mobile { --rowB: calc(var(--u) * 2 + 58px + env(safe-area-inset-top, 0px));
 body.mobile #ui .hud .vitals { left: calc(var(--u) * 2); top: calc(var(--u) * 2 + env(safe-area-inset-top, 0px)); bottom: auto; font-size: .88em; transform-origin: top left; }
 body.mobile #ui .hud .eyewrap { width: 2.8em; height: 2.8em; } body.mobile #ui .hud .bars { padding: .3em .4em; gap: .25em; } body.mobile #ui .hud .segs i { width: .4em; } body.mobile #ui .hud .stbar { width: 6em; }
 body.mobile #ui .hud .floorinfo, body.mobile #ui .hud .netstat { display: none; } /* floor number lives in the objective line's F<n> tag */
+body.mobile #ui .hud .objective .ob-t { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.15; }
 body.mobile #ui .hud .objective { left: calc(var(--u) * 2); right: calc(var(--u) * 2 + 26px); top: var(--rowB); max-width: none; font-size: .8em; padding: .22em .5em .22em .4em; }
 body.mobile #ui .hud .collapse { left: calc(var(--u) * 2); right: calc(var(--u) * 2 + 26px); top: calc(var(--rowB) + 26px); width: auto; transform: none; }
 body.mobile #ui .hud .cbar { height: 3px; border-width: 0; box-shadow: none; } body.mobile #ui .hud .ctxt { display: none; font-size: .6em; margin-top: .25em; text-align: left; }

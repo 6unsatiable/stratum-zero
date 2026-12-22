@@ -21,6 +21,8 @@ export interface FeatureHost {
   dist(pos: Vec3 | undefined): number;
   /** reduced-flicker accessibility preference */
   calm(): boolean;
+  /** a one-time lesson, shown once per device */
+  hint(id: string, text: string): void;
 }
 
 // ───────── den lookup (fx den_tell carries only the den position; den_open carries the id) ─────────
@@ -165,7 +167,10 @@ export class FeatureLayer {
   }
 
   // ───────── per frame ─────────
-  sync(items: readonly ItemView[], dt: number, cam: THREE.Vector3) { this.vis?.sync(items, dt, cam, this.scan); }
+  sync(items: readonly ItemView[], dt: number, cam: THREE.Vector3) {
+    this.vis?.sync(items, dt, cam, this.scan);
+    if (items.some((i) => i.scan)) this.host.hint("scanner", "A SCAN diamond is your Ore Scanner: an ore vein behind that rock.");
+  }
 
   update(self: { status?: StatusTag[] } | null) {
     const now = performance.now(), calm = this.host.calm();

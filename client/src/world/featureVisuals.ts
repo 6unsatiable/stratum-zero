@@ -91,11 +91,12 @@ export class FeatureVisuals {
     });
   }
   private pingTex(): THREE.CanvasTexture {
-    return this.tex("ping", 32, 32, (g) => {
-      g.clearRect(0, 0, 32, 32);
-      g.strokeStyle = "#fff"; g.lineWidth = 2;
-      g.beginPath(); g.moveTo(16, 2); g.lineTo(30, 16); g.lineTo(16, 30); g.lineTo(2, 16); g.closePath(); g.stroke();
-      g.fillStyle = "#fff"; g.fillRect(14, 14, 4, 4);
+    return this.tex("ping", 64, 64, (g) => {
+      g.clearRect(0, 0, 64, 64);
+      g.strokeStyle = "#fff"; g.lineWidth = 4;
+      g.beginPath(); g.moveTo(32, 4); g.lineTo(48, 20); g.lineTo(32, 36); g.lineTo(16, 20); g.closePath(); g.stroke();
+      g.fillStyle = "#fff"; g.fillRect(29, 17, 6, 6);
+      g.font = "bold 18px monospace"; g.textAlign = "center"; g.fillText("SCAN", 32, 58);
     });
   }
   /** near-white wear (mottling, scratches, rust weeps) multiplied over flat-coloured props so none reads as a blank slab */
@@ -419,7 +420,7 @@ export class FeatureVisuals {
         const gl = this.billboard(this.basic(`oreglint${tier}`, { map: this.soft(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: ORE_TINT[tier - 1] }), 0.55);
         gl.position.copy(out); vis.billboards.push(gl); group.add(gl);
         // the Scanner upgrade's ping, seen through rock: a thin hard-edged diamond, so it can't be read as a light leaking through
-        const sc = this.billboard(this.basic(`orescan${tier}`, { map: this.pingTex(), transparent: true, depthWrite: false, depthTest: false, color: ORE_TINT[tier - 1], opacity: 0.75 }), 0.34);
+        const sc = this.billboard(this.basic(`orescan${tier}`, { map: this.pingTex(), transparent: true, depthWrite: false, depthTest: false, color: ORE_TINT[tier - 1], opacity: 0.85 }), 0.6);
         sc.renderOrder = 999; sc.visible = false; sc.name = "scan"; vis.billboards.push(sc); group.add(sc);
         vis.update = (t) => { (gl.material as THREE.MeshBasicMaterial).opacity = 0.2 + 0.2 * Math.sin(t * 2.2 + vis.seed); };
         break;
