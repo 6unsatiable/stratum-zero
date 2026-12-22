@@ -28,6 +28,7 @@ import { buildFloorMesh, type FloorMesh } from "../world/meshBuilder";
 import { FloorStory } from "../world/floorStoryVisuals";
 import { edgePanelElement } from "../ui/edgePanel";
 import { Avatar, MirrorRig, ViewModel } from "../world/characterMesh";
+import { nameRange } from "../world/friendLook";
 import { GuideCrumbs } from "../world/guideCrumbs";
 import { EntityRenderer, type EntityView } from "../world/entityVisuals";
 import { openingBeatElement } from "../ui/openingBeat";
@@ -119,6 +120,9 @@ const COOLDOWN: Record<string, number> = { pickaxe: 600, shovel: 450, flare_gun:
 const LATE_HITS: Record<string, [number, number]> = { dynamite: [2300, 3300], arc_prod: [0, 1600] };
 const PING_LABEL: Record<PingKind, string> = { here: "", danger: ": danger", loot: ": loot", door: ": door" };
 interface Ping { id: string; label: string; pos: Vec3; until: number; kind: "ping" | "reality"; tone?: string }
+
+/** the High-visibility setting (settings menu) */
+const highVisOn = () => { try { return localStorage.getItem("sz_highvis_enemies") === "1"; } catch { return false; } };
 
 export class Game {
   // engine
@@ -1509,7 +1513,7 @@ export class Game {
     this.entities.setWatchActive(performance.now() < this.watchUntil);
     if ((self?.edge === "edge") !== this.edged && this.mode === "run") this.showEdge(self?.edge === "edge");
     this.story?.update(px, pz, this.yaw, state === "alive" && this.speed < 2.5 && !this.tradeOpen && !this.modal.isOpen && !this.pause.visible);
-    this.entities.setSight(this.renderer.lamp.sightScale, (() => { try { return localStorage.getItem("sz_highvis_enemies") === "1"; } catch { return false; } })());
+    this.entities.setSight(this.renderer.lamp.sightScale, highVisOn());
 
     // ── world: remote players, entities, items ──
     this.updateRemote(dt, px, pz);
@@ -1752,6 +1756,7 @@ export class Game {
       }
       a.setHeld(p.held ?? null);
       a.update(dt, { pos: [p.pos[0], 0, p.pos[2]], yaw: p.yaw, pitch: p.pitch ?? 0, headlamp: p.headlamp, crouch: p.crouch, state: p.state, distortion: p.distortion, hold: !!p.held });
+      a.setFriendLook(Math.hypot(p.pos[0] - this.camera.position.x, p.pos[2] - this.camera.position.z), { highVis: highVisOn() });
       // teammate footsteps (positional)
       const last = this.lastFootPos.get(p.id);
       if (last && p.state === "alive") {
@@ -1810,7 +1815,7 @@ export class Game {
     for (const p of this.interpP.sample()) {
       if (!this.snapIds.has(p.id) || p.state === "dead") continue;
       const dx = p.pos[0] - this.pred!.x, dz = p.pos[2] - this.pred!.z, dist = Math.hypot(dx, dz);
-      if (dist > 20 || dist < 0.8) continue;
+      if (dist > nameRange({ down: p.state === "down", highVis: highVisOn() }) || dist < 0.8) continue;
       if (!hasLineOfSight(level, this.pred!.x, this.pred!.z, p.pos[0], p.pos[2])) continue;
       const [x, y, on] = this.project([p.pos[0], (p.crouch ? 1.45 : 2.0) + (p.state === "down" ? -1 : 0), p.pos[2]]);
       if (!on) continue;

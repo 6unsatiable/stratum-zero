@@ -124,7 +124,7 @@ export function settingsPanel(onChange: () => void, opts: { startTab?: TabId } =
     choice<ColorMode>("s-color", "Colour-blind HUD", "Re-colours health, Lucidity and alerts", [["off", "Off"], ["deuteranopia", "Deuter."], ["protanopia", "Protan."], ["tritanopia", "Tritan."], ["mono", "Mono"]], () => p.colorMode, (v) => (p.colorMode = v), commitPrefs),
     toggle("s-contrast", "High contrast text", "Solid backing behind small text", () => p.highContrast, (v) => (p.highContrast = v), commitPrefs),
     slider("s-text", "Text size", "", 0.85, 1.5, 0.05, () => p.textScale, (v) => (p.textScale = v), (v) => Math.round(v * 100) + "%", commitPrefs),
-    toggle("s-highvis", "High-visibility enemies", "Keeps monsters clear at a distance instead of fading into the dark", () => { try { return localStorage.getItem("sz_highvis_enemies") === "1"; } catch { return false; } }, (v) => { try { localStorage.setItem("sz_highvis_enemies", v ? "1" : "0"); } catch { /* private mode */ } }, () => {}),
+    toggle("s-highvis", "High-visibility enemies", "Keeps monsters and teammates clear at a distance instead of fading into the dark", () => { try { return localStorage.getItem("sz_highvis_enemies") === "1"; } catch { return false; } }, (v) => { try { localStorage.setItem("sz_highvis_enemies", v ? "1" : "0"); } catch { /* private mode */ } }, () => {}),
     head("Guidance"),
     toggle("s-hints", "Contextual hints", "One-time tips the first time something happens", () => p.hints, (v) => (p.hints = v), commitPrefs),
     h("button", { class: "btn small", id: "reset-hints", type: "button", on: { click: () => { prefs.resetOnboarding(); onChange(); render(); } } }, "Replay training and hints"),
