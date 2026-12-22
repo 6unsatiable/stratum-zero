@@ -75,6 +75,6 @@ Add a GLB monster loader with sprite fallback: GLTFLoader from client/public/mod
 - Elevator stops unlock by reaching floors 3/6/9/12 (career best floor), signed-in accounts only. There is no stop key.
 - The deep shaft changes enemy counts, loot value and adds a cache. It does not make the floor longer.
 - Survey-log pages are stored per device, not on the account.
-- Set pieces: each arena has one boss with a named finisher per weapon class. The finishers have no arena props or animations yet.
+- Set pieces: each arena has one boss with a named finisher per weapon class. Each arena also has two winch traps (shared/arenaRigs.ts); the finishers themselves still have no animations.
 - Weapon mods: one tier only; Steady Grip is not sold (no weapon has spread), Lucky Edge only for the revolver.
 
