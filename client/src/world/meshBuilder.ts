@@ -7,7 +7,7 @@ import {
 import { applyPS1 } from "../engine/renderer";
 import { TextureSet, type TexKind } from "./textures";
 import { SurfaceSet, type SurfaceKind } from "./surfaces";
-import { flatShade, noise3, wallDistance, wallEnd, wallRelief, wallShade, weldedNormals, type ShellGrid } from "./shellGeometry";
+import { flatShade, ceilingLift, noise3, wallDistance, wallEnd, wallRelief, wallShade, weldedNormals, type ShellGrid } from "./shellGeometry";
 import { BeamDust, beamState } from "../fx/beamDust";
 import { quality } from "../fx/quality";
 import { dressFloor, type DressKey } from "./horrorDressing";
@@ -357,10 +357,9 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
       g.grid([x0, 0.01, z0], [0, 0, C], [C, 0, 0], 2, 2, 3.0, 0, [cx, cy]);
     }
     // ceiling
-    const rough = biome === "sub_basalt" ? 0.02 : biome === "timber_shafts" ? 0.14 : 0.34;
     B("ceil", xm, zm, {}).shell([x0, H, z0], [C, 0, 0], [0, 0, C], 5, 5, "ceil", planUv(H),
       (x, y, z) => flatShade(shellGrid, x, y, z),
-      (x, _y, z) => [0, noise3(x * 0.9, 0, z * 0.9) * rough * Math.min(1, wallDistance(shellGrid, x, z) / 0.9), 0]);
+      (x, _y, z) => [0, ceilingLift(shellGrid, biome, x, z), 0]);
     // walls
     for (let s = 0; s < 4; s++) {
       const nx = cx + wallSides[s]!.dx, ny = cy + wallSides[s]!.dy;
@@ -592,7 +591,8 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
         for (let k = 0; k < 3; k++) addBoxAt("rust", [fc.p[0] + fc.n[0] * 0.16 + fc.u[0] * (k - 1) * 0.2, 1.28, fc.p[2] + fc.n[2] * 0.16 + fc.u[2] * (k - 1) * 0.2], [0.06, 0.22, 0.12], [k === 1 ? -0.35 : 0.35, yaw, 0], { shadow: false });
       } else if (r() < 0.2) { // horizontal conduit
         const along = f.side < 2;
-        addCyl("dark", [fc.p[0] + fc.n[0] * 0.08, 2.7, fc.p[2] + fc.n[2] * 0.08], 0.06, C, [along ? 0 : Math.PI / 2, 0, along ? Math.PI / 2 : 0], 6, { shadow: false });
+        addCyl("dark", [fc.p[0] - fc.n[0] * 0.04, 2.7, fc.p[2] - fc.n[2] * 0.04], 0.06, C, [along ? 0 : Math.PI / 2, 0, along ? Math.PI / 2 : 0], 6, { shadow: false });
+        for (const d of [-1.3, 1.3]) addBoxAt("rust", [fc.p[0] - fc.n[0] * 0.08 + fc.u[0] * d, 2.7, fc.p[2] - fc.n[2] * 0.08 + fc.u[2] * d], [0.09, 0.19, 0.14], [0, faceYaw(fc.n), 0], { shadow: false }); // wall clamps
       }
     }
   }
@@ -606,7 +606,7 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
       if (!walk(cx, cy)) continue;
       const r = cellRng(cx, cy, 7);
       const x = cx * C + C / 2, z = cy * C + C / 2;
-      if (r() < 0.12) for (let k = 0; k < 4; k++) beam("timber", [x + rnd(-1.3, 1.3), 0.05 + k * 0.04, z + rnd(-1.3, 1.3)], [rnd(1, 1.8), 0.05, 0.2], [0, rnd(0, 6), 0], 0.012);
+      if (r() < 0.12) for (let k = 0; k < 4; k++) beam("timber", [x + rnd(-1.3, 1.3), 0.026 + k * 0.009, z + rnd(-1.3, 1.3)], [rnd(1, 1.8), 0.05, 0.2], [0, rnd(0, 6), 0], 0.012);
     }
   }
 
@@ -716,7 +716,7 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
     put("rust", kit.torus(0.24, 0.045, 12), [x + 0.5, H - 0.3, z], [0, Math.PI / 2, 0]);
     put("dark", kit.cyl(0.05, 0.05, 0.3, 6), [x + 0.5, H - 0.3, z], [0, 0, Math.PI / 2]);
     for (const k of [-0.24, 0.24]) put("dark", kit.cyl(0.012, 0.012, 0.32, 4), [x + 0.5, H - 0.14, z + k]);
-    addCyl("dark", [x, H - 0.5, z], 0.015, 0.8);
+    addCyl("dark", [x, H - 0.45, z], 0.015, 0.9);
     B("lampWarm", x, z, { name: "lampWarm" }).add(BOX, [x, H - 0.95, z], [0.22, 0.2, 0.22], [0, 0, 0], 1);
     put("dark", kit.lathe("shade", [[0.03, 0.14], [0.08, 0.12], [0.24, 0], [0.22, -0.01], [0.06, 0.09]], 10), [x, H - 0.87, z]); // lamp shade: the bulb reads as a lamp, not a floating tan card
     for (const [a, b] of [[-0.12, -0.12], [0.12, -0.12], [-0.12, 0.12], [0.12, 0.12]] as const) beam("dark", [x + a, H - 0.97, z + b], [0.018, 0.22, 0.018], [0, 0, 0], 0.003); // bulb guard
@@ -777,12 +777,12 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
       B("screen", x, z, { name: "screen", mat: mats.get("screen") }).add(BOX, [x + 2.87, 1.25, z + 1.2], [0.04, 0.4, 0.4], [0, 0, 0], 1);
       B("lampRed", x, z, { name: "lampRed", mat: mats.get("lampRed") }).add(BOX, [x + 2.87, 0.8, z + 1.0], [0.05, 0.1, 0.1], [0, 0, 0], 1);
       B("lampWarm", x, z, { name: "lampWarm" }).add(BOX, [x, H - 0.3, z], [0.28, 0.12, 0.28], [0, 0, 0], 1);
-      addCyl("dark", [x, H - 0.1, z], 0.02, 0.4);
+      addCyl("dark", [x, H - 0.15, z], 0.02, 0.3);
       lamp([x, H - 0.6, z], 0xffb15a, 34, 18, (t) => 0.92 + 0.08 * Math.sin(t * 5.3));
       lamp([x + 2.8, 1.8, z + 1.2], 0x3dff9a, 5, 6, (t) => 0.85 + 0.15 * Math.sin(t * 3));
     } else {
       B("lampRed", x, z, { name: "lampRed", mat: mats.get("lampRed") }).add(BOX, [x, H - 0.4, z], [0.22, 0.14, 0.22], [0, 0, 0], 1);
-      addCyl("dark", [x, H - 0.1, z], 0.02, 0.5);
+      addCyl("dark", [x, H - 0.2, z], 0.02, 0.4);
       lamp([x, H - 0.8, z], 0xff5a3a, 22, 14, (t) => 0.8 + 0.2 * Math.sin(t * 2.4) * Math.sin(t * 2.4));
     }
     // chains hanging
@@ -903,10 +903,13 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
   const mirrorY = 0.01;
   const waterMirror = mirrors.some((m) => m.kind === "water") && quality.level !== "low"; // low tier: skip reflected duplicate geometry (halves draw calls)
   let triangles = 0;
-  for (const e of builders.values()) {
+  for (const [name, e] of builders) {
     if (e.b.empty) continue;
+    // whatever hangs from the ceiling plane (cords, cables, roots, stalactites) is carried up into the raised rock, never left short of it
+    if (!e.b.keys.length) for (let k = 0; k < e.b.p.length; k += 3) if (e.b.p[k + 1]! > H - 0.03) e.b.p[k + 1] = Math.max(e.b.p[k + 1]!, H + ceilingLift(shellGrid, biome, e.b.p[k]!, e.b.p[k + 2]!) + 0.03);
     const geo = e.b.build();
     const mesh = new THREE.Mesh(geo, e.mat);
+    mesh.name = e.b.keys.length ? `shell:${name}` : name;
     mesh.castShadow = e.shadow; mesh.receiveShadow = true;
     mesh.renderOrder = e.order;
     mesh.matrixAutoUpdate = false;
