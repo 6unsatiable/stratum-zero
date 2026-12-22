@@ -47,8 +47,10 @@ export class ChalkWheel {
   private openState = false;
   private selected: ChalkKind = "safe";
   private onPick: (kind: ChalkKind) => void;
+  private onClose: () => void;
 
-  constructor(onPick: (kind: ChalkKind) => void) {
+  constructor(onPick: (kind: ChalkKind) => void, onClose: () => void = () => {}) {
+    this.onClose = onClose;
     ensureCss();
     this.onPick = onPick;
     const buttons = CHALK_OPTIONS.map((opt) => {
@@ -90,8 +92,10 @@ export class ChalkWheel {
   }
 
   close() {
+    if (!this.openState) return;
     this.openState = false;
     this.el.classList.remove("open");
+    this.onClose();
   }
 
   toggle() {

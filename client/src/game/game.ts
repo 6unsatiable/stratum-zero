@@ -340,7 +340,7 @@ export class Game {
     this.lobby.mount(root);
     this.hud.mount(root);
     installFeedback(); installAtmosphere();
-    this.chalkWheel = new ChalkWheel((kind) => this.placeChalk(kind));
+    this.chalkWheel = new ChalkWheel((kind) => this.placeChalk(kind), () => this.relockAfterWheel());
     document.body.append(this.chalkWheel.el);
     this.objective.mount(this.hud.el);
     this.objective.onComplete = () => { this.audio.playFx("banked"); this.hud.flash("#ffe08a", 320); this.shake = Math.max(this.shake, 0.15); };
@@ -1185,7 +1185,7 @@ export class Game {
 
   /** True when nothing intentionally holds the mouse: in a run with no panel/modal/overlay/pause open. */
   private wantsLock() {
-    return this.mode === "run" && !this.uiBlock && !this.inv.isOpen && !this.shell.screens.isCovered && !this.elevatorOpen && !this.tradeOpen && !this.trade.noteOpen && !this.shell.wheel.open && !this.deathCard && this.net.status !== "reconnecting";
+    return this.mode === "run" && !this.uiBlock && !this.inv.isOpen && !this.shell.screens.isCovered && !this.elevatorOpen && !this.tradeOpen && !this.trade.noteOpen && !this.shell.wheel.open && !this.chalkWheel.isOpen && !this.deathCard && this.net.status !== "reconnecting";
   }
 
   private updateBlocking() {
@@ -1203,9 +1203,14 @@ export class Game {
     this.lockWanted = false;
   }
 
+  /** The chalk wheel borrowed the mouse; take it back (the pick / K press is the gesture the browser wants). */
+  private relockAfterWheel() {
+    if (isMobileDevice || this.mode !== "run" || this.uiBlock || this.inv.isOpen || this.tradeOpen) return;
+    this.lockWanted = true; try { this.plock.acquire(); } catch { /* needs a gesture */ }
+  }
   private showPause() {
     if (this.mode !== "run") return;
-    this.closeInventory(false); // a paused world must not accept inventory moves (the server also drops inv_* while frozen)
+    this.chalkWheel.close(); this.closeInventory(false); // a paused world must not accept inventory moves (the server also drops inv_* while frozen)
     this.pause.show(true); this.input.exitPointerLock(); this.updateBlocking();
     // opening the menu asks the server to pause the whole room (only while alive; the server also enforces the co-op limits and answers with `paused` or a notice)
     if (!this.roomPause && this.snap?.self.state === "alive") { this.pauseReq = true; this.net.pause(true); }
@@ -1273,7 +1278,7 @@ export class Game {
       if (e.code === "Escape" && !e.repeat && this.chalkWheel.isOpen) { this.chalkWheel.close(); return; }
       if (e.code === "KeyK" && !e.repeat && !this.uiBlock && !this.inv.isOpen && !this.tradeOpen && !this.elevatorOpen) {
         this.chalkWheel.toggle();
-        if (this.chalkWheel.isOpen && !isMobileDevice) this.input.exitPointerLock();
+        if (this.chalkWheel.isOpen && !isMobileDevice && document.pointerLockElement) { this.lockWanted = true; this.input.exitPointerLock(); } // freeing the mouse for the wheel must not read as "player left": no pause menu
         return;
       }
       if (e.code === "Escape" && !e.repeat && !this.uiBlock && !this.inv.isOpen && !this.tradeOpen && !this.trade.noteOpen && !this.elevatorOpen && !this.shell.wheel.open && document.pointerLockElement === this.canvas) { this.showPause(); return; }
