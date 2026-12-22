@@ -1,7 +1,7 @@
 import { addSurveyPage } from "../ui/journalUi";
 import { privateVoiceReaction } from "../ui/twoRoomsNote";
 import { pickAimed, assistYaw, ASSIST_CONE, ASSIST_RANGE } from "./aim";
-import { encodePingHint, type PingKind } from "@stratum/shared";
+import { setSiteCollider, encodePingHint, type PingKind } from "@stratum/shared";
 import { showBeam } from "../ui/beamOverlay";
 import { TwoRoomsVisual } from "../world/twoRoomsVisual";
 import { track, setErrorContext, deathCauseTag } from "../ops/telemetry";
@@ -1895,6 +1895,7 @@ export class Game {
 
   private eventSite: EventRoomVisual | null = null;
   private syncEventSite(site?: EventSite) {
+    if (this.level) setSiteCollider(this.level, site); // solid for prediction exactly as on the server
     const cur = this.eventSite;
     if (cur && site && cur.site.kind === site.kind && cur.site.x === site.x && cur.site.z === site.z) { cur.apply(site.done); return; }
     cur?.dispose(); this.eventSite = null;
