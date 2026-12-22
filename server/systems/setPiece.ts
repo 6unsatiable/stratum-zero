@@ -22,15 +22,17 @@ export class SetPieceFight {
     this.piece = setPieceForFloor(room.floor);
     this.boss = null; this.used.clear();
     const piece = this.piece;
-    if (!piece || !cells.length) return;
+    if (!piece || (!cells.length && !room.level.rooms.some((r) => r.kind === "arena"))) return;
     const { spawn } = room.level;
-    const [cx, cy] = [...cells].sort((a, b) => Math.hypot(b[0] - spawn.x, b[1] - spawn.y) - Math.hypot(a[0] - spawn.x, a[1] - spawn.y))[0]!;
+    const arena = room.level.rooms.find((r) => r.kind === "arena");
+    // the arena's centre; the farthest room is the fallback for a level without one
+    const [cx, cy] = arena ? [arena.x + (arena.w >> 1), arena.y + (arena.h >> 1)]
+      : [...cells].sort((a, b) => Math.hypot(b[0] - spawn.x, b[1] - spawn.y) - Math.hypot(a[0] - spawn.x, a[1] - spawn.y))[0]!;
     const e = room.enemies.make(BODY[piece.id as keyof typeof BODY], room.tuning.hpMult * 3, room.tuning.dmgMult * 1.3);
     e.boss = true; e.radius *= 1.35;
     e.x = (cx + 0.5) * CELL_SIZE; e.z = (cy + 0.5) * CELL_SIZE;
     room.enemies.enemies.push(e);
     this.boss = e;
-    room.broadcastNotice(`${piece.name}. ${piece.tagline}`);
   }
 
   /** A weapon connected with `e`. Returns true if this hit finished it off with the class's named method. */
