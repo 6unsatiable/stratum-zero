@@ -64,6 +64,18 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.6",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Four private scares** (server/systems/scares.ts, shared/scares.ts, client/src/fx/hands.ts), from floor 2, each seen only by its target: a copy of a teammate who waits and then leads you off (no name tag; Reality Check or standing by the real one ends it); hands that grab your ankles (1.2 s of scratching first; step away to escape); footsteps that follow a solo miner and take one step after you stop; and a passage behind you that looks caved in but can be walked through. Scares Off removes all four; Soft halves how often they come and never slows you."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.5",
     "date": "2026-12-21",
     "sections": [

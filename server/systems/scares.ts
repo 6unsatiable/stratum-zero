@@ -38,7 +38,7 @@ export class Scares {
     const room = this.room;
     if (room.floor < 2) return; // floor 1 teaches the game
     for (const p of room.players.values()) {
-      if (p.state !== "alive" || p.inWard || p.newbie || p.scarePref === 2 || room.lucidity.isPinned(p)) { this.st.delete(p.id); continue; }
+      if (p.state !== "alive" || p.inWard || p.newbie || p.scarePref === 2 || room.lucidity?.isPinned?.(p)) { this.st.delete(p.id); continue; }
       const s = this.state(p);
       this.beckon(p, s); this.hands(p, s); this.stalk(p, s); this.changeRoom(p, s);
     }
