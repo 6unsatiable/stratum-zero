@@ -2376,6 +2376,7 @@ export class Game {
     for (let i = 0; i < n; i++) {
       const f = floors ? floors[i % floors.length]! : this.floor;
       this.story?.dispose(); this.story = null; this.dropRigs(); this.fm?.dispose(); this.fm = null;
+      this.eventSite?.dispose(); this.eventSite = null; // belongs to the floor being left, so it is no part of a clean rebuild
       const lv = generateLevel(seed, f);
       const biome = biomeForFloor(f);
       this.renderer.applyBiome(this.scene, biome);
