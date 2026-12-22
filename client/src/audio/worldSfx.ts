@@ -22,8 +22,8 @@ export function worldSound(a: AudioEngine, id: WorldSoundId, pos?: XYZ) {
       a.burst(t + 0.4, 1.4, o, { f0: 240 * k, f1: 130, q: 1.6, gain: 0.55, attack: 0.25, brown: true });
       a.tone(74 * k, "sawtooth", t + 0.4, 1.3, 0.09, o, 52, 0.2); thunk(o, t + 1.75, 70, 0.7, 0.35); rubble(o, t + 1.8, 6, 0.5, 0.12);
       break; }
-    case "rock_warn": { // the roof complains before it goes
-      const o = out(0.4, 0.7);
+    case "rock_warn": { // the roof complains before it goes: a safety cue, so it must clear the score
+      const o = out(1, 0.7);
       a.burst(t, 1.8, o, { type: "lowpass", f0: 130, f1: 220, gain: 0.7, attack: 0.9, brown: true });
       for (let i = 0; i < 4; i++) a.burst(t + i * 0.42 + rr(0, 0.12), 0.05, o, { f0: rr(900, 1900), q: 9, gain: 0.4 - i * 0.02, attack: 0.001 }); // cracks
       rubble(o, t + 0.3, 14, 1.5, 0.14);
