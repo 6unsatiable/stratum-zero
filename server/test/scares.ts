@@ -45,4 +45,12 @@ a.x = (at[0] + 0.5) * 4; a.z = (at[1] + 0.5) * 4; a.yaw = -Math.PI / 2;
 assert.ok(scares.forceRoom(a));
 assert.equal(scares.ghostFor(a).length, 1); assert.equal(scares.ghostFor(b).length, 0, "never the teammate's");
 scares.onCheck(a); assert.equal(scares.ghostFor(a).length, 0, "Reality Check ends it");
+// footsteps follow a miner who has strayed from the squad, and stop as soon as company is close
+const stray = (scares as any).state(a);
+b.x = a.x + 30; b.z = a.z; stray.nextStalk = room.tick; (scares as any).stalk(a, stray);
+assert.ok(stray.stalk, "alone in a squad: followed");
+b.x = a.x + 3; (scares as any).stalk(a, stray);
+assert.equal(stray.stalk, null, "company breaks it off");
+stray.nextStalk = room.tick; (scares as any).stalk(a, stray);
+assert.equal(stray.stalk, null, "never starts beside a squadmate");
 console.log("PASS (private scares)");

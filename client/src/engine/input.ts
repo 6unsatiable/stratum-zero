@@ -427,6 +427,7 @@ export class Input {
       s.addEventListener("pointerup", up); s.addEventListener("pointercancel", up);
     }
     this.hold(this.primaryBtn, () => { this.primaryEdge = true; this.primaryDown = true; }, () => { this.primaryDown = false; });
+    this.dragLook(this.primaryBtn);
     this.hold(this.eyeBtn, () => { this.realityDown = this.realityToggle ? !this.realityDown : true; this.realityEdge = true; }, () => { if (!this.realityToggle) this.realityDown = false; });
     this.hold(this.interactBtn, () => { this.interactEdge = true; });
     // drop button fires on release inside the button (a slid-off or cancelled touch does nothing)
@@ -464,8 +465,7 @@ export class Input {
         e.preventDefault();
         const dx = e.clientX - this.lookLast[0], dy = e.clientY - this.lookLast[1];
         this.lookLast = [e.clientX, e.clientY];
-        const k = 0.0052 * this.touchSensitivity;
-        this.yaw -= dx * k; this.pitch -= dy * k * (this.invertY ? -1 : 1);
+        this.lookBy(dx, dy);
       }
     });
     const end = (e: PointerEvent) => {
@@ -486,6 +486,18 @@ export class Input {
     this.layoutIdle = layoutIdle; layoutIdle(); window.addEventListener("resize", layoutIdle); this.cleanups.push(() => window.removeEventListener("resize", layoutIdle));
     this.syncButtons();
     this.setHotbar([], 0);
+  }
+  private lookBy(dx: number, dy: number) {
+    const k = 0.0052 * this.touchSensitivity;
+    this.yaw -= dx * k; this.pitch -= dy * k * (this.invertY ? -1 : 1);
+  }
+  /** The attack thumb also aims: dragging from the button turns the view, so tracking a monster never means letting go. */
+  private dragLook(el: HTMLElement) {
+    let id = -1, x = 0, y = 0;
+    el.addEventListener("pointerdown", (e) => { id = e.pointerId; x = e.clientX; y = e.clientY; });
+    el.addEventListener("pointermove", (e) => { if (e.pointerId !== id || !this.enabled) return; e.preventDefault(); this.lookBy(e.clientX - x, e.clientY - y); x = e.clientX; y = e.clientY; });
+    const end = (e: PointerEvent) => { if (e.pointerId === id) id = -1; };
+    el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end); el.addEventListener("lostpointercapture", end);
   }
   private hold(el: HTMLElement, down: () => void, up?: () => void) {
     el.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); el.setPointerCapture(e.pointerId); el.classList.add("dn"); down(); });

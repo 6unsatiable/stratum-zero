@@ -23,12 +23,12 @@ const KINDS: Readonly<Record<ObjectiveKind, { text: string; target: number; scra
 };
 export const OBJECTIVE_KINDS = Object.keys(KINDS) as ObjectiveKind[];
 
-/** The floor's side objective; null on floor 1. Salvage grows 10% of base per floor, capped at floor 12. */
-export function pickObjective(runSeed: number, floor: number): SideObjective | null {
-  if (!Number.isFinite(floor) || floor < 2) return null;
+/** The floor's side objective; null on floor 1 unless a squad is playing (a second errand is a reason to split up). Salvage grows 10% of base per floor, capped at floor 12. */
+export function pickObjective(runSeed: number, floor: number, squad = false): SideObjective | null {
+  if (!Number.isFinite(floor) || floor < (squad ? 1 : 2)) return null;
   const rng = mulberry32((floorSeed(runSeed, floor) ^ 0x6a09e667) >>> 0);
   const kind = rngPick(rng, OBJECTIVE_KINDS);
   const k = KINDS[kind];
-  const scrap = Math.round(k.scrap * (1 + 0.1 * (Math.min(floor, 12) - 2)));
+  const scrap = Math.round(k.scrap * (1 + 0.1 * (Math.max(2, Math.min(floor, 12)) - 2)));
   return { id: `${kind}_${floor}`, kind, text: k.text, target: k.target, reward: { scrap, page: pageForFloor(floor)?.id } };
 }
