@@ -747,9 +747,11 @@ export class EntityRenderer {
     }
     for (const id of pickModelEntities(cands)) this.modelSet.add(id);
   }
+  /** false for the death beat: there the killer is meant to fill the lens */
+  holdOff = true;
   /** A monster in melee is drawn no closer than `min` metres (flat) so it never fills the lens with its own insides. Pushed straight away from the eye, so it stays under the same crosshair. */
   private keepOffLens(p: THREE.Vector3, min: number, yaw: number) {
-    const c = this.camera?.position; if (!c) return;
+    const c = this.camera?.position; if (!c || !this.holdOff) return;
     let dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz);
     if (d >= min) return;
     if (d < 0.3) { dx = Math.sin(yaw); dz = Math.cos(yaw); d = 1; } // it stands inside you (hounds do): draw it back the way it came (yaw 0 faces -Z)

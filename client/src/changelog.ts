@@ -545,6 +545,61 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.41",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Every floor is better composed: something to see at the end of long views, lamps at turns, dead-end scenes, light shafts and framed loot rooms."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.42",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Monster models now download compressed, about 5x smaller."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.43",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "First-time players get two tips on floor 1 for walking, swinging, picking up and the lamp.",
+          "Bosses have a named health bar."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.44",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Continue as guest is one tap."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "In the death moment the killer lunges into the camera again."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [

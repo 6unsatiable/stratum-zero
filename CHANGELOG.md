@@ -239,6 +239,30 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - Monsters' feet no longer slide, and they can't get stuck on pillars any more.
 
+## [0.13.41] - 2026-12-21
+
+### Changed
+- Every floor is better composed: something to see at the end of long views, lamps at turns, dead-end scenes, light shafts and framed loot rooms.
+
+## [0.13.42] - 2026-12-21
+
+### Fixed
+- Monster models now download compressed, about 5x smaller.
+
+## [0.13.43] - 2026-12-21
+
+### Added
+- First-time players get two tips on floor 1 for walking, swinging, picking up and the lamp.
+- Bosses have a named health bar.
+
+## [0.13.44] - 2026-12-21
+
+### Changed
+- Continue as guest is one tap.
+
+### Fixed
+- In the death moment the killer lunges into the camera again.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added

@@ -15,6 +15,11 @@ export interface TargetView { name: string; frac: number; elite?: 0 | 1 | 2; unk
 
 const CSS_ID = "p9-hud-css";
 const HUD_CSS = `
+.hud .bossbar{position:absolute;left:50%;top:9%;transform:translateX(-50%);width:min(30em,46vw);text-align:center;pointer-events:none;text-transform:uppercase;letter-spacing:.22em;font-size:.85em;color:#e8dcc0;text-shadow:1px 1px 0 #000,0 0 8px #000}
+.hud .bossbar.hidden{display:none}
+.hud .bossbar div{height:.55em;margin-top:.35em;border:1px solid #6b2a20;background:rgba(0,0,0,.7)}
+.hud .bossbar i{display:block;height:100%;background:linear-gradient(#d0402c,#7a1c12);transition:width .25s}
+body.mobile #ui .hud .bossbar{top:24%;width:44vw;font-size:.7em}
 .hud .tgt{position:absolute;left:50%;top:calc(50% + 30px);transform:translateX(-50%);min-width:84px;max-width:42vw;text-align:center;pointer-events:none;font-size:.72em;letter-spacing:.08em;text-transform:uppercase;color:#d8cfb4;text-shadow:1px 1px 0 #000}
 .hud .tgt.hidden{display:none}
 .hud .tgt .tn{padding-bottom:3px;border-bottom:2px solid transparent;display:inline-block}
@@ -109,6 +114,9 @@ export class Hud {
   private tgt = h("div", { class: "tgt hidden" }, h("div", { class: "tn" }), h("div", { class: "tb" }, h("i")));
   private tgtName = this.tgt.firstElementChild as HTMLElement; private tgtFill = this.tgt.querySelector(".tb i") as HTMLElement;
   private lastTier = 0;
+  private bossFill = h("i");
+  private bossName = h("span");
+  private bossEl = h("div", { class: "bossbar hidden" }, this.bossName, h("div", null, this.bossFill));
   private promptEl = h("div", { class: "prompt hidden" });
   private subs = h("div", { class: "subs" });
   private toasts = h("div", { class: "toasts" });
@@ -167,11 +175,11 @@ export class Hud {
     this.collapseEl.append(h("div", { class: "cbar" }, this.collapseFill), this.collapseTxt);
     this.promptEl.append(h("span", { class: "pk" }, "E"), h("span", { class: "pt" }));
     this.downEl.append(this.downTitle, h("div", { class: "dbar" }, this.downBar), this.downSub);
-    this.el.append(this.vignette, this.lowvig, this.flashEl, this.tagsEl, this.markersEl, this.cross, this.tgt, this.promptEl, this.earRing, this.lampPip, this.realityEl, this.subs,
+    this.el.append(this.vignette, this.lowvig, this.flashEl, this.tagsEl, this.markersEl, this.cross, this.tgt, this.bossEl, this.promptEl, this.earRing, this.lampPip, this.realityEl, this.subs,
       this.floorEl, this.collapseEl, this.roster, this.net, this.toasts, this.card, this.downEl, this.conn, this.vitals, this.hotbar, this.packEl);
   }
   mount(parent: HTMLElement) { parent.append(this.el); }
-  show(v: boolean) { this.el.classList.toggle("hidden", !v); if (!v) { this.togglePack(false); this.subs.textContent = ""; this.toasts.textContent = ""; this.toastQueue = []; this.activeToast = null; this.scareWindow = false; this.lastTier = 0; this.setTarget(null); } }
+  show(v: boolean) { this.el.classList.toggle("hidden", !v); if (!v) { this.togglePack(false); this.subs.textContent = ""; this.toasts.textContent = ""; this.toastQueue = []; this.activeToast = null; this.scareWindow = false; this.lastTier = 0; this.setTarget(null); this.setBoss(null); } }
 
   private setText(key: string, el: HTMLElement, v: string) { if (this.cache.get(key) !== v) { this.cache.set(key, v); el.textContent = v; } }
   private setStyle(key: string, el: HTMLElement, prop: string, v: string) { const k = key + prop; if (this.cache.get(k) !== v) { this.cache.set(k, v); el.style.setProperty(prop, v); } }
@@ -262,6 +270,13 @@ export class Hud {
     this.setClass("tg1", this.tgt, "elite", el === 1); this.setClass("tg2", this.tgt, "apex", el === 2);
     this.setText("tgn", this.tgtName, el === 2 ? `${t.name} - apex` : el === 1 ? `${t.name} - elite` : t.name);
     this.setStyle("tgf", this.tgtFill, "width", `${Math.round(Math.max(0, Math.min(1, Number.isFinite(t.frac) ? t.frac : 0)) * 100)}%`);
+  }
+  /** The floor's boss: name and health, up for as long as you are in its fight. */
+  setBoss(b: { name: string; frac: number } | null) {
+    this.setClass("bs", this.bossEl, "hidden", !b);
+    if (!b) return;
+    this.setText("bsn", this.bossName, b.name);
+    this.setStyle("bsf", this.bossFill, "width", `${Math.round(Math.max(0, Math.min(1, b.frac)) * 100)}%`);
   }
   /** `floor_init.evo`: one-line flavour on a tier change (once per tier, none for tier 0). Returns true if a notice was shown. */
   evolution(tier: number): boolean {
