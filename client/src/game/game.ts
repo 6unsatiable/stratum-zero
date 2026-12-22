@@ -81,6 +81,9 @@ import { DEFAULT_CHARACTER, meta, rankTitle, sanitizeCharacter, type Settings } 
 type Snap = Extract<ServerMsg, { t: "snapshot" }>;
 type PlayerSnap = Snap["players"][number] & { id: string };
 type View = "hub" | "run" | "ended";
+const ECHO_AFTER_SCARE_MS = 20_000;
+/** Messages that are a scare or its lead-in. */
+const isScareMsg = (m: ServerMsg): boolean => (m.t === "event" && ["hush", "blackout", "whisper_storm", "tremor", "ambush"].includes(m.kind)) || (m.t === "fx" && ["jolt", "first_scare", "once", "hands"].includes(m.kind));
 
 const CLIENT_BLEED_OUT_MS = 45_000; // mirrors server GameRoom BLEED_OUT_MS (display only)
 const CLIENT_HAND_REVIVE_MS = 6000; // mirrors server HAND_REVIVE_MS (display only)
@@ -734,10 +737,12 @@ export class Game {
     this.viewItem = "__none__";
   }
   private viewItem = "__none__";
+  private lastScareAt = -Infinity;
 
   // ───────────────────────── messages ─────────────────────────
   private onMsg(m: ServerMsg) {
     if (this.heldMsgs) { this.heldMsgs.push(m); return; }
+    if (isScareMsg(m)) this.lastScareAt = performance.now();
     if (m.t === "run_end" && m.reason === "wipe" && this.mode === "run" && (this.beat.active || !this.deathCard)) {
       this.heldMsgs = [m];
       if (!this.beat.active) this.startDeathBeat();
@@ -1908,7 +1913,7 @@ export class Game {
     void import("../audio/voiceEcho").then(({ VoiceEcho }) => {
       this.voiceEchoLoading = false;
       const v = this.voice; if (!v?.active) return;
-      const echo = this.voiceEcho = new VoiceEcho(() => this.audio.ctx);
+      const echo = this.voiceEcho = new VoiceEcho(() => this.audio.ctx, () => (this.audio.ctx ? this.audio.bus : null));
       v.onEchoChange = echo.start(() => v.echoSources(), () => this.echoListener(),
         (from) => setTimeout(() => this.hud.notice(from === this.selfId ? "That was your voice." : `That sounded like ${this.lobbyPlayers.find((p) => p.id === from)?.name ?? "one of you"}.`, "info"), 2500));
     }).catch(() => { this.voiceEchoLoading = false; });
@@ -1917,6 +1922,7 @@ export class Game {
   private echoListener(): EchoListener | null {
     const self = this.snap?.self;
     if (this.mode !== "run" || !self || self.state !== "alive" || this.floor < 2 || this.roomPause) return null;
+    if (performance.now() - this.lastScareAt < ECHO_AFTER_SCARE_MS) return null; // a borrowed voice never treads on another scare
     const where = (id: string) => { const p = this.interpP.sample().find((q) => q.id === id); return p && { x: p.pos[0], z: p.pos[2] }; };
     return { me: { x: self.pos[0], z: self.pos[2], yaw: this.yaw }, scare: prefs.data.scare, where };
   }

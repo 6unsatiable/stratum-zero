@@ -313,6 +313,7 @@ export class Director {
       if (this.lampDone.has(p.id) || p.scarePref === 2 || p.inWard || (p.meta?.profile?.runs ?? 0) >= GRACE_RUNS) continue;
       const from = this.lampFrom.get(p.id);
       if (!from) { this.lampFrom.set(p.id, { x: p.x, z: p.z }); continue; }
+      if (!this.pacing.canBig()) continue; // and never on top of another scare
       // never on top of a real fight
       if (Math.hypot(p.x - from.x, p.z - from.z) < LAMP_SCARE_WALK_M || room.enemies.enemies.some((e) => e.scope === "shared" && !e.removed && e.hp > 0 && Math.hypot(e.x - p.x, e.z - p.z) < 10)) continue;
       this.lampDone.add(p.id);

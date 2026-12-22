@@ -583,7 +583,10 @@ export class SplitReality {
           const [mx, my] = worldToCell((p0.x + p1.x) * 0.5, (p0.z + p1.z) * 0.5);
           if (isWalkable(room.level, mx, my)) { cx = mx; cy = my; }
         }
-        this.tryStartTwoRooms(cx, cy, minBlockedSec, scaresOffIds);
+        const pacing = this.room.director?.pacing;
+        // everyone who will see a facade must be free for one
+        const free = !pacing || alive.map((q) => pacing.ready(q, "tworooms")).every(Boolean);
+        if (free && this.tryStartTwoRooms(cx, cy, minBlockedSec, scaresOffIds) !== "none") for (const q of alive) pacing?.take(q, "tworooms");
       }
     }
 
@@ -594,8 +597,12 @@ export class SplitReality {
       for (const q of alive) {
         if (q.scarePref === 2 || q.lucidity < 40 || q.lucidity > 70) continue;
         const mate = alive.find((o) => o !== q);
-        this.tryEmitPrivateVoice(q, this.scareModeOf(q), nowMs, this.inBlockedWindow(q), this.voiceSeed(q), mate?.name);
-        this.tryFalseExit(q);
+        // a voice that lies, or a lamp that is not there, waits its turn like any scare
+        const pacing = room.director?.pacing;
+        if (pacing && !pacing.ready(q, "voice")) continue;
+        const spoke = this.tryEmitPrivateVoice(q, this.scareModeOf(q), nowMs, this.inBlockedWindow(q), this.voiceSeed(q), mate?.name);
+        if (this.tryFalseExit(q) || spoke) pacing?.take(q, "voice");
+        else pacing?.pass(q, "voice");
       }
     }
   }
