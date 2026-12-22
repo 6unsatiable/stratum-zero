@@ -273,10 +273,12 @@ void main(){
     col = acc;
   } else {
     col = vec3(tap(uv + d * ca * 2.0).r, tap(uv).g, tap(uv - d * ca * 2.0).b);
+    if (uSharp > 0.001) {
     // contrast-limited unsharp mask: crisper edges without halos (the result stays inside the neighbourhood's range)
     vec3 n = tap(uv + vec2(0.0, px.y)), s = tap(uv - vec2(0.0, px.y)), e = tap(uv + vec2(px.x, 0.0)), w = tap(uv - vec2(px.x, 0.0));
     vec3 lo = min(col, min(min(n, s), min(e, w))), hi = max(col, max(max(n, s), max(e, w)));
     col = clamp(col + (col * 4.0 - n - s - e - w) * uSharp * 0.25, lo, hi);
+    }
   }
   if (uGlow > 0.001) {
     vec3 halo = vec3(0.0);
@@ -400,6 +402,7 @@ export class Renderer {
   /** adaptive frame-time governor (multiplies resScale) */
   readonly adapt = new AdaptiveScale(quality.budgetMs);
   private sized = false;
+  private lastFrameAt = 0;
   /**
    * Viewmodel (hands + held item) pass: its own scene/camera drawn into the SAME low-res RT after the world, with only depth cleared,
    * so world geometry/fx can never paint over the hands and hands occlude themselves properly. NOT a post pass; no lights, no fog.
@@ -431,7 +434,7 @@ export class Renderer {
         tDiffuse: { value: this.rt.texture },
         uRes: { value: new THREE.Vector2(2, 2) },
         uTime: { value: 0 }, uIns: { value: 0 }, uBlur: { value: 0 }, uBreath: { value: 0 },
-        uLevels: { value: this.gradeLevels }, uDither: { value: 1 }, uDitherScale: { value: 1 }, uBlackPt: { value: 0 }, uCurve: { value: 0 }, uExpo: { value: 1 }, uWarmCool: { value: 0.18 }, uExtractBleed: { value: 0 }, uFlash: { value: 0 }, uInk: { value: 0 }, uSharp: { value: 0.6 }, uGlow: { value: this.isMobile || quality.level !== "high" ? 0 : 0.5 }, uFlashColor: { value: this.flashColor },
+        uLevels: { value: this.gradeLevels }, uDither: { value: 1 }, uDitherScale: { value: 1 }, uBlackPt: { value: 0 }, uCurve: { value: 0 }, uExpo: { value: 1 }, uWarmCool: { value: 0.18 }, uExtractBleed: { value: 0 }, uFlash: { value: 0 }, uInk: { value: 0 }, uSharp: { value: 0 }, uGlow: { value: 0 }, uFlashColor: { value: this.flashColor },
         uRamp: { value: rampFor(undefined).map((h) => new THREE.Color(h)) }, uPalMix: { value: this.tintOn ? PALETTE_MIX : 0 }, uRaw: { value: 0 },
       },
     });
@@ -449,7 +452,16 @@ export class Renderer {
 
   /** Call on window resize (auto-called from constructor; hook into window 'resize' yourself). */
   resize(cssW = this.canvas.clientWidth || window.innerWidth, cssH = this.canvas.clientHeight || window.innerHeight) {
-    const dpr = Math.min(window.devicePixelRatio || 1, quality.maxDpr);
+    // a device that is struggling also gives up the extras whose cost does not shrink with the scene target:
+    // canvas pixels, the sharpen and glow taps, and MSAA
+    const struggling = this.adapt.factor < 0.7;
+    const dpr = Math.min(window.devicePixelRatio || 1, struggling ? 1 : quality.maxDpr);
+    this.blitMat.uniforms.uSharp!.value = struggling || quality.level === "low" ? 0 : 0.6;
+    this.blitMat.uniforms.uGlow!.value = struggling || this.isMobile || quality.level !== "high" ? 0 : 0.5;
+    const samples = struggling ? 0 : quality.msaa;
+    if (this.rt.samples !== samples) { this.rt.samples = samples; this.rt.dispose(); }
+    const shadow = this.lamp.light.shadow, mapSize = struggling ? 512 : 1024;
+    if (shadow.mapSize.x !== mapSize) { shadow.mapSize.set(mapSize, mapSize); shadow.map?.dispose(); shadow.map = null; }
     if (this.gl.getPixelRatio() !== dpr) this.gl.setPixelRatio(dpr);
     if (cssW !== this.width || cssH !== this.height || !this.sized) { this.gl.setSize(cssW, cssH, false); this.sized = true; }
     this.width = cssW; this.height = cssH;
@@ -553,10 +565,11 @@ export class Renderer {
   /** Configure scene fog/ambient for a biome. Call after creating the scene. */
   applyBiome(scene: THREE.Scene, biome: Biome | string) {
     const cfg: Record<string, { fog: number; color: number; amb: number; ambI: number }> = {
-      timber_shafts: { fog: 0.085, color: 0x0c0a08, amb: 0x2a2220, ambI: 5.4 },
-      seepage: { fog: 0.1, color: 0x070b0c, amb: 0x2a4048, ambI: 6.4 },
-      sub_basalt: { fog: 0.078, color: 0x08090b, amb: 0x2c3340, ambI: 5.8 },
-      scribble_core: { fog: 0.108, color: 0x0a0a0a, amb: 0x363636, ambI: 5.0 },
+      // fog and fill carry each biome's mood (phones have the palette tint off, so this is all they get)
+      timber_shafts: { fog: 0.085, color: 0x120c07, amb: 0x30221a, ambI: 5.4 }, // warm umber dust
+      seepage: { fog: 0.1, color: 0x050f0e, amb: 0x23454a, ambI: 6.4 },          // drowned teal
+      sub_basalt: { fog: 0.078, color: 0x0b0913, amb: 0x2e2e4a, ambI: 5.8 },     // cold violet stone
+      scribble_core: { fog: 0.108, color: 0x100708, amb: 0x3c2e31, ambI: 5.0 },  // bruised red-black
     };
     const c = cfg[biome] ?? cfg.timber_shafts!;
     this.lamp.biome = biome; this.palette = rampFor(biome, this.floorN); this.syncPalette();
@@ -602,7 +615,10 @@ export class Renderer {
     const psy = Math.max(0, (35 - this.lucidity) / 35);
     this.lucidityRoll = psy * 0.05 * Math.sin(this.time * 0.35) * this.rollScale;
     camera.getWorldDirection(this.beamDir); beamState.dir.copy(this.beamDir); beamState.on = this.lamp.isOn; beamState.viewH = this.rtHeight;
-    if (dt > 0 && this.adapt.tick(dt)) this.resize(this.width, this.height);
+    // real frame time, not `dt`: the game's dt is capped and slowed by hitstop, which would make a slow device look fast
+    const now = performance.now(), frameSec = this.lastFrameAt ? (now - this.lastFrameAt) / 1000 : 0;
+    this.lastFrameAt = now;
+    if (frameSec > 0 && frameSec < 2 && this.adapt.tick(frameSec)) this.resize(this.width, this.height); // longer gaps are a hidden tab or a load, not a slow frame
     this.gl.info.reset();
     // fovKick: temporary additive widening of the world camera only (restored right after the world draw)
     let kicked = 0;
