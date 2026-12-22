@@ -239,6 +239,7 @@ export function resetPlayerForRun(p: Player): void {
   p.mods = {};
   p.channel = null; p.pillsMs = 0; p.blurMs = 0; p.watchUntilTick = 0; p.bleedDotMs = 0; p.bleedAcc = 0;
   p.inputQueue = []; p.moveBudget = 0.1;
+  p.lastQueuedSeq = 0; p.ackSeq = 0; // the client builds a new Prediction for a new run, numbering inputs from 1 again
   p.inElevator = false; p.prompt = "";
   p.lampMs = 0; p.inGas = p.inFlood = p.inWard = p.inSmoke = false; p.status = []; p.gasAcc = 0;
   p.noiseNow = 0; p.verifiedUntil = 0; p.groundedUntilTick = 0; p.lamp = 1;
