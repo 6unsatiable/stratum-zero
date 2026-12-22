@@ -1,4 +1,4 @@
-import { CELL_SIZE, isWalkable, type Level } from "@stratum/shared";
+import { CELL_SIZE, isWalkable, resolveCollision, type Level } from "@stratum/shared";
 
 export type Blocked = (cx: number, cy: number) => boolean;
 
@@ -102,4 +102,35 @@ export function cellsWithin(level: Level, sx: number, sy: number, radiusCells: n
   const out: Array<[number, number]> = [];
   for (let i = 0; i < f.dist.length; i++) if (f.dist[i]! >= 0 && f.dist[i]! <= radiusCells) out.push([i % level.w, (i / level.w) | 0]);
   return out;
+}
+
+const FINE = 0.5, REACH = 20; // metres per step, steps searched each way (10 m)
+
+/**
+ * Points leading a body of radius `r` from (x,z) towards (gx,gz) through the solid things the cell grid does not know about (a table and a
+ * cart across one passage, a waypoint under a vault). Searches a small fine grid round the walker and returns the way to the reachable spot
+ * nearest the target; [] if nowhere is nearer. Only for walkers that are stuck: it costs a few thousand collision tests.
+ */
+export function localRoute(level: Level, x: number, z: number, gx: number, gz: number, r: number, blocked?: Blocked): Array<[number, number]> {
+  const W = REACH * 2 + 1, from = new Int32Array(W * W).fill(-1), start = REACH * W + REACH;
+  const at = (i: number): [number, number] => [x + ((i % W) - REACH) * FINE, z + (((i / W) | 0) - REACH) * FINE];
+  const free = (px: number, pz: number) => { const [a, b] = resolveCollision(level, px, pz, r, blocked); return Math.abs(a - px) + Math.abs(b - pz) < 0.03; };
+  const queue = [start];
+  from[start] = start;
+  let best = start, bestD = Math.hypot(gx - x, gz - z);
+  for (let q = 0; q < queue.length && bestD > 0.75; q++) {
+    const cur = queue[q]!, cx = cur % W, cy = (cur / W) | 0;
+    for (const [dx, dy] of DIRS4) {
+      const nx = cx + dx, ny = cy + dy, n = ny * W + nx;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= W || from[n] !== -1) continue;
+      const [px, pz] = at(n);
+      if (!free(px, pz)) continue;
+      from[n] = cur; queue.push(n);
+      const d = Math.hypot(gx - px, gz - pz);
+      if (d < bestD) { bestD = d; best = n; }
+    }
+  }
+  const out: Array<[number, number]> = [];
+  for (let i = best; i !== start; i = from[i]!) out.push(at(i));
+  return out.reverse();
 }

@@ -11,7 +11,7 @@ import {
   growlMs, howlTargets, isFlankFollower, lampAdapted, lurePoint, maskOf, pulseVictims, pupOffsets, type Mods,
 } from "./mutations";
 import { round2, type Player, type SnapshotEntity, type WorldItem } from "../rooms/state";
-import { cellCenter, findPath, floodFrom, pathFromField, type Blocked } from "./pathing";
+import { cellCenter, findPath, floodFrom, localRoute, pathFromField, type Blocked } from "./pathing";
 import {
   DEG, gazeAngle, isLookingAt, isolationOf, litBy, loudestNoise, nearestOf, senseRange,
 } from "./perception";
@@ -87,7 +87,7 @@ export abstract class Enemy {
     const ox = this.x, oz = this.z;
     const go = (turn: number): [number, number] => {
       const c = Math.cos(turn), s = Math.sin(turn);
-      return resolveCollision(room.level, ox + (ux * c - uz * s) * step, oz + (ux * s + uz * c) * step, this.radius, blocked);
+      return resolveCollision(room.level, ox + (ux * c - uz * s) * step, oz + (ux * s + uz * c) * step, Math.min(this.radius, WALK_RADIUS_MAX), blocked);
     };
     const moved = ([x, z]: [number, number]) => Math.hypot(x - ox, z - oz);
     this.dodgeMs = Math.max(0, this.dodgeMs - dt * 1000);
@@ -158,6 +158,10 @@ abstract class Walker extends Enemy {
   private stuckMs = 0;
   /** after getting stuck, follow the cells one by one for a moment instead of cutting corners */
   private carefulMs = 0;
+  /** points round a solid thing that sliding could not get past, and where the walker was when progress was last checked */
+  private around: Array<[number, number]> = [];
+  private mark: [number, number] = [0, 0];
+  private markMs = 0;
   private goal: [number, number] | null = null;
   private restMs = 0;
   protected atkCd = 0;
@@ -170,7 +174,7 @@ abstract class Walker extends Enemy {
   /** First `n` cells of the current path (flank leader preview). */
   pathCells(n: number): Array<[number, number]> { return this.path.slice(0, n); }
 
-  protected resetPath(): void { this.path = []; this.repathMs = 0; }
+  protected resetPath(): void { this.path = []; this.repathMs = 0; this.around = []; }
 
   /** Speed after mutation + mutator multipliers (never raises a non-hound past sprint - 0.3). */
   protected spd(room: GameRoom, base: number, extra = 1): number {
@@ -232,6 +236,8 @@ abstract class Walker extends Enemy {
         if (i < this.path.length - 1) [tx, tz] = cellCenter(...this.path[i]!);
       }
     }
+    while (this.around.length && Math.hypot(this.around[0]![0] - this.x, this.around[0]![1] - this.z) < 0.3) this.around.shift();
+    if (this.around.length) [tx, tz] = this.around[0]!;
     const dx = tx - this.x, dz = tz - this.z;
     const l = Math.hypot(dx, dz);
     if (l > 0.02) {
@@ -243,6 +249,15 @@ abstract class Walker extends Enemy {
         this.stuckMs += dt * 1000;
         if (this.stuckMs > 500) { this.repathMs = 0; this.stuckMs = 0; this.carefulMs = 1500; }
       } else this.stuckMs = 0;
+      // sliding back and forth in a pocket counts as moving, so also check real progress and plan a way round when there is none
+      this.markMs += dt * 1000;
+      if (this.markMs >= 1500) {
+        if (!this.around.length && Math.hypot(this.x - this.mark[0], this.z - this.mark[1]) < speed * 0.6) {
+          const [ax, az] = this.path.length ? cellCenter(...this.path[Math.min(2, this.path.length - 1)]!) : [gx, gz];
+          this.around = localRoute(room.level, this.x, this.z, ax, az, Math.min(this.radius, WALK_RADIUS_MAX), room.blockFn);
+        }
+        this.mark = [this.x, this.z]; this.markMs = 0;
+      }
     }
     return Math.hypot(gx - this.x, gz - this.z);
   }
@@ -352,6 +367,8 @@ abstract class Walker extends Enemy {
 }
 
 const LUNGE_SPEED = 5.2;
+/** Widest body used for walking: a table or cart in the middle of a 4 m cell leaves 1.42 m on each side, so anything wider wedged there for good. */
+const WALK_RADIUS_MAX = 0.65;
 const DODGE_TURN = 1.35, DODGE_MS = 450;
 const SEARCH_LOOK_MS = 1300, SEARCH_MAX_MS = 9000;
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
