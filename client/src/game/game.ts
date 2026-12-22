@@ -95,6 +95,7 @@ const ECHO_AFTER_SCARE_MS = 20_000;
 /** Messages that are a scare or its lead-in. */
 const isScareMsg = (m: ServerMsg): boolean => (m.t === "event" && ["hush", "blackout", "whisper_storm", "tremor", "ambush"].includes(m.kind)) || (m.t === "fx" && ["jolt", "first_scare", "once", "hands"].includes(m.kind));
 
+const LOOT_NAMES = new Set(Object.values(ITEMS).filter((i) => i.category === "loot").map((i) => i.name));
 const CLIENT_BLEED_OUT_MS = 45_000; // mirrors server GameRoom BLEED_OUT_MS (display only)
 const CLIENT_HAND_REVIVE_MS = 6000; // mirrors server HAND_REVIVE_MS (display only)
 const STEP = TICK_MS / 1000; // client sim/input step == server tick
@@ -1386,7 +1387,9 @@ export class Game {
     this.tracker.onFx(m, this.pred ? [this.pred.x, this.pred.z] : null);
     this.shell.captionFx(m, this.pred ? [this.pred.x, this.pred.z] : null);
     if (m.kind === "static_shriek") this.shell.hintFakeCrate();
-    if (m.kind === "pickup" && d < 3) { this.shell.tutorial.noteLoot(); this.shell.hintFirstPickup(); const v = m.value ?? 0; soul.emit({ k: "pickup", rarity: v >= 250 ? "rare" : v >= 100 ? "uncommon" : "common" }); }
+    if (m.kind === "pickup" && d < 3) { this.shell.tutorial.noteLoot(); this.shell.hintFirstPickup(); const v = m.value ?? 0; soul.emit({ k: "pickup", rarity: v >= 250 ? "rare" : v >= 100 ? "uncommon" : "common" });
+      // only loot carries a cash value here (tools send a count)
+      if (v > 0 && m.text && LOOT_NAMES.has(m.text)) this.hud.lootPop(v, m.text); }
     if (m.kind === "hurt") soul.noteDamage();
     else if (m.kind === "foreman_roar") soul.emit({ k: "foreman_roar" });
     else if (m.kind === "mon_death") soul.emit({ k: "kill" });

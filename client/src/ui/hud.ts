@@ -95,6 +95,8 @@ export class Hud {
   private packEl = h("div", { class: "pack" });
   private packGrid = h("div", { class: "packgrid" });
   private cashRow = h("div", { class: "cashrow" });
+  private lootEl = h("div", { class: "lootpop", role: "status" });
+  private lootRun = 0; private lootAt = 0;
   private packKey = "";
   private chipCash = h("b", { class: "pchipcash" }, "$0");
   private packCount = h("span", { class: "pcount" });
@@ -520,7 +522,7 @@ export class Hud {
     if (!this.cashEls) {
       const c = h("b", { class: "carried" }, "$0"), b = h("b", { class: "banked" }, "$0");
       this.quotaHost = h("div", { class: "quota-host" });
-      this.cashRow.append(h("div", null, h("span", { class: "k" }, "CARRIED"), c), h("div", null, h("span", { class: "k" }, "BANKED"), b), this.quotaHost);
+      this.cashRow.append(h("div", null, h("span", { class: "k" }, "AT RISK"), c), h("div", null, h("span", { class: "k" }, "BANKED"), b), this.quotaHost);
       this.cashEls = { c, b }; this.el.append(this.bankCard);
     }
     const baseQ = floorQuotaFor(this.curFloor, this.curSquad);
@@ -548,7 +550,6 @@ export class Hud {
     }
     if (!this.cashInit) { this.cashInit = true; this.cashShown = { c: carried, b: banked }; this.cashTarget = { c: carried, b: banked }; }
     const t = this.cashTarget;
-    if (carried > t.c) this.popup(`+${money(carried - t.c)}`, this.cashEls.c);
     if (banked > t.b) this.showBanked(banked - t.b);
     t.c = carried; t.b = banked;
     const k = 1 - Math.exp(-this.dtLast * 9), reduce = prefs.data.reducedFlicker;
@@ -557,8 +558,19 @@ export class Hud {
       sh[key] = reduce || Math.abs(d) < 1 ? t[key] : sh[key] + d * k;
       const txt = money(sh[key]); const el = this.cashEls[key];
       if (el.textContent !== txt) { el.textContent = txt; if (key === "c") this.chipCash.textContent = txt; }
+      if (key === "c") this.chipCash.classList.toggle("risk", t.c > 0);
       el.classList.toggle("tick", Math.abs(d) >= 1);
     }
+  }
+  /** The pickup, where the eyes are: what it was, what it is worth, and how much is now riding on getting out. */
+  lootPop(value: number, name: string) {
+    if (!this.lootEl.isConnected) this.el.append(this.lootEl);
+    const now = performance.now();
+    // several grabs in a row add up into one growing figure
+    this.lootRun = now - this.lootAt < 2200 ? this.lootRun + value : value; this.lootAt = now;
+    clear(this.lootEl);
+    this.lootEl.append(h("b", { class: this.lootRun >= 150 ? "rich" : "" }, `+${money(this.lootRun)}`), h("span", null, name));
+    this.lootEl.classList.remove("go"); void this.lootEl.offsetWidth; this.lootEl.classList.add("go");
   }
   private popup(text: string, near: HTMLElement) {
     if (this.mobile && !this.packEl.classList.contains("open")) near = this.chipCash; // cash row is folded away: pop from the chip
