@@ -246,7 +246,7 @@ console.log("Private budget (halluMult / halluFromFloor / epoch)");
 // ── daily / weekly ──
 console.log("Daily / weekly (P5 tables)");
 const d1 = dailyMutatorIds("2026-03-04", false);
-check(d1.length === 1 && JSON.stringify(d1) === JSON.stringify(dailyMutators("2026-03-04")), "daily = P5 dailyMutators (1, deterministic), no local duplicate");
+check(d1.length === 2 && JSON.stringify(d1) === JSON.stringify(dailyMutators("2026-03-04")), "daily = P5 dailyMutators (2, deterministic), no local duplicate");
 const w = dailyMutatorIds("2026-03-04", true);
 check(w.length === 3 && new Set(w).size === 3 && JSON.stringify(w) === JSON.stringify(weeklyMutators(weeklyId(new Date("2026-03-04T00:00:00Z")))) && JSON.stringify(w) === JSON.stringify(dailyMutatorIds("2026-03-02", true)) && JSON.stringify(w) === JSON.stringify(dailyMutatorIds("2026-03-08", true)), "weekly = P5 weeklyMutators, same all week (Mon..Sun)");
 check(dailyMutatorIds("2026-03-09", true).join() !== "" && weeklyId(new Date("2026-03-08T00:00:00Z")) !== weeklyId(new Date("2026-03-09T00:00:00Z")), "a new ISO week rolls on Monday");

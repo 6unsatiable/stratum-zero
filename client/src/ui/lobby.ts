@@ -14,6 +14,7 @@ import { account, playerName } from "../net/account";
 import { rankChip, ordersPanel, mutatorChips } from "./hubPanels";
 import { lazyPanel } from "./lazy";
 import { memorialWallPanel } from "./memorialWall";
+import { todayCard } from "./today";
 
 /** Hub run-setup disclosure state (module-level so it survives lobby re-renders). */
 let runSetupOpen = false;
@@ -21,7 +22,7 @@ let moreOpen = false;
 
 export interface RoomView { code: string; hostId: string; selfId: string; players: LobbyPlayer[]; public?: boolean; /** mutators the host picked (server echo) */ mutators?: string[] }
 export interface LobbyCallbacks {
-  solo(): void; resume(): void; logout(): void; saveProgress?(): void; canSaveProgress?(): boolean; create(): void; join(code: string): void; start(): void; leave(): void;
+  solo(): void; daily(weekly: boolean): void; resume(): void; logout(): void; saveProgress?(): void; canSaveProgress?(): boolean; create(): void; join(code: string): void; start(): void; leave(): void;
   openSettings(): void; openHelp(): void; openMenu?(): void; training?(): void; gesture(): void;
   social: Social; ready(ready: boolean): void; kick(id: string): void; setPublic(isPublic: boolean): void;
 }
@@ -78,6 +79,10 @@ export function portrait(cfg: CharacterConfig, size = 48): HTMLCanvasElement {
 }
 
 const campWings = lazyPanel(() => import("./campWings"));
+
+const CREW_KEY = "stratum-zero/crew";
+/** Remember a squad of two or more for "Same Crew Again". Solo room codes (S...) are only kept once someone joined. */
+export const rememberCrew = (code: string): void => { try { localStorage.setItem(CREW_KEY, code); } catch { /* ignore */ } };
 
 /** Surface Hub: tabs for lobby / character creator / shop+stash, wrapped around the 3D stage. */
 export class Lobby {
@@ -192,6 +197,11 @@ export class Lobby {
     this.renderBody();
   }
 
+  /** Room code of the last squad: everyone who taps it lands in the same room again. */
+  private lastCrew(): string | null {
+    try { const c = localStorage.getItem(CREW_KEY); return c && /^[A-Z0-9_-]{3,8}$/.test(c) ? c : null; } catch { return null; }
+  }
+
   private doJoin() {
     const code = this.codeIn.value.trim();
     if (code.length < 3) { this.setError("Enter a room code (3-8 letters or digits)"); this.codeIn.focus(); return; }
@@ -285,7 +295,9 @@ export class Lobby {
       meta.grudge ? h("p", { class: "grudge", role: "note" }, `${grudgeTitle(meta.grudge)} took you on floor ${meta.grudge.floor}. It is still down there${meta.grudge.pack ? ` with your $${meta.grudge.pack}` : ""}.`) : null,
       meta.resume ? h("button", { class: `btn big${invited ? "" : " primary"}`, id: "resume-btn", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.resume(); } } }, `Resume Run (Floor ${meta.resume.floor})`) : null,
       h("button", { class: `btn big${meta.resume || invited ? "" : " primary"}`, type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.solo(); } } }, meta.resume ? "New Solo Descent" : "Solo Descent"),
+      invited ? null : todayCard((w) => { this.cb.gesture(); this.cb.daily(w); }, !!busy),
       h("button", { class: "btn", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.create(); } } }, "Create Room"),
+      this.lastCrew() && !invited ? h("button", { class: "btn", type: "button", id: "same-crew-btn", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.join(this.lastCrew()!); } } }, `Same Crew Again (${this.lastCrew()})`) : null,
       invited ? null : join,
       // Solo starts honour the same run setup as a room host (mode, Dread tier, mutators)
       this.runSetup(),
@@ -314,7 +326,6 @@ export class Lobby {
   private renderRoom() {
     const r = this.room!;
     const isHost = r.hostId === r.selfId;
-    const url = Social.inviteUrl(r.code);
     const me = r.players.find((p) => p.id === r.selfId);
     const waiting = r.players.filter((p) => p.id !== r.hostId && p.connected && !p.ready).length;
     const copy = async (txt: string, btn: HTMLButtonElement) => {
@@ -329,7 +340,7 @@ export class Lobby {
         h("span", { class: "k" }, "ROOM CODE"), h("div", { class: "code-big", id: "room-code" }, r.code),
         h("div", { class: "row" },
           (cb1 = h("button", { class: "btn small", type: "button", on: { click: () => copy(r.code, cb1) } }, "Copy Code")),
-          (cb2 = h("button", { class: "btn small", type: "button", on: { click: () => copy(url, cb2) } }, "Copy Invite Link")))),
+          (cb2 = h("button", { class: "btn small primary", type: "button", id: "invite-btn", on: { click: () => void Social.shareInvite(r.code, cb2) } }, "Invite Friends")))),
       h("div", { class: "plist-h" }, h("span", { class: "k" }, "SQUAD"), h("span", { class: "cnt" }, `${r.players.length}/4`)),
       h("ul", { class: "plist" }, ...r.players.map((p) => h("li", { class: `pl${p.id === r.selfId ? " self" : ""}${p.connected ? "" : " away"}` },
         portrait(p.character, 44),

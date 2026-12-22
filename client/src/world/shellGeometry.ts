@@ -62,6 +62,12 @@ export function wallRelief(g: ShellGrid, x: number, y: number, z: number, t: num
   return amp * pin * Math.min(1, n);
 }
 
+/** How high the rough rock roof is raised above the flat ceiling plane at a floor-plan point. Hanging things must reach it. */
+export function ceilingLift(g: ShellGrid, biome: string, x: number, z: number): number {
+  const rough = biome === "sub_basalt" ? 0.02 : biome === "timber_shafts" ? 0.14 : 0.34;
+  return noise3(x * 0.9, 0, z * 0.9) * rough * Math.min(1, wallDistance(g, x, z) / 0.9);
+}
+
 /** Slow light/dark patches, so a tiled material never reads as a repeat. */
 export function macroTone(x: number, y: number, z: number): number {
   const big = noise3(x * 0.21 + 11, y * 0.3, z * 0.21), mid = noise3(x * 0.6, y * 0.7 + 5, z * 0.6);
