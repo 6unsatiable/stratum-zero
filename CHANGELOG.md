@@ -175,6 +175,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - Join Room is now the main button when you arrive by invite code.
 
+## [0.13.29] - 2026-12-21
+
+### Changed
+- Smoother on slower phones and computers, and each biome has its own mood.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
