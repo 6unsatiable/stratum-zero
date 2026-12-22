@@ -487,6 +487,12 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - A teammate in a black coat no longer disappears into the dark.
 
+## [0.13.78] - 2026-12-21
+
+### Changed
+- Hits and movement feel instant: the server now accounts for what you saw when you acted.
+- Playing alone no longer reads as co-op with friends missing.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added

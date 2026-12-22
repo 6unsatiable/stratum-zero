@@ -1114,6 +1114,19 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.78",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Hits and movement feel instant: the server now accounts for what you saw when you acted.",
+          "Playing alone no longer reads as co-op with friends missing."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [
