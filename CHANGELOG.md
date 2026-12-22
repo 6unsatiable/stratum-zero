@@ -73,6 +73,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - The Weight no longer halves the breath meter on Scares Soft.
 
+## [0.13.10] - 2026-12-21
+
+### Changed
+- Benches, roots, ribs, landmarks and other big things are now solid: you walk around them, and so does everything else.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
