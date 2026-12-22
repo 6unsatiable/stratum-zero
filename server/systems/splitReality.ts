@@ -8,6 +8,7 @@ import type { GameRoom } from "../rooms/GameRoom";
 import { round2, type Player, type SnapshotEntity, type WorldItem } from "../rooms/state";
 import { EyeCluster, ShadowTall, Whisperer, type Enemy } from "./enemyAI";
 import { floodFrom } from "./pathing";
+import { Scares } from "./scares";
 import { DEG, gazeAngle } from "./perception";
 
 /**
@@ -47,9 +48,10 @@ export class SplitReality {
   private lastTwoRoomsAttemptTick = -1e9;
   private lastVoiceAttemptTick = -1e9;
 
-  constructor(private readonly room: GameRoom) {}
+  readonly scares: Scares;
+  constructor(private readonly room: GameRoom) { this.scares = new Scares(room); }
 
-  reset(): void { this.fakes.clear(); this.fakeChalk.clear(); this.lastFakeChalkTick = -1e9; this.contagionTick = 0; this.twoRooms = null; this.privateVoiceLastMs.clear(); this.activePrivateVoice.clear(); this.lastTwoRoomsAttemptTick = -1e9; this.lastVoiceAttemptTick = -1e9; }
+  reset(): void { this.scares?.reset(); this.fakes.clear(); this.fakeChalk.clear(); this.lastFakeChalkTick = -1e9; this.contagionTick = 0; this.twoRooms = null; this.privateVoiceLastMs.clear(); this.activePrivateVoice.clear(); this.lastTwoRoomsAttemptTick = -1e9; this.lastVoiceAttemptTick = -1e9; }
   resetRun(): void { this.reset(); this.twoRoomsTriggeredThisRun = false; }
 
   private scareModeOf(p: Player): PrivateVoiceScareMode {
@@ -106,9 +108,8 @@ export class SplitReality {
 
   /** Strictly per-viewer private GhostFeature list for Two Rooms (never broadcast). */
   ghostFeaturesFor(viewer: Player, nowMs = this.gameNowMs()): GhostFeature[] {
-    if (!this.twoRooms) return [];
-    const facade = facadeForViewer(this.twoRooms, viewer.id, nowMs);
-    if (!facade) return [];
+    const facade = this.twoRooms ? facadeForViewer(this.twoRooms, viewer.id, nowMs) : null;
+    if (!this.twoRooms || !facade) return this.scares.ghostFor(viewer);
     return [{
       id: `tr_${viewer.id}_${this.twoRooms.cellX}_${this.twoRooms.cellY}`,
       pos: [this.twoRooms.cellX * CELL_SIZE, 0, this.twoRooms.cellY * CELL_SIZE],
@@ -409,7 +410,7 @@ export class SplitReality {
     p.nextActionTick = room.tick + 12;
     this.resolveTwoRoomsCheck(p);
     this.resolvePrivateVoice(p);
-    if (p.lucidity >= REALITY_VERIFY_LUCIDITY) room.lucidity.clearLies?.(p);
+    if (p.lucidity >= REALITY_VERIFY_LUCIDITY) { room.lucidity.clearLies?.(p); this.scares.onCheck(p); }
     let dx = dir[0], dz = dir[2];
     let l = Math.hypot(dx, dz);
     if (l < 0.05) { dx = -Math.sin(p.yaw); dz = -Math.cos(p.yaw); l = 1; }
@@ -511,6 +512,7 @@ export class SplitReality {
   // ───────────── Per-tick upkeep ─────────────
   update(): void {
     const room = this.room;
+    this.scares.update();
     for (const f of [...this.fakes.values()]) {
       const o = room.players.get(f.ownerId);
       if (!o || o.state !== "alive" || room.tick >= f.expireTick || o.lucidity >= 70) this.fakes.delete(f.id);
