@@ -296,6 +296,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - The sledgehammer has a charged swing, traded against its quick hit.
 
+## [0.13.51] - 2026-12-21
+
+### Fixed
+- Character outfits now fit the rebuilt miner.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
