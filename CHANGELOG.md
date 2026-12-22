@@ -155,6 +155,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - The pause menu no longer shifts under a click.
 
+## [0.13.25] - 2026-12-21
+
+### Fixed
+- Monsters in melee are no longer drawn inside the camera, lock notes hide while a monster is close, and the death screen says what you heard or felt, without repeated lines.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
