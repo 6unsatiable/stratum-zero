@@ -291,6 +291,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - Swings and shots are no longer dropped by the server.
 
+## [0.13.50] - 2026-12-21
+
+### Changed
+- The sledgehammer has a charged swing, traded against its quick hit.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
