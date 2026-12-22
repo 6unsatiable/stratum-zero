@@ -16,7 +16,7 @@ import { OCCUPANT_BEAST, journal } from "../game/journal";
 export interface RecapData {
   /** "extract" / "wipe" = the run is over; "died" = you are out but the squad fights on */
   kind: "extract" | "wipe" | "died";
-  floor: number; earned: number; banked: number; carried: number; stash: number;
+  floor: number; earned: number; banked: number; carried: number; stash: number; salvaged?: number;
   summary: RunSummary;
   /** authoritative server stats for this player (run_end.stats), when the server sent them */
   stats?: RunStats;
@@ -153,7 +153,7 @@ export class RecapPanel {
       ? (r.carried > 0 ? "Bank at the Freight Elevator on even floors before pushing deeper." : "Higher floors multiply banked loot — bring flares to steady Lucidity.")
       : beastTip ?? (killer?.kind === "phantom" ? "Hold Reality Check with a clear-minded teammate to shatter hallucinations."
         : killer?.kind === "bleed" ? "A teammate with a Med Kit can stabilise you before you bleed out."
-        : "Bank carried loot at the Freight Elevator — only banked haul survives a wipe.");
+        : "Bank carried loot at the Freight Elevator. A wipe salvages only a quarter of what you carry.");
     const cause = h("div", { class: "cause" },
       killId ? (() => { const c = document.createElement("canvas"); const src = archetypeSketch(killId, 0); c.width = src.width; c.height = src.height; c.className = "cause-art"; const g = c.getContext("2d")!; g.fillStyle = "#d8cfb4"; g.fillRect(0, 0, c.width, c.height); g.drawImage(src, 0, 0); return c; })() : null,
       h("div", null, h("span", { class: "k" }, ok ? "HOW YOU SURVIVED" : "WHAT KILLED YOU"), h("b", null, ok ? (sm.collapsed ? "You beat the collapse" : "You made the lift") : killer ? killer.label : r.kind === "wipe" ? "The squad fell around you" : "The mine"),
@@ -162,7 +162,7 @@ export class RecapPanel {
     const maxL = Math.max(1, ...luc.map((l) => l.amount));
     const lostItems = sm.lostItems.filter((i) => i.itemId);
     const title = ok ? "EXTRACTED" : died ? "YOU DIED" : "SQUAD LOST";
-    const sub = ok ? "The lift groans upward. Daylight, finally." : died ? "The squad is still down there. Watch over them." : "The mine keeps what you carried. Only banked loot comes home.";
+    const sub = ok ? "The lift groans upward. Daylight, finally." : died ? "The squad is still down there. Watch over them." : r.salvaged ? `Banked loot comes home. ${money(r.salvaged)} was salvaged from your pack; the mine keeps the rest.` : "The mine keeps what you carried. Only banked loot comes home.";
     const epitaph = pickEpitaph(r.kind, r.floor * 31 + r.earned + Math.round(sm.durationMs / 1000), {
       killId,
       killKind: killer?.kind,
@@ -236,7 +236,7 @@ export class RecapPanel {
     const haul = h("div", { class: "rgrid" },
       h("div", null, h("span", { class: "k" }, "FLOOR"), h("b", null, String(r.floor))),
       h("div", null, h("span", { class: "k" }, "BANKED"), h("b", { class: "banked" }, money(r.banked))),
-      h("div", null, h("span", { class: "k" }, ok ? "CARRIED OUT" : "LOST CARRYING"), h("b", { class: ok ? "carried" : "lost" }, money(r.carried))));
+      h("div", null, h("span", { class: "k" }, ok ? "CARRIED OUT" : "LOST CARRYING"), h("b", { class: ok ? "carried" : "lost" }, money(r.carried - (r.salvaged ?? 0)))));
     const rest = [
       lostItems.length && !ok ? h("div", { class: "lostitems" }, h("span", { class: "k" }, "LEFT BEHIND"), ...lostItems.map((i) => h("span", { class: "kititem", title: ITEMS[i.itemId]?.name }, itemIcon(i.itemId)))) : null,
       marks.length ? h("div", { class: "newmarks" }, h("span", { class: "k" }, "MARKS EARNED"), h("b", null, marks.join(", "))) : null,

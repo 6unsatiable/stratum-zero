@@ -163,6 +163,18 @@ async function main() {
   ok(!alice2.run && A2.ws.last("profile")?.hasRunSave === false, "extract clears run save");
   ok(G2.p!.meta.cash === (G2.ws.last("run_end")?.earned ?? -1), "guest earnings credited to throwaway profile only");
 
+  // wipe: banked comes home plus a quarter of what was still carried
+  {
+    const rw = new GameRoom("ACCTW");
+    const W = joinRoom(rw, "GuestW");
+    rw.handleMessage(W.p!, { t: "start" });
+    W.p!.banked = 40; W.p!.pack = [{ itemId: "quartz_cluster", count: 2 }]; // 2 x 60 = 120 carried
+    (rw as any).endRun("wipe");
+    const we = W.ws.last("run_end");
+    ok(we?.salvaged === 30 && we.earned === 70 && W.p!.meta.cash === 70, `wipe pays banked 40 + a quarter of 120 carried (earned ${we?.earned})`);
+    (rw as any).stop?.();
+  }
+
   // career persistence: the run is folded into the account's profile server-side and sent in `profile`
   const prof = A2.ws.last("profile");
   ok(alice2.meta.profile.runs === 1 && alice2.meta.profile.extractions === 1 && alice2.meta.profile.totalEarned === end!.earned, "run stats persisted to the account career (applyRunResult)");
