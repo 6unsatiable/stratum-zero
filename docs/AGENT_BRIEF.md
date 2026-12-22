@@ -7,11 +7,11 @@ Server authoritative. Never leak private hallucination entities/audio to non-own
 Push checklist: `npm run typecheck && npm run build && npm run test:quick`; changelog bullets under `## Unreleased`; Claude bumps version at merge.
 
 ## TOKEN BUDGET RULES (owner: be 100x more efficient)
-1. Never read whole files or whole docs. `grep -n` / `rg` first, then read the exact lines (offset+limit). Never `cat` logs, CHANGELOG, README, HANDOFF or lockfiles. Use `docs/AGENT_HANDOFF.md` headings only (`grep -n '^#'`).
+1. Don't read large files or docs whole. `grep -n` / `rg` first, then read the lines you need (offset+limit). Never `cat` logs, CHANGELOG, README, HANDOFF or lockfiles. Use `docs/AGENT_HANDOFF.md` headings only (`grep -n '^#'`).
 2. Command output: always bound it (`| tail -20`, `| head -40`, `--silent`, `2>&1 | tail`). Redirect long test/build output to a file and read only failures.
 3. Fast loop only: `npm run test:quick` (9 s). Run full e2e/gates ONCE per push, never per edit, never twice for the same code. Run only the test that covers your change while iterating.
 4. Screenshots cost a lot: take the minimum (1 per question), crop/scale to what is needed, view each only once, never re-view an unchanged scene. No screenshot galleries; compare numerically (pixel/element checks) where possible.
-5. No recaps, no restating the task, no plans longer than 5 lines, no narrating tool calls. Final report: 5 lines max (branch, commit, tests, risks).
+5. No recaps, no restating the task, no narrating each tool call. Keep plans and the final report short (about 5 lines: branch, commit, tests, risks), in full sentences. Never leave out a failure, skipped check or risk to stay short.
 6. Batch independent tool calls in one message. Do not poll or sleep; use the comms watcher/webhook. Do not spawn sub-agents for lookups you can do in 2-3 calls; no redundant reviewers.
 7. Edit with targeted replacements, not full-file rewrites. Don't re-read a file after editing it.
 8. Reuse: before writing code, grep for an existing helper. Copy patterns from neighbouring files instead of studying the whole subsystem.
