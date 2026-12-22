@@ -243,6 +243,18 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.17",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Quieter screen: one message at a time, nothing but the floor name and objective as a floor opens, vitals and pack fade until they matter, no mark popups mid-run, and you start facing down the tunnel."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [
