@@ -122,7 +122,7 @@ console.log("Tessellate");
 // ── Scrivener ──
 console.log("Scrivener");
 {
-  const p = mkP("a", 12 * 4, 12 * 4 + 10);
+  const p = mkP("a", 12 * 4, 12 * 4 + 7); // near enough that idle wandering cannot carry it out of cast range
   const { room, dmg, fx } = stub([p]);
   const s = new Scrivener("s1"); [s.x, s.z] = [12 * 4, 12 * 4];
   let maxClose = 0;

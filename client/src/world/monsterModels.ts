@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { AnimKind } from "./monsterAnim";
 import { DIM_ENEMY_GLSL } from "../fx/closeLight";
+import { gaitFor } from "./monsterMotion";
 import { clipFor, isLoopClip, WHISPER_MARKS, type ModelId } from "./monsterModelPlan";
 
 /**
@@ -93,7 +94,9 @@ export class MonsterRig {
    * Pose the rig for server anim `kind`. Looping clips free-run (stalk is slowed); one-shot clips are scrubbed from the server's own phase
    * (`tMs` of `durMs`), so a tell always ends exactly when the strike lands and the Occupant's jolt / retreat hold their end pose.
    */
-  pose(dt: number, kind: AnimKind, tMs: number, durMs: number, raw = "") {
+  pose(dt: number, kind: AnimKind, tMs: number, durMs: number, raw = "", speed?: number) {
+    const gait = speed === undefined ? null : gaitFor(kind, this.id, (n) => this.clips.has(n), speed);
+    if (gait) { this.setClip(dt, gait.clip, gait.rate, tMs, durMs); return; }
     // Wave 1 special clips are named after the server anim itself; a model without one falls through to the generic kind.
     const special = SPECIAL_CLIPS.has(raw) ? this.clips.get(raw) : undefined;
     if (special) {
