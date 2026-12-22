@@ -239,7 +239,8 @@ uniform float uExtractBleed; // 0..1 gentle warm sunrise bleed on extraction
 uniform float uFlash;   // 0..1 white/hurt flash
 uniform vec3 uFlashColor;
 uniform vec3 uRamp[5]; // biome colour ramp (dark->light)
-uniform float uPalMix;  // 0 = off (debug compare)
+uniform float uPalMix;  // 0 = off (phones, or debug compare)
+uniform float uRaw;     // ?gfx diagnostic: 1 = show the 3D picture without any filter
 uniform float uInk;     // whisperer lock-on: ink creeping from the edges
 
 float bayer4(vec2 p){
@@ -322,6 +323,7 @@ void main(){
   // 4x4 Bayer ordered dither, quantised to a gritty palette
   float b = bayer4(floor(uv * uRes / max(uDitherScale, 0.5)));
   col = floor(col * uLevels + mix(0.5, b, uDither)) / uLevels;
+  if (uRaw > 0.5) col = pow(max(tap(vUv), vec3(0.0)), vec3(1.0 / 2.2));
   gl_FragColor = vec4(col, 1.0);
 }
 `;
@@ -410,7 +412,7 @@ export class Renderer {
         uRes: { value: new THREE.Vector2(2, 2) },
         uTime: { value: 0 }, uIns: { value: 0 }, uBlur: { value: 0 }, uBreath: { value: 0 },
         uLevels: { value: this.gradeLevels }, uDither: { value: 1 }, uDitherScale: { value: 1 }, uWarmCool: { value: 0.18 }, uExtractBleed: { value: 0 }, uFlash: { value: 0 }, uInk: { value: 0 }, uFlashColor: { value: this.flashColor },
-        uRamp: { value: rampFor(undefined).map((h) => new THREE.Color(h)) }, uPalMix: { value: PALETTE_MIX },
+        uRamp: { value: rampFor(undefined).map((h) => new THREE.Color(h)) }, uPalMix: { value: this.tintOn ? PALETTE_MIX : 0 }, uRaw: { value: 0 },
       },
     });
     this.blitScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.blitMat));
@@ -507,12 +509,16 @@ export class Renderer {
   /** Debug: compare biome palettes. `globalThis.__stratumPalette(false)` in the console turns the ramp off. */
   paletteOn = true;
   setPalette(on: boolean) { this.paletteOn = on; this.syncPalette(); }
+  /** Biome hue remap. Off on phones: a Nothing Phone 3 rendered it as solid red. `?gfx` can switch it back on to check a device. */
+  tintOn = !isMobileDevice;
+  setTint(on: boolean) { this.tintOn = on; this.syncPalette(); }
+  setRaw(on: boolean) { this.blitMat.uniforms.uRaw!.value = on ? 1 : 0; }
   setExtractBleed(amount: number) { this.blitMat.uniforms.uExtractBleed!.value = THREE.MathUtils.clamp(amount, 0, 0.45); }
   private syncPalette() {
     const u = this.blitMat.uniforms;
     const dc = ditherConfigFor(this.lamp.biome);
     (u.uRamp!.value as THREE.Color[]).forEach((c, i) => c.set(this.palette[i]!));
-    u.uPalMix!.value = this.paletteOn ? PALETTE_MIX : 0;
+    u.uPalMix!.value = this.paletteOn && this.tintOn ? PALETTE_MIX : 0;
     u.uDitherScale!.value = dc.scale;
     u.uWarmCool!.value = this.paletteOn ? dc.warmCool : 0;
   }

@@ -26,7 +26,7 @@ export const OPENING_BEATS: readonly OpeningBeatDef[] = [
     id: "premise_lamp",
     order: 0,
     headline: "Lamp up. Watch your shadow.",
-    sub: "F toggles the lamp. Mine what glints. Bank before the shaft closes.",
+    sub: "Mine what glints. Bank before the shaft closes.",
     maxTimeS: 20,
   },
   {
@@ -40,7 +40,7 @@ export const OPENING_BEATS: readonly OpeningBeatDef[] = [
     id: "premise_sound",
     order: 2,
     headline: "Something listens in the dark.",
-    sub: "Crouch with C to stay quiet. Every swing and sprint carries down the hall.",
+    sub: "Crouch to stay quiet. Every swing and sprint carries down the hall.",
     maxTimeS: 120,
   },
   {
