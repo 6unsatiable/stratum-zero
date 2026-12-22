@@ -113,7 +113,7 @@ export function dressFloor(ctx: DressCtx): void {
 
     if (biome === "timber_shafts") {
       if (r() < 0.12) { // splintered roof boards driven down
-        for (let k = 0; k < 3; k++) { const len = rnd(0.35, 0.95); add("cloth", SPIKE, [x + rnd(-1.4, 1.4), H - len / 2, z + rnd(-1.4, 1.4)], [0.09, len, 0.04], [Math.PI + rnd(-0.3, 0.3), rnd(0, 3), 0]); }
+        for (let k = 0; k < 3; k++) { const len = rnd(0.35, 0.95) + 0.35; add("cloth", SPIKE, [x + rnd(-1.4, 1.4), H + 0.35 - len / 2, z + rnd(-1.4, 1.4)], [0.09, len, 0.04], [Math.PI + rnd(-0.3, 0.3), rnd(0, 3), 0]); }
       }
       if (r() < 0.07) { // a lost miner's helmet on a fraying rope
         const px = x + (r() < 0.5 ? -1.45 : 1.45), pz = z + rnd(-1, 1), y = rnd(2.2, 2.6);
@@ -135,7 +135,7 @@ export function dressFloor(ctx: DressCtx): void {
         creep("bone", [[px, y, pz], [px, y - 0.22, pz], [px + 0.14, y - 0.3, pz], [px + 0.2, y - 0.14, pz]], 0.035);
       }
     } else if (r() < 0.22) { // graphite thorns bristling out of the ceiling
-      for (let k = 0; k < 7; k++) { const len = rnd(0.3, 1.1); add("flesh", SPIKE, [x + rnd(-1.6, 1.6), H - len / 2, z + rnd(-1.6, 1.6)], [0.05, len, 0.05], [Math.PI + rnd(-0.5, 0.5), rnd(0, 6), rnd(-0.5, 0.5)]); }
+      for (let k = 0; k < 7; k++) { const len = rnd(0.3, 1.1) + 0.35; add("flesh", SPIKE, [x + rnd(-1.6, 1.6), H + 0.35 - len / 2, /* root buried in the raised rock */ z + rnd(-1.6, 1.6)], [0.05, len, 0.05], [Math.PI + rnd(-0.5, 0.5), rnd(0, 6), rnd(-0.5, 0.5)]); }
     }
     if (r() < 0.05) { // old bones kicked against the edge of the floor
       const bx = x + (r() < 0.5 ? -1.5 : 1.5), bz = z + rnd(-1.2, 1.2);
@@ -184,7 +184,7 @@ export function dressFloor(ctx: DressCtx): void {
       }
       add(eye ? "bone" : "flesh", LUMP, [mx, H - 0.35, mz], [0.75, 0.4, 0.75], [0, rnd(0, 6), 0]);
       if (eye) add("flesh", BOX, [mx, H - 0.72, mz], [0.16, 0.12, 0.62], [0, rnd(0, 6), 0]); // slit pupil
-      else for (let k = 0; k < 14; k++) { const rad = rnd(0.07, 0.16); add("sac", LUMP, [mx + rnd(-0.9, 0.9), H - rnd(0.45, 0.85), mz + rnd(-0.9, 0.9)], [rad, rad * 1.4, rad], [r() * 3, r() * 3, 0]); }
+      else for (let k = 0; k < 14; k++) { const rad = rnd(0.07, 0.16), a = rnd(0, Math.PI * 2), d = rnd(0.1, 0.62); add("sac", LUMP, [mx + Math.cos(a) * d, H - 0.35 - 0.34 * Math.sqrt(1 - (d / 0.75) ** 2), mz + Math.sin(a) * d], /* stuck to the underside of the knot */ [rad, rad * 1.4, rad], [r() * 3, r() * 3, 0]); }
       glow(eye ? 0xb8c0ff : 0xff6a20, 10);
     }
   }
