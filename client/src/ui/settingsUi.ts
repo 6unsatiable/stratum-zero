@@ -56,6 +56,8 @@ export function settingsPanel(onChange: () => void, opts: { startTab?: TabId } =
     slider("s-bob", "View bob", "Head and tool sway while walking", 0, 1.5, 0.05, () => p.viewBob, (v) => (p.viewBob = v), (v) => (v <= 0.02 ? "off" : Math.round(v * 100) + "%"), commitPrefs),
     slider("s-fxi", "Effects intensity", "Hit juice, camera kick and screen punch", 0, 1.5, 0.05, () => p.fxIntensity, (v) => (p.fxIntensity = v), (v) => (v <= 0.02 ? "off" : Math.round(v * 100) + "%"), commitPrefs),
     toggle("s-models3d", "3D monsters", "Models for the nearest monsters; off keeps the flat ink sprites (also used on low-end phones)", () => p.monsterModels, (v) => (p.monsterModels = v), commitPrefs),
+    // iPhones have no fullscreen button for web pages: the home screen icon is the only way to lose the browser bars
+    /iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator as Navigator & { standalone?: boolean }).standalone ? h("div", { class: "hint", id: "s-a2hs" }, "For full screen: tap Share in Safari, then Add to Home Screen.") : null,
     head("Overlay"),
     toggle("s-stats", "Show ping / FPS", "Network and frame stats", () => s.showStats, (v) => (s.showStats = v), commitMeta),
   ];
@@ -122,6 +124,7 @@ export function settingsPanel(onChange: () => void, opts: { startTab?: TabId } =
     choice<ColorMode>("s-color", "Colour-blind HUD", "Re-colours health, Lucidity and alerts", [["off", "Off"], ["deuteranopia", "Deuter."], ["protanopia", "Protan."], ["tritanopia", "Tritan."], ["mono", "Mono"]], () => p.colorMode, (v) => (p.colorMode = v), commitPrefs),
     toggle("s-contrast", "High contrast text", "Solid backing behind small text", () => p.highContrast, (v) => (p.highContrast = v), commitPrefs),
     slider("s-text", "Text size", "", 0.85, 1.5, 0.05, () => p.textScale, (v) => (p.textScale = v), (v) => Math.round(v * 100) + "%", commitPrefs),
+    toggle("s-highvis", "High-visibility enemies", "Keeps monsters clear at a distance instead of fading into the dark", () => { try { return localStorage.getItem("sz_highvis_enemies") === "1"; } catch { return false; } }, (v) => { try { localStorage.setItem("sz_highvis_enemies", v ? "1" : "0"); } catch { /* private mode */ } }, () => {}),
     head("Guidance"),
     toggle("s-hints", "Contextual hints", "One-time tips the first time something happens", () => p.hints, (v) => (p.hints = v), commitPrefs),
     h("button", { class: "btn small", id: "reset-hints", type: "button", on: { click: () => { prefs.resetOnboarding(); onChange(); render(); } } }, "Replay training and hints"),

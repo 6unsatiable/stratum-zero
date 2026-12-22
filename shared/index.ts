@@ -29,6 +29,8 @@ export { BARKS } from "./barks";
 export { DISPATCH_LINES } from "./dispatchLines";
 export { BANTER } from "./banter";
 export { MEMOS } from "./memos";
+export * from "./floorStory";
+export * from "./cardLines";
 export { EPITAPHS } from "./epitaphs";
 export { TIPS } from "./tips";
 export { MICROCOPY } from "./microcopy";

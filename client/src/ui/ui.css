@@ -382,9 +382,9 @@ body.mobile .objective { pointer-events: auto; }
 .cd-card.curse .cd-n { color: #d96a5a; } .cd-card.boon .cd-n { color: #7cd68a; }
 .cd-card.lost { opacity: .35; } .cd-card.picked { border-color: #7cd68a; }
 .cd-k { align-self: flex-start; background: var(--amber); color: #14110d; padding: 0 .4em; font-weight: bold; }
-.cd-d { font-size: .8em; opacity: .85; } .cd-v { margin-top: auto; font-size: .75em; color: var(--amber); min-height: 1em; }
+.cd-s { font-size: .72em; color: #c9b98a; opacity: .9; } .cd-d { font-size: .8em; opacity: .85; } .cd-v { margin-top: auto; font-size: .75em; color: var(--amber); min-height: 1em; }
 .cd-f { font-size: .75em; opacity: .7; }
-@media (max-height: 430px) { .cards { top: 17%; transform: translate(-50%, 0); width: min(46em, 52vw); } .cd-box { padding: .5em; gap: .35em; } .cd-card { min-height: 0; padding: .4em; } .cd-d { font-size: .7em; } }
+@media (max-height: 430px) { .cards { top: 17%; transform: translate(-50%, 0); width: min(46em, 52vw); } .cd-box { padding: .5em; gap: .35em; } .cd-card { min-height: 0; padding: .4em; } .cd-s { display: none; } .cd-d { font-size: .7em; } }
 @media (max-width: 520px) { .cd-row { grid-template-columns: 1fr; } .cd-card { min-height: 0; } }
 
 /* hub run setup disclosure (solo mode / Dread / mutators) */

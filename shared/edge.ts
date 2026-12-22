@@ -28,7 +28,7 @@ export const EDGE_PANEL_COPY = {
   steadyHeadline: "You see: steady",
   edgeHeadline: "You see: edge",
   steadyHint: "Good baseline for the crew. Ask and compare.",
-  edgeHint: "Sharp eyes catch early shapes. Double-check with a clasp.",
+  edgeHint: "Your eyes may be playing tricks. Check with someone.",
   emptySightings: "No recent sightings logged.",
 } as const;
 

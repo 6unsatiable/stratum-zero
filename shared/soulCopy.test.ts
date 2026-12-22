@@ -2,6 +2,7 @@ import * as barks from "./barks";
 import * as dispatch from "./dispatchLines";
 import * as banter from "./banter";
 import * as memos from "./memos";
+import * as cardLines from "./cardLines";
 import * as epitaphs from "./epitaphs";
 import * as tips from "./tips";
 import * as microcopy from "./microcopy";
@@ -37,7 +38,7 @@ const take = (table: string, mod: Record<string, unknown>, max: number) => {
   }
 };
 take("barks", barks, MAX_WORDS.barks); take("dispatchLines", dispatch, MAX_WORDS.barks); take("banter", banter, MAX_WORDS.barks);
-take("memos", memos, MAX_WORDS.memos); take("epitaphs", epitaphs, MAX_WORDS.epitaphs); take("tips", tips, MAX_WORDS.tips); take("microcopy", microcopy, MAX_WORDS.microcopy);
+take("memos", memos, MAX_WORDS.memos); take("cardLines", cardLines, MAX_WORDS.tips); take("epitaphs", epitaphs, MAX_WORDS.epitaphs); take("tips", tips, MAX_WORDS.tips); take("microcopy", microcopy, MAX_WORDS.microcopy);
 
 let failed = 0;
 // the lint itself must catch what the tone bible bans

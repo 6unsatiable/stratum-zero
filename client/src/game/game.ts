@@ -10,7 +10,7 @@ import * as THREE from "three";
 import { isDreadCue, playDreadCue } from "../audio/dread";
 import { SURVEY_LOG, setPieceForFloor } from "@stratum/shared";
 import {
-  TWO_ROOMS_COPY, greedFor, ACHIEVEMENTS as SERVER_ACHS, CELL_SIZE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, stackMax, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, nextOpeningBeat, pushMultiplier, themeFor, worldToCell,
+  planFloorStory, TWO_ROOMS_COPY, greedFor, ACHIEVEMENTS as SERVER_ACHS, CELL_SIZE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, stackMax, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, nextOpeningBeat, pushMultiplier, themeFor, worldToCell,
   type OpeningBeatId, type RunRewards, type ScarePref,
   type Biome, type CharacterConfig, type ClientMsg, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunPhase,
   type ServerMsg, type Vec3,
@@ -24,6 +24,8 @@ import { AudioEngine } from "../engine/audio";
 import { EnemyAudio } from "../audio/enemies";
 import { isMobileDevice } from "../engine/device";
 import { buildFloorMesh, type FloorMesh } from "../world/meshBuilder";
+import { FloorStory } from "../world/floorStoryVisuals";
+import { edgePanelElement } from "../ui/edgePanel";
 import { Avatar, MirrorRig, ViewModel } from "../world/characterMesh";
 import { GuideCrumbs } from "../world/guideCrumbs";
 import { EntityRenderer, type EntityView } from "../world/entityVisuals";
@@ -173,6 +175,21 @@ export class Game {
   private view3d: ViewModel;
   private selfAvatar: Avatar | null = null;
   private fm: FloorMesh | null = null;
+  private story: FloorStory | null = null;
+  private edged = false;
+  private edgeEl: HTMLElement | null = null;
+  private edgeTimer = 0;
+  /** "You see: edge / steady": shown for a few seconds when it changes, so a miner knows to double-check with the others. */
+  private showEdge(edge: boolean) {
+    this.edged = edge;
+    this.edgeEl?.remove(); clearTimeout(this.edgeTimer);
+    const el = edgePanelElement(edge ? "edge" : "steady");
+    el.id = "edge-readout";
+    el.style.cssText = "position:fixed;left:8px;top:44%;max-width:min(22em,44vw);z-index:6";
+    document.body.appendChild(el);
+    this.edgeEl = el;
+    this.edgeTimer = window.setTimeout(() => el.remove(), edge ? 7000 : 4000);
+  }
   private twoRooms: TwoRoomsVisual | null = null;
   private lastClaspAt = -1e9;
   private chalkVisuals: ChalkVisuals | null = null;
@@ -637,7 +654,7 @@ export class Game {
   private clearRun() {
     showBeam(0, false, false);
     document.body.classList.remove("panel-open"); soul.reset();
-    this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null; this.twoRooms?.dispose(); this.twoRooms = null;
+    this.story?.dispose(); this.story = null; this.edgeEl?.remove(); this.edged = false; this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null; this.twoRooms?.dispose(); this.twoRooms = null;
     this.chalkVisuals?.dispose(); this.chalkVisuals = null; this.chalkWheel.close(); this.chalkCounts = {}; resetChalkCounts();
     this.entities.sync([], [], 0); this.entities.resetFloor(); this.feat.clear(); setDenList([]);
     juice.reset(); this.hud.setTarget(null); this.tradeOpen = false; this.trade.hide(); this.themeId = "";
@@ -818,7 +835,7 @@ export class Game {
     else if (m.floor > prevFloor) track("floor_reached", { floor: m.floor, party: this.lobbyPlayers.length || 1 });
     this.hud.setQuotaTarget(m.quotaTarget ?? 0);
     if (!first) { this.shell.tutorial.stop(); void this.shell.screens.blip({ title: `FLOOR ${m.floor}`, sub: biomeName(m.biome) }, 900); }
-    this.fm?.dispose(); this.fm = null;
+    this.story?.dispose(); this.story = null; this.fm?.dispose(); this.fm = null;
     this.entities.sync([], [], 0); this.entities.resetFloor(); // frees pose canvases, mark textures, death ghosts; clears the previous floor's den props
     juice.reset(); this.hud.setTarget(null); this.tradeOpen = false; this.trade.hide();
     this.interpP.clear(); this.interpE.clear(); this.downSince.clear(); this.reviveSince = null;
@@ -836,6 +853,8 @@ export class Game {
     this.audio.setMusicState({ biome, theme: this.themeId as never, floor: m.floor, nextBiome: biomeForFloor(m.floor + 1), nextTheme: (m.final ? "" : themeFor(m.seed, m.floor + 1).id) as never });
     this.fm = buildFloorMesh(level, biome);
     this.scene.add(this.fm.group);
+    this.story = new FloorStory(planFloorStory(level, biome, this.themeId));
+    this.fm.group.add(this.story.group);
     this.mountTwoRooms();
     this.chalkVisuals?.dispose();
     this.chalkVisuals = new ChalkVisuals(this.scene);
@@ -1487,6 +1506,8 @@ export class Game {
     if (this.input.isMobile && self) this.input.setHotbar(self.hotbar.map((sl) => ({ itemId: sl.itemId || undefined, count: sl.count })), selIdx);
     if (s.headlampToggled) this.audio.headlampClick(s.headlamp);
     this.entities.setWatchActive(performance.now() < this.watchUntil);
+    if ((self?.edge === "edge") !== this.edged && this.mode === "run") this.showEdge(self?.edge === "edge");
+    this.story?.update(px, pz, this.yaw, state === "alive" && this.speed < 2.5 && !this.tradeOpen && !this.modal.isOpen && !this.pause.visible);
     this.entities.setSight(this.renderer.lamp.sightScale, (() => { try { return localStorage.getItem("sz_highvis_enemies") === "1"; } catch { return false; } })());
 
     // ── world: remote players, entities, items ──
@@ -1914,12 +1935,13 @@ export class Game {
     const seed = this.floorSeed;
     for (let i = 0; i < n; i++) {
       const f = floors ? floors[i % floors.length]! : this.floor;
-      this.fm?.dispose(); this.fm = null;
+      this.story?.dispose(); this.story = null; this.fm?.dispose(); this.fm = null;
       const lv = generateLevel(seed, f);
       const biome = biomeForFloor(f);
       this.renderer.applyBiome(this.scene, biome);
       this.fm = buildFloorMesh(lv, biome);
       this.scene.add(this.fm.group);
+      this.story = new FloorStory(planFloorStory(lv, biome)); this.fm.group.add(this.story.group);
       this.feat.onFloor(lv, biome, 0); // feature visuals (per-floor canvas textures) are swapped with the floor too
       this.entities.resetFloor(); { const dn = computeDens(lv, midrunCells(lv)); this.entities.buildDens(dn); setDenList(dn); } // pose canvases / ghosts / den props swap with the floor too
       this.mirrors.setPlanes(this.fm.mirrors);

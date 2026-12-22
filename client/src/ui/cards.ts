@@ -1,4 +1,5 @@
 import type { ServerMsg } from "@stratum/shared";
+import { cardLine } from "@stratum/shared";
 import { h, clear } from "./dom";
 import { renderCardArt } from "./cardArt";
 import "./cardArt.css";
@@ -67,7 +68,7 @@ export class CardDraft {
     const cards = m.offers.map((c, i) => h("button", {
       class: `cd-card${c.boon ? " boon" : " curse"}${this.mine === c.id ? " mine" : ""}${m.picked === c.id ? " picked" : ""}${m.picked && m.picked !== c.id ? " lost" : ""}`,
       type: "button", disabled: !!m.picked, on: { click: () => this.vote(c.id) },
-    }, h("span", { class: "cd-k" }, String(i + 1)), this.kind === "card" ? renderCardArt(c.id, !!c.boon) : null, h("b", { class: "cd-n" }, c.name), h("span", { class: "cd-d" }, c.desc),
+    }, h("span", { class: "cd-k" }, String(i + 1)), this.kind === "card" ? renderCardArt(c.id, !!c.boon) : null, h("b", { class: "cd-n" }, c.name), this.kind === "card" ? h("i", { class: "cd-s" }, cardLine(c.id)) : null, h("span", { class: "cd-d" }, c.desc),
       h("span", { class: "cd-v" }, tally.get(c.id) ? `${tally.get(c.id)} vote${tally.get(c.id)! > 1 ? "s" : ""}` : "")));
     this.el.append(h("div", { class: "px cd-box" },
       h("div", { class: "cd-h" }, h("span", { class: "k" }, this.kind === "card" ? "DREAD CARD" : "THE SHAFT"), h("b", null, m.picked ? "The squad has chosen" : this.kind === "card" ? "Choose what follows you down" : "Choose the way down"), this.timer),
