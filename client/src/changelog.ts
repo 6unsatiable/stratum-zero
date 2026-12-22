@@ -937,6 +937,24 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.68",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Ore rendering, the lift mirror hole, teammate pickaxe grip, wrapping objective text and the pack chip on phones; wall relief is shallower."
+        ]
+      },
+      {
+        "title": "Changed",
+        "items": [
+          "The Scanner ping is labelled, with a one-time tip."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [
