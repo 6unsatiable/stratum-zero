@@ -15,12 +15,14 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Changed",
         "items": [
+          "Loot and rewards are presented better.",
           "Less on screen: one message at a time, shorter tips, a smaller Today card, bigger text and labelled touch buttons."
         ]
       },
       {
         "title": "Fixed",
         "items": [
+          "On phones, a new monster shows only its name, small and near the top; marks earned show on the extract screen and long button labels fit.",
           "Muster hall lamps and board sit on the walls, event props, boulders and beams have real grain, and the lift light no longer looks like a white cut-out.",
           "The Two Rooms rockfall could bury you in rubble.",
           "Solo advice and recaps no longer talk as if a second player were there."
