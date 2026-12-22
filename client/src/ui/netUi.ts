@@ -15,7 +15,7 @@ export class NetIndicator {
     this.el.classList.toggle("hidden", !show);
     if (!show) return;
     let level = status !== "open" ? 0 : rtt < 70 ? 4 : rtt < 130 ? 3 : rtt < 220 ? 2 : 1;
-    if (status === "open" && staleMs > 900) level = Math.min(level, 1);
+    if (status === "open" && staleMs > 1200) level = Math.min(level, 1);
     const k = `${level}|${status}|${Math.round(rtt / 5)}`;
     if (k === this.key) return; this.key = k;
     this.bars.forEach((b, i) => b.classList.toggle("on", i < level));
