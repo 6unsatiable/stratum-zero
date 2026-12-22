@@ -2,7 +2,7 @@
 import { CAMPAIGN_FLOORS, EPOCH_START_FLOORS, MAX_MUTATORS, DEFAULT_MUTATOR_FLAGS, epochFor, mutatorFlagsFor, mutatorScoreMult, tuningFor, validateMutators } from "./index";
 import { emptyProfile, emptyRunStats, ACHIEVEMENTS } from "./achievements";
 import {
-  MAX_RANK, UNLOCKS, XP_PER_RANK, clampLoadout, clampTier, hasUnlock, liveStreak, maxAllowedTier, migrateProfile, migrateXp, nextUnlock, rankFor,
+  MAX_RANK, UNLOCKS, XP_PER_RANK, clampLoadout, clampTier, hasUnlock, daysWorked, maxAllowedTier, migrateProfile, migrateXp, nextUnlock, rankFor,
   START_ITEMS, streakBonus, unlockedAt, unlockIdsFor, unlocksBetween, updateStreak, xpForRun, xpToReach, perkSlotsFor,
 } from "./progression";
 import { MUTATORS, MUTATOR_BY_ID, mutatorExtras, pickMutators, scoreMultFor, foldMutatorFlags } from "./mutators";
@@ -93,8 +93,9 @@ const s2 = updateStreak(s1, "2026-01-11", true)!;
 check(s2.n === 2 && s2.best === 2, "next day extends");
 check(updateStreak(s2, "2026-01-11", true) === s2, "same day does not double count");
 const s3 = updateStreak(s2, "2026-01-14", true)!;
-check(s3.n === 1 && s3.best === 2, "a gap resets n but keeps best");
-check(liveStreak(s2, "2026-01-12") === 2 && liveStreak(s2, "2026-01-13") === 0 && liveStreak(undefined, "2026-01-13") === 0, "live streak window");
+check(s3.n === 3 && s3.best === 3, "a missed day costs nothing");
+check(daysWorked({ day: "2026-01-14", n: 1, best: 6 }) === 6 && daysWorked(undefined) === 0, "an old reset streak counts its best");
+check(updateStreak({ day: "2026-01-10", n: 1, best: 6 }, "2026-01-14", true)!.n === 7, "and counts on from it");
 check(dayDiff("2026-02-28", "2026-03-01") === 1 && dayDiff("2025-12-31", "2026-01-01") === 1, "dayDiff across months and years");
 
 // ── mutators ──
@@ -158,7 +159,7 @@ check(weeklyId(new Date(Date.UTC(2026, 0, 4))) === "2026-W01" && weeklyId(new Da
 check(weeklyId(new Date(Date.UTC(2026, 11, 31))) === "2026-W53" && weeklyId(new Date(Date.UTC(2027, 0, 1))) === "2026-W53", "ISO week-year across new year");
 check(weeklyId(new Date(Date.UTC(2024, 11, 30))) === "2025-W01", "Monday 30 Dec 2024 is 2025-W01");
 check(weeklySeed("2026-W10") === weeklySeed("2026-W10") && weeklySeed("2026-W10") !== weeklySeed("2026-W11") && weeklySeed("2026-W10") !== dailySeed("2026-W10"), "weekly seed is stable, salted");
-check(dailyMutators("2026-03-03").join() === dailyMutators("2026-03-03").join() && dailyMutators("2026-03-03").length === 1, "daily mutator is deterministic, one id");
+check(dailyMutators("2026-03-03").join() === dailyMutators("2026-03-03").join() && dailyMutators("2026-03-03").length === 2, "daily mutators are deterministic, two ids");
 const seen = new Set<string>();
 for (let d = 1; d <= 120; d++) { const id = dailyMutators(`2026-01-${String((d % 28) + 1).padStart(2, "0")}-${d}`)[0]!; seen.add(id); check(MUTATOR_BY_ID.has(id), "daily id exists"); }
 check(seen.size >= 8, "daily mutator varies");

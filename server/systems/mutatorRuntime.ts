@@ -91,7 +91,7 @@ export function roomTuning(floor: number, cards: readonly string[], tier: number
   return t;
 }
 
-/** The day's (1 mutator) or week's (3 mutators) fixed set, from P5's shared tables (ignores rank, pure in the id). `dailyId` = a YYYY-MM-DD day. */
+/** The day's (2 mutators) or week's (3 mutators) fixed set, from P5's shared tables (ignores rank, pure in the id). `dailyId` = a YYYY-MM-DD day. */
 export function dailyMutatorIds(day: string, weekly: boolean): string[] {
   return weekly ? weeklyMutators(weeklyId(new Date(`${day}T00:00:00Z`))) : dailyMutators(day);
 }
