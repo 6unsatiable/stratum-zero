@@ -518,6 +518,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - The sighting on floors 1 and 2 stands close enough to read.
 
+## [0.13.84] - 2026-12-21
+
+### Changed
+- Smoother difficulty on early and middle floors, a softer floor 9 boss when solo, and the floor 2 fuse is no longer behind a locked door.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
