@@ -1,0 +1,54 @@
+#!/usr/bin/env node
+// Clicking as fast as possible: every swing or shot you see must be one the server accepted, at desktop and phone size.
+//   node e2e/weapon-feel.mjs
+import { chromium, BROWSER_ARGS, startStack, check, results, section, newPage, G, shot, waitFor, openGame, sleep } from "./lib.mjs";
+
+const S = await startStack();
+const browser = await chromium.launch({ args: BROWSER_ARGS });
+try {
+  for (const [label, viewport] of [["desk", { width: 1280, height: 720 }], ["phone", { width: 844, height: 390 }]]) {
+    section(label);
+    const { page } = await newPage(browser, { viewport });
+    let swings = 0;
+    page.on("websocket", (ws) => ws.on("framereceived", (f) => { const s = String(f.payload); if (s.includes('"kind":"swing"')) swings++; }));
+    await openGame(page, S.base);
+    await page.click("text=Solo Descent");
+    await waitFor(page, "g.mode==='run' && g.snap && g.fm && !g.shell.screens.isActive", 90000, "solo run start");
+    await sleep(800);
+    const room = await G(page, "g.roomCode");
+    const player = (await S.T("info", { room })).players[0].id;
+    await S.T("lucidity", { room, player, value: 100, pin: 1 });
+    await S.T("enemies", { room, clear: 1 });
+    // count what the player is shown
+    await page.evaluate(() => { const g = window.__game, v = g.view3d, t = v.trigger.bind(v); window.__shown = 0; v.trigger = (k) => { if (k === "swing" || k === "fire") window.__shown++; t(k); }; });
+    const items = label === "desk" ? [["sledgehammer", 1], ["pipe_wrench", 1], ["shovel", 1], ["blast_charge", 6], ["rivet_gun_plus", 8], ["nail_gun", 10], ["rebar_crossbow", 4], ["dynamite", 2], ["rusty_revolver", 6]] : [["blast_charge", 6], ["sledgehammer", 1]];
+    for (const [item, count] of items) {
+      await S.T("clearinv", { room, player });
+      await S.T("give", { room, player, item, count });
+      await waitFor(page, `g.snap.self.hotbar.some((s)=>s.itemId==='${item}')`, 20000, "item in hotbar");
+      const slot = await G(page, `g.snap.self.hotbar.findIndex((s)=>s.itemId==='${item}')`);
+      await page.keyboard.press(`Digit${slot + 1}`);
+      await sleep(2200);
+      const ammo = () => G(page, `g.snap.self.hotbar.find((s)=>s.itemId==='${item}')?.count ?? 0`);
+      const before = await ammo();
+      swings = 0;
+      await page.evaluate(() => { window.__shown = 0; });
+      await page.mouse.move(viewport.width / 2, viewport.height / 2);
+      for (const end = Date.now() + 3300; Date.now() < end; ) { await page.mouse.down(); await sleep(60); await page.mouse.up(); await sleep(60); } // click as fast as a player can
+      await sleep(250);
+      await shot(page, `feel-${label}-${item}`);
+      await sleep(2000);
+      const shown = await page.evaluate(() => window.__shown);
+      const melee = ["sledgehammer", "pipe_wrench", "shovel"].includes(item);
+      const accepted = melee ? swings : before - (await ammo());
+      check(`${label} ${item}: shown uses match accepted uses`, shown > 0 && shown === accepted, `shown ${shown}, accepted ${accepted}`);
+    }
+    const errs = page.errs.filter((e) => e.startsWith("PAGEERROR") || e.startsWith("error"));
+    check(`${label}: no page errors`, errs.length === 0, errs.slice(0, 3).join(" | "));
+    await page.context().close();
+  }
+} finally {
+  await browser.close();
+  await S.stop();
+}
+process.exit(results.some((r) => !r.ok) ? 1 : 0);

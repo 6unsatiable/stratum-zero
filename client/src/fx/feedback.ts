@@ -4,6 +4,7 @@ import { prefs } from "../game/prefs";
 import { money } from "../ui/dom";
 import { juice, floatText, installJuiceFrame, pickupCombo, triggerDamageArc } from "./juice";
 import { haptic, setHapticFallback } from "./haptics";
+import { hitWeight } from "../game/weaponFeel";
 import { denIdAt } from "../game/featureLayer";
 
 export { juice, noteHp, popup } from "./juice";
@@ -39,7 +40,8 @@ export function installFeedback() {
   });
   registerFx("hit", ({ m, pos, d, env }) => {
     const barricade = m.text === "barricade";
-    if (pos) { env.audio.playFx("hit", pos, barricade ? "wood" : m.text === "ore" ? "stone" : "flesh"); env.entities.impact(pos, barricade ? "wood" : m.text === "ore" ? "stone" : "flesh", m.text === "crit" || m.text === "backstab" ? 34 : 18); }
+    const mine = env.recentOwnAction() ? env.ownWeapon?.() : undefined;
+    if (pos) { env.audio.playFx("hit", pos, barricade ? "wood" : m.text === "ore" ? "stone" : "flesh", mine); env.entities.impact(pos, barricade ? "wood" : m.text === "ore" ? "stone" : "flesh", m.text === "crit" || m.text === "backstab" ? 34 : 18); }
     const own = env.recentOwnAction(), crit = m.text === "crit" || m.text === "backstab", k = juice.intensity();
     if (d >= (own ? 45 : 14)) return; // your own long shots (crossbow, revolver) still confirm
     if (own && !barricade) env.hud.hitMarker(crit ? "crit" : "hit"); // a teammate's hit is not yours
@@ -51,9 +53,10 @@ export function installFeedback() {
       env.trauma(0.1 * k);
       haptic("hit");
     } else if (own && !barricade) { // hit-confirm: only the player's own strikes
-      juice.hitstop(crit ? 0.09 : 0.065); juice.kick(env, 2, 120);
-      env.trauma(0.18 * k * (crit ? 1.5 : 1));
-      haptic(crit ? "crit" : "hit");
+      const w = hitWeight(m.value ?? 30); // a shotgun at arm's length stops the world longer than a nail
+      juice.hitstop(0.035 + 0.04 * w + (crit ? 0.025 : 0)); juice.kick(env, 0.8 + 2 * w, 120);
+      env.trauma((0.09 + 0.14 * w) * k * (crit ? 1.4 : 1));
+      haptic(crit || w > 1.2 ? "crit" : "hit");
     }
   });
   registerFx("shatter", ({ m, pos, d, env }) => {

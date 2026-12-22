@@ -1,3 +1,4 @@
+import { modStats } from "../systems/mods";
 import { SetPieceFight } from "../systems/setPiece";
 import { Objectives } from "../systems/objectives";
 import { isWalkable, propCollidersAt, setSiteCollider, DARK_RUN_MAX_LEVEL, STOPS, darkRun, startFloors } from "@stratum/shared";
@@ -1336,7 +1337,7 @@ export class GameRoom {
     const self: SnapshotMsg["self"] = {
       hp: Math.round(p.hp), maxHp: p.maxHp, stamina: Math.round(p.stamina), lucidity: round2(p.lucidity),
       pos: [round2(p.x), 0, round2(p.z)], state: p.state, sel: p.sel,
-      hotbar: this.slots(p.hotbar, 4), pack: this.slots(p.pack), packCap: packCapFor(p),
+      hotbar: this.slots(p.hotbar, 4).map((s) => { const cd = s.itemId ? modStats(p, s.itemId).cooldown : 1; return cd === 1 ? s : { ...s, cd }; }), pack: this.slots(p.pack), packCap: packCapFor(p),
       carried: carriedValue(p), banked: p.banked,
     };
     if (p.state === "down") self.bleedMs = Math.round(p.bleedMs);

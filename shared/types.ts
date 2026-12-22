@@ -67,6 +67,8 @@ export interface InventorySlot {
   count: number;
   /** loot only: cash value at pickup time (floor loot multiplier baked in). Falls back to the item's base value. */
   value?: number;
+  /** snapshot only: a workbench mod shortens (or stretches) the time between uses by this factor */
+  cd?: number;
 }
 
 export interface EntityState {

@@ -527,7 +527,7 @@ function spriteMaterial(): THREE.MeshLambertMaterial {
 // ───────────────────────── EntityRenderer ─────────────────────────
 interface Deco { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }
 interface Ghost { rig?: MonsterRig; yaw: number; arch: EnemyId; mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial; t: number; dur: number; dir: 1 | -1; pos: Vec3; apex: boolean; dust: number; seed: number }
-interface SpriteVis { kind: "sprite"; arch: EnemyId; rig?: MonsterRig; rigId?: ModelId; motion?: Motion; animRaw: string; animKind: AnimKind; animSince: number; animDur: number; ceilY: number; ember?: Deco; mark?: Deco; ashAt: number; mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial; seed: number; jx: number; jy: number; jr: number; js: number; lastStep: number; born: number; lastPos: Vec3; scope: string; glints?: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; nx: number; ny: number }>; blink?: number; lastHp?: number; hitAt: number; haze?: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial } }
+interface SpriteVis { kind: "sprite"; arch: EnemyId; rig?: MonsterRig; rigId?: ModelId; motion?: Motion; animRaw: string; animKind: AnimKind; animSince: number; animDur: number; ceilY: number; ember?: Deco; mark?: Deco; ashAt: number; mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial; seed: number; jx: number; jy: number; jr: number; js: number; lastStep: number; born: number; lastPos: Vec3; scope: string; glints?: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; nx: number; ny: number }>; blink?: number; lastHp?: number; hitAt: number; hitK?: number; haze?: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial } }
 interface AvatarVis { kind: "avatar"; avatar: Avatar; cfgKey: string; spider?: SpriteVis; born: number; lastPos: Vec3; jit: number; scope: string }
 interface MarkVis { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; life: number; max: number; vx?: number; vz?: number; smear?: boolean }
 interface WhispVis { kind: "whisper"; rig?: MonsterRig; ghost?: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }; group: THREE.Group; marks: MarkVis[]; spawn: number; lastPos: Vec3; scope: string; born: number }
@@ -785,7 +785,7 @@ export class EntityRenderer {
     const floored = kind === "knocked" || kind === "banish"; // no clip for these: the mesh takes the sprite's squash and stretch
     const mo = (v.motion ??= newMotion(e.pos[0], e.pos[2], e.yaw));
     stepMotion(mo, e.pos[0], e.pos[2], e.yaw, dt, kind);
-    const lean = v.hitAt >= 0 ? hitLean((this.t - v.hitAt) * 1000).rz : 0; // a hit rocks the body back on its heels, flinch or not
+    const lean = v.hitAt >= 0 ? hitLean((this.t - v.hitAt) * 1000).rz * (v.hitK ?? 1) : 0; // a hit rocks the body back on its heels, flinch or not
     rig.root.rotation.set((kind === "knocked" ? -0.35 : 0) + lean * 1.5, mo.yaw, lean * 0.5 * (Math.sin(yawToCam - mo.yaw) >= 0 ? 1 : -1), "YXZ");
     const far = v.arch === "surveyor" && camD > SURVEYOR.farNearM // it keeps the same size on screen as it recedes: you cannot judge how far it is
       ? 1 + (Math.min(SURVEYOR.maxScale, camD / SURVEYOR.farNearM) - 1) * Math.max(0, Math.min(1, (SURVEYOR.farM + 3 - camD) / 3)) : 1;
@@ -1117,10 +1117,10 @@ export class EntityRenderer {
     const side: 1 | -1 = Math.sin(e.yaw - yawToCam) >= 0 ? 1 : -1;
     const pose = poseFor(e.anim, tMs, v.animDur, v.arch, mu, el, { time: this.t, watched, side }, !!e.staggered);
     const threat = isThreatAnim(kind);
-    if (e.hp != null) { if (v.lastHp != null && e.hp < v.lastHp - 1e-6) v.hitAt = this.t; v.lastHp = e.hp; }
+    if (e.hp != null) { if (v.lastHp != null && e.hp < v.lastHp - 1e-6) { v.hitAt = this.t; v.hitK = 0.7 + Math.min(1.3, ((v.lastHp - e.hp) / Math.max(1, e.maxHp ?? 100)) * 2.6); } v.lastHp = e.hp; }
     if (v.hitAt >= 0) {
       const th = (this.t - v.hitAt) * 1000, hl = hitLean(th);
-      pose.flash = Math.max(pose.flash, hitFlash(th)); pose.rz += hl.rz * side; pose.ox += hl.ox; pose.toCam += hl.toCam;
+      pose.flash = Math.max(pose.flash, hitFlash(th)); const hk = v.hitK ?? 1; pose.rz += hl.rz * side * hk; pose.ox += hl.ox * hk; pose.toCam += hl.toCam * hk;
     }
 
     // ── frame choice ──
