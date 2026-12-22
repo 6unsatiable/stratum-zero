@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.73",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "**Monster encounters:** monsters stop against you instead of standing inside you (and can now hit you when you hold still); packs keep their own space. The Lamp Eater waits at the edge of your light instead of flickering in and out of it. The shadow you stare at draws itself up before it lunges, and sprints instead of sliding. Walking right up to the Grinner no longer keeps it frozen. Shooting the flat panel or the thing on the ceiling wakes it. Less spinning on the spot and moonwalking; the Surveyor's thrust and the Tick Heap's rear now animate."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.69",
     "date": "2026-12-22",
     "sections": [
@@ -1010,6 +1022,42 @@ export const CHANGELOG: ChangelogRelease[] = [
         "title": "Added",
         "items": [
           "The mine remembers which scares you have met: new ones come first and seen ones rest for a few runs. Four new small scares, and four moments that each happen once in a career."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.73",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Today in the mine is on the title screen and hub, days worked replace the daily streak (your best carries over), and the daily has two twists."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.74",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Signs, pipes, cables, chains and planks now sit against the walls, roof and floor instead of hanging in mid-air; less flickering around lift recesses and kerbs."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.75",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Monsters stop against you instead of standing inside you, packs keep their own space, the Lamp Eater, shadow, Grinner, flat panel and ceiling thing behave better, and there is less spinning and moonwalking."
         ]
       }
     ]
