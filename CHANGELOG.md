@@ -370,6 +370,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - Withdrawing consent for voice borrowing applies at once.
 
+## [0.13.61] - 2026-12-21
+
+### Fixed
+- Chalk left by strangers now only shows account usernames, never a guest's typed name.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
