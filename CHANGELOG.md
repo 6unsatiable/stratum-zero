@@ -142,6 +142,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - Props, supports, lifts, machines and pickups rebuilt with bevelled detail and contact shadows.
 
+## [0.13.23] - 2026-12-21
+
+### Changed
+- Every biome has new wall, floor and ceiling materials, broken rock relief, trimmed edges and corner shadows, and no more seams between tiles.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
