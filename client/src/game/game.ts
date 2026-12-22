@@ -557,6 +557,7 @@ export class Game {
       dissolve: (pos: Vec3, kind: "graphite" | "chalk" | "spark", n: number) => this.entities.dissolve(pos, kind, n),
       dist: (p: Vec3 | undefined) => this.dist2Self(p),
       calm: () => prefs.data.reducedFlicker,
+      hint: (id: string, text: string) => { this.shell.hints.trigger(id, text); },
     };
   }
 

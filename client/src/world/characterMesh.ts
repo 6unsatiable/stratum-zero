@@ -366,7 +366,7 @@ export class Avatar {
     if (next) {
       const m = buildItemModel(next); this.held = m;
       const cat = ITEMS[next]?.category;
-      if (cat === "melee") { m.group.rotation.set(-0.32, 0, 0); m.group.position.set(0, -0.02, 0.22); m.group.scale.setScalar(0.92); }
+      if (cat === "melee") { m.group.rotation.set(-0.32, 0, 0); m.group.position.set(0, 0.07, 0.22); /* haft through the palm */ m.group.scale.setScalar(0.92); }
       else if (cat === "ranged") { m.group.rotation.set(-1.05, 0, 0); m.group.position.set(0, -0.04, 0.04); m.group.scale.setScalar(1.0); }
       else if (next === "road_flare" || next === "smoke_flare") { m.group.rotation.set(-0.55, 0, 0); m.group.position.set(0, -0.02, 0.06); m.group.scale.setScalar(1.0); }
       else { m.group.rotation.set(-1.05, 0, 0); m.group.position.set(0, -0.04, -0.04); m.group.scale.setScalar(1.1); }
