@@ -344,6 +344,7 @@ export class Game {
     this.shell = new Shell(this.shellHost());
     chat.transport = { send: (p) => this.net.sendQuickChat(p.preset) };
     this.input.padSource = () => this.shell.pad.frame();
+    this.input.padResume = () => this.shell.pad.consumeHeld();
     prefs.subscribe(() => this.applySettings());
     prefs.onScare((sc) => { this.net.setScare(sc as ScarePref); this.applyJoltPrefs(); }); // live: server clamps/rate-limits; the room remembers it for reconnects
     this.lobby.mount(root);

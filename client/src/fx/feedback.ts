@@ -155,7 +155,7 @@ export function installFeedback() {
   registerFx("banked", ({ m, pos, env }) => { env.audio.playFx("banked", pos); env.hud.flash("#ffe08a", 300); haptic("pickup"); if (m.text) env.hud.notice(m.text, "good"); });
   registerFx("foreman_roar", ({ pos, env }) => {
     env.audio.playFx("foreman_roar", pos); env.roar(2.4); env.trauma(1); env.renderer.lamp.flicker(2.2); env.hud.flash("#7a1008", 600); env.renderer.flashScreen(0.5, "#601008");
-    env.hud.notice("THE FOREMAN HAS ARRIVED", "warn");
+    env.hud.notice("THE FOREMAN HAS ARRIVED", "warn", performance.now(), true);
   });
 
   // ───────── Occupant / monster fx (server already filtered by range and scare pref; the client never infers more than the message says) ─────────

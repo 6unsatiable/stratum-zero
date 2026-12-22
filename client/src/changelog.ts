@@ -430,6 +430,61 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.32",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "The Extracted screen shows what you earned and your stash at the top."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.33",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "A resumed Dark Run stays dark and keeps its loot bonus.",
+          "On a controller, the button that closes a menu no longer also acts in the game."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.34",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Chalk marks and lanterns look right in the dark."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "The Foreman warning now shows at once."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.35",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "On a portrait phone, pop-up messages no longer cover the PACK button."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [
