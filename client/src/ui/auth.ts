@@ -12,13 +12,11 @@ export class AuthScreen {
   private err = "";
   private resolve: ((o: AuthOutcome) => void) | null = null;
   private reveal: { key: string; profile: Profile } | null = null;
-  private guestWarn = false;
   /** when set, the panel was opened to upgrade an existing guest: the key is sent with /api/register */
   private guestKey = "";
 
   show(guestKey = ""): Promise<AuthOutcome> {
-    this.tab = guestKey ? "create" : "login";
-    this.err = ""; this.guestWarn = false; this.reveal = null; this.busy = false;
+    this.tab = guestKey ? "create" : "login"; this.reveal = null; this.busy = false;
     this.guestKey = guestKey;
     this.el.classList.remove("hidden");
     this.render();
@@ -73,14 +71,9 @@ export class AuthScreen {
     box.append(body);
 
     const guest = h("div", { class: "authguest" });
-    if (this.guestWarn) {
-      guest.append(
-        h("p", { class: "warn" }, this.guestKey
-          ? "Create an account to keep the cash and upgrades you earned as a guest."
-          : "Guest progress is NOT saved. Cash, upgrades and runs vanish when you close the tab."),
-        h("button", { class: "btn small", type: "button", on: { click: () => this.done({ guest: true }) } }, "Play as guest anyway"),
-        h("button", { class: "btn small ghost", type: "button", on: { click: () => { this.guestWarn = false; this.render(); } } }, "Back"));
-    } else guest.append(h("button", { class: "btn small ghost", type: "button", on: { click: () => { this.guestWarn = true; this.render(); } } }, "Continue as guest"));
+    guest.append(
+      h("button", { class: "btn small", type: "button", on: { click: () => this.done({ guest: true }) } }, "Continue as guest"),
+      h("p", { class: "warn" }, this.guestKey ? "Create an account to keep what you earned as a guest." : "Guest progress is lost when you close the tab."));
     box.append(guest);
     queueMicrotask(() => (this.tab === "key" ? key : user).focus({ preventScroll: true }));
   }

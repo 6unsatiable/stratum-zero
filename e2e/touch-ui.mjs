@@ -54,7 +54,6 @@ try {
     await tap("#menu-play"); await sleep(400);
     await small("account gate"); await shot("auth");
     await tap(".authguest button:has-text('Continue as guest')"); await sleep(200);
-    await tap(".authguest button:has-text('Play as guest anyway')"); await sleep(500);
     // hub
     await small("hub"); await shot("hub");
     const logo = await rect(page, ".hub-top .logo"), fs = await rect(page, "#fs-btn");

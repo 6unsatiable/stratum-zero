@@ -186,7 +186,6 @@ export async function openExtras(page, { tap = false } = {}) {
 export async function passAuthGate(page, { timeout = 1500 } = {}) {
   try { await page.waitForSelector(".auth:not(.hidden)", { timeout }); } catch { return false; }
   await page.click(".authguest button:has-text('Continue as guest')");
-  await page.click(".authguest button:has-text('Play as guest anyway')");
   await sleep(150);
   return true;
 }
