@@ -34,6 +34,7 @@ export { TIPS } from "./tips";
 export { MICROCOPY } from "./microcopy";
 export * from "./echoes";
 export * from "./dreadLog";
+export * from "./scares";
 export * from "./greed";
 export * from "./rollCall";
 export * from "./edge";

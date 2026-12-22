@@ -21,6 +21,8 @@ export type FxKind =
   | "radio"
   // grounded (A8): to the players in a Reality Check that dissolved a fake only; verified (A8): broadcast, pos = a REAL shared threat, value = ms it stays marked. No entity ids.
   | "grounded" | "verified"
+  // private: hands at the ankles (text "tell" then "grab", value = ms). Sent to that player only.
+  | "hands"
   // settling (S12): broadcast shared floor groan, no pos. near_miss (S16): private to the player who dodged a close shared threat, no pos/id.
   | "settling" | "near_miss"
   // S21 chalk social / S23 collapse chase. chalk_mark: broadcast scrape sound at pos. chalk_dissolve: private to the Reality Check owner, text = mark id.

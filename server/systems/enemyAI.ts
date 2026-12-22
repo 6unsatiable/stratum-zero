@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import {
-  CELL_SIZE, TICK_MS, ENEMY_STATS, FLINCH, FOREMAN, STRIKE_CONE_DEG, WINDUP_MS, flinchMs, foremanSpeed, ITEMS, LOOT_WEIGHTS, MAX_SHARED_ENEMIES, bfs, isWalkable, mulberry32, resolveCollision, rngShuffle, scaledCount, squadHpMult, tuningFor, type FloorTuning,
+  CELL_SIZE, TICK_MS, SCARES, ENEMY_STATS, FLINCH, FOREMAN, STRIKE_CONE_DEG, WINDUP_MS, flinchMs, foremanSpeed, ITEMS, LOOT_WEIGHTS, MAX_SHARED_ENEMIES, bfs, isWalkable, mulberry32, resolveCollision, rngShuffle, scaledCount, squadHpMult, tuningFor, type FloorTuning,
   SPRINT_SPEED, LAMP_EATER, HOLLOW_MINER, lampShieldM, lampIsBright, APEX_DEFS, apexForFloor, worldToCell, type EnemyId, type Level, type SpawnArch, type Vec3,
   TESSELLATE, SCRIVENER, wave2Counts, TICK_HEAP, WEIGHT, SHADOWCASTER, SURVEYOR, wave3Picks, type Wave3Arch,
 } from "@stratum/shared";
@@ -302,6 +302,38 @@ export abstract class Hallucination extends Walker {
     if (!o || this.lifeMs <= 0) { this.fade(room); return null; }
     return o;
   }
+}
+
+/** A copy of a living teammate that only one player sees: it waits, lets you come close, then walks on, away from the real one. Never attacks. */
+export class Beckoner extends Hallucination {
+  private goalAway: [number, number] | null = null;
+  constructor(id: string, ownerId: string, readonly mateId: string, x: number, z: number) {
+    super(id, "mimic", ownerId, SCARES.beckon.lifeMs);
+    this.x = x; this.z = z; this.radius = 0.4;
+  }
+  override update(room: GameRoom, dt: number): void {
+    const o = this.tickLife(room, dt);
+    if (!o) return;
+    const mate = room.players.get(this.mateId);
+    if (!mate || mate.state !== "alive" || o.lucidity >= 70 || Math.hypot(o.x - mate.x, o.z - mate.z) <= SCARES.beckon.mateDispelM) { this.fade(room); return; }
+    const d = Math.hypot(o.x - this.x, o.z - this.z);
+    if (!this.goalAway && d < SCARES.beckon.leaveRangeM) {
+      // pick somewhere further from both the owner and the real mate
+      const [cx, cy] = worldToCell(this.x, this.z);
+      let best = -1;
+      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+        if (!isWalkable(room.level, cx + dx, cy + dy)) continue;
+        const [wx, wz] = cellCenter(cx + dx, cy + dy);
+        const score = Math.hypot(wx - o.x, wz - o.z) + Math.hypot(wx - mate.x, wz - mate.z);
+        if (score > best) { best = score; this.goalAway = [wx, wz]; }
+      }
+    }
+    if (this.goalAway) {
+      if (this.walkTo(room, this.goalAway[0], this.goalAway[1], 3, dt) < 0.8) this.goalAway = null;
+      this.anim = "walk";
+    } else { this.anim = "idle"; this.yaw = Math.atan2(-(o.x - this.x), -(o.z - this.z)); }
+  }
+  protected override decorate(e: SnapshotEntity): void { e.disguise = this.mateId; }
 }
 
 /** Shadow Person: shared (real, 60hp) or private. Staring with the lamp on builds anger; then it lunges. */

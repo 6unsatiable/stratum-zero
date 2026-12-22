@@ -7,6 +7,7 @@ import { TwoRoomsVisual } from "../world/twoRoomsVisual";
 import { track, setErrorContext, deathCauseTag } from "../ops/telemetry";
 import { PointerLock } from "../engine/pointerLock";
 import * as THREE from "three";
+import "../fx/hands";
 import { isDreadCue, playDreadCue } from "../audio/dread";
 import { SURVEY_LOG, setPieceForFloor } from "@stratum/shared";
 import {

@@ -1,0 +1,48 @@
+/** Private scares: owner-only, Scares Off/Soft respected, hands can be escaped, the changed passage is per viewer. */
+import assert from "node:assert/strict";
+import { DEFAULT_CHARACTER, SCARES, TICK_MS, generateLevel, pickChangedCell, isWalkable } from "@stratum/shared";
+import { createPlayer } from "../rooms/state";
+import { Scares } from "../systems/scares";
+
+const level = generateLevel(4242, 4);
+const mk = (name: string) => createPlayer({ name, character: DEFAULT_CHARACTER, token: name, ws: null as never, upgrades: {} });
+const a = mk("Alice"), b = mk("Bob");
+a.x = b.x = (level.spawn.x + 0.5) * 4; a.z = b.z = (level.spawn.y + 0.5) * 4;
+const sent: Array<{ to: string; what: string }> = [];
+const room: any = {
+  level, tick: 1, floor: 4, runSeed: 4242, players: new Map([[a.id, a], [b.id, b]]),
+  lucidity: { isPinned: () => false }, enemies: { privateOf: () => [] },
+  fx(p: any, kind: string, _pos: unknown, _v: number, text: string) { sent.push({ to: p.id, what: `${kind}:${text}` }); },
+  split: { audio(p: any, id: string) { sent.push({ to: p.id, what: id }); } },
+};
+const scares = new Scares(room);
+const tellTicks = Math.round(SCARES.hands.tellMs / TICK_MS);
+
+a.lucidity = 40;
+scares.forceHands(a);
+assert.ok(sent.length > 0 && sent.every((s) => s.to === a.id), "only the victim hears and sees the tell");
+room.tick += tellTicks; (scares as any).hands(a, (scares as any).state(a));
+assert.ok(a.slowUntilTick > room.tick, "standing still gets you grabbed");
+
+a.slowUntilTick = 0; scares.forceHands(a); a.x += 3; room.tick += tellTicks; (scares as any).hands(a, (scares as any).state(a));
+assert.equal(a.slowUntilTick, 0, "walking away escapes");
+
+a.scarePref = 1; scares.forceHands(a); room.tick += tellTicks; (scares as any).hands(a, (scares as any).state(a));
+assert.equal(a.slowUntilTick, 0, "Soft never slows");
+
+a.scarePref = 2; b.scarePref = 2; sent.length = 0;
+for (let i = 0; i < 6000; i++) { room.tick++; scares.update(); }
+assert.equal(sent.length, 0, "Scares Off gets nothing");
+
+// the changed passage: behind the viewer, a corridor, deterministic, and only in the viewer's ghost list
+a.scarePref = 0;
+let found: [number, number] | null = null, at: [number, number] = [0, 0];
+for (let y = 0; y < level.h && !found; y++) for (let x = 0; x < level.w && !found; x++) if (isWalkable(level, x, y)) { found = pickChangedCell(level, x, y, [1, 0], 7); at = [x, y]; }
+assert.ok(found, "a cell behind exists");
+assert.deepEqual(pickChangedCell(level, at[0], at[1], [1, 0], 7), found, "same seed, same cell");
+assert.ok(found![0] < at[0], "behind a viewer facing +x");
+a.x = (at[0] + 0.5) * 4; a.z = (at[1] + 0.5) * 4; a.yaw = -Math.PI / 2;
+assert.ok(scares.forceRoom(a));
+assert.equal(scares.ghostFor(a).length, 1); assert.equal(scares.ghostFor(b).length, 0, "never the teammate's");
+scares.onCheck(a); assert.equal(scares.ghostFor(a).length, 0, "Reality Check ends it");
+console.log("PASS (private scares)");
