@@ -64,8 +64,8 @@ export function clipFor(kind: AnimKind, id: ModelId, has: (clip: string) => bool
   const pick = (rate: number, ...names: string[]): ClipChoice | null => { for (const n of names) if (has(n)) return { clip: n, rate }; return null; };
   const mimic = id === "mimic";
   switch (kind) {
-    case "tell": return pick(1, "tell", "idle");
-    case "strike": return pick(1, "strike", "tell", "idle");
+    case "tell": return id === "tick_heap" ? pick(1, "rear", "tell", "idle") : pick(1, "tell", "idle");
+    case "strike": return id === "surveyor" ? pick(1, "thrust", "strike", "idle") : pick(1, "strike", "tell", "idle");
     case "stagger": case "knocked": return pick(1, "stagger", "idle");
     case "banish": return pick(1, "stagger", "retreat", "idle");
     case "emerge": return pick(1, "emerge", "idle");
