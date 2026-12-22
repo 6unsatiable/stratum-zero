@@ -5,7 +5,7 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## [0.13.68] - 2026-12-22
+## [0.13.69] - 2026-12-22
 
 ### Added
 - **A reason to go down, and an ending:** the last shift never clocked out. Each floor you get past gives one of their lamp tags, kept between runs and listed in the journal. The lift on floor 12 now stands in the muster room, a timbered hall with a lamp for each of the last shift (lit for every tag you hold) and the board with their names. A voice from topside calls you up, and riding up from there is the ending (all twelve tags for the full one).
