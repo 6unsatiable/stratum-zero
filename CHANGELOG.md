@@ -160,6 +160,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - Monsters in melee are no longer drawn inside the camera, lock notes hide while a monster is close, and the death screen says what you heard or felt, without repeated lines.
 
+## [0.13.26] - 2026-12-21
+
+### Fixed
+- Melee now always hits an enemy standing right against you, whatever way you face.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
