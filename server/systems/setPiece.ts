@@ -1,4 +1,4 @@
-import { CELL_SIZE, setPieceForFloor, weaponClassOf, type SetPiece, type SetPieceClass } from "@stratum/shared";
+import { CELL_SIZE, RIG, arenaRigs, setPieceForFloor, weaponClassOf, type ArenaRig, type SetPiece, type SetPieceClass } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import type { Enemy } from "./enemyAI";
 
@@ -13,6 +13,8 @@ export class SetPieceFight {
   private piece: SetPiece | null = null;
   private boss: Enemy | null = null;
   private used = new Set<SetPieceClass>();
+  private rigs: Array<ArenaRig & { held: number; falling: number; reload: number }> = [];
+  private enraged = false;
 
   constructor(private readonly room: GameRoom) {}
 
@@ -20,7 +22,7 @@ export class SetPieceFight {
   startFloor(cells: ReadonlyArray<readonly [number, number]>) {
     const { room } = this;
     this.piece = setPieceForFloor(room.floor);
-    this.boss = null; this.used.clear();
+    this.boss = null; this.used.clear(); this.enraged = false; this.rigs = [];
     const piece = this.piece;
     if (!piece || (!cells.length && !room.level.rooms.some((r) => r.kind === "arena"))) return;
     const { spawn } = room.level;
@@ -33,6 +35,45 @@ export class SetPieceFight {
     e.x = (cx + 0.5) * CELL_SIZE; e.z = (cy + 0.5) * CELL_SIZE;
     room.enemies.enemies.push(e);
     this.boss = e;
+    this.rigs = arenaRigs(room.level).map((r) => ({ ...r, held: 0, falling: 0, reload: 0 }));
+    if (this.rigs.length) room.broadcastNotice("Old winches still hold loads overhead. Stand on a plate and lure him into the ring.");
+  }
+
+  /** Every unpaused tick: the winch plates, the loads in the air, and the boss's second wind. */
+  update(dt: number): void {
+    const { room, boss, piece } = this;
+    if (!piece) return;
+    const ms = dt * 1000;
+    if (boss && !this.enraged && boss.hp > 0 && boss.hp < boss.maxHp / 2) {
+      this.enraged = true;
+      room.fxAll("foreman_roar", [boss.x, 0, boss.z]);
+      room.fxAll("blackout", [boss.x, 0, boss.z], 1200);
+      room.broadcastNotice(`${piece.name}: the whole hall shakes. The winches are running loose.`);
+      this.rigs.forEach((r, i) => { if (r.reload > 0) { r.reload = 0; room.fxAll("rig_ready", [r.wx, 0, r.wz], i); } });
+    }
+    this.rigs.forEach((r, i) => {
+      if (r.falling > 0) { if ((r.falling -= ms) <= 0) this.land(r, i); return; }
+      if (r.reload > 0) { if ((r.reload -= ms) <= 0) room.fxAll("rig_ready", [r.wx, 0, r.wz], i); return; }
+      const on = [...room.players.values()].some((p) => p.state === "alive" && Math.hypot(p.x - r.wx, p.z - r.wz) <= RIG.plateM);
+      r.held = on ? r.held + ms : 0;
+      if (r.held < RIG.holdMs) return;
+      r.held = 0; r.falling = RIG.fallMs;
+      room.fxAll("rig_arm", [r.x, 0, r.z], i);
+      room.fxAll("cave_arm", [r.x, 0, r.z]);
+    });
+  }
+
+  private land(r: ArenaRig & { falling: number; reload: number }, i: number): void {
+    const { room } = this;
+    r.falling = 0; r.reload = this.enraged ? RIG.enragedReloadMs : RIG.reloadMs;
+    room.fxAll("rig_drop", [r.x, 0, r.z], i);
+    room.fxAll("dust_pop", [r.x, 1, r.z]);
+    for (const e of room.enemies.enemies) {
+      if (e.scope !== "shared" || !e.killable || Math.hypot(e.x - r.x, e.z - r.z) > RIG.radius) continue;
+      e.stagger(RIG.stunMs);
+      e.takeDamage(e.maxHp * (e === this.boss ? RIG.bossFrac : RIG.mobFrac), r.x, r.z, 0, room);
+    }
+    for (const p of room.players.values()) if (p.state === "alive" && Math.hypot(p.x - r.x, p.z - r.z) <= RIG.radius) room.damagePlayer(p, RIG.minerDmg, r.x, r.z, 0.8);
   }
 
   /** A weapon connected with `e`. Returns true if this hit finished it off with the class's named method. */

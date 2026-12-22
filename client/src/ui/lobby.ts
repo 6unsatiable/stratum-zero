@@ -3,7 +3,8 @@ import { modeSelectEl, runSummary } from "./modeSelect";
 import { grudgeTitle, UPGRADES, ITEMS, type CharacterConfig, type LobbyPlayer } from "@stratum/shared";
 import { meta } from "../game/meta";
 import type { HubScene, StageEntry } from "../game/hubScene";
-import { Creator } from "./creator";
+import type { Creator } from "./creator";
+import "./creator.css"; // stays in the first load: a late stylesheet would override studio.css
 import { h, clear, money } from "./dom";
 import { itemIcon } from "./icons";
 import { isMobileDevice } from "../engine/device";
@@ -11,7 +12,7 @@ import { Social } from "./social";
 
 import { account, playerName } from "../net/account";
 import { rankChip, ordersPanel, mutatorChips } from "./hubPanels";
-import { campWingsPanel } from "./campWings";
+import { lazyPanel } from "./lazy";
 import { memorialWallPanel } from "./memorialWall";
 
 /** Hub run-setup disclosure state (module-level so it survives lobby re-renders). */
@@ -76,6 +77,8 @@ export function portrait(cfg: CharacterConfig, size = 48): HTMLCanvasElement {
   return c;
 }
 
+const campWings = lazyPanel(() => import("./campWings"));
+
 /** Surface Hub: tabs for lobby / character creator / shop+stash, wrapped around the 3D stage. */
 export class Lobby {
   readonly el = h("div", { class: "hub" });
@@ -92,14 +95,14 @@ export class Lobby {
   private busy: string | null = null;
   private codeIn!: HTMLInputElement;
   private invited = false; // arrived by invite link: joining is the main action
-  readonly creator: Creator;
+  /** the locker: loaded the first time its tab is opened */
+  private creator: Creator | null = null;
+  private creatorLoading = false;
   private ro: ResizeObserver;
   private plateEls = new Map<string, HTMLElement>();
 
   constructor(private hub: HubScene, private cb: LobbyCallbacks) {
     if (!meta.data.name || !/^Guest \d+$/.test(meta.data.name)) meta.setName(`Guest ${Math.floor(Math.random() * 9000 + 1000)}`);
-    this.creator = new Creator(meta.data.character, () => meta.data.upgrades, (c) => { meta.setCharacter(c); this.refreshStage(); this.renderStash(); }, () => this.setTab("shop"));
-    this.creator.attachHub(hub);
     const qroom = new URLSearchParams(location.search).get("room");
     this.codeIn = h("input", { class: "inp code", id: "code-in", type: "text", maxLength: 8, placeholder: "CODE", autocomplete: "off", spellcheck: false, value: (qroom ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "") });
     this.invited = this.codeIn.value.length >= 3;
@@ -116,7 +119,7 @@ export class Lobby {
         h("button", { class: "btn small", type: "button", on: { click: () => this.cb.openSettings() } }, "Settings")));
     this.panel.append(this.tabsEl, this.body);
     this.el.append(top, h("div", { class: "hub-main" }, this.panel, h("div", { class: "hub-right" }, this.stageEl, this.errEl)));
-    this.stageEl.append(this.plates, this.creator.stageControls);
+    this.stageEl.append(this.plates);
     // drag to spin; two-finger pinch / wheel to zoom (creator)
     const ptrs = new Map<number, { x: number; y: number }>(); let pinch0 = 0, zoom0 = 1;
     this.stageEl.addEventListener("pointerdown", (e) => {
@@ -150,7 +153,7 @@ export class Lobby {
   }
   mount(parent: HTMLElement) { parent.append(this.el); requestAnimationFrame(() => this.syncRect()); }
   show() { this.el.classList.remove("hidden"); this.syncRect(); this.refreshStage(); this.syncCreatorStage(); }
-  hide() { this.el.classList.add("hidden"); this.creator.setActive(false); this.stageEl.classList.remove("creating"); }
+  hide() { this.el.classList.add("hidden"); this.creator?.setActive(false); this.stageEl.classList.remove("creating"); }
   get name() { return playerName(); }
   get roomView() { return this.room; }
 
@@ -158,7 +161,7 @@ export class Lobby {
     const changed = (!!r) !== (!!this.room);
     this.room = r;
     // the server accepts set_character while the room is in its hub phase (and shows it to the squad), so the locker stays editable in a room
-    this.creator.setLocked(false);
+    this.creator?.setLocked(false);
     if (changed && r) this.tab = "play";
     this.syncCreatorStage();
     this.renderTabs(); this.renderBody(); this.refreshStage();
@@ -168,7 +171,18 @@ export class Lobby {
   setTab(t: Tab) { if (t !== this.tab) this.body.scrollTop = 0; this.tab = t; this.syncCreatorStage(); this.renderTabs(); this.renderBody(); this.refreshStage(); }
   private syncCreatorStage() {
     const on = this.tab === "character" && !this.el.classList.contains("hidden");
-    this.creator.setActive(on); this.stageEl.classList.toggle("creating", on); this.el.classList.toggle("is-creator", this.tab === "character");
+    this.creator?.setActive(on); if (on) this.loadCreator(); this.stageEl.classList.toggle("creating", on); this.el.classList.toggle("is-creator", this.tab === "character");
+  }
+
+  private loadCreator() {
+    if (this.creator || this.creatorLoading) return;
+    this.creatorLoading = true;
+    import("./creator").then(({ Creator }) => {
+      this.creator = new Creator(meta.data.character, () => meta.data.upgrades, (c) => { meta.setCharacter(c); this.refreshStage(); this.renderStash(); }, () => this.setTab("shop"));
+      this.creator.attachHub(this.hub);
+      this.stageEl.append(this.creator.stageControls);
+      this.syncCreatorStage(); this.renderBody(); this.refreshStage();
+    }).catch(() => this.setError("Could not load the locker. Reload the page and try again.")).finally(() => { this.creatorLoading = false; });
   }
 
   /** An invite link's code: keep it in the box (if the join fails or they back out) and make Join Room the main button. */
@@ -220,7 +234,7 @@ export class Lobby {
     this.tabsEl.append(mk("play", this.room ? "Squad" : "Descend"), mk("character", "Character"), mk("shop", "Shop"));
   }
 
-  refreshAccount() { if (!this.room) this.creator.setConfig(meta.data.character); this.renderStash(); this.renderBody(); this.refreshStage(); }
+  refreshAccount() { if (!this.room) this.creator?.setConfig(meta.data.character); this.renderStash(); this.renderBody(); this.refreshStage(); }
 
   private renderStash() {
     clear(this.cashEl);
@@ -238,7 +252,7 @@ export class Lobby {
     const keepScroll = this.body.scrollTop;
     clear(this.body);
     if (this.tab === "play") this.body.append(this.room ? this.renderRoom() : this.renderOffline());
-    else if (this.tab === "character") { this.creator.refresh(); this.body.append(this.creator.el); }
+    else if (this.tab === "character") { if (this.creator) { this.creator.refresh(); this.body.append(this.creator.el); } else this.loadCreator(); }
     else this.body.append(this.renderShop());
     this.body.scrollTop = keepScroll;
   }
@@ -280,7 +294,7 @@ export class Lobby {
         busy ? null : this.cb.social.browser(),
         rankChip(account.loggedIn),
         account.loggedIn ? ordersPanel() : null,
-        campWingsPanel(),
+        campWings((m) => m.campWingsPanel()),
         account.loggedIn ? memorialWallPanel(meta.echoes) : null,
         h("div", { class: "stats" },
           h("div", null, h("b", null, String(s.runs)), "runs"), h("div", null, h("b", null, String(s.extracts)), "extracted"),
@@ -354,7 +368,7 @@ export class Lobby {
           fx && cost !== null ? h("div", { class: "up-fx" }, "Next: " + fx) : null,
           h("button", {
             class: `btn small buy${can ? " primary" : ""}`, type: "button", disabled: !can,
-            on: { click: () => { void meta.buy(u.id).then((ok) => { if (ok) { this.cb.gesture(); this.creator.refresh(); } }); } },
+            on: { click: () => { void meta.buy(u.id).then((ok) => { if (ok) { this.cb.gesture(); this.creator?.refresh(); } }); } },
           }, cost === null ? "Maxed" : money(cost)));
       }),
       h("div", { class: "hint" }, "Cash is only earned by extracting at a Freight Elevator. Banked loot survives a wipe."),

@@ -1,6 +1,6 @@
 import type { Emitter } from "../audio/worldSfx";
 import { FEEL, NAIL_JAM, NailHeat, repeatsWhileHeld, useCooldownMs } from "./weaponFeel";
-import { addSurveyPage } from "../ui/journalUi";
+import { addSurveyPage } from "./surveyLog";
 import { privateVoiceReaction } from "../ui/twoRoomsNote";
 import { pickAimed, assistYaw, ASSIST_CONE, ASSIST_RANGE } from "./aim";
 import { SLEDGE_CHARGE, setSiteCollider, encodePingHint, type PingKind } from "@stratum/shared";
@@ -11,7 +11,7 @@ import { PointerLock } from "../engine/pointerLock";
 import * as THREE from "three";
 import "../fx/hands";
 import { isDreadCue, playDreadCue } from "../audio/dread";
-import { SURVEY_LOG, setPieceForFloor } from "@stratum/shared";
+import { SURVEY_LOG, setPieceForFloor, type SetPiece } from "@stratum/shared";
 import {
   planFloorStory, TWO_ROOMS_COPY, greedFor, ACHIEVEMENTS as SERVER_ACHS, CELL_SIZE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, computeFloorProps, openViewYaw, stackMax, bestiaryDef, bfs, biomeForFloor, computeDens, cellWorld, generateLevel, midrunCells, hasLineOfSight, isWalkable, nextOpeningBeat, pushMultiplier, themeFor, worldToCell,
   type OpeningBeatId, type RunRewards, type ScarePref,
@@ -72,7 +72,8 @@ import { DeathBeat, BEAT_S, LAMP_OUT_AT, STING_AT, beatMode, lungeAmount } from 
 import { THEMES, type ChalkKind } from "@stratum/shared";
 import { Objective } from "../ui/objective";
 import { ProximityVoice } from "../audio/voice";
-import { VoiceEcho } from "../audio/voiceEcho";
+import type { RigVisuals } from "../world/rigVisuals";
+import type { EchoListener, VoiceEcho } from "../audio/voiceEcho";
 
 import { DEFAULT_CHARACTER, meta, rankTitle, sanitizeCharacter, type Settings } from "./meta";
 
@@ -749,7 +750,7 @@ export class Game {
       case "lobby": this.onLobby(m); break;
       case "chat": this.social.onMsg(m); break;
       case "floor_init": this.onFloorInit(m); break;
-      case "chalk_state": this.chalkVisuals?.sync(m.marks); break;
+      case "chalk_state": this.chalkVisuals?.sync(m.marks); this.scrawls = m.marks.filter((k) => k.note); break;
       case "voice_signal": void this.voice?.onSignal(m.from, m.data); break;
       case "snapshot": this.onSnapshot(m); break;
       case "fx":
@@ -899,7 +900,7 @@ export class Game {
     else if (m.floor > prevFloor) track("floor_reached", { floor: m.floor, party: this.lobbyPlayers.length || 1 });
     this.hud.setQuotaTarget(m.quotaTarget ?? 0);
     if (!first) { this.shell.tutorial.stop(); void this.shell.screens.blip({ title: `FLOOR ${m.floor}`, sub: biomeName(m.biome) }, 900); }
-    this.story?.dispose(); this.story = null; this.fm?.dispose(); this.fm = null;
+    this.story?.dispose(); this.story = null; this.dropRigs(); this.fm?.dispose(); this.fm = null;
     this.entities.sync([], [], 0); this.entities.resetFloor(); // frees pose canvases, mark textures, death ghosts; clears the previous floor's den props
     juice.reset(); this.hud.setTarget(null); this.hud.setBoss(null); this.bossId = ""; this.tradeOpen = false; this.trade.hide();
     this.interpP.clear(); this.interpE.clear(); this.downSince.clear(); this.reviveSince = null;
@@ -935,6 +936,7 @@ export class Game {
     this.yaw = this.openingYaw(level, biome, m.spawn[0], m.spawn[2]); this.pitch = 0; this.acc = 0; this.auto = null; this.faceOpen = true;
     this.camera.position.set(m.spawn[0], EYE_HEIGHT, m.spawn[2]);
     const piece = setPieceForFloor(m.floor);
+    this.loadRigs(level, piece);
     this.hud.floorCard(m.floor, biome, piece ? piece.tagline : m.mode === "daily" ? `DAILY ${m.dailyId}` : m.mode === "endless" ? "ENDLESS" : m.final ? "THE BOTTOM" : "", piece?.name); // the objective line already says what to do
     if (!first) this.hud.dropFloorNotices();
     this.hud.evolution(m.evo?.tier ?? m.tier ?? 0); // one-line flavour per tier change (carries no spawn info)
@@ -1223,6 +1225,7 @@ export class Game {
   private onFx(m: Extract<ServerMsg, { t: "fx" }>) {
     if (this.mode !== "run") return;
     if (this.feat.onFx(m)) return;
+    if (m.kind.startsWith("rig_")) { this.rigs?.onFx(m.kind, m.value ?? 0); if (m.kind === "rig_drop" && m.pos) this.audio.playAt(m.pos, "thud"); return; }
     const pos = m.pos; const d = this.dist2Self(pos);
     this.tracker.onFx(m, this.pred ? [this.pred.x, this.pred.z] : null);
     this.shell.captionFx(m, this.pred ? [this.pred.x, this.pred.z] : null);
@@ -1617,6 +1620,7 @@ export class Game {
     if (asp !== this.vmAspect) { this.vmAspect = asp; this.view3d.setAspect(asp); } // the renderer can resize itself between window events
     this.hud.setTarget(alive ? this.aimedTarget(px, pz) : null);
     this.hud.setBoss(alive ? this.bossInFight(px, pz) : null);
+    if (alive && this.scrawls.length) this.readChalk(px, pz);
     const selIdx = performance.now() < this.selUntil ? this.selLocal : (self?.sel ?? 0);
     const held = self?.hotbar[selIdx]?.itemId || null;
     if (held !== this.viewItem) { this.viewItem = held ?? ""; if (this.chargeTimer && held !== "sledgehammer") this.dropCharge(); this.view3d.setItem(held); this.heldFeel = held ?? ""; if (held) this.audio.weapon(held, "equip"); }
@@ -1667,7 +1671,6 @@ export class Game {
     if (this.net.status === "reconnecting" && this.reconnectAt && performance.now() - this.reconnectAt > 1200 && !this.shell.reconnect.visible) { this.shell.reconnect.show(); this.input.exitPointerLock(); this.updateBlocking(); }
     if (state === "dead" && !this.deathCard && !this.beat.active && !this.runEnd.visible && self) this.startDeathBeat();
     if (this.voice?.active) this.voice.pollLevel(performance.now(), (level) => { if (state === "alive") this.net.send({ t: "voice_level", level }); });
-    this.borrowVoices(state === "alive" && !!self, px, pz);
     if (this.voice?.active && self) this.voice.update({ x: px, z: pz, yaw: this.yaw, lucidity: self.lucidity }, this.interpP.sample().map((p) => ({ id: p.id, x: p.pos[0], z: p.pos[2] })));
     this.shell.frame(dt, { self, state, rtt: this.net.rtt, status: this.net.status, stale: this.roomPause ? 0 : this.tracker.snapAge(), tracker: this.tracker, floor: this.floor, spectatorName: this.spectateName, mode: this.mode });
   }
@@ -1816,24 +1819,56 @@ export class Game {
   private voiceStarting = false;
   private voiceDenied = false;
   /** Match voice to the Settings toggle and the room: start when on and in a room, stop otherwise. A refused mic is not asked again until the toggle is flipped. */
-  private voiceEcho = new VoiceEcho(() => this.audio.ctx);
-  /** "The mine borrows your voice": record consenting voices, and now and then give one back from the wrong place. */
-  private borrowVoices(alive: boolean, x: number, z: number) {
-    if (!this.voice?.active) return;
-    const now = performance.now();
-    this.voiceEcho.sync(this.voice.echoSources());
-    this.voiceEcho.listen(now);
-    if (!alive || this.floor < 2 || this.roomPause) return;
+  private rigs: RigVisuals | null = null;
+  private dropRigs() { this.rigs?.dispose(); this.rigs = null; }
+  /** Boss-arena winches and hanging loads: their art is only fetched on a floor that has them. */
+  private loadRigs(level: Level, piece: SetPiece | null) {
+    this.dropRigs();
+    if (!piece) return;
+    void import("../world/rigVisuals").then(({ RigVisuals }) => {
+      if (this.level !== level || !this.fm) return;
+      this.dropRigs();
+      this.rigs = new RigVisuals(level, piece.id === "deep_foreman");
+      this.fm.group.add(this.rigs.group);
+    });
+  }
+  /** strangers' chalk on this floor, and the ones already read */
+  private scrawls: Array<{ id: string; x: number; z: number; note?: string }> = [];
+  private scrawlsRead = new Set<string>();
+  private readChalk(x: number, z: number) {
+    const k = this.scrawls.find((q) => !this.scrawlsRead.has(`${this.floor}:${q.id}`) && Math.hypot(q.x - x, q.z - z) < 4);
+    if (!k || !this.level || !hasLineOfSight(this.level, x, z, k.x + (x - k.x) * 0.05, k.z + (z - k.z) * 0.05)) return;
+    this.scrawlsRead.add(`${this.floor}:${k.id}`);
+    this.hud.notice(`Scrawled in chalk. ${k.note}`, "info");
+  }
+  private voiceEcho: VoiceEcho | null = null;
+  private voiceEchoLoading = false;
+  /** "The mine borrows your voice": loaded the first time voice chat runs, then kept beside it. */
+  private startVoiceEcho() {
+    if (this.voiceEcho || this.voiceEchoLoading) return;
+    this.voiceEchoLoading = true;
+    void import("../audio/voiceEcho").then(({ VoiceEcho }) => {
+      this.voiceEchoLoading = false;
+      const v = this.voice; if (!v?.active) return;
+      const echo = this.voiceEcho = new VoiceEcho(() => this.audio.ctx);
+      v.onEchoChange = echo.start(() => v.echoSources(), () => this.echoListener(),
+        (from) => setTimeout(() => this.hud.notice(from === this.selfId ? "That was your voice." : `That sounded like ${this.lobbyPlayers.find((p) => p.id === from)?.name ?? "one of you"}.`, "info"), 2500));
+    }).catch(() => { this.voiceEchoLoading = false; });
+  }
+  /** Where a borrowed voice may play right now: alive, below floor 1, not paused. */
+  private echoListener(): EchoListener | null {
+    const self = this.snap?.self;
+    if (this.mode !== "run" || !self || self.state !== "alive" || this.floor < 2 || this.roomPause) return null;
     const where = (id: string) => { const p = this.interpP.sample().find((q) => q.id === id); return p && { x: p.pos[0], z: p.pos[2] }; };
-    const from = this.voiceEcho.haunt(now, prefs.data.scare, { x, z, yaw: this.yaw }, where);
-    if (from) setTimeout(() => this.hud.notice(from === this.selfId ? "That was your voice." : `That sounded like ${this.lobbyPlayers.find((p) => p.id === from)?.name ?? "one of you"}.`, "info"), 2500);
+    return { me: { x: self.pos[0], z: self.pos[2], yaw: this.yaw }, scare: prefs.data.scare, where };
   }
   private syncVoice() {
     const v = this.voice; if (!v) return;
     v.setShareEcho(prefs.data.voiceEcho);
     if (!prefs.data.voiceChat) this.voiceDenied = false;
     const want = prefs.data.voiceChat && !!this.selfId;
-    if (!want) { if (v.active) v.stop(); this.voiceEcho.clear(); this.voicePanel?.remove(); this.voicePanel = null; return; }
+    if (!want) { if (v.active) v.stop(); v.onEchoChange = () => {}; this.voiceEcho?.stop(); this.voiceEcho = null; this.voicePanel?.remove(); this.voicePanel = null; return; }
+    if (v.active) this.startVoiceEcho();
     if (v.active || this.voiceStarting || this.voiceDenied) return;
     this.voiceStarting = true;
     void v.start(this.selfId, this.lobbyPlayers.map((p) => p.id)).then((ok) => {
@@ -2214,7 +2249,7 @@ export class Game {
     const seed = this.floorSeed;
     for (let i = 0; i < n; i++) {
       const f = floors ? floors[i % floors.length]! : this.floor;
-      this.story?.dispose(); this.story = null; this.fm?.dispose(); this.fm = null;
+      this.story?.dispose(); this.story = null; this.dropRigs(); this.fm?.dispose(); this.fm = null;
       const lv = generateLevel(seed, f);
       const biome = biomeForFloor(f);
       this.renderer.applyBiome(this.scene, biome);

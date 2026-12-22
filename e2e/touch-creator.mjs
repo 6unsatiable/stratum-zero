@@ -6,7 +6,8 @@ import { chromium, BROWSER_ARGS, startStack, check, results, section, newPage, G
 const VIEWS = [["390x844", 390, 844], ["844x390", 844, 390], ["360x640", 360, 640]];
 const S = await startStack();
 const browser = await chromium.launch({ args: BROWSER_ARGS });
-const cfg = (page) => G(page, "JSON.parse(JSON.stringify(g.lobby.creator.config))");
+// the locker is fetched on first open
+const cfg = async (page) => { await page.waitForFunction(() => !!window.__game.lobby.creator, null, { timeout: 15000 }); return G(page, "JSON.parse(JSON.stringify(g.lobby.creator.config))"); };
 const stored = (page) => page.evaluate(() => { const o = JSON.parse(localStorage.getItem("stratum-zero/meta/v1") ?? localStorage.getItem(Object.keys(localStorage).find((k) => /meta/.test(k)) ?? "") ?? "{}"); return o.character ?? null; });
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const tap = async (page, sel, nth = 0) => {
@@ -101,12 +102,14 @@ try {
     const { skipTitle } = await import("./lib.mjs"); await skipTitle(page);
     await waitFor(page, "g.lobby", 5000, "lobby after reload");
     await sleep(900);
+    await tap(page, ".hub-main .tabs .tab:has-text('Character')");
     const re = await cfg(page);
     check(`${mode} ${name}: config persists after reload`, eq(re, final), eq(re, final) ? "" : JSON.stringify(re) + " vs " + JSON.stringify(final));
     if (mode === "guest" && w === 390) {
       // regression: after a solo run the player is back in a room; the locker used to stay locked and silently ignore every tap
       section("editable inside a room (after a solo run)");
       const { soloRun } = await import("./lib.mjs");
+      await tap(page, ".hub-main .tabs .tab >> nth=0");
       await soloRun(page);
       await page.evaluate(() => window.__game.runEnd.onLobby());
       await waitFor(page, "g.mode==='hub' && g.lobby.room", 10000, "back in the room lobby");

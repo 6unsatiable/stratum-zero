@@ -3,6 +3,25 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.59",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Winch traps in the boss halls** (floors 5 and 10): stand on a winch plate and, after a warning, the load hung beside it comes down on whatever is in the chalk ring, you included. At half health the boss gets a second wind and the winches run loose.",
+          "**Strangers' chalk:** how other miners' runs ended on a floor turns up on your walls under their names. The mine rewrites about one in four, and signs those backwards."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "Borrowed voices: turning consent off now also takes effect in the lobby and cuts a voice that is playing."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.56",
     "date": "2026-12-22",
     "sections": [
@@ -790,6 +809,49 @@ export const CHANGELOG: ChangelogRelease[] = [
         "title": "Fixed",
         "items": [
           "A pause now holds the sledgehammer wind-up, jams and broken wind-ups show on your hands, and the last round no longer shows a phantom extra shot."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.59",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "The first load is smaller: settings, help, journal, camp wings and the locker load when you open them."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.60",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "Floor 5 and 10 bosses get winch traps and a second wind.",
+          "Chalk marks left by strangers."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "Withdrawing consent for voice borrowing applies at once."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.61",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Chalk left by strangers now only shows account usernames, never a guest's typed name."
         ]
       }
     ]

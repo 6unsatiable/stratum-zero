@@ -5,6 +5,15 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.13.59] - 2026-12-22
+
+### Added
+- **Winch traps in the boss halls** (floors 5 and 10): stand on a winch plate and, after a warning, the load hung beside it comes down on whatever is in the chalk ring, you included. At half health the boss gets a second wind and the winches run loose.
+- **Strangers' chalk:** how other miners' runs ended on a floor turns up on your walls under their names. The mine rewrites about one in four, and signs those backwards.
+
+### Fixed
+- Borrowed voices: turning consent off now also takes effect in the lobby and cuts a voice that is playing.
+
 ## [0.13.56] - 2026-12-22
 
 ### Added
@@ -346,6 +355,25 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
 ### Fixed
 - A pause now holds the sledgehammer wind-up, jams and broken wind-ups show on your hands, and the last round no longer shows a phantom extra shot.
+
+## [0.13.59] - 2026-12-21
+
+### Changed
+- The first load is smaller: settings, help, journal, camp wings and the locker load when you open them.
+
+## [0.13.60] - 2026-12-21
+
+### Added
+- Floor 5 and 10 bosses get winch traps and a second wind.
+- Chalk marks left by strangers.
+
+### Fixed
+- Withdrawing consent for voice borrowing applies at once.
+
+## [0.13.61] - 2026-12-21
+
+### Fixed
+- Chalk left by strangers now only shows account usernames, never a guest's typed name.
 
 ## [0.12.34] - 2026-12-21
 
