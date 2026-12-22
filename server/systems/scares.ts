@@ -11,6 +11,7 @@ import { DEG, gazeAngle } from "./perception";
  * the blocked passage can be walked through. Scares Off gets none of it; Soft gets half as much and no slow.
  */
 const STAND_MIN_M = 6;
+const ALONE_M = 16; // four cells: out of earshot of the squad
 const ticks = (ms: number) => Math.round(ms / TICK_MS);
 
 interface S {
@@ -96,10 +97,12 @@ export class Scares {
     room.fx(p, "hands", [round2(p.x), 0.1, round2(p.z)], SCARES.hands.tellMs, "tell");
   }
 
-  /** Solo runs only: footsteps follow the path you just walked, and take one more step after you stop. */
+  /** Only a miner on their own (solo, or strayed from the squad): footsteps follow the path you just walked, and take one more step after you stop. */
   private stalk(p: Player, s: S): void {
     const room = this.room, t = room.tick;
-    if (room.players.size !== 1) { s.stalk = null; return; }
+    // company breaks it off, so splitting up is what costs nerve
+    const solo = room.players.size === 1;
+    if (!solo && [...room.players.values()].some((q) => q !== p && q.state === "alive" && Math.hypot(q.x - p.x, q.z - p.z) < ALONE_M)) { s.stalk = null; return; }
     if (!s.stalk) {
       if (t < s.nextStalk) return;
       s.nextStalk = t + ticks((SCARES.stalker.everyMs + SCARES.stalker.lastsMs) * softFactor(p.scarePref));
@@ -112,7 +115,7 @@ export class Scares {
       // sometimes it is standing there when you turn round
       // only from a distance and behind: a tall shadow point-blank fills the screen with a pale wash
       const spot = k.trail.find(([, x, z]) => Math.hypot(x - p.x, z - p.z) >= STAND_MIN_M && gazeAngle(p, x, z) / DEG > 90);
-      if (spot && Math.random() < 0.35 && room.enemies.privateOf(p.id).length < 2) room.split.spawnPrivate(p, "shadow_tall", { x: spot[1], z: spot[2] });
+      if (solo && spot && Math.random() < 0.35 && room.enemies.privateOf(p.id).length < 2) room.split.spawnPrivate(p, "shadow_tall", { x: spot[1], z: spot[2] });
       return;
     }
     if (p.moving) { k.trail.push([t, p.x, p.z]); k.stillSince = 0; k.extra = false; }

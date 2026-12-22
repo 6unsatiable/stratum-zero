@@ -303,7 +303,8 @@ async function scenarioLoop(S, browser) {
   check("Push descends to floor 3 keeping banked + carried", floor3 && s3.banked === afterBank.banked && packTotal(s3) === 2, `banked=${s3.banked} pack=${packTotal(s3)}`);
   await S.T("enemies", { room, clear: 1 });
   await shot(page, "10-floor3");
-  // wipe
+  // wipe: banked comes home plus a quarter of what is still carried
+  const paid = afterBank.banked + Math.floor((await self(page)).carried * 0.25);
   await S.T("hp", { room, player: await G(page, "g.selfId"), value: 0 });
   const ended = await waitFor(page, "g.mode==='ended'", 8000, "run_end");
   await sleep(1800);
@@ -313,13 +314,13 @@ async function scenarioLoop(S, browser) {
   const money = (n) => "$" + n.toLocaleString("en-US");
   check("wipe shows SQUAD LOST with only banked cash", ended && /SQUAD LOST/.test(txt) && txt.includes(String(afterBank.banked).replace(/\B(?=(\d{3})+(?!\d))/g, ",")) && /LOST CARRYING/.test(txt), txt.replace(/\n+/g, " | "));
   const earnedTxt = (await page.locator(".rearn b").innerText()).replace(/[^0-9]/g, "");
-  check("EARNED equals banked (carried loot is lost)", Number(earnedTxt) === afterBank.banked, `earned=${earnedTxt} banked=${afterBank.banked}`);
+  check("EARNED equals banked plus the salvaged quarter", Number(earnedTxt) === paid && paid > afterBank.banked, `earned=${earnedTxt} banked=${afterBank.banked} expect ${paid}`);
   // -- hub, shop, persistence
   await page.click("#leave-hub");
   await sleep(600);
   const stashTxt = (await page.locator(".stash .cash").innerText()).replace(/[^0-9]/g, "");
   // achievements unlocked during the run pay their tier cash (50/150/400) on top of the banked payout
-  const stash1 = Number(stashTxt), bonus1 = stash1 - afterBank.banked;
+  const stash1 = Number(stashTxt), bonus1 = stash1 - paid;
   check("hub stash shows the banked cash (+ achievement tier cash)", bonus1 >= 0 && bonus1 % 50 === 0 && bonus1 <= 800, `stash=${stashTxt} bonus=${bonus1}`);
   await page.click(".tab >> text=Shop");
   await sleep(300);

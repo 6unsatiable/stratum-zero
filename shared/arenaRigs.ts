@@ -7,14 +7,14 @@ import { isWalkable, type Level } from "./levelGen";
 
 export const RIG = {
   /** radius of the chalk ring the load lands in (m) */
-  radius: 2.6,
+  radius: 3,
   /** how close to the winch counts as standing on its plate (m), and for how long (ms) */
-  plateM: 1.1, holdMs: 350,
+  plateM: 0.9, holdMs: 350,
   /** warning between the winch going and the load landing */
   fallMs: 1200,
   reloadMs: 20_000, enragedReloadMs: 9_000,
   /** share of a boss's / another monster's full health, and flat damage to a miner caught under it */
-  bossFrac: 0.28, mobFrac: 0.7, minerDmg: 45, stunMs: 2200,
+  bossFrac: 0.28, mobFrac: 0.7, minerDmg: 30, stunMs: 3500,
 } as const;
 
 export interface ArenaRig { x: number; z: number; wx: number; wz: number }

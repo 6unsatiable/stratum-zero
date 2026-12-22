@@ -30,3 +30,12 @@ for (let floor = 2; floor <= 12; floor++) {
 assert.ok(kinds.size >= 2);
 console.log("objectives: ok");
 process.exit(0);
+
+// a squad has a second errand from floor 1: a reason to split up early
+{
+  const pair = new GameRoom("OBJ2");
+  const [a] = ["A", "B"].map((n) => pair.join({ ...ws } as never, { roomCode: "OBJ2", name: n, character: DEFAULT_CHARACTER })!);
+  pair.handleMessage(a!, { t: "start", mode: "normal" });
+  assert.ok(pair.objectives.current, "squad floor 1 has a side job");
+  assert.equal([...pair.items.values()].filter((i) => i.id.startsWith("obj1_")).length, pair.objectives.current!.target);
+}
