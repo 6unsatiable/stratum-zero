@@ -402,7 +402,7 @@ export class Game {
     // invite link: ?join=CODE joins that room (after the sign-in / guest choice)
     const invite = this.social.consumeDeepLink();
     // Friction budget: a friend on a link goes straight in as a guest (no sign-in gate); they can sign in from the lobby or the recap.
-    if (invite) { this.inviteArrived = true; if (!account.loggedIn && !this.authDecided) { this.authDecided = true; this.applyProfile(null); } this.startRoom(invite, false); }
+    if (invite) { this.inviteArrived = true; this.lobby.setInvite(invite); if (!account.loggedIn && !this.authDecided) { this.authDecided = true; this.applyProfile(null); } this.startRoom(invite, false); }
   }
 
   /** Account gate for the Play flow: shown once (login / create / key / guest). Resolves immediately when already decided. */

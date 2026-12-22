@@ -91,6 +91,7 @@ export class Lobby {
   private room: RoomView | null = null;
   private busy: string | null = null;
   private codeIn!: HTMLInputElement;
+  private invited = false; // arrived by invite link: joining is the main action
   readonly creator: Creator;
   private ro: ResizeObserver;
   private plateEls = new Map<string, HTMLElement>();
@@ -101,6 +102,7 @@ export class Lobby {
     this.creator.attachHub(hub);
     const qroom = new URLSearchParams(location.search).get("room");
     this.codeIn = h("input", { class: "inp code", id: "code-in", type: "text", maxLength: 8, placeholder: "CODE", autocomplete: "off", spellcheck: false, value: (qroom ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "") });
+    this.invited = this.codeIn.value.length >= 3;
     this.codeIn.addEventListener("input", () => { this.codeIn.value = this.codeIn.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); });
     this.codeIn.addEventListener("keydown", (e) => { if (e.key === "Enter") this.doJoin(); });
 
@@ -167,6 +169,13 @@ export class Lobby {
   private syncCreatorStage() {
     const on = this.tab === "character" && !this.el.classList.contains("hidden");
     this.creator.setActive(on); this.stageEl.classList.toggle("creating", on); this.el.classList.toggle("is-creator", this.tab === "character");
+  }
+
+  /** An invite link's code: keep it in the box (if the join fails or they back out) and make Join Room the main button. */
+  setInvite(code: string) {
+    this.codeIn.value = code.slice(0, 8);
+    this.invited = true;
+    this.renderBody();
   }
 
   private doJoin() {
@@ -253,12 +262,16 @@ export class Lobby {
   private renderOffline() {
     const s = meta.runStats();
     const busy = this.busy;
+    const invited = this.invited;
+    const join = h("div", { class: `joinrow${invited ? " invited" : ""}` }, this.codeIn,
+      h("button", { class: `btn${invited ? " big primary" : ""}`, id: "join-btn", type: "button", disabled: !!busy, ...(invited ? { "data-autofocus": "1" } : {}), on: { click: () => this.doJoin() } }, "Join Room"));
     return h("div", { class: "play" },
       busy ? h("div", { class: "busy" }, h("span", { class: "spin" }), busy) : null,
-      meta.resume ? h("button", { class: "btn primary big", id: "resume-btn", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.resume(); } } }, `Resume Run (Floor ${meta.resume.floor})`) : null,
-      h("button", { class: `btn big${meta.resume ? "" : " primary"}`, type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.solo(); } } }, meta.resume ? "New Solo Descent" : "Solo Descent"),
+      invited ? join : null,
+      meta.resume ? h("button", { class: `btn big${invited ? "" : " primary"}`, id: "resume-btn", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.resume(); } } }, `Resume Run (Floor ${meta.resume.floor})`) : null,
+      h("button", { class: `btn big${meta.resume || invited ? "" : " primary"}`, type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.solo(); } } }, meta.resume ? "New Solo Descent" : "Solo Descent"),
       h("button", { class: "btn", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.create(); } } }, "Create Room"),
-      h("div", { class: "joinrow" }, this.codeIn, h("button", { class: "btn", type: "button", disabled: !!busy, on: { click: () => this.doJoin() } }, "Join Room")),
+      invited ? null : join,
       // Solo starts honour the same run setup as a room host (mode, Dread tier, mutators)
       this.runSetup(),
       this.moreDrawer(
