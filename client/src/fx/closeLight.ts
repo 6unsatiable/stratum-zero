@@ -29,3 +29,20 @@ export const DIM_ENEMY_GLSL = `{
   refl *= (0.2 + 0.8 * facing * facing) / (1.0 + taken / 0.36);
   outgoingLight = refl + totalEmissiveRadiance;
 }`;
+
+/**
+ * Flat-coloured props (breaker panel, stalls, doors) have no dark texture to absorb the lamp and saturate to a blank white
+ * slab: cap the light they take, so their own colour and parts still read.
+ */
+export function capPropLight<T extends THREE.Material>(material: T, cap = 2.5): T {
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", `{
+  vec3 refl = max(outgoingLight - totalEmissiveRadiance, vec3(0.0));
+  float taken = dot(refl, vec3(0.333)) / max(dot(diffuseColor.rgb, vec3(0.333)), 0.004);
+  outgoingLight = refl / (1.0 + taken / ${cap.toFixed(1)}) + totalEmissiveRadiance;
+}
+#include <opaque_fragment>`);
+  };
+  material.customProgramCacheKey = () => `propcap${cap}`;
+  return material;
+}
