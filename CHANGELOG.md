@@ -209,6 +209,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - The Foreman warning now shows at once.
 
+## [0.13.35] - 2026-12-21
+
+### Fixed
+- On a portrait phone, pop-up messages no longer cover the PACK button.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
