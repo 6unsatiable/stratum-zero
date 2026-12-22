@@ -336,6 +336,12 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - The action button label on phones is no longer cut off.
 
+## [0.13.57] - 2026-12-21
+
+### Added
+- The monster that kills you comes back on a later run at that depth, named and tougher, with a bounty for killing it.
+- Opt-in under Settings: the mine sometimes repeats a few seconds of a consenting voice from the wrong direction. Held in memory only; Scares Off stops it.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
