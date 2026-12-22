@@ -165,6 +165,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - Melee now always hits an enemy standing right against you, whatever way you face.
 
+## [0.13.27] - 2026-12-21
+
+### Fixed
+- Softer edges on a friend's lamp beam, and the click-to-look hint no longer sits on the hotbar.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
