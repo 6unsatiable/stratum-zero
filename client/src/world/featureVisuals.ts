@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { capPropLight } from "../fx/closeLight";
 import { CELL_SIZE, CEILING_HEIGHT, computeFloorProps, isFlooded, isWalkable, mulberry32, type FloorFeatures, type ItemView, type Level, type Room, type RoomVariant } from "@stratum/shared";
 
 /**
@@ -61,7 +62,7 @@ export class FeatureVisuals {
     if (o.map) params.map = o.map;
     if (o.transparent) params.transparent = true;
     if (o.side !== undefined) params.side = o.side;
-    m = new THREE.MeshLambertMaterial(params);
+    m = capPropLight(new THREE.MeshLambertMaterial(params));
     this.matCache.set(key, m); this.disposables.push(m);
     return m;
   }
