@@ -88,6 +88,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - Teammates darken with distance and are found by their lamp; names show only up close.
 
+## [0.13.13] - 2026-12-21
+
+### Changed
+- The mine is much darker: your lamp is now the main light. New Brightness setting.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
