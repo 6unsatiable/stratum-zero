@@ -301,6 +301,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - Character outfits now fit the rebuilt miner.
 
+## [0.13.52] - 2026-12-21
+
+### Fixed
+- Monsters no longer clip into walls or props up close.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
