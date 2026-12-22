@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.77",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "**Monsters move like they mean it:** a chase leans in head first with a hitch in it, a wind-up draws back and the blow throws itself at you. The Shadow, Grinner, Hollow Miner, Shadowcaster and eye mass read as black shapes with their faces, eyes and lamps lit, not pale dolls. The Tick Heap lurches."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.75",
     "date": "2026-12-22",
     "sections": [
@@ -1046,6 +1058,30 @@ export const CHANGELOG: ChangelogRelease[] = [
         "title": "Fixed",
         "items": [
           "Signs, pipes, cables, chains and planks now sit against the walls, roof and floor instead of hanging in mid-air; less flickering around lift recesses and kerbs."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.75",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Monsters stop against you instead of standing inside you, packs keep their own space, the Lamp Eater, shadow, Grinner, flat panel and ceiling thing behave better, and there is less spinning and moonwalking."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.76",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Phones: walls, doors, loot and teammates near you now show up beside the lamp beam, and rock no longer breaks into square blocks up close."
         ]
       }
     ]
