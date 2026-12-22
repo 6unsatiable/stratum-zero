@@ -623,6 +623,7 @@ export class EntityRenderer {
   }
 
   setCamera(cam: THREE.Camera) { this.camera = cam; }
+  setModelWarmer(warm: (o: THREE.Object3D) => void) { this.models.warm = warm; }
   /**
    * Whisperer `chalk_note` fx (owner-only, from the server): a handful of chalk scratches / graphite smears appear around `pos`
    * and drift toward the player; `stage` (1..4) feeds the screen-edge ink creep. Purely cosmetic and short-lived.
