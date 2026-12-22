@@ -17,7 +17,7 @@ export interface LampScareEnv {
   say(text: string): void;
 }
 
-const FAR_M = 8, NEAR_M = 1.7;
+const FAR_M = 8, NEAR_M = 1.7, GLIMPSE_M = 6; // a passing sighting has to read at once
 
 /** How far the tunnel runs open from (x, z) along `yaw` (yaw 0 faces -z), capped at FAR_M. */
 export function clearRunM(open: (x: number, z: number) => boolean, x: number, z: number, yaw: number): number {
@@ -53,7 +53,7 @@ export class LampScare {
     }
     this.steps = soft || glimpse ? [
       [0, () => lamp.blackout(0.7, 1)],
-      [0.7, () => this.stand(FAR_M)],
+      [0.7, () => this.stand(glimpse ? GLIMPSE_M : FAR_M)],
       [1.9, () => { lamp.flicker(0.4); this.figure = null; }],
       [2.6, () => this.end()],
     ] : [

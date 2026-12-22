@@ -257,8 +257,9 @@ export function decorateLevel(l: Level): void {
   if (needsBreaker(l.floor)) {
     const n = fusesNeeded(l.floor);
     const fuseCells: Array<[number, number]> = [];
-    // the last fuse sits inside the locked room when there is one: a key -> room -> fuse chain
-    if (sealed.length) {
+    // the last fuse sits inside the locked room when there is one: a key -> room -> fuse chain. Not on floor 2: the first locked
+    // door a new player meets guards a bonus room, never the way out
+    if (sealed.length && l.floor >= 3) {
       const r = sealed[0]!;
       const x = r.x + rngInt(rng, 0, r.w - 1), y = r.y + rngInt(rng, 0, r.h - 1);
       fuseCells.push([x, y]); taken.add(idx(x, y));

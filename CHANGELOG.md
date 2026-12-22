@@ -513,6 +513,16 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Added
 - Floors 1 and 2 build dread: something is heard every half minute, each time nearer, and once you may see someone down the tunnel.
 
+## [0.13.83] - 2026-12-21
+
+### Fixed
+- The sighting on floors 1 and 2 stands close enough to read.
+
+## [0.13.84] - 2026-12-21
+
+### Changed
+- Smoother difficulty on early and middle floors, a softer floor 9 boss when solo, and the floor 2 fuse is no longer behind a locked door.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added

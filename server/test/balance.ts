@@ -24,6 +24,7 @@ const SEEDS = Number(arg("--seeds", "8"));
 const MAX_TICKS = Number(arg("--max-ticks", "0")); // 0 = floor collapse time + 90 s
 const QUIET = process.argv.includes("--quiet");
 const DODGE = process.argv.includes("--dodge");
+const SQUADS = arg("--squads", "1,2,3,4").split(",").map(Number);
 const CHAR: CharacterConfig = { bodyBuild: 1, headStyle: 0, hairStyle: 0, skinTone: "#d9b99b", helmet: 0, lampTint: "#fff2cc", outerwear: 0, coatColor: "#6b4f2a", gloveStyle: 0, charm: 0, trait: "skeptic" };
 class FakeWs { readyState = 1; OPEN = 1; send(_s: string) { /* sink */ } close() { this.readyState = 3; } terminate() { this.readyState = 3; } }
 
@@ -189,7 +190,7 @@ console.log(`squad balance sim: floors ${FLOORS.join(",")} x squad 1-4 x ${SEEDS
 console.log("floor squad  enemies  wipe%  downs/run  hp lost%  kills  foreman%  reached%");
 const summary = new Map<string, { wipe: number; hp: number; n: number }>();
 for (const floor of FLOORS) {
-  for (let squad = 1; squad <= 4; squad++) {
+  for (const squad of SQUADS) {
     const rs_: Result[] = [];
     let count = 0;
     for (let s = 0; s < SEEDS; s++) {
@@ -212,10 +213,12 @@ for (const floor of FLOORS) {
 if (!QUIET) console.log("\nbands: 2-4 squads -> wipe <= 35%, mean hp lost >= 15%; 4-squad hp lost >= 0.5x the 2-squad's");
 for (const floor of FLOORS) {
   for (const squad of [2, 3, 4]) {
+    if (![2, 3, 4].every((n) => SQUADS.includes(n))) break;
     const s = summary.get(`${floor}/${squad}`)!;
     if (s.wipe > 0.35) { console.error(`  FAIL floor ${floor} squad ${squad}: wipe ${(s.wipe * 100).toFixed(0)}% > 35% (unfair)`); fail++; }
     if (s.hp < 0.15) { console.error(`  FAIL floor ${floor} squad ${squad}: hp lost ${(s.hp * 100).toFixed(0)}% < 15% (trivial)`); fail++; }
   }
+  if (![2, 4].every((n) => SQUADS.includes(n))) continue;
   const two = summary.get(`${floor}/2`)!, four = summary.get(`${floor}/4`)!;
   if (four.hp < two.hp * 0.5) { console.error(`  FAIL floor ${floor}: 4-squad hp lost ${(four.hp * 100).toFixed(0)}% < half of the 2-squad's ${(two.hp * 100).toFixed(0)}% (large squads are a walkover)`); fail++; }
 }
