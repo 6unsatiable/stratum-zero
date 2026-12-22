@@ -1,5 +1,5 @@
 import type { Emitter } from "../audio/worldSfx";
-import { FEEL, NAIL_JAM, NailHeat, useCooldownMs } from "./weaponFeel";
+import { FEEL, NAIL_JAM, NailHeat, repeatsWhileHeld, useCooldownMs } from "./weaponFeel";
 import { addSurveyPage } from "../ui/journalUi";
 import { privateVoiceReaction } from "../ui/twoRoomsNote";
 import { pickAimed, assistYaw, ASSIST_CONE, ASSIST_RANGE } from "./aim";
@@ -1667,7 +1667,10 @@ export class Game {
       this.specLatch = lr;
       return;
     }
-    if (s.primary && item && ready) {
+    // holding attack keeps swinging (and keeps the nail gun firing), so a fight on a phone is not a tapping contest. Scarce rounds and
+    // consumables still take one press each. The extra beat keeps a repeat from reaching the server before its own cooldown is over.
+    const repeat = !s.primary && s.primaryHeld && item !== "" && repeatsWhileHeld(item, stack?.count ?? 0) && nowMs >= this.cooldownUntil + 70;
+    if ((s.primary || repeat) && item && ready) {
       const def = ITEMS[item];
       const ranged = def?.category === "ranged";
       if (ranged && (stack?.count ?? 0) <= 0) { this.audio.weapon(item, "empty"); this.view3d.trigger("dry"); this.cooldownUntil = nowMs + 300; }
