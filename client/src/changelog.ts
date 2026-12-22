@@ -582,6 +582,24 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.44",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Continue as guest is one tap."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "In the death moment the killer lunges into the camera again."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [
