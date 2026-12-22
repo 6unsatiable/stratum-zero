@@ -498,6 +498,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - Taking a hit reddens the edges of the screen and leaves the middle clear.
 
+## [0.13.80] - 2026-12-21
+
+### Changed
+- Scares are spaced out so the quiet lands, and footsteps, hits and rockfall warnings are easier to hear.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
