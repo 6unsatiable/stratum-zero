@@ -113,6 +113,10 @@ export interface Player {
   moveBudget: number;
 
   nextActionTick: number;
+  /** ticks this client's picture runs behind the server (smoothed; 0 until it says). Only ever used within the caps in systems/lag.ts */
+  viewLag: number;
+  /** a swing that arrived a beat before the cooldown ended (network jitter): performed when it does (systems/combat.ts) */
+  queuedAction: { slot: number; itemId: string; msg: { kind: import("@stratum/shared").ActionKind; slot: number; dir: [number, number, number] } } | null;
   nextDropTick: number;
   channel: Channel | null;
   pillsMs: number;
@@ -238,7 +242,7 @@ export function resetPlayerForRun(p: Player): void {
   p.banked = 0;
   p.mods = {};
   p.channel = null; p.pillsMs = 0; p.blurMs = 0; p.watchUntilTick = 0; p.bleedDotMs = 0; p.bleedAcc = 0;
-  p.inputQueue = []; p.moveBudget = 0.1;
+  p.inputQueue = []; p.moveBudget = 0.1; p.queuedAction = null;
   p.lastQueuedSeq = 0; p.ackSeq = 0; // the client builds a new Prediction for a new run, numbering inputs from 1 again
   p.inElevator = false; p.prompt = "";
   p.lampMs = 0; p.inGas = p.inFlood = p.inWard = p.inSmoke = false; p.status = []; p.gasAcc = 0;
@@ -267,7 +271,7 @@ export function createPlayer(init: {
     hotbar: [], sel: 0, pack: [], banked: 0, mods: {},
     headlamp: true, crouch: false, sprint: false, moving: false, lampLow: false, lampDim: 0, snuffUntilTick: 0,
     ackSeq: 0, lastQueuedSeq: 0, inputQueue: [], moveBudget: 0.1,
-    nextActionTick: 0, nextDropTick: 0, channel: null, pillsMs: 0, blurMs: 0, watchUntilTick: 0, bleedDotMs: 0, bleedAcc: 0,
+    nextActionTick: 0, viewLag: 0, queuedAction: null, nextDropTick: 0, channel: null, pillsMs: 0, blurMs: 0, watchUntilTick: 0, bleedDotMs: 0, bleedAcc: 0,
     stepNoiseMs: 0, inElevator: false, prompt: "", lastMsgAt: Date.now(),
     itemEnc: new ItemDeltaEncoder(), stats: emptyRunStats(), achieved: new Set(), seenArch: new Set(), killedArch: new Set(),
     lampMs: 0, inGas: false, inFlood: false, inWard: false, inSmoke: false, status: [], gasAcc: 0,

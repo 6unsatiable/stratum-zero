@@ -103,6 +103,7 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
         yaw: num(o.yaw) % (Math.PI * 200),
         pitch: clamp(num(o.pitch), -1.55, 1.55),
         headlamp: o.headlamp === true, crouch: o.crouch === true, sprint: o.sprint === true, lampLow: o.lampLow === true,
+        ...(typeof o.seen === "number" ? { seen: int(o.seen, 0, 2_000_000_000, 0) } : {}),
       };
     }
     case "action": {

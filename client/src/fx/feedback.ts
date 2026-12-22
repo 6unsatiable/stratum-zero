@@ -41,7 +41,7 @@ export function installFeedback() {
   registerFx("hit", ({ m, pos, d, env }) => {
     const barricade = m.text === "barricade";
     const mine = env.recentOwnAction() ? env.ownWeapon?.() : undefined;
-    if (pos) { env.audio.playFx("hit", pos, barricade ? "wood" : m.text === "ore" ? "stone" : "flesh", mine); env.entities.impact(pos, barricade ? "wood" : m.text === "ore" ? "stone" : "flesh", m.text === "crit" || m.text === "backstab" ? 34 : 18); }
+    if (pos && !(!barricade && env.guessedHit?.(pos))) { env.audio.playFx("hit", pos, barricade ? "wood" : m.text === "ore" ? "stone" : "flesh", mine); env.entities.impact(pos, barricade ? "wood" : m.text === "ore" ? "stone" : "flesh", m.text === "crit" || m.text === "backstab" ? 34 : 18); }
     const own = env.recentOwnAction(), crit = m.text === "crit" || m.text === "backstab", k = juice.intensity();
     if (d >= (own ? 45 : 14)) return; // your own long shots (crossbow, revolver) still confirm
     if (own && !barricade) env.hud.hitMarker(crit ? "crit" : "hit"); // a teammate's hit is not yours

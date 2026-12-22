@@ -3,6 +3,27 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.70",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "**Swings no longer vanish on a shaky connection:** one that arrives a moment early is held and performed, not dropped. An attack tapped just before the weapon is ready now goes too.",
+          "**Monsters and teammates move steadily:** they are placed by server time, so jitter and short stalls no longer make them freeze and jump.",
+          "**Less snapping back:** sprint and connection stalls no longer pull you backwards, and movement starts as soon as you push the stick.",
+          "**The connection bars stop crying POOR** over one slow reading."
+        ]
+      },
+      {
+        "title": "Changed",
+        "items": [
+          "**Slow connections get a fair fight:** hits count against what you saw and a dodge gets a little extra time (both capped, never through walls). Your blows thud when they land on screen, and your hand reaches for loot at once."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.67",
     "date": "2026-12-22",
     "sections": [
