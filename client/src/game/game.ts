@@ -27,7 +27,7 @@ import {
 } from "@stratum/shared";
 import { Renderer, ps1Uniforms } from "../engine/renderer";
 import { Input, setItemIconResolver, type InputState } from "../engine/input";
-import { Prediction, type InputFrame } from "../engine/prediction";
+import { Prediction } from "../engine/prediction";
 import { enterFullscreen, installFullscreen, autoFullscreen, setFullscreenNotice } from "../engine/fullscreen";
 import { Interpolator } from "../engine/interpolation";
 import { ServerClock } from "../engine/serverClock";
@@ -272,7 +272,7 @@ export class Game {
   private selLocal = 0; private selUntil = 0;
   private cooldownUntil = 0;
   private eyeY = EYE_HEIGHT;
-  private lastStep: InputFrame | null = null;
+  private prevSim: [number, number] = [0, 0];
   /** an attack tapped a moment before the weapon was ready: thrown as soon as it is, instead of being ignored */
   private earlyTap: { key: string; until: number } | null = null;
   private speed = 0; private lastRender: [number, number] = [0, 0];
@@ -1020,7 +1020,7 @@ export class Game {
     const barred = (cx: number, cy: number) => this.barricades.has(cy * level.w + cx);
     this.pred.setBlocker(barred);
     this.entities.world = { level, blocked: barred };
-    this.lastStep = null; this.lastRender = [m.spawn[0], m.spawn[2]];
+    this.prevSim = [m.spawn[0], m.spawn[2]]; this.lastRender = [m.spawn[0], m.spawn[2]];
     this.yaw = this.openingYaw(level, biome, m.spawn[0], m.spawn[2]); this.pitch = 0; this.acc = 0; this.auto = null; this.faceOpen = true;
     this.camera.position.set(m.spawn[0], EYE_HEIGHT, m.spawn[2]);
     const piece = setPieceForFloor(m.floor);
@@ -1113,7 +1113,9 @@ export class Game {
     this.snap = s;
     const prev = this.lastSelf;
     this.lastSelf = s.self;
+    const ox = this.pred.x, oz = this.pred.z;
     this.pred.reconcile(s.ackSeq, s.self.pos);
+    this.prevSim[0] += this.pred.x - ox; this.prevSim[1] += this.pred.z - oz; // keep the visual interpolation continuous across corrections
     if (this.faceOpen && this.level) { // floor_init names the middle of the lift; the first snapshot says which corner is yours
       this.faceOpen = false;
       this.yaw = this.openingYaw(this.level, this.biome, this.pred.x, this.pred.z);
@@ -1692,27 +1694,19 @@ export class Game {
     }
     const crouch = allow ? s.crouch : false;
     if (connected) {
-      // a start, stop or sharp turn closes the step early with the old input, so nothing already drawn has to be taken back
-      const last = this.lastStep;
-      if (last && this.acc > 0.008 && (Math.hypot(move[0] - last.move[0], move[1] - last.move[1]) > 0.35 || sprint !== last.sprint || crouch !== last.crouch || ((move[0] || move[1]) && Math.abs(Math.atan2(Math.sin(this.yaw - last.yaw), Math.cos(this.yaw - last.yaw))) > 0.35))) {
-        this.send({ ...pred.apply(last, this.acc), seen: this.clock.seenTick(this.gameClock()) });
-        this.acc = 0;
-      }
       this.acc += moveDt; // wall time, not the capped animation step: below 10 fps the player still walks at full speed
       let n = 0;
       while (this.acc >= STEP && n++ < 5) {
         this.acc -= STEP;
-        if (sprint && self && !pred.canSprint(self.stamina)) { sprint = false; this.exhausted = true; } // don't outrun the server's stamina count
-        this.lastStep = { move: [move[0], move[1]], yaw: this.yaw, pitch: this.pitch, headlamp: s.headlamp && !this.lampOut, crouch, sprint, lampLow: s.lampLow };
-        const pkt = pred.apply(this.lastStep, STEP);
+        this.prevSim = [pred.x, pred.z];
+        const pkt = pred.apply({ move, yaw: this.yaw, pitch: this.pitch, headlamp: s.headlamp && !this.lampOut, crouch, sprint, lampLow: s.lampLow }, STEP);
         this.send({ ...pkt, seen: this.clock.seenTick(this.gameClock()) });
       }
       if (this.acc > STEP) this.acc = 0;
     }
     const [ex, ez] = pred.renderPos(rawDt);
-    // draw ahead of the last step with the input held right now (not behind it between two old steps: that cost 50 ms)
-    const [ax, az] = connected ? pred.preview({ move, yaw: this.yaw, sprint, crouch }, clamp(this.acc, 0, STEP)) : [pred.x, pred.z];
-    const px = ax + (ex - pred.x), pz = az + (ez - pred.z);
+    const k = clamp(this.acc / STEP, 0, 1);
+    const px = this.prevSim[0] + (pred.x - this.prevSim[0]) * k + (ex - pred.x), pz = this.prevSim[1] + (pred.z - this.prevSim[1]) * k + (ez - pred.z);
     this.speed = Math.hypot(px - this.lastRender[0], pz - this.lastRender[1]) / Math.max(dt, 1e-3); this.lastRender = [px, pz];
     if (this.speed > 12) this.speed = 0; // teleport guard
 

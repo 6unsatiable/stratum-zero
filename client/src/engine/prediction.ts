@@ -42,11 +42,6 @@ export class Prediction {
     return { t: "input", ...p };
   }
 
-  /** Where `dt` seconds of this input would put you, without committing it: drawn between steps so movement follows the thumb at once. */
-  preview(i: Pick<InputFrame, "move" | "yaw" | "sprint" | "crouch">, dt: number): [number, number] {
-    return stepPlayer(this.level, this.x, this.z, i, dt, this.speedMult, this.blocked);
-  }
-
   /** Drop acked inputs, snap to the authoritative position and replay the rest. */
   reconcile(ackSeq: number, serverPos: Vec3 | [number, number]) {
     while (this.pending.length && this.pending[0]!.seq <= ackSeq) this.pending.shift();
@@ -71,11 +66,4 @@ export class Prediction {
   }
 
   get pendingCount() { return this.pending.length; }
-
-  /** False once the sprinting the server has not yet answered for has used up the stamina it last reported (22/s, as GameRoom drains it). */
-  canSprint(stamina: number): boolean {
-    let t = 0;
-    for (const p of this.pending) if (p.sprint && Math.hypot(p.move[0], p.move[1]) > 0.1) t += p.dt;
-    return stamina - 22 * t > 0;
-  }
 }
