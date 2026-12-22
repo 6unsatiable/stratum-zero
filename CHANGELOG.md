@@ -127,6 +127,49 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - The first-run tip no longer lingers over the lobby.
 - Memory leak: monster textures no longer pile up every floor.
 
+## [0.13.20] - 2026-12-21
+
+### Changed
+- Sharper picture: full-resolution rendering, cleaner shadows, and lamp light that no longer washes out close walls.
+
+## [0.13.21] - 2026-12-21
+
+### Changed
+- Better first-person gloved hands and held items, muzzle flash and smoke, impact effects with floor splats, and teammates that visibly swing and shoot.
+
+## [0.13.22] - 2026-12-21
+
+### Changed
+- Props, supports, lifts, machines and pickups rebuilt with bevelled detail and contact shadows.
+
+## [0.13.23] - 2026-12-21
+
+### Changed
+- Every biome has new wall, floor and ceiling materials, broken rock relief, trimmed edges and corner shadows, and no more seams between tiles.
+
+## [0.13.24] - 2026-12-21
+
+### Changed
+- A studio look for the title, menus, lobby, transitions, results and HUD, with new fonts and app icons.
+
+### Fixed
+- The pause menu no longer shifts under a click.
+
+## [0.13.25] - 2026-12-21
+
+### Fixed
+- Monsters in melee are no longer drawn inside the camera, lock notes hide while a monster is close, and the death screen says what you heard or felt, without repeated lines.
+
+## [0.13.26] - 2026-12-21
+
+### Fixed
+- Melee now always hits an enemy standing right against you, whatever way you face.
+
+## [0.13.27] - 2026-12-21
+
+### Fixed
+- Softer edges on a friend's lamp beam, and the click-to-look hint no longer sits on the hotbar.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added

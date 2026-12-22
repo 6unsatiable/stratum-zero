@@ -46,11 +46,14 @@ export function pushSighting(ring: PrivateSighting[], rec: PrivateSighting): voi
 /** Best sightings to show: spread across miners, rarer kinds first, chronological. */
 export function pickSightings(ring: readonly PrivateSighting[], max = SIGHTINGS_SHOWN): PrivateSighting[] {
   const perPlayer = new Map<string, number>();
+  const told = new Set<string>(); // the same line twice reads as a glitch
   const ranked = [...ring].map((r, i) => ({ r, i })).sort((a, b) =>
     (KIND_SCORE[b.r.kind] - KIND_SCORE[a.r.kind]) || (a.r.tMs - b.r.tMs) || (a.i - b.i));
   const out: PrivateSighting[] = [];
   for (const { r } of ranked) {
     const n = perPlayer.get(r.playerId) ?? 0;
+    if (told.has(`${r.playerId}|${r.label}`)) continue;
+    told.add(`${r.playerId}|${r.label}`);
     if (n >= Math.ceil(max / 2) && ranked.length > max) continue;
     perPlayer.set(r.playerId, n + 1);
     out.push(r);
@@ -64,7 +67,8 @@ export function sightingLine(r: PrivateSighting, viewerId: string, squadSize: nu
   const you = r.playerId === viewerId;
   const subj = you ? "You" : r.name;
   const nobody = squadSize <= 1 ? "It was never there." : you ? "Nobody else did." : "Nobody else did.";
-  return `${subj} saw ${r.label}. ${nobody}`;
+  const verb = r.kind === "voice" ? "heard" : r.label.startsWith("hands ") ? "felt" : "saw";
+  return `${subj} ${verb} ${r.label}. ${nobody}`;
 }
 
 /** The single best mismatch for the share card (deterministic per seed); null if nothing was logged. */

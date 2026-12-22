@@ -39,7 +39,7 @@ export function installFeedback() {
   });
   registerFx("hit", ({ m, pos, d, env }) => {
     const barricade = m.text === "barricade";
-    if (pos) { env.audio.playFx("hit", pos); env.entities.dissolve(pos, barricade ? "graphite" : "spark", barricade ? 10 : 7); }
+    if (pos) { env.audio.playFx("hit", pos); env.entities.impact(pos, barricade ? "wood" : m.text === "ore" ? "stone" : "flesh", m.text === "crit" || m.text === "backstab" ? 34 : 18); }
     const own = env.recentOwnAction(), crit = m.text === "crit" || m.text === "backstab", k = juice.intensity();
     if (d >= (own ? 45 : 14)) return; // your own long shots (crossbow, revolver) still confirm
     if (own && !barricade) env.hud.hitMarker(crit ? "crit" : "hit"); // a teammate's hit is not yours
@@ -72,10 +72,11 @@ export function installFeedback() {
     if (m.text === "banish") { env.audio.banish(pos); env.trauma(0.3 * juice.intensity()); return; }
     env.audio.playFx("dust_pop", pos); env.noteDissolve();
   });
-  registerFx("swing", ({ d, pos, env }) => { if (d > 1.4 && pos) env.audio.weapon("pickaxe", "swing", pos); });
+  registerFx("swing", ({ d, pos, env }) => { if (pos) env.playerAct?.(pos, "swing"); if (d > 1.4 && pos) env.audio.weapon("pickaxe", "swing", pos); });
   registerFx("gunshot", ({ m, d, pos, env }) => {
+    if (pos) env.playerAct?.(pos, "fire");
     if (d > 1.6 && pos) env.audio.weapon(m.text ?? "rusty_revolver", "fire", pos);
-    if (pos) env.entities.dissolve(pos, "spark", d < 2 ? 6 : 4);
+    if (pos && d >= 1.6) env.entities.muzzleSmoke(pos); // your own flash and smoke are on the viewmodel
     if (d < 1.6) { env.trauma(0.24 * juice.intensity()); haptic("hit"); }
     else if (d < 12) env.trauma(0.08 * juice.intensity());
   });

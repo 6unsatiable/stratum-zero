@@ -82,7 +82,8 @@ function melee(room: GameRoom, p: Player, stackId: string, aim: [number, number]
     const dx = e.x - p.x, dz = e.z - p.z;
     const d = Math.hypot(dx, dz);
     if (d - e.radius > range) continue;
-    if (d > 0.01 && (dx * aim[0] + dz * aim[1]) / d < cosLimit) continue;
+    if (d > 0.8 && // one that has climbed inside you is hit whichever way you face
+       (dx * aim[0] + dz * aim[1]) / d < cosLimit) continue;
     if (!room.lineClear(p.x, p.z, e.x, e.z, false)) continue;
     e.lastHitBy = p.id;
     const backstab = e.killable && e.alertLevel() === 0 && e.isBehind(p.x, p.z);
