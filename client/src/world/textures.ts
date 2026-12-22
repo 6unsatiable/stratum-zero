@@ -288,30 +288,28 @@ const gen: Record<TexKind, (rng: Rng) => HTMLCanvasElement> = {
   },
   crate(rng) {
     const [c, g] = canvas();
-    const n = fbm(rng, 8, 3);
+    const n = fbm(rng, 8, 3), grime = fbm(rng, 4, 3);
     fillFromFn(g, (x, y) => {
-      const slat = Math.floor(y / 16);
-      const sy = y - slat * 16;
-      const bevel = sy < 2 ? 1.12 : sy > 13 ? 0.65 : 1.0;
-      const grain = Math.sin(x * 0.28 + n[y * S + x]! * 10 + slat * 3.1) * 0.5 + 0.5;
-      const v = (0.38 + n[y * S + x]! * 0.36) * (0.72 + grain * 0.36) * bevel;
-      return [68 * v + 10, 46 * v + 7, 25 * v + 4];
+      const slat = Math.floor(y / 21);
+      const sy = y - slat * 21;
+      const bevel = sy < 3 ? 1.2 : sy > 17 ? 0.6 : 1.0;
+      const grain = Math.sin(y * 0.9 + n[y * S + x]! * 14 + slat * 3.1) * 0.5 + 0.5;
+      const v = (0.42 + n[y * S + x]! * 0.4) * (0.76 + grain * 0.3) * bevel * (0.82 + ((slat * 37) % 5) * 0.07) * (1.15 - grime[y * S + x]! * 0.5);
+      return [70 * v + 10, 49 * v + 7, 28 * v + 4];
     });
-    for (let s = 0; s < 8; s++) rect(g, 0, s * 16, S, 1, "rgba(8,5,2,0.88)");
-    // recessed diagonal cross-brace
-    g.strokeStyle = "rgba(28,18,10,0.85)"; g.lineWidth = 10; g.beginPath(); g.moveTo(12, 12); g.lineTo(S - 12, S - 12); g.stroke();
-    g.strokeStyle = "rgba(56,38,22,0.8)"; g.lineWidth = 6; g.beginPath(); g.moveTo(12, 12); g.lineTo(S - 12, S - 12); g.stroke();
-    // outer wooden frame rails (all 4 sides)
-    g.fillStyle = "rgba(32,21,11,0.94)";
-    g.fillRect(0, 0, 11, S); g.fillRect(S - 11, 0, 11, S);
-    g.fillRect(0, 0, S, 11); g.fillRect(0, S - 11, S, 11);
-    g.strokeStyle = "rgba(8,5,2,0.9)"; g.lineWidth = 2; g.strokeRect(11, 11, S - 22, S - 22);
-    // corner iron plates & nails
-    for (const [bx, by] of [[1, 1], [S - 11, 1], [1, S - 11], [S - 11, S - 11]] as const) {
-      g.fillStyle = "rgba(26,28,32,0.88)"; g.fillRect(bx, by, 10, 10);
-      g.fillStyle = "rgba(130,126,116,0.75)"; g.fillRect(bx + 4, by + 4, 2, 2);
+    for (let s = 0; s < 7; s++) rect(g, 0, s * 21, S, 2, "rgba(8,5,2,0.92)");
+    // diagonal brace board with a lit top edge and a shadow under it (the frame around the face is real geometry)
+    g.lineCap = "butt";
+    for (const [off, w, col] of [[5, 16, "rgba(8,5,2,0.55)"], [0, 15, "rgba(78,55,32,0.96)"], [-7, 2, "rgba(140,108,70,0.7)"], [7, 2, "rgba(20,12,6,0.9)"]] as const) {
+      g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(2, S - 2 + off); g.lineTo(S - 2, 2 + off); g.stroke();
     }
-    for (let k = 0; k < 4; k++) { rect(g, 5, 22 + k * 28, 2, 2, "rgba(135,128,112,0.75)"); rect(g, S - 7, 22 + k * 28, 2, 2, "rgba(135,128,112,0.75)"); }
+    for (const [x, y] of [[16, S - 20], [S - 20, 16], [14, 10], [S - 16, 10], [14, S - 9], [S - 16, S - 9]] as const) { // nail heads with rust weeping below
+      rect(g, x, y, 3, 3, "rgba(150,140,122,0.85)"); rect(g, x, y + 3, 2, 8, "rgba(96,46,18,0.5)");
+    }
+    // stencilled lot number, mostly scraped away
+    g.fillStyle = "rgba(200,190,160,0.34)";
+    for (const [x, y, w, h] of [[30, 32, 3, 14], [36, 32, 10, 3], [36, 43, 10, 3], [43, 35, 3, 8], [51, 32, 3, 14], [57, 32, 9, 3], [57, 38, 8, 3], [57, 43, 9, 3]] as const) g.fillRect(x, y, w, h);
+    for (let i = 0; i < 40; i++) rect(g, rng() * S, rng() * S, 2 + rng() * 6, 1, "rgba(8,5,2,0.45)"); // scrapes
     return c;
   },
   gore(rng) {

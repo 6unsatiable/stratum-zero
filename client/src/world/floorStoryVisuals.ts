@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { storyInView, type StoryPiece } from "@stratum/shared";
+import { chamferBox } from "./propKit";
 import { applyPS1 } from "../engine/renderer";
 
 const TIMBER = 0x5a4029, BRASS = 0x9a7a3a, IRON = 0x4a4a4c, RUST = 0x6b3a22, CLOTH = 0x3d4438, PAPER = 0xb8ad90,
@@ -82,13 +83,19 @@ function kitFor(out: THREE.BufferGeometry[], at: THREE.Matrix4): Kit {
     flat.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...pos), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)), new THREE.Vector3(1, 1, 1)));
     flat.applyMatrix4(at);
     c.setHex(color);
-    const n = flat.attributes.position!.count, col = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
+    // wear baked into the vertex colours: damp and dirt toward the floor, plus a per-corner mottle
+    const p = flat.attributes.position!, n = p.count, col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const h = Math.sin(Math.round(p.getX(i) * 40) * 12.9898 + Math.round(p.getY(i) * 40) * 78.233 + Math.round(p.getZ(i) * 40) * 37.719) * 43758.5453;
+      const k = (0.72 + 0.28 * Math.min(1, Math.max(0, p.getY(i)) / 0.9)) * (0.82 + 0.36 * (h - Math.floor(h)));
+      col.set([c.r * k, c.g * k, c.b * k], i * 3);
+    }
     flat.setAttribute("color", new THREE.BufferAttribute(col, 3));
     out.push(flat);
   };
   return {
-    box: (s, p, col, r) => push(new THREE.BoxGeometry(...s), p, col, r),
+    // bevel anything thick enough to show an edge; paint, chalk and paper stay flat
+    box: (s, p, col, r) => push(Math.min(...s) >= 0.05 ? chamferBox(...s, 0.018).clone() : new THREE.BoxGeometry(...s), p, col, r),
     cyl: (rad, len, p, col, r, seg = 6) => push(new THREE.CylinderGeometry(rad, rad, len, seg), p, col, r),
     ball: (rad, p, col) => push(new THREE.IcosahedronGeometry(rad, 0), p, col),
   };

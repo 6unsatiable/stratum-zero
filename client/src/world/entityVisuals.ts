@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { DIM_ENEMY_GLSL } from "../fx/closeLight";
 import { mulberry32, ENEMY_STATS, RG_STRIDE, SURVEYOR, type CharacterConfig, type EnemyId, type ItemView, type Rng, type Vec3 } from "@stratum/shared";
+import * as kit from "./propKit";
 import { Avatar, buildItemModel, type ItemModel } from "./characterMesh";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { generateTexture } from "./textures";
@@ -27,6 +28,9 @@ import { poseFor, deathPose, canonAnim, defaultDurMs, isThreatAnim, mutationLook
  */
 
 /** Tier-coloured glint ramp for loot value (white -> warm -> amber -> gold). */
+/** radius of the soft contact shadow under each pickup */
+const ITEM_SHADOW: Partial<Record<ItemView["kind"], number>> = { loot: 0.3, tool: 0.34, crate: 0.55 };
+
 export function lootGlintStyle(value = 0): { color: number; scale: number } {
   if (value >= 400) return { color: 0xffd23a, scale: 0.52 };
   if (value >= 150) return { color: 0xffb347, scale: 0.42 };
@@ -853,8 +857,8 @@ export class EntityRenderer {
     this.updateNotes(dt);
     this.updateGhosts(dt, cam);
     this.dens.update(dt);
-    this.flushShadows();
     this.syncItems(items, dt);
+    this.flushShadows();
     this.updateLights(dt);
     this.updateParticles(dt);
   }
@@ -1359,9 +1363,19 @@ export class EntityRenderer {
         if (["pickaxe", "shovel"].includes(iv.itemId)) { vis.model.group.rotation.set(0.0, 0.6, 0); vis.model.group.position.y = 0.05; vis.model.group.scale.setScalar(1.0); }
         group.add(vis.model.group); addGlint(0.45, 0.3); break; }
       case "crate": {
-        const crate = new THREE.Mesh(this.boxGeo, this.itemMat(0xe8e0d8, { map: this.crateTex })); crate.scale.set(0.72, 0.5, 0.52); crate.position.y = 0.25; group.add(crate);
-        const lid = new THREE.Mesh(this.boxGeo, this.itemMat(0x6a6a6e)); lid.scale.set(0.74, 0.04, 0.12); lid.position.set(0, 0.52, 0); group.add(lid);
-        const strap = new THREE.Mesh(this.boxGeo, this.itemMat(0x2a2a2e)); strap.scale.set(0.08, 0.52, 0.54); strap.position.set(0.2, 0.25, 0); group.add(strap);
+        const tmp = new THREE.Group();
+        const body = this.itemMat(0xe8e0d8, { map: this.crateTex }), frame = this.itemMat(0xb09878, { map: this.woodTex }), iron = this.itemMat(0x3c3d42);
+        const put: kit.Put<THREE.Material> = (m, geo, pos, rot = [0, 0, 0]) => { const me = new THREE.Mesh(geo, m); me.rotation.order = "YXZ"; me.position.set(...pos); me.rotation.set(...rot); tmp.add(me); };
+        // an ammunition chest: framed planks, a proud lid, iron straps and a hasp
+        put(body, kit.chamferBox(0.7, 0.42, 0.5, 0.02), [0, 0.23, 0]);
+        put(frame, kit.chamferBox(0.76, 0.07, 0.56, 0.022), [0, 0.475, 0]);
+        put(frame, kit.chamferBox(0.74, 0.05, 0.54, 0.014), [0, 0.035, 0]);
+        for (const x of [-0.345, 0.345]) for (const z of [-0.245, 0.245]) put(frame, kit.chamferBox(0.06, 0.44, 0.06, 0.012), [x, 0.23, z]);
+        for (const x of [-0.19, 0.19]) { put(iron, kit.chamferBox(0.06, 0.45, 0.53, 0.01), [x, 0.23, 0]); put(iron, kit.chamferBox(0.065, 0.025, 0.58, 0.006), [x, 0.515, 0]); }
+        put(iron, kit.chamferBox(0.11, 0.12, 0.04, 0.008), [0, 0.42, 0.285]);
+        const baked = kit.bake(tmp);
+        vis.extraDispose.push(() => baked.geos.forEach((g) => g.dispose()));
+        group.add(baked.group);
         addGlint(0.72, 0.36); break; }
       case "barricade": {
         // A solid, cell-filling timber bulwark (the cell is impassable): dark core so there are no see-through gaps, four boarded
@@ -1455,6 +1469,7 @@ export class EntityRenderer {
         this.pushLight(v.base[0], 0.6, v.base[2], 0xff5a2a, 20 * f, 10, iv.id);
         if (Math.random() < dt * 14) this.dissolve([v.base[0], v.base[1] - 0.2, v.base[2]], "spark", 1);
       }
+      if (ITEM_SHADOW[iv.kind] && !v.toss) this.addShadow(v.base[0], v.base[1], v.base[2], ITEM_SHADOW[iv.kind]!, 1);
       if (iv.kind === "crate" && !iv.fake) v.group.rotation.y = (v.seed % 6.28) * 0.1;
     }
     this.deadIds.length = 0;
