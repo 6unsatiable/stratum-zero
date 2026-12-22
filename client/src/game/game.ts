@@ -31,6 +31,7 @@ import { Avatar, MirrorRig, ViewModel } from "../world/characterMesh";
 import { nameRange } from "../world/friendLook";
 import { GuideCrumbs } from "../world/guideCrumbs";
 import { EntityRenderer, type EntityView } from "../world/entityVisuals";
+import { EventRoomVisual, type EventSite } from "../world/eventRoomVisual";
 import { openingBeatElement } from "../ui/openingBeat";
 import { WsClient, clearSession, loadSession, type NetStatus } from "../net/wsClient";
 import { Hud, biomeName, subtitleFor, type RosterEntry, type HudState, type MarkerView, type TagView, type TargetView } from "../ui/hud";
@@ -672,7 +673,7 @@ export class Game {
   private clearRun() {
     showBeam(0, false, false);
     document.body.classList.remove("panel-open"); soul.reset();
-    this.story?.dispose(); this.story = null; this.edgeEl?.remove(); this.edged = false; this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null; this.twoRooms?.dispose(); this.twoRooms = null;
+    this.syncEventSite(); this.story?.dispose(); this.story = null; this.edgeEl?.remove(); this.edged = false; this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null; this.twoRooms?.dispose(); this.twoRooms = null;
     this.chalkVisuals?.dispose(); this.chalkVisuals = null; this.chalkWheel.close(); this.chalkCounts = {}; resetChalkCounts();
     this.entities.sync([], [], 0); this.entities.resetFloor(); this.feat.clear(); setDenList([]);
     juice.reset(); this.hud.setTarget(null); this.tradeOpen = false; this.trade.hide(); this.themeId = "";
@@ -755,7 +756,8 @@ export class Game {
         if (isDreadCue(m.kind) && (m.ms > 0 || m.kind === "ambush" || m.kind === "mini_boss")) playDreadCue(this.audio, m.kind);
         if (m.kind === "blackout" && m.ms > 0) soul.emit({ k: "blackout" }); else if (m.kind === "ambush") soul.emit({ k: "ambush" }); else if (m.kind === "held_breath") { if (m.ms <= 0) this.renderer.lamp.flicker(0.35); /* the tell: the lamp ticks, the swell follows in ~3 s */ soul.emit({ k: "held_breath", ms: m.ms }); }
         if (m.kind === "lull" || m.kind === "swell" || m.kind === "hush") dispatchFx({ t: "fx", kind: m.kind as never, value: m.ms, text: m.text }, this.fxEnv(), 99); this.feat.onMsg(m); break;
-      case "floor_state": case "achievement": this.feat.onMsg(m); break;
+      case "floor_state": this.feat.onMsg(m); this.syncEventSite(m.site); break;
+      case "achievement": this.feat.onMsg(m); break;
       case "bestiary": this.feat.onMsg(m); break; // journal.onServerMsg already ran via shell.onServerMsg above (seen/killed + mutation idx)
       case "trade_state":
         this.tradeOpen = m.open; this.trade.update(m);
@@ -1552,6 +1554,7 @@ export class Game {
     if (s.headlampToggled) this.audio.headlampClick(s.headlamp);
     this.entities.setWatchActive(performance.now() < this.watchUntil);
     if ((self?.edge === "edge") !== this.edged && this.mode === "run") this.showEdge(self?.edge === "edge");
+    this.eventSite?.update(dt);
     this.story?.update(px, pz, this.yaw, state === "alive" && this.speed < 2.5 && !this.tradeOpen && !this.modal.isOpen && !this.pause.visible);
     this.entities.setSight(this.renderer.lamp.sightScale, highVisOn());
 
@@ -1888,6 +1891,14 @@ export class Game {
     if (!this.pred || !/LOCKED|^Elevator dead|fuses? missing/.test(prompt)) return prompt;
     const { x, z } = this.pred;
     return snap.entities.some((e) => Math.hypot(e.pos[0] - x, e.pos[2] - z) < 4.5) ? "" : prompt;
+  }
+
+  private eventSite: EventRoomVisual | null = null;
+  private syncEventSite(site?: EventSite) {
+    const cur = this.eventSite;
+    if (cur && site && cur.site.kind === site.kind && cur.site.x === site.x && cur.site.z === site.z) { cur.apply(site.done); return; }
+    cur?.dispose(); this.eventSite = null;
+    if (site) { this.eventSite = new EventRoomVisual({ ...site }); this.scene.add(this.eventSite.group); }
   }
 
   private updateHud(dt: number, s: InputState, self: Snap["self"] | null, snap: Snap | null, selIdx: number, state: "alive" | "down" | "dead", level: Level) {
