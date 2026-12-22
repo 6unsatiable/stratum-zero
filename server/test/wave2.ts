@@ -41,7 +41,7 @@ check((WINDUP_MS.tessellate ?? 0) >= 1200 && (WINDUP_MS.scrivener ?? 0) >= 1200,
 check(TESSELLATE.shutterMs >= 1200 && SCRIVENER.writeMs >= 1200, "tell constants >= 1.2 s");
 check(ENEMY_STATS.tessellate.speed < 5.0, "tessellate below sprint");
 check(wave2Counts(1).tessellate === 0 && wave2Counts(1).scrivener === 0, "none on floor 1");
-check(wave2Counts(4).tessellate === (TESSELLATE_LIVE ? 1 : 0) && wave2Counts(3).scrivener === 1 && wave2Counts(9).tessellate === (TESSELLATE_LIVE ? 2 : 0), "floor gates");
+check(wave2Counts(4).tessellate === (TESSELLATE_LIVE ? 1 : 0) && wave2Counts(3).scrivener === 1 && wave2Counts(9).tessellate === (TESSELLATE_LIVE ? 1 : 0) && wave2Counts(10).tessellate === (TESSELLATE_LIVE ? 2 : 0), "floor gates");
 for (const [id, soft] of [["tessellate", "pierce"], ["scrivener", "blunt"]] as const) {
   const w = soft === "pierce" ? "pickaxe" : "shovel";
   check(affinityMult(w, id) === 0.5, `${id} resists ${w}`);
@@ -175,9 +175,9 @@ console.log("Scrivener");
   // spawn plan puts them on deeper floors, on top of the classic table
   const mgr = new EnemyManager();
   const lvl = { ...level, floor: 9 } as Level;
-  mgr.spawnForFloor(lvl, 9, 2);
+  mgr.spawnForFloor(lvl, 10, 2);
   const n = (a: string) => mgr.enemies.filter((e) => e.archetype === a).length;
-  check(n("tessellate") === (TESSELLATE_LIVE ? 2 : 0) && n("scrivener") === 2, "floor 9 spawns two of each");
+  check(n("tessellate") === (TESSELLATE_LIVE ? 2 : 0) && n("scrivener") === 2, "floor 10 spawns two of each");
   mgr.spawnForFloor(lvl, 1, 1);
   check(n("tessellate") === 0 && n("scrivener") === 0, "floor 1 spawns neither");
 }

@@ -11,7 +11,7 @@ export function wave2Counts(floor: number): { tessellate: number; scrivener: num
   if (!(floor >= 1)) return { tessellate: 0, scrivener: 0 };
   return {
     scrivener: floor >= 8 ? 2 : floor >= 3 ? 1 : 0,
-    tessellate: !TESSELLATE_LIVE ? 0 : floor >= 9 ? 2 : floor >= 4 ? 1 : 0,
+    tessellate: !TESSELLATE_LIVE ? 0 : floor >= 10 ? 2 : floor >= 4 ? 1 : 0,
   };
 }
 
