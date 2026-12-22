@@ -12,16 +12,18 @@ import { isMobileDevice } from "../engine/device";
 import { Captions, relativeAngle } from "../ui/captions";
 import { InnerVoice } from "../ui/innerVoice";
 import { ChatFeed, ChatWheel } from "../ui/chatWheel";
-import { achievementsPanel, bestiaryPanel, logsPanel } from "../ui/journalUi";
-import { helpPanel } from "../ui/helpUi";
 import { MenuNav } from "../ui/menuNav";
 import { Confirm, EndScreen, NetIndicator, ReconnectScreen, UnlockToasts } from "../ui/netUi";
 import { RecapPanel, Scoreboard } from "../ui/recap";
 import { Screens } from "../ui/screens";
-import { settingsPanel } from "../ui/settingsUi";
+import { lazyPanel } from "../ui/lazy";
 import { TitleScreen, WarnScreen, creditsPanel, changelogPanel } from "../ui/title";
 import { h } from "../ui/dom";
 import "../ui/screens.css";
+
+const settingsUi = lazyPanel(() => import("../ui/settingsUi"));
+const helpUi = lazyPanel(() => import("../ui/helpUi"));
+const journalUi = lazyPanel(() => import("../ui/journalUi"));
 
 type Snap = Extract<ServerMsg, { t: "snapshot" }>;
 type Fx = Extract<ServerMsg, { t: "fx" }>;
@@ -135,11 +137,12 @@ export class Shell {
   showTitle() { void this.screens.wipe(() => { this.title.show(); this.host.onTitle?.(); this.focusSoon(); }); }
 
   // ───────── modals ─────────
-  openSettings() { this.host.openModal("Settings", settingsPanel(() => this.host.applyAll())); }
-  openHelp() { this.host.openModal("Controls & Rules", helpPanel()); }
-  openBestiary() { this.host.openModal("Bestiary", bestiaryPanel()); }
-  openLogs() { this.host.openModal("Mine Logs", logsPanel()); }
-  openAchievements() { this.host.openModal("Achievements", achievementsPanel()); }
+  private menuReady = () => { this.focusSoon(); };
+  openSettings() { this.host.openModal("Settings", settingsUi((m) => m.settingsPanel(() => this.host.applyAll()), this.menuReady)); }
+  openHelp() { this.host.openModal("Controls & Rules", helpUi((m) => m.helpPanel(), this.menuReady)); }
+  openBestiary() { this.host.openModal("Bestiary", journalUi((m) => m.bestiaryPanel(), this.menuReady)); }
+  openLogs() { this.host.openModal("Mine Logs", journalUi((m) => m.logsPanel(), this.menuReady)); }
+  openAchievements() { this.host.openModal("Achievements", journalUi((m) => m.achievementsPanel(), this.menuReady)); }
   openChangelog() { this.host.openModal("Changelog", changelogPanel()); }
   openCredits() { this.host.openModal("Credits", creditsPanel()); }
 

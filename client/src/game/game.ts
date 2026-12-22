@@ -1,6 +1,6 @@
 import type { Emitter } from "../audio/worldSfx";
 import { FEEL, NAIL_JAM, NailHeat, repeatsWhileHeld, useCooldownMs } from "./weaponFeel";
-import { addSurveyPage } from "../ui/journalUi";
+import { addSurveyPage } from "./surveyLog";
 import { privateVoiceReaction } from "../ui/twoRoomsNote";
 import { pickAimed, assistYaw, ASSIST_CONE, ASSIST_RANGE } from "./aim";
 import { SLEDGE_CHARGE, setSiteCollider, encodePingHint, type PingKind } from "@stratum/shared";

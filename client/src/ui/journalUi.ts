@@ -3,6 +3,7 @@ import { archetypeFrameCount, archetypeSketch } from "../world/entityVisuals";
 import { GROUND_TRUTH_ENTRIES, JOURNAL_BEASTS as BEASTS, journal, variantSummary } from "../game/journal";
 import { ACHIEVEMENTS, MINE_LOGS, statRows, type BeastEntry } from "../game/lore";
 import { h, clear } from "./dom";
+import { surveyFound } from "../game/surveyLog";
 
 /** Bestiary (ink sketches reuse the in-game sprite painter), mine-log viewer and achievements list. */
 
@@ -109,16 +110,6 @@ export function bestiaryPanel(): HTMLElement {
   return root;
 }
 
-const SURVEY_KEY = "sz_survey_pages";
-/** Survey-log page ids found on this device. */
-export function surveyFound(): string[] {
-  try { const v = JSON.parse(localStorage.getItem(SURVEY_KEY) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; }
-}
-export function addSurveyPage(id: string): void {
-  const have = surveyFound();
-  if (have.includes(id)) return;
-  try { localStorage.setItem(SURVEY_KEY, JSON.stringify([...have, id])); } catch { /* private mode: the page is still shown once */ }
-}
 function surveySection(): HTMLElement {
   const have = new Set(surveyFound());
   return h("div", { class: "dsec", id: "survey-log" },

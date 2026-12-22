@@ -1,4 +1,3 @@
-import "./creator.css";
 import {
   ACCENT_COLORS, CATALOG, COAT_COLORS, HAIR_COLORS, LAMP_TINTS, PANTS_COLORS, SKIN_TONES, TRAIT_IDS, DEFAULT_CHARACTER,
   accentOf, cosmeticDef, cosmeticLocked, cosmeticUnlockHint, hairColorOf, pantsColorOf, sanitizeCharacterConfig, topColorOf, type CharacterConfig, type CosmeticField,
