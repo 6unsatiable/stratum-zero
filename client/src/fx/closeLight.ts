@@ -10,6 +10,9 @@ import * as THREE from "three";
 export const LAMP_MIN_M = 3;
 /** Irradiance where the lamp starts to roll off (about 7 m away); it approaches twice this and never passes it. */
 export const LAMP_KNEE = 13;
+/** Fixtures (lanterns, tubes) stop getting brighter inside this, so rock and pipes beside one do not burn out to flat blobs. */
+export const FIXTURE_MIN_M = 1.6;
+const POINT = "getDistanceAttenuation( lightDistance, pointLight.distance, pointLight.decay )";
 
 const KNEE_GLSL = `
 		{
@@ -22,6 +25,8 @@ const SPOT = "getDistanceAttenuation( lightDistance, spotLight.distance, spotLig
 
 /** Call once, before the first shader compiles. Returns false if three.js changed the chunk (covered by a test). */
 export function clampLampDistance(): boolean {
+  if (THREE.ShaderChunk.lights_pars_begin.includes(POINT))
+    THREE.ShaderChunk.lights_pars_begin = THREE.ShaderChunk.lights_pars_begin.replace(POINT, POINT.replace("lightDistance,", `max( lightDistance, ${FIXTURE_MIN_M.toFixed(1)} ),`));
   const chunk = THREE.ShaderChunk.lights_pars_begin;
   if (!chunk.includes(SPOT)) return chunk.includes("max( lightDistance");
   const clamped = chunk.replace(SPOT, SPOT.replace("lightDistance,", `max( lightDistance, ${LAMP_MIN_M.toFixed(1)} ),`));

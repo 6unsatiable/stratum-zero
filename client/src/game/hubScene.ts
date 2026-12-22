@@ -83,11 +83,11 @@ export class HubScene {
     this.lantern = new THREE.PointLight(0xff9a50, 38, 14, 2);
     this.lantern.position.set(0, 2.1, -2.2);
     this.scene.add(this.lantern);
-    this.key = new THREE.PointLight(0xffc890, 34, 16, 2);
+    this.key = new THREE.PointLight(0xffdcb8, 30, 16, 2);
     this.key.position.set(1.6, 2.6, 3.0);
     this.scene.add(this.key);
-    this.rim = new THREE.PointLight(0x6a8fb0, 18, 14, 2);
-    this.rim.position.set(-2.8, 2.2, -1.8);
+    this.rim = new THREE.PointLight(0x6a9ed0, 56, 14, 2) /* cool edge so the miner lifts off the warm dark */;
+    this.rim.position.set(-2.1, 2.3, 0.3);
     this.scene.add(this.rim);
     this.spot = new THREE.SpotLight(0xfff0d0, 0, 14, 0.42, 0.7, 1.6);
     this.spot.position.set(0.6, 4.6, 2.2); this.spot.target.position.set(0, 0.9, 0);
@@ -158,7 +158,7 @@ export class HubScene {
     this.creatorK += ((this.creatorOn ? 1 : 0) - this.creatorK) * Math.min(1, dt * 5);
     const ck = this.creatorK;
     this.lantern.intensity = 38 * f * (1 - 0.7 * ck); this.lanternMesh.position.x = Math.sin(this.t * 0.8) * 0.05;
-    this.key.intensity = 34 * (1 - 0.8 * ck); this.rim.intensity = 18 * (1 + 0.6 * ck);
+    this.key.intensity = 30 * (1 - 0.8 * ck); this.rim.intensity = 56 * (1 + 0.3 * ck);
     this.spot.intensity = 44 * ck * (0.97 + Math.sin(this.t * 17) * 0.015);
     this.plinth.visible = ck > 0.05; this.cone.visible = ck > 0.05; (this.cone.material as THREE.MeshBasicMaterial).opacity = 0.022 * ck;
     const p = this.motes.geometry.attributes.position as THREE.BufferAttribute;
