@@ -93,6 +93,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - The mine is much darker: your lamp is now the main light. New Brightness setting.
 
+## [0.13.14] - 2026-12-21
+
+### Changed
+- Balance: the nail gun and pipe wrench hit a little softer, dynamite hits harder on a shorter fuse, the Surveyor strikes less hard and less often, and a lone miner shakes off a Tick Heap sooner.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
