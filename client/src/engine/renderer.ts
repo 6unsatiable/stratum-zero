@@ -7,6 +7,7 @@ import { clampLampDistance } from "../fx/closeLight";
 import { fogCull, fogReach } from "../fx/fogCull";
 import { getLightTuning, effectiveRange } from "../fx/lightTuning";
 import { sightScale } from "../fx/enemyVisibility";
+import { darkGrade, LAMP_ANGLE, LAMP_DECAY, LAMP_INTENSITY, LAMP_PENUMBRA } from "../fx/lightTuning";
 import { rampFor, ditherConfigFor, PALETTE_MIX } from "../fx/biomePalettes";
 import { VM_NEAR, VM_FAR, vmFovFor, fovKickAmount, VM_FOV } from "./vmMath";
 
@@ -122,7 +123,7 @@ export class Headlamp {
   private cookie: THREE.CanvasTexture;
   private on = true;
   private level = 0;
-  private baseIntensity = 410;
+  private baseIntensity = LAMP_INTENSITY;
   private baseRange = 14;
   private flickerBurst = 0;
   private cold = 0;
@@ -148,7 +149,7 @@ export class Headlamp {
 
   constructor(shadows: boolean) {
     this.cookie = makeCookie();
-    this.light = new THREE.SpotLight(0xfff2cc, this.baseIntensity, 15, 0.62, 0.75, 1.5);
+    this.light = new THREE.SpotLight(0xfff2cc, this.baseIntensity, 15, LAMP_ANGLE, LAMP_PENUMBRA, LAMP_DECAY);
     this.light.map = this.cookie;
     this.light.position.set(0, 0.1, 0.45); // set back from the eye so a wall at arm's length is not a clipped white disc
     this.light.target.position.set(0, 0, -5);
@@ -169,7 +170,7 @@ export class Headlamp {
   setUpgradeLevel(level: number) {
     this.level = THREE.MathUtils.clamp(level, 0, 4);
     this.baseRange = 14 + this.level * 3.2;
-    this.baseIntensity = 410 + this.level * 70; // decay 1.5 (was 1.3): lit walls show a falloff curve, compensated near the lamp
+    this.baseIntensity = LAMP_INTENSITY + this.level * 75; // steep decay: a hot patch that dies into black
   }
   /** Trait hypervigilant: +25% cone. */
   setConeScale(m: number) { this.widthMul = m; }
@@ -208,7 +209,7 @@ export class Headlamp {
     this.light.distance = effectiveRange(this.baseRange, this.biome, this.battery) * (this.low ? LAMP_MODEL.lowSightMul : 1) * (1 - this.eaten * 0.6);
     // psychosis: cone narrows 0.62 -> 0.45 and goes cold below 35 lucidity
     const psy = Math.max(0, Math.min(1, (0.35 - lucidity01) / 0.35));
-    this.light.angle = 0.62 * this.widthMul * (1 - psy * 0.27) * lt.angleMul;
+    this.light.angle = LAMP_ANGLE * this.widthMul * (1 - psy * 0.27) * lt.angleMul;
     this.light.intensity = this.baseIntensity * k; // close range is handled per surface (fx/closeLight)
     this.light.color.copy(this.tint).lerp(COLD_TINT, Math.max(this.cold, psy * 0.5));
     if (this.red > 0) this.light.color.lerp(RED, this.red * 0.7);
@@ -240,6 +241,9 @@ uniform float uFlash;   // 0..1 white/hurt flash
 uniform vec3 uFlashColor;
 uniform vec3 uRamp[5]; // biome colour ramp (dark->light)
 uniform float uPalMix;  // 0 = off (phones, or debug compare)
+uniform float uBlackPt;  // darkness grade: black point (0 outside a run)
+uniform float uCurve;    // darkness grade: contrast s-curve amount
+uniform float uExpo;     // player brightness
 uniform float uRaw;     // ?gfx diagnostic: 1 = show the 3D picture without any filter
 uniform float uInk;     // whisperer lock-on: ink creeping from the edges
 
@@ -277,9 +281,12 @@ void main(){
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
   col = mix(col, vec3(lum) * vec3(0.92, 1.0, 0.9), 0.18 + 0.45 * uIns);
   // soft shoulder: a lamp-lit wall at arm's length rolls off to white instead of clipping flat; shadows get a small lift
-  col = vec3(1.0) - exp(-col * 1.35);
+  col = vec3(1.0) - exp(-col * 1.35 * uExpo);
   // linear -> display gamma
   col = pow(max(col, vec3(0.0)), vec3(1.0 / 2.2));
+  // darkness: the faint fill falls to true black, lamp-lit surfaces keep their punch
+  col = max(col - uBlackPt, 0.0) / (1.0 - uBlackPt);
+  col = mix(col, col * col * (3.0 - 2.0 * col), uCurve);
   // film grain
   vec2 gp = floor(uv * uRes);
   float gr = hash(gp + floor(uTime * 24.0) * 17.3) - 0.5;
@@ -373,6 +380,8 @@ export class Renderer {
   detailBoost = 1;
   /** accessibility / settings hooks: Bayer strength 0..1 and a multiplier for full-screen flashes */
   ditherStrength = 1;
+  /** Settings > Brightness, 0..1. 0.5 is the intended look. */
+  brightness = 0.5;
   flashScale = 1;
   /** reducedShake accessibility: 0 disables roll */
   rollScale = 1;
@@ -411,7 +420,7 @@ export class Renderer {
         tDiffuse: { value: this.rt.texture },
         uRes: { value: new THREE.Vector2(2, 2) },
         uTime: { value: 0 }, uIns: { value: 0 }, uBlur: { value: 0 }, uBreath: { value: 0 },
-        uLevels: { value: this.gradeLevels }, uDither: { value: 1 }, uDitherScale: { value: 1 }, uWarmCool: { value: 0.18 }, uExtractBleed: { value: 0 }, uFlash: { value: 0 }, uInk: { value: 0 }, uFlashColor: { value: this.flashColor },
+        uLevels: { value: this.gradeLevels }, uDither: { value: 1 }, uDitherScale: { value: 1 }, uBlackPt: { value: 0 }, uCurve: { value: 0 }, uExpo: { value: 1 }, uWarmCool: { value: 0.18 }, uExtractBleed: { value: 0 }, uFlash: { value: 0 }, uInk: { value: 0 }, uFlashColor: { value: this.flashColor },
         uRamp: { value: rampFor(undefined).map((h) => new THREE.Color(h)) }, uPalMix: { value: this.tintOn ? PALETTE_MIX : 0 }, uRaw: { value: 0 },
       },
     });
@@ -563,6 +572,8 @@ export class Renderer {
     u.uTime!.value = this.time; u.uIns!.value = ins; u.uBlur!.value = this.blur; u.uBreath!.value = breath;
     u.uFlash!.value = this.flash; u.uInk!.value = inkState.edge;
     u.uLevels!.value = 30 - ins * 10; u.uDither!.value = this.ditherStrength;
+    const grade = darkGrade(this.brightness, this.isMobile, !!this.fog && scene === this.sceneRef);
+    u.uBlackPt!.value = grade.black; u.uCurve!.value = grade.curve; u.uExpo!.value = grade.expo;
     if (this.fog) this.fog.density = this.fogBase * (1 + ins * 0.22);
     if (!camera.parent) scene.add(camera);
     if (this.canvas.clientWidth && (this.canvas.clientWidth !== this.width || this.canvas.clientHeight !== this.height)) {

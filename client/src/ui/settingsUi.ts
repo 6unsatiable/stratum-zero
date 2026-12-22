@@ -50,6 +50,7 @@ export function settingsPanel(onChange: () => void, opts: { startTab?: TabId } =
   const graphics = () => [
     head("Image"),
     slider("s-res", "Render scale", "Lower is chunkier and faster", 0.28, 0.6, 0.02, () => s.resScale, (v) => (s.resScale = v), (v) => Math.round(v * 100) + "% " + (v < 0.34 ? "chunky" : v < 0.46 ? "classic" : "crisp"), commitMeta),
+    slider("s-bright", "Brightness", "Raise it if your screen is dim", 0, 1, 0.05, () => p.brightness, (v) => (p.brightness = v), (v) => Math.round(v * 100) + "%", commitPrefs),
     slider("s-dither", "Dither strength", "Bayer pattern vs flat colour bands", 0, 1, 0.05, () => p.dither, (v) => (p.dither = v), (v) => (v <= 0.02 ? "off" : Math.round(v * 100) + "%"), commitPrefs),
     toggle("s-jitter", "Vertex jitter", "PS1-style wobbling geometry", () => s.jitter, (v) => (s.jitter = v), commitMeta),
     slider("s-fov", "Field of view", "Wider sees more, bends the edges", 60, 100, 1, () => p.fov, (v) => (p.fov = v), (v) => `${Math.round(v)} deg`, commitPrefs),

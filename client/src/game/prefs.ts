@@ -35,7 +35,7 @@ export const DEFAULT_BINDINGS: Record<ActionId, string> = {
 
 export interface Prefs {
   // graphics
-  fov: number; dither: number; viewBob: number; fxIntensity: number; /** 3D monster models (off = sprites only) */ monsterModels: boolean;
+  fov: number; dither: number; brightness: number; viewBob: number; fxIntensity: number; /** 3D monster models (off = sprites only) */ monsterModels: boolean;
   // controls
   invertY: boolean; leftHanded: boolean; buttonSize: number; gamepadSens: number; gamepadSensX: number; gamepadSensY: number; gamepadDeadzone: number; gamepadPreset: PadPreset; gamepadVibStrength: number; gamepadMap: Record<PadAction, number>;
   bindings: Record<ActionId, string>;
@@ -51,7 +51,7 @@ export interface Prefs {
 const KEY = "stratum-zero/prefs/v1";
 
 export const DEFAULT_PREFS: Prefs = {
-  fov: 74, dither: 1, viewBob: 1, fxIntensity: 1, monsterModels: true,
+  fov: 74, dither: 1, brightness: 0.5, viewBob: 1, fxIntensity: 1, monsterModels: true,
   invertY: false, leftHanded: false, buttonSize: 1, gamepadSens: 1, gamepadSensX: 1, gamepadSensY: 1, gamepadDeadzone: 0.18, gamepadPreset: "default", gamepadVibStrength: 1, gamepadMap: { ...DEFAULT_PAD_MAP }, bindings: { ...DEFAULT_BINDINGS },
   reducedFlicker: false, reducedShake: false, haptics: true, aimAssist: true, captions: "hallucinations", colorMode: "off", textScale: 1,
   sprintToggle: false, crouchHold: false, realityToggle: false, hints: true, highContrast: false,
@@ -71,7 +71,7 @@ function load(): Prefs {
   for (const a of ACTIONS) { const v = b[a.id]; if (typeof v === "string" && /^[A-Za-z0-9]{1,24}$/.test(v)) bindings[a.id] = v; }
   const cm = raw.colorMode, cap = raw.captions;
   return {
-    fov: num(raw.fov, 60, 100, d.fov), dither: num(raw.dither, 0, 1, d.dither), viewBob: num(raw.viewBob, 0, 1.5, d.viewBob), fxIntensity: num(raw.fxIntensity, 0, 1.5, d.fxIntensity), monsterModels: bool(raw.monsterModels, true),
+    fov: num(raw.fov, 60, 100, d.fov), dither: num(raw.dither, 0, 1, d.dither), brightness: num(raw.brightness, 0, 1, d.brightness), viewBob: num(raw.viewBob, 0, 1.5, d.viewBob), fxIntensity: num(raw.fxIntensity, 0, 1.5, d.fxIntensity), monsterModels: bool(raw.monsterModels, true),
     invertY: bool(raw.invertY, false), leftHanded: bool(raw.leftHanded, false), buttonSize: num(raw.buttonSize, 0.8, 1.4, 1),
     gamepadSens: num(raw.gamepadSens, 0.4, 2.5, 1),
     gamepadSensX: num(raw.gamepadSensX, 0.4, 2.5, 1),
