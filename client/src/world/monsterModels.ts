@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { AnimKind } from "./monsterAnim";
 import { DIM_ENEMY_GLSL } from "../fx/closeLight";
-import { gaitFor } from "./monsterMotion";
+import { gaitFor, isUpperLegTrack, widenSwing, isLegSlideTrack, widenSlide, STRIDE_BOOST } from "./monsterMotion";
 import { clipFor, isLoopClip, WHISPER_MARKS, type ModelId } from "./monsterModelPlan";
 
 /**
@@ -145,6 +145,11 @@ export class MonsterModels {
     lib().then((l) => { cloned = l.clone; return l.loader.loadAsync(url(id)); }).then((gltf) => {
       if (g !== this.gen) { disposeTree(gltf.scene); return; } // the floor swapped while it loaded
       const clips = new Map<string, THREE.AnimationClip>(); for (const c of gltf.animations) clips.set(c.name, c);
+      const boost = STRIDE_BOOST[id], walk = clips.get("walk");
+      if (boost && walk) for (const t of walk.tracks) {
+        if (isUpperLegTrack(t.name)) widenSwing(t.values, boost);
+        if (isLegSlideTrack(t.name)) widenSlide(t.values, boost);
+      }
       const geos = new Set<THREE.BufferGeometry>(); gltf.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) geos.add(m.geometry); });
       this.tpl.set(id, { scene: gltf.scene, clips, geos });
     }).catch(() => { if (g === this.gen) this.tpl.set(id, "failed"); }); // failed -> that archetype stays on sprites for the rest of the floor

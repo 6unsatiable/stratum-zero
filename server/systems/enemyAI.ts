@@ -79,6 +79,28 @@ export abstract class Enemy {
   /** ms of tell / windup remaining for the client pose curve */
   get tellMs(): number { return Math.max(this.atkWind, this.howlMs, this.softTellMs, 0); }
 
+  /** walking round a solid thing the grid does not know about (pillar, cart, safe): which way, and for how much longer */
+  private dodgeMs = 0;
+  private dodgeSide = 1;
+  /** Move one step along the unit vector (ux, uz), sliding round whatever solid thing is in the way. */
+  protected slide(room: GameRoom, ux: number, uz: number, step: number, dt: number, blocked?: (cx: number, cy: number) => boolean): void {
+    const ox = this.x, oz = this.z;
+    const go = (turn: number): [number, number] => {
+      const c = Math.cos(turn), s = Math.sin(turn);
+      return resolveCollision(room.level, ox + (ux * c - uz * s) * step, oz + (ux * s + uz * c) * step, this.radius, blocked);
+    };
+    const moved = ([x, z]: [number, number]) => Math.hypot(x - ox, z - oz);
+    this.dodgeMs = Math.max(0, this.dodgeMs - dt * 1000);
+    let next = go(this.dodgeMs > 0 ? this.dodgeSide * DODGE_TURN : 0);
+    // pressed against something: take whichever side has room, and stick with it long enough to get round
+    if (this.dodgeMs <= 0 && (next[0] - ox) * ux + (next[1] - oz) * uz < step * 0.4) {
+      const a = go(DODGE_TURN), b = go(-DODGE_TURN);
+      this.dodgeSide = Math.abs(moved(a) - moved(b)) < step * 0.05 ? (Math.random() < 0.5 ? 1 : -1) : moved(a) > moved(b) ? 1 : -1;
+      this.dodgeMs = DODGE_MS; next = this.dodgeSide > 0 ? a : b;
+    } else if (this.dodgeMs > 0 && moved(next) < step * 0.25) this.dodgeSide = -this.dodgeSide;
+    [this.x, this.z] = next;
+  }
+
   constructor(readonly id: string, readonly archetype: EnemyId, hpScale = 1) {
     const s = ENEMY_STATS[archetype];
     this.hp = Number.isFinite(s.hp) ? s.hp * hpScale : s.hp;
@@ -214,9 +236,9 @@ abstract class Walker extends Enemy {
     const l = Math.hypot(dx, dz);
     if (l > 0.02) {
       const step = Math.min(l, speed * dt);
-      const ox = this.x, oz = this.z;
-      [this.x, this.z] = resolveCollision(room.level, ox + (dx / l) * step, oz + (dz / l) * step, this.radius, room.blockFn);
-      this.yaw = Math.atan2(-dx, -dz);
+      const ox = this.x, oz = this.z, ux = dx / l, uz = dz / l;
+      this.slide(room, ux, uz, step, dt, room.blockFn);
+      this.yaw = Math.atan2(-(this.x - ox || ux), -(this.z - oz || uz));
       if (Math.hypot(this.x - ox, this.z - oz) < step * 0.25) {
         this.stuckMs += dt * 1000;
         if (this.stuckMs > 500) { this.repathMs = 0; this.stuckMs = 0; this.carefulMs = 1500; }
@@ -330,6 +352,7 @@ abstract class Walker extends Enemy {
 }
 
 const LUNGE_SPEED = 5.2;
+const DODGE_TURN = 1.35, DODGE_MS = 450;
 const SEARCH_LOOK_MS = 1300, SEARCH_MAX_MS = 9000;
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
@@ -1374,7 +1397,7 @@ export class Foreman extends Enemy {
         this.yaw = Math.atan2(-dx, -dz);
         const step = Math.min(l, speed * dt);
         this.lastSpeed = speed;
-        [this.x, this.z] = resolveCollision(room.level, this.x + (dx / l) * step, this.z + (dz / l) * step, this.radius);
+        this.slide(room, dx / l, dz / l, step, dt);
         this.anim = speed > 4.2 ? "rush" : "walk"; // flat out: the run clip
         const [cx, cy] = worldToCell(this.x, this.z);
         room.breakBarricadeAt(cx, cy, true);
@@ -2152,7 +2175,7 @@ export class Surveyor extends Walker {
     const delta = useX ? dx : dz;
     const move = Math.sign(delta) * Math.min(step, Math.abs(delta));
     const ox = this.x, oz = this.z;
-    [this.x, this.z] = resolveCollision(room.level, ox + (useX ? move : 0), oz + (useX ? 0 : move), this.radius, room.blockFn);
+    if (move) this.slide(room, useX ? Math.sign(move) : 0, useX ? 0 : Math.sign(move), Math.abs(move), dt, room.blockFn);
     this.face(dx, dz);
     this.anim = Math.hypot(this.x - ox, this.z - oz) > 0.01 ? "walk" : "plumb_swing";
   }
