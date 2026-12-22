@@ -153,7 +153,9 @@ export class RecapPanel {
     const stash = h("b", null, money(r.stash - r.earned));
     const killer = sm.killedBy;
     const killId = killer?.id;
-    const beastTip = killId ? (BEAST_BY_ID.get(killId) ?? (killId === "occupant" ? OCCUPANT_BEAST : undefined))?.counter[killId === "mimic" && sm.players.length <= 1 ? 1 : 0] : undefined; // the Doppelganger's first tip needs a teammate
+    const beast = killId ? BEAST_BY_ID.get(killId) ?? (killId === "occupant" ? OCCUPANT_BEAST : undefined) : undefined;
+    const lone = sm.players.length <= 1;
+    const beastTip = (lone ? beast?.soloCounter : undefined) ?? beast?.counter[killId === "mimic" && lone ? 1 : 0]; // the Doppelganger's first tip needs a teammate
     const oneTip = ok
       ? (r.carried > 0 ? "Bank at the Freight Elevator on even floors before pushing deeper." : "Higher floors multiply banked loot — bring flares to steady Lucidity.")
       : beastTip ?? (killer?.kind === "phantom" ? sm.players.length <= 1 ? "Hold Reality Check on anything that looks wrong." : "Hold Reality Check with a clear-minded teammate to shatter hallucinations."

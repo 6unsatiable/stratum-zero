@@ -1340,7 +1340,7 @@ export class Game {
     const id = this.sightQueue.shift()!, def = BEAST_BY_ID.get(id);
     if (!def) return;
     this.sightWait = FIRST_SIGHT_MS / 1000 + 1;
-    this.sightCard = firstSightCard(def.name, def.hint);
+    this.sightCard = firstSightCard(def.name, (this.lobbyPlayers.length <= 1 && def.soloHint) || def.hint);
     const it = this.sampleEntities().find((e) => e.archetype === id);
     if (!it || prefs.data.scare === 2) return;
     // never dim the lamp on something already on top of you

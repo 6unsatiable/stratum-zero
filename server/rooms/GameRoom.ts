@@ -976,7 +976,7 @@ export class GameRoom {
     p.stats.downs++;
     p.inputQueue = [];
     this.fxAll("down", [p.x, 0.5, p.z]);
-    this.broadcastNotice(`${p.name} is down!`);
+    if (this.players.size > 1) this.broadcastNotice(`${p.name} is down!`); // alone, this would name you as a second miner
   }
 
   killPlayer(p: Player, cause = "the shaft") {

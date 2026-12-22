@@ -11,6 +11,8 @@ export interface BeastEntry {
   counter: string[];
   /** one-line first-encounter hint */
   hint: string;
+  /** wording for a lone miner, where `hint` or the first counter asks for a second person */
+  soloHint?: string; soloCounter?: string;
   danger: 1 | 2 | 3 | 4 | 5;
   /** how to read it apart from the real thing */
   tell: string;
@@ -38,7 +40,7 @@ const ALL_BEASTS: BeastEntry[] = [
       "Foreman's order, posted by the cage: any man who sees the eyes is to report to the surface. The order is signed in the same ink.",
     ],
     counter: ["Break line of sight. Step round a corner and the drain stops.", "It cannot move, so you can always leave. Do not stand and argue with it.", "A teammate's Reality Check dissolves it for good."],
-    hint: "Eyes on the wall are draining your Lucidity. Break line of sight or have a teammate check it.", danger: 2,
+    hint: "Eyes on the wall are draining your Lucidity. Break line of sight or have a teammate check it.", soloHint: "Eyes on the wall are draining your Lucidity. Break line of sight or hold the eye on them.", danger: 2,
     tell: "It sits flat on the wall like a decal and drains Lucidity fast while it can see you.",
   },
   {
@@ -50,7 +52,7 @@ const ALL_BEASTS: BeastEntry[] = [
       "It is not a hallucination. Ask anyone who has stood in its way. The scars are real.",
     ],
     counter: ["It is real and shared, so fight it. A heavy swing from the pickaxe hurts it badly.", "A flare staggers it for about three seconds. Use that window.", "It is slow. Back down a corridor while a teammate hits it from behind."],
-    hint: "A wired husk is real and everyone can see it. Stagger it with a flare and hit it hard.", danger: 3,
+    hint: "A wired husk is real and everyone can see it. Stagger it with a flare and hit it hard.", soloHint: "A wired husk is real. Hit it with the heavy swing; a flare staggers it.", soloCounter: "It is real, so fight it. A heavy swing from the pickaxe hurts it badly.", danger: 3,
     tell: "Everyone in the squad can see it, and it throws sparks when struck.",
   },
   {
@@ -62,7 +64,7 @@ const ALL_BEASTS: BeastEntry[] = [
       "A strike breaks the disguise. What is underneath is thin, many-legged and very fast.",
     ],
     counter: ["Ask a question only your real teammate can answer, or watch for the stiff six-frame walk.", "Any hit breaks the disguise. Strike first if you are unsure.", "Its voice is reversed. If a teammate sounds wrong, trust the sound."],
-    hint: "A teammate that moves wrong may not be a teammate. Hit them or ask them something.", danger: 4,
+    hint: "A teammate that moves wrong may not be a teammate. Hit them or ask them something.", soloHint: "You came down alone. Whoever that is, hit it.", danger: 4,
     tell: "Jerky animation, a wrong neck angle, and speech that sounds like a rewound tape.",
   },
   {
@@ -86,7 +88,7 @@ const ALL_BEASTS: BeastEntry[] = [
       "I counted the teeth. I counted them again. The number is not a thing I will write down.",
     ],
     counter: ["Group your headlamps. Two or more lamps on it makes it flee.", "A burning flare drives it off, too.", "It hunts isolated players. Never wander alone on a floor where it has been seen."],
-    hint: "The Grinner flees from groups and flares. Stay together and keep a flare ready.", danger: 4,
+    hint: "The Grinner flees from groups and flares. Stay together and keep a flare ready.", soloHint: "The Grinner holds still while your lamp is on it from a few steps back. A flare drives it off.", soloCounter: "Keep your lamp on it from a few steps back and it holds still. A burning flare drives it off.", danger: 4,
     tell: "A floating chalk smile at waist height. It circles the player who is furthest from the squad.",
   },
   {
@@ -145,7 +147,7 @@ const ALL_BEASTS: BeastEntry[] = [
       "When it has you it does not hurry. It clicks, and the whole floor learns where you are standing.",
     ],
     counter: ["It hunts noise. Stay quiet and it wanders off. A thrown noisemaker or a loud shot elsewhere leads it away.", "If it latches, a teammate's swing knocks it off. A flare makes it drop.", "Fire and blasts clear it fast; blades and hammers slowly."],
-    hint: "Clicking on your back? Get a teammate to hit it off, or strike a flare.", danger: 3,
+    hint: "Clicking on your back? Get a teammate to hit it off, or strike a flare.", soloHint: "Clicking on your back? Strike a flare.", danger: 3,
     tell: "The clicking speeds up and the heap rears into a column.",
   },
   {
