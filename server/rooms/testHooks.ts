@@ -125,7 +125,7 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
       return out(200, {});
     }
     case "clear": {
-      for (const e of room.enemies.enemies) if (e.scope === "private") e.removed = true;
+      for (const e of room.enemies.enemies) if (e.scope === "private" || q("all") === "1") e.removed = true;
       return out(200, {});
     }
     case "watch": {

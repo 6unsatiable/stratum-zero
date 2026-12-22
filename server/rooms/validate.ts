@@ -64,6 +64,8 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
         scare: o.scare === undefined ? undefined : scarePref(o.scare),
         device: o.device === "phone" || o.device === "desktop" ? o.device : undefined,
         auto: o.auto === true ? true : undefined,
+        visit: isObj(o.visit) ? { back: o.visit.back === true, ranToday: o.visit.ranToday === true, runs: typeof o.visit.runs === "number" && o.visit.runs > 0 ? Math.min(99, Math.floor(o.visit.runs)) : 0 } : undefined,
+        via: o.via === "invite" || o.via === "daily" ? o.via : undefined,
       };
     }
     case "chat": {

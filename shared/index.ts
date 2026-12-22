@@ -9,6 +9,7 @@ export * from "./features";
 export * from "./itemSync";
 export * from "./achievements";
 export * from "./daily";
+export * from "./story";
 export * from "./chatPresets";
 export * from "./contracts";
 export * from "./horror";

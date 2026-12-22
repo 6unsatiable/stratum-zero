@@ -1,12 +1,17 @@
 import type { Emitter } from "../audio/worldSfx";
 import { FEEL, NAIL_JAM, NailHeat, repeatsWhileHeld, useCooldownMs } from "./weaponFeel";
 import { addSurveyPage } from "./surveyLog";
+import { tagsHeld, takeTag } from "./story";
+import { showEnding } from "../ui/ending";
+import { buildMusterRoom, disposeRoom } from "../world/musterBoard";
+import { BOTTOM_CALLS, STORY_OPENING } from "@stratum/shared";
 import { privateVoiceReaction } from "../ui/twoRoomsNote";
 import { pickAimed, assistYaw, ASSIST_CONE, ASSIST_RANGE } from "./aim";
 import { SLEDGE_CHARGE, setSiteCollider, encodePingHint, type PingKind } from "@stratum/shared";
 import { showBeam } from "../ui/beamOverlay";
 import { TwoRoomsVisual } from "../world/twoRoomsVisual";
 import { track, setErrorContext, deathCauseTag } from "../ops/telemetry";
+import { noteRun } from "../ops/visit";
 import { PointerLock } from "../engine/pointerLock";
 import * as THREE from "three";
 import "../fx/hands";
@@ -923,6 +928,15 @@ export class Game {
     for (const [id, a] of [...this.avatars]) if (!ids.has(id)) { a.dispose(); this.avatars.delete(id); }
   }
 
+  private storyTimers: number[] = [];
+  private muster: ReturnType<typeof buildMusterRoom> = null;
+
+  /** A story line, once the floor card has left the screen; dropped if the floor or the run ends first. */
+  private tellStory(text: string, ms: number) {
+    this.storyTimers.push(window.setTimeout(() => { if (this.mode === "run") this.hud.notice(text, "info"); }, ms));
+  }
+  private dropStory() { for (const t of this.storyTimers) clearTimeout(t); this.storyTimers = []; }
+
   private onFloorInit(m: Extract<ServerMsg, { t: "floor_init" }>) {
     this.endRoomPause(); this.dropCharge();
     this.cardDraft.hide(); this.leaveWarn.set(null, "");
@@ -930,6 +944,7 @@ export class Game {
     const first = this.mode !== "run"; const prevFloor = this.floor;
     if (first) {
       this.cashApplied = false;
+      noteRun(m.seed);
       this.enterRunView();
       this.rebuildView();
       this.exhausted = false;
@@ -941,6 +956,7 @@ export class Game {
     this.autoStart = false;
     if (this.fm && this.floorSeed === m.seed && this.floor === m.floor) { this.updateBlocking(); return; } // reconnect re-send
     this.tracker.onFloor(m.floor);
+    this.dropStory();
     setErrorContext(m.floor, "run");
     if (first) track("run_start", { floor: m.floor, party: this.lobbyPlayers.length || 1 });
     else if (m.floor > prevFloor) track("floor_reached", { floor: m.floor, party: this.lobbyPlayers.length || 1 });
@@ -965,6 +981,17 @@ export class Game {
     this.audio.setMusicState({ biome, theme: this.themeId as never, floor: m.floor, nextBiome: biomeForFloor(m.floor + 1), nextTheme: (m.final ? "" : themeFor(m.seed, m.floor + 1).id) as never });
     this.fm = buildFloorMesh(level, biome);
     this.scene.add(this.fm.group);
+    if (this.muster) disposeRoom(this.muster);
+    this.muster = null;
+    // past a floor = its lamp tag
+    const tag = !first && m.floor > prevFloor ? takeTag(prevFloor) : undefined;
+    if (tag) this.tellStory(`Lamp tag: ${tag.name}. ${tag.memory}`, 5200);
+    else if (first && m.floor === 1 && !tagsHeld().length) this.tellStory(STORY_OPENING, 6000);
+    if (m.final) {
+      this.muster = buildMusterRoom(level, tagsHeld());
+      if (this.muster) this.scene.add(this.muster);
+      BOTTOM_CALLS.forEach((line, i) => this.tellStory(line, 9000 + i * 9000));
+    }
     this.story = new FloorStory(planFloorStory(level, biome, this.themeId));
     this.fm.group.add(this.story.group);
     this.mountTwoRooms();
@@ -1327,6 +1354,12 @@ export class Game {
     // squad stands on the hub landing behind the summary
     this.lobby.setRoom(this.roomView());
     this.enterHubView(false); this.mode = "ended";
+    this.dropStory();
+    if (extracted) {
+      const tag = takeTag(m.floor);
+      if (this.floorFinal) { showEnding(tagsHeld()); this.audio.playLiftDescent(1); }
+      else if (tag) this.hud.notice(`Lamp tag: ${tag.name}. ${tag.memory}`, "good");
+    }
     this.audio.musicSting(extracted ? "extract" : "wipe"); // after the hub state reset so the sting owns the run-end moment
     const sm = this.tracker.summary(this.snap?.self.state ?? "alive", m.reason);
     if (extracted) { if (this.lobbyPlayers.length >= 3) journal.award("c_squad"); if (sm.collapsed) journal.award("c_late_exit"); }
