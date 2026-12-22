@@ -1,4 +1,6 @@
 import { ITEMS, bestMismatch, formatMismatchShare, formatShareRecapCard, formatWhatYouNoticed, pickEpitaph, sightingLine, type RunStats, type RunRewards, type PrivateSighting } from "@stratum/shared";
+import { challengeLine, dailyLinkQuery } from "@stratum/shared";
+import { playerName } from "../net/account";
 import { shareCard } from "./shareCard";
 import { nextGoal } from "./deathBeat";
 import { meta } from "../game/meta";
@@ -18,6 +20,7 @@ export interface RecapData {
   kind: "extract" | "wipe" | "died";
   floor: number; earned: number; banked: number; carried: number; stash: number; salvaged?: number;
   summary: RunSummary;
+  mode?: string; dailyId?: string;
   /** authoritative server stats for this player (run_end.stats), when the server sent them */
   stats?: RunStats;
   /** names of achievements earned this run */
@@ -131,6 +134,8 @@ export class RecapPanel {
   readonly el = h("div", { class: "runend recap hidden" });
   /** `again` = the player asked for another descent straight from a wipe */
   onLobby: (again: boolean) => void = () => {};
+  /** squad recap: back to the room, ready up (host: go once everyone has) */
+  onSameCrew: () => void = () => {};
   onLeave: () => void = () => {};
   onSpectate: () => void = () => {};
   /** set by the game: when it returns true the guest sees a "Save your progress" button that opens account creation. */
@@ -194,20 +199,25 @@ export class RecapPanel {
       kills: r.stats?.killsTotal, revives: r.stats?.revives, clasps: r.stats?.clasps,
       causeLabel: ok ? undefined : killer?.label,
     });
-    const joinUrl = r.roomCode && sm.players.length > 1 ? Social.inviteUrl(r.roomCode) : `${location.origin}${location.pathname}`;
+    // today's mine: the link leads a friend into the same tunnels; it carries the day, the floor and the sharer's name, nothing else
+    const daily = r.mode === "daily" && r.dailyId ? `${location.origin}${location.pathname}?${dailyLinkQuery({ day: r.dailyId, floor: r.floor, by: playerName() })}` : null;
+    const joinUrl = daily ?? (r.roomCode && sm.players.length > 1 ? Social.inviteUrl(r.roomCode) : `${location.origin}${location.pathname}`);
     const best = r.sightings?.length ? bestMismatch(r.sightings, r.selfId ?? "", r.floor * 31 + r.earned) : null;
     const bestLine = best ? sightingLine(best, r.selfId ?? "", Math.max(1, sm.players.length)) : null;
     const fullShare = bestLine ? formatMismatchShare(bestLine, r.floor, joinUrl) + `\n${shareText.split("\n").slice(1, 2).join("")}` : `${shareText}\n${joinUrl}`;
+    const shareLabel = daily ? "Challenge a friend" : "Share Recap";
     const shareBtn = h("button", {
       class: "btn", type: "button", id: "recap-share",
       on: {
         click: () => {
-          const say = (t: string) => { shareBtn.textContent = t; setTimeout(() => { shareBtn.textContent = "Share Recap"; }, 1800); };
-          void shareCard({ headline: bestLine ?? `"${epitaph}"`, sub: bestLine ? `"${epitaph}"` : shareText.split("\n")[1] ?? "", floor: r.floor, joinUrl }, fullShare)
+          const say = (t: string) => { shareBtn.textContent = t; setTimeout(() => { shareBtn.textContent = shareLabel; }, 1800); };
+          const card = daily ? { headline: challengeLine(r.floor), sub: `"${epitaph}"`, floor: r.floor, joinUrl, ask: "Can you get deeper?" }
+            : { headline: bestLine ?? `"${epitaph}"`, sub: bestLine ? `"${epitaph}"` : shareText.split("\n")[1] ?? "", floor: r.floor, joinUrl };
+          void shareCard(card, daily ? `${challengeLine(r.floor)}\n${joinUrl}` : fullShare)
             .then((how) => say(how === "shared" ? "Shared!" : how === "downloaded" ? "Saved + copied!" : how === "copied" ? "Copied!" : "Share unavailable"));
         },
       },
-    }, "Share Recap");
+    }, shareLabel);
     const sights = sightingsSection(r);
     const details = h("details", { class: "recap-details" },
       h("summary", null, `Run breakdown (${fmtTime(sm.durationMs)} · ${sm.lootCount} loot)`),
@@ -252,11 +262,13 @@ export class RecapPanel {
       details.querySelector("summary")!.textContent = `Details (${fmtTime(sm.durationMs)} · ${sm.lootCount} loot)`;
       body = [titleEl, cause, sights, h("div", { class: "recap-goal", id: "recap-goal" }, nextGoal(r.floor, meta.runStats().deepest)), details];
     }
+    const crew = sm.players.length > 1;
     this.el.append(h("div", { class: `px runbox split ${ok ? "good" : "bad death"}${died ? " died" : ""}` },
       h("div", { class: "rbody" }, ...body),
       h("div", { class: "rbtns" },
         died ? h("button", { class: "btn primary big", type: "button", id: "recap-spectate", "data-autofocus": "1", on: { click: () => this.onSpectate() } }, "Spectate squad") : null,
-        !died && canLobby ? h("button", { class: "btn primary big", type: "button", id: "back-lobby", "data-autofocus": "1", on: { click: () => this.onLobby(r.kind === "wipe") } }, "DESCEND AGAIN") : null,
+        !died && canLobby ? h("button", { class: "btn primary big", type: "button", id: "back-lobby", "data-autofocus": "1", on: { click: () => (crew ? this.onSameCrew() : this.onLobby(r.kind === "wipe")) } }, crew ? "SAME CREW AGAIN" : "DESCEND AGAIN") : null,
+        !died && canLobby && r.roomCode && sm.players.length < 4 ? h("button", { class: "btn", type: "button", id: "recap-invite", on: { click: () => { void Social.shareInvite(r.roomCode!); this.onLobby(false); } } }, "Invite a friend") : null,
         this.canSaveProgress() ? h("button", { class: "btn primary", type: "button", id: "save-progress", on: { click: () => this.onSaveProgress() } }, "Save your progress") : null,
         h("button", { class: "btn", type: "button", id: "leave-hub", on: { click: () => this.onLeave() } }, died ? "Leave run" : "Surface Hub (Shop)"),
         shareBtn)));
