@@ -138,3 +138,10 @@ body .sz-touch { font-family: var(--mono); }
 /* the one that got you */
 .grudge { margin: 0 0 8px; max-width: 34ch; font-style: italic; color: #e2a34c; font-size: 14px; line-height: 1.35; }
 .grudge.settled { color: inherit; opacity: 0.7; }
+
+/* the ending (ui/ending.ts) */
+.ending { position: fixed; inset: 0; z-index: 1000; display: flex; overflow: auto; padding: 16px; background: rgba(0, 0, 0, 0.94); color: #e8dcc0; text-align: center; }
+.ending-card { margin: auto; max-width: 34rem; }
+.ending-tags { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.ending-tags li { border: 1px solid #554; border-radius: 4px; padding: 4px; opacity: 0.4; }
+.ending-tags li.got { border-color: #c9a24b; opacity: 1; }

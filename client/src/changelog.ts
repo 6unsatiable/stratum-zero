@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.68",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**A reason to go down, and an ending:** the last shift never clocked out. Each floor you get past gives one of their lamp tags, kept between runs and listed in the journal. On floor 12 a voice from topside calls you up, a muster board shows your tags, and riding up from there ends the story (all twelve tags for the full ending)."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.67",
     "date": "2026-12-22",
     "sections": [

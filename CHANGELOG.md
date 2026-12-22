@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.13.68] - 2026-12-22
+
+### Added
+- **A reason to go down, and an ending:** the last shift never clocked out. Each floor you get past gives one of their lamp tags, kept between runs and listed in the journal. On floor 12 a voice from topside calls you up, a muster board shows your tags, and riding up from there ends the story (all twelve tags for the full ending).
+
 ## [0.13.67] - 2026-12-22
 
 ### Added
