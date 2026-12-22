@@ -14,6 +14,9 @@ export {
   type ItemMat, type ActionSfxId, type RoomSpaceKind, type DistantMineKind,
 };
 
+/** Own steps, levelled per surface: boards, grit and concrete were well under the hum; water already stood out. */
+const STEP_TRIM: Record<Surface, number> = { dust: 2.6, timber: 4, concrete: 2.8, metal: 1.6, water: 1 };
+
 /** Gritty procedural SFX built on AudioEngine's primitives (tone/burst/out). All positional voices use HRTF panners via a.out({pos}). */
 export type Surface = "dust" | "timber" | "water" | "concrete" | "metal";
 export type EnemyVoiceKind = "idle" | "alert" | "attack";
@@ -46,6 +49,9 @@ const WEAPON_IMPACT_MOD: Record<string, { pitch: number; gain: number; ringGain:
   arc_prod: { pitch: 1.6, gain: 0.7, ringGain: 1.5 },
 };
 
+/** Measured makeup so a landed hit clears the busiest mix (chase score + threat bed) on every material. */
+const IMPACT_TRIM: Record<ImpactMaterial, number> = { flesh: 2.5, stone: 1.8, wood: 1.8, metal: 1, dust: 3.8 };
+
 /** B30: 4-layer impact synthesis (body thump + transient crack + material resonance + debris) with +/-8% pitch variance. */
 export function impact(a: AudioEngine, mat: ImpactMaterial = "stone", pos?: XYZ, weaponId?: string): number {
   const c = a.ctx;
@@ -55,7 +61,7 @@ export function impact(a: AudioEngine, mat: ImpactMaterial = "stone", pos?: XYZ,
   const pitchVar = 0.92 + Math.random() * 0.16; // +/-8%
   const p = pitchVar * wmod.pitch;
   const t = c.currentTime;
-  const o = a.out({ pos, rev: mat === "metal" ? 0.65 : 0.4, gain: wmod.gain });
+  const o = a.out({ pos, rev: mat === "metal" ? 0.65 : 0.4, gain: wmod.gain * (IMPACT_TRIM[mat] ?? 1.8) });
   // 1) body thump
   a.tone(spec.subHz[0] * p, "sine", t, spec.subDur, spec.subGain, o, spec.subHz[1] * p);
   // 2) transient crack
@@ -91,8 +97,7 @@ let leftFoot = false;
 export function footstep(a: AudioEngine, surface: Surface, crouch: boolean, sprint: boolean, quiet: number) {
   if (!a.ready()) return;
   leftFoot = !leftFoot;
-  // boot steps measured well under everything else; water already stood out, so it gets less makeup
-  const t = a.ctx!.currentTime, vol = (crouch ? 0.3 : sprint ? 1 : 0.62) * quiet * (surface === "water" ? 1 : 1.5), v = rr(0.88, 1.12) * (leftFoot ? 0.95 : 1.05);
+  const t = a.ctx!.currentTime, vol = (crouch ? 0.3 : sprint ? 1 : 0.62) * quiet * STEP_TRIM[surface], v = rr(0.88, 1.12) * (leftFoot ? 0.95 : 1.05);
   const o = a.out({ rev: surface === "concrete" || surface === "metal" ? 0.55 : surface === "water" ? 0.6 : 0.22, gain: vol });
   const body = (f: number, g: number) => a.tone(f * v, "sine", t, 0.11, g, o, f * 0.6);
   // heel first, then grit or the pack creaking a moment later; a different pair each time
@@ -135,7 +140,7 @@ export function shriek(a: AudioEngine, o: GainNode) {
 }
 
 export function hurt(a: AudioEngine, amount: number) {
-  const t = a.ctx!.currentTime, o = a.out({ gain: Math.min(1, 0.45 + amount / 50) });
+  const t = a.ctx!.currentTime, o = a.out({ gain: 2 * Math.min(1, 0.45 + amount / 50) });
   a.tone(90, "sine", t, 0.25, 0.8, o, 35); a.burst(t, 0.12, o, { f0: 700, f1: 200, q: 0.7, gain: 0.5 });
   const f1 = bp(a, o, 600, 4), f2 = bp(a, o, 1100, 5); a.tone(130 + amount, "sawtooth", t + 0.02, 0.3, 0.3, f1, 70); a.tone(130 + amount, "sawtooth", t + 0.02, 0.3, 0.15, f2, 80);
   a.burst(t + 0.3, 0.5, o, { f0: 900, f1: 500, q: 0.8, gain: 0.25, attack: 0.15 }); // ragged exhale
@@ -169,7 +174,7 @@ export function weapon(a: AudioEngine, id: string, kind: string, pos?: XYZ): boo
       }
       // the wrench ratchets as it swings
       if (id === "pipe_wrench" && kind === "swing") for (let i = 0; i < 3; i++) a.burst(t + i * 0.035, 0.015, o, { type: "highpass", f0: 2600, gain: 0.2, attack: 0.001 });
-      if (kind === "swing" || kind === "charge") a.burst(t, kind === "charge" || heavy ? 0.34 : 0.22, o, { f0: heavy ? 170 : 250, f1: heavy ? 1100 : 1800, q: 0.9, gain: kind === "charge" ? 0.38 : 0.27, attack: 0.08 });
+      if (kind === "swing" || kind === "charge") a.burst(t, kind === "charge" || heavy ? 0.34 : 0.22, o, { f0: heavy ? 170 : 250, f1: heavy ? 1100 : 1800, q: 0.9, gain: kind === "charge" ? 0.55 : 0.5, attack: 0.08 });
       else if (kind === "hit") {
         impact(a, id === "shovel" ? "dust" : "stone", pos, id);
       } else return false;
@@ -342,7 +347,7 @@ export function playActionSfx(a: AudioEngine, action: ActionSfxId, pos?: XYZ) {
     case "drop_wood": drop(a); a.tone(220 * pk, "triangle", t, 0.12, 0.24, o, 120); break;
     case "drop_cloth": a.burst(t, 0.12, o, { type: "lowpass", f0: 780 * pk, gain: 0.26, attack: 0.02 }); break;
     case "inv_move": case "inv_stack": case "inv_split": case "inv_sort": case "inv_drop":
-      a.burst(t, 0.028, o, { f0: (action === "inv_sort" ? 2600 : action === "inv_stack" ? 2100 : 1450) * pk, q: 3.5, gain: 0.28 });
+      a.burst(t, 0.028, o, { f0: (action === "inv_sort" ? 2600 : action === "inv_stack" ? 2100 : 1450) * pk, q: 3.5, gain: action === "inv_move" || action === "inv_drop" || action === "inv_split" ? 2.2 : 0.4 });
       if (action === "inv_sort" || action === "inv_stack") a.tone(520 * pk, "triangle", t + 0.03, 0.07, 0.14, o, 720);
       break;
     case "ui_open": a.tone(420 * pk, "triangle", t, 0.06, 0.14, o, 580); break;
