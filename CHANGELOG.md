@@ -415,6 +415,14 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - The first-shift lamp scare stops during pauses, votes and floor changes, and a returning grudge no longer appears on boss floors.
 
+## [0.13.68] - 2026-12-21
+
+### Fixed
+- Ore rendering, the lift mirror hole, teammate pickaxe grip, wrapping objective text and the pack chip on phones; wall relief is shallower.
+
+### Changed
+- The Scanner ping is labelled, with a one-time tip.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
