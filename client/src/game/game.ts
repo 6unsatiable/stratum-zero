@@ -8,7 +8,7 @@ import { track, setErrorContext, deathCauseTag } from "../ops/telemetry";
 import { PointerLock } from "../engine/pointerLock";
 import * as THREE from "three";
 import { isDreadCue, playDreadCue } from "../audio/dread";
-import { SURVEY_LOG } from "@stratum/shared";
+import { SURVEY_LOG, setPieceForFloor } from "@stratum/shared";
 import {
   TWO_ROOMS_COPY, greedFor, ACHIEVEMENTS as SERVER_ACHS, CELL_SIZE, EYE_HEIGHT, EYE_HEIGHT_CROUCH, ITEMS, TICK_MS, stackMax, bestiaryDef, bfs, biomeForFloor, computeDens, generateLevel, midrunCells, hasLineOfSight, isWalkable, nextOpeningBeat, pushMultiplier, themeFor, worldToCell,
   type OpeningBeatId, type RunRewards, type ScarePref,
@@ -845,7 +845,8 @@ export class Game {
     this.prevSim = [m.spawn[0], m.spawn[2]]; this.lastRender = [m.spawn[0], m.spawn[2]];
     this.yaw = this.openingYaw(level, m.spawn[0], m.spawn[2]); this.pitch = 0; this.acc = 0; this.auto = null;
     this.camera.position.set(m.spawn[0], EYE_HEIGHT, m.spawn[2]);
-    this.hud.floorCard(m.floor, biome, (m.mode === "daily" ? `DAILY ${m.dailyId} - ` : m.mode === "endless" ? "ENDLESS - " : m.final ? "THE BOTTOM - " : "") + (m.breaker ? (m.hasElevator ? "Restore the elevator breaker" : "Restore the breaker to unlock the lift") : m.hasElevator ? "Find the Freight Elevator" : "Find the Descent Lift"));
+    const piece = setPieceForFloor(m.floor);
+    this.hud.floorCard(m.floor, biome, piece ? piece.tagline : (m.mode === "daily" ? `DAILY ${m.dailyId} - ` : m.mode === "endless" ? "ENDLESS - " : m.final ? "THE BOTTOM - " : "") + (m.breaker ? (m.hasElevator ? "Restore the elevator breaker" : "Restore the breaker to unlock the lift") : m.hasElevator ? "Find the Freight Elevator" : "Find the Descent Lift"), piece?.name);
     if (!first) { this.hud.dropFloorNotices(); this.hud.notice(`Floor ${m.floor}`, "info"); }
     this.hud.evolution(m.evo?.tier ?? m.tier ?? 0); // one-line flavour per tier change (carries no spawn info)
     this.soulCollapse = 1; this.soulLamp = true; this.soulMates.clear(); if (first) soul.reset();

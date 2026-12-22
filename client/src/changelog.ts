@@ -64,6 +64,24 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.5",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "Hand-made arenas for floors 5 and 10, with the set-piece name on the floor card."
+        ]
+      },
+      {
+        "title": "Changed",
+        "items": [
+          "A leaner workbench list."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [

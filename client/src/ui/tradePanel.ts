@@ -91,7 +91,7 @@ export class TradePanel {
     let n = 0;
     const row = (l: TradeLine) => {
       const hot = n < keys.length ? keys[n++]! : "";
-      const price = l.op === "craft" && !l.id.startsWith("mod:") ? (l.soldOut ? "" : "free") : l.op === "sell" ? `+${money(l.price)}` : l.price > 0 ? money(l.price) : "free";
+      const price = l.id.startsWith("mod:") && l.desc === "Fitted." ? "" : l.op === "craft" && !l.id.startsWith("mod:") ? (l.soldOut ? "" : "free") : l.op === "sell" ? `+${money(l.price)}` : l.price > 0 ? money(l.price) : "free";
       const cls = `tline ${l.op === "sell" ? "sell" : ""} ${l.id === "cursed_idol" ? "cursed" : ""}`;
       return h("button", { class: cls, type: "button", disabled: !!l.soldOut, "data-line": l.id, on: { click: () => this.onOp(l.op, l.id) } },
         h("span", { class: "tl-k" }, hot),
