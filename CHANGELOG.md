@@ -391,6 +391,15 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Added
 - Anonymous run stats, shown on a private page.
 
+## [0.13.65] - 2026-12-21
+
+### Changed
+- A brand new player goes straight into a solo guest run with a first-floor lamp scare.
+- A FLOOR 1 CLEARED banner shows on the first card draft.
+
+### Fixed
+- The Descend button no longer wraps on phones.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added

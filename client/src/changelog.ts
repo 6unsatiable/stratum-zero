@@ -894,6 +894,25 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.65",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "A brand new player goes straight into a solo guest run with a first-floor lamp scare.",
+          "A FLOOR 1 CLEARED banner shows on the first card draft."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "The Descend button no longer wraps on phones."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [
