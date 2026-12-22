@@ -14,6 +14,7 @@ import { modelAllowed, modelIdFor, isApexModel, pickModelEntities, whisperMarkAt
 import { drawOccupant } from "./occupantVisual";
 import { visibility, rimVisibility } from "../fx/enemyVisibility";
 import { DenLayer, type DenLike } from "./denVisuals";
+import { newMotion, stepMotion, type Motion } from "./monsterMotion";
 import { poseFor, deathPose, canonAnim, defaultDurMs, isThreatAnim, mutationLook, mutHas, MUT, poseCanvasPlan, buildPoseCanvas, type AnimKind, type MutationLook, type Pose, type PoseCanvasKind, hitFlash, hitLean } from "./monsterAnim";
 
 /**
@@ -526,7 +527,7 @@ function spriteMaterial(): THREE.MeshLambertMaterial {
 // ───────────────────────── EntityRenderer ─────────────────────────
 interface Deco { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }
 interface Ghost { rig?: MonsterRig; yaw: number; arch: EnemyId; mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial; t: number; dur: number; dir: 1 | -1; pos: Vec3; apex: boolean; dust: number; seed: number }
-interface SpriteVis { kind: "sprite"; arch: EnemyId; rig?: MonsterRig; rigId?: ModelId; animRaw: string; animKind: AnimKind; animSince: number; animDur: number; ceilY: number; ember?: Deco; mark?: Deco; ashAt: number; mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial; seed: number; jx: number; jy: number; jr: number; js: number; lastStep: number; born: number; lastPos: Vec3; scope: string; glints?: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; nx: number; ny: number }>; blink?: number; lastHp?: number; hitAt: number; haze?: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial } }
+interface SpriteVis { kind: "sprite"; arch: EnemyId; rig?: MonsterRig; rigId?: ModelId; motion?: Motion; animRaw: string; animKind: AnimKind; animSince: number; animDur: number; ceilY: number; ember?: Deco; mark?: Deco; ashAt: number; mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial; seed: number; jx: number; jy: number; jr: number; js: number; lastStep: number; born: number; lastPos: Vec3; scope: string; glints?: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; nx: number; ny: number }>; blink?: number; lastHp?: number; hitAt: number; haze?: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial } }
 interface AvatarVis { kind: "avatar"; avatar: Avatar; cfgKey: string; spider?: SpriteVis; born: number; lastPos: Vec3; jit: number; scope: string }
 interface MarkVis { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; life: number; max: number; vx?: number; vz?: number; smear?: boolean }
 interface WhispVis { kind: "whisper"; rig?: MonsterRig; ghost?: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }; group: THREE.Group; marks: MarkVis[]; spawn: number; lastPos: Vec3; scope: string; born: number }
@@ -768,7 +769,7 @@ export class EntityRenderer {
   private updateModel(v: SpriteVis, e: EntityView, dt: number, age: number, pose: Pose, look: MutationLook, kind: AnimKind, tMs: number, camD: number, yawToCam: number, bossK: number, df: number, litK: number, reveal: number) {
     const want = this.modelSet.has(e.id), id = modelIdFor(v.arch, e.el ?? 0);
     if (v.rig && (!want || v.rigId !== id)) { this.models.release(v.rig); v.rig = undefined; }
-    if (want && !v.rig) { const r = this.models.acquire(id); if (r) { v.rig = r; v.rigId = id; this.group.add(r.root); } }
+    if (want && !v.rig) { const r = this.models.acquire(id); if (r) { v.rig = r; v.rigId = id; v.motion = undefined; this.group.add(r.root); } }
     const rig = v.rig;
     if (!rig) return;
     const halluc = HALLUCINATIONS.has(v.arch) && v.scope === "private";
@@ -779,14 +780,17 @@ export class EntityRenderer {
     rig.root.position.set(e.pos[0] + Math.sin(yawToCam) * lunge, y, e.pos[2] + Math.cos(yawToCam) * lunge);
     if (v.arch !== "occupant") this.keepOffLens(rig.root.position, MODEL_STANDOFF_M * bossK, e.yaw);
     const floored = kind === "knocked" || kind === "banish"; // no clip for these: the mesh takes the sprite's squash and stretch
-    rig.root.rotation.set(kind === "knocked" ? -0.35 : 0, e.yaw, 0, "YXZ");
+    const mo = (v.motion ??= newMotion(e.pos[0], e.pos[2], e.yaw));
+    stepMotion(mo, e.pos[0], e.pos[2], e.yaw, dt, kind);
+    const lean = v.hitAt >= 0 ? hitLean((this.t - v.hitAt) * 1000).rz : 0; // a hit rocks the body back on its heels, flinch or not
+    rig.root.rotation.set((kind === "knocked" ? -0.35 : 0) + lean * 1.5, mo.yaw, lean * 0.5 * (Math.sin(yawToCam - mo.yaw) >= 0 ? 1 : -1), "YXZ");
     const far = v.arch === "surveyor" && camD > SURVEYOR.farNearM // it keeps the same size on screen as it recedes: you cannot judge how far it is
       ? 1 + (Math.min(SURVEYOR.maxScale, camD / SURVEYOR.farNearM) - 1) * Math.max(0, Math.min(1, (SURVEYOR.farM + 3 - camD) / 3)) : 1;
     const k = (isApexModel(id) ? 1 : bossK) * far; // the apex meshes are already apex-sized
     rig.root.scale.set(k * look.sx * (floored ? pose.sx : 1), k * look.sy * (floored ? pose.sy : 1), k * look.sx * (floored ? pose.sx : 1));
     const fade = Math.min(pose.alpha, Math.min(1, age * 4));
     if (v.arch === "mimic" && age < 0.3 && rig.hasClip("break")) rig.poseClip(dt, "break", age * 1000, 300); // the disguise bursts open
-    else rig.pose(dt, kind, tMs, v.animDur, e.anim);
+    else rig.pose(dt, kind, tMs, v.animDur, e.anim, mo.speed);
     // material: same tint / ink-silhouette / emissive lift as the sprite so a mesh and a sprite of one monster read alike
     rig.mat.color.setRGB(look.tint[0] * df * litK * (halluc ? 0.9 : 1), look.tint[1] * df * litK * (1 - pose.tint * 0.5) * (halluc ? 0.9 : 1), look.tint[2] * df * litK * (1 - pose.tint * 0.55) * (halluc ? 0.9 : 1));
     if (e.unreal) rig.mat.color.multiply(UNREAL_TINT);

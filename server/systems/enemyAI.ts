@@ -134,6 +134,8 @@ abstract class Walker extends Enemy {
   protected pathFailed = false;
   private repathMs = 0;
   private stuckMs = 0;
+  /** after getting stuck, follow the cells one by one for a moment instead of cutting corners */
+  private carefulMs = 0;
   private goal: [number, number] | null = null;
   private restMs = 0;
   protected atkCd = 0;
@@ -200,7 +202,13 @@ abstract class Walker extends Enemy {
         if (Math.hypot(wx - this.x, wz - this.z) < 0.7) this.path.shift(); else break;
       }
       if (this.path.length === 0) return total;
-      if (this.path.length > 1) [tx, tz] = cellCenter(...this.path[0]!);
+      this.carefulMs = Math.max(0, this.carefulMs - dt * 1000);
+      if (this.path.length > 1) {
+        // head for the furthest waypoint it can walk straight to: it sweeps round corners instead of zigzagging cell to cell
+        let i = 0;
+        if (!this.extraBlock && this.carefulMs <= 0) while (i + 1 < Math.min(this.path.length, 6) && this.corridorClear(room, ...cellCenter(...this.path[i + 1]!))) i++;
+        if (i < this.path.length - 1) [tx, tz] = cellCenter(...this.path[i]!);
+      }
     }
     const dx = tx - this.x, dz = tz - this.z;
     const l = Math.hypot(dx, dz);
@@ -211,10 +219,57 @@ abstract class Walker extends Enemy {
       this.yaw = Math.atan2(-dx, -dz);
       if (Math.hypot(this.x - ox, this.z - oz) < step * 0.25) {
         this.stuckMs += dt * 1000;
-        if (this.stuckMs > 500) { this.repathMs = 0; this.stuckMs = 0; }
+        if (this.stuckMs > 500) { this.repathMs = 0; this.stuckMs = 0; this.carefulMs = 1500; }
       } else this.stuckMs = 0;
     }
     return Math.hypot(gx - this.x, gz - this.z);
+  }
+
+  /** Nothing solid anywhere across the body's width between here and (gx, gz). */
+  private corridorClear(room: GameRoom, gx: number, gz: number): boolean {
+    const dx = gx - this.x, dz = gz - this.z, l = Math.hypot(dx, dz) || 1;
+    const sx = (-dz / l) * (this.radius + 0.1), sz = (dx / l) * (this.radius + 0.1);
+    return [-1, 0, 1].every((k) => room.lineClear(this.x + sx * k, this.z + sz * k, gx + sx * k, gz + sz * k, false));
+  }
+
+  // ── hunting a lost target: press on the way they were heading, stop and listen, try one more corner ──
+  private heading: [number, number] = [0, 0];
+  private seenAt: [number, number] | null = null;
+  private spots: Array<[number, number]> = [];
+  private lookMs = 0;
+  private lookFrom = 0;
+  /** Call every tick with the player it can see (or null) to remember which way they were going. */
+  protected track(seen: Player | null): void {
+    if (!seen) { this.seenAt = null; return; }
+    if (this.seenAt) {
+      const dx = seen.x - this.seenAt[0], dz = seen.z - this.seenAt[1];
+      if (Math.hypot(dx, dz) > 0.05) { const l = Math.hypot(dx, dz); this.heading = [dx / l, dz / l]; }
+    }
+    this.seenAt = [seen.x, seen.z];
+  }
+  /** Plan the places to check around `from`: first further along the way they fled, then somewhere else close by. */
+  protected beginSearch(room: GameRoom, from: [number, number]): void {
+    const open = (x: number, z: number) => { const [cx, cy] = worldToCell(x, z); return isWalkable(room.level, cx, cy) && !room.blockFn(cx, cy); };
+    this.spots = []; this.lookMs = SEARCH_LOOK_MS; this.lookFrom = this.yaw; this.resetPath();
+    const [hx, hz] = this.heading;
+    for (let d = 6; d >= 3 && !this.spots.length; d -= 1.5) if ((hx || hz) && open(from[0] + hx * d, from[1] + hz * d)) this.spots.push([from[0] + hx * d, from[1] + hz * d]);
+    for (let i = 0; i < 12 && this.spots.length < 2; i++) {
+      const a = Math.random() * Math.PI * 2, d = 3 + Math.random() * 4, x = from[0] + Math.cos(a) * d, z = from[1] + Math.sin(a) * d;
+      if (open(x, z)) this.spots.push([x, z]);
+    }
+    this.heading = [0, 0];
+  }
+  /** One tick of the search. "look" = standing, sweeping its head side to side; "move" = going to the next spot; "done" = gave up. */
+  protected searchStep(room: GameRoom, speed: number, dt: number): "look" | "move" | "done" {
+    if (this.lookMs > 0) {
+      this.lookMs -= dt * 1000;
+      this.yaw = this.lookFrom + Math.sin((1 - this.lookMs / SEARCH_LOOK_MS) * Math.PI * 2) * 1.2;
+      return "look";
+    }
+    const g = this.spots[0];
+    if (!g) return "done";
+    if (this.walkTo(room, g[0], g[1], speed, dt) < 1 || this.pathFailed) { this.spots.shift(); this.lookMs = SEARCH_LOOK_MS; this.lookFrom = this.yaw; this.resetPath(); }
+    return "move";
   }
 
   /** Aimless patrol between random nearby cells with rests. */
@@ -275,6 +330,7 @@ abstract class Walker extends Enemy {
 }
 
 const LUNGE_SPEED = 5.2;
+const SEARCH_LOOK_MS = 1300, SEARCH_MAX_MS = 9000;
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
 // ───────────────────────────── Private hallucinations ─────────────────────────────
@@ -632,6 +688,7 @@ export class StaticHusk extends Walker {
 
     const players = room.enemies.alive;
     const seen = this.spotTarget(room, players, 15);
+    this.track(seen);
     if (seen && this.mode !== "recoil") {
       this.target = seen; this.lastSeen = [seen.x, seen.z]; this.modeMs = 5000;
       if (this.mode !== "hunt") { this.mode = "hunt"; this.resetPath(); }
@@ -653,8 +710,8 @@ export class StaticHusk extends Walker {
       }
       case "hunt": {
         const t = this.target;
-        if (!t || t.state !== "alive") { this.mode = "search"; this.modeMs = 3500; return; }
-        if (!seen) { this.modeMs -= dtMs; if (this.modeMs <= 0) { this.mode = "search"; this.modeMs = 3500; return; } }
+        if (!t || t.state !== "alive") { this.mode = "search"; this.modeMs = SEARCH_MAX_MS; this.beginSearch(room, this.lastSeen); return; }
+        if (!seen) { this.modeMs -= dtMs; if (this.modeMs <= 0) { this.mode = "search"; this.modeMs = SEARCH_MAX_MS; this.beginSearch(room, this.lastSeen); return; } }
         const [gx, gz] = seen ? [t.x, t.z] : this.lastSeen;
         if (this.isApex && this.tickPulse(room, dtMs, seen ? t : null)) return;
         if (this.melee(room, t, dt, { reach: this.radius + 0.9, windMs: 450, cdMs: 1800, dmg: ENEMY_STATS.static_husk.dmg, knock: 1.8, lucidity: 3 })) return;
@@ -664,12 +721,14 @@ export class StaticHusk extends Walker {
       }
       case "investigate": {
         this.modeMs -= dtMs; this.anim = "walk";
-        if (this.walkTo(room, this.lastSeen[0], this.lastSeen[1], this.spd(room, ENEMY_STATS.static_husk.speed * 0.85), dt) < 1.2 || this.modeMs <= 0 || this.pathFailed) { this.mode = "search"; this.modeMs = 3000; }
+        if (this.walkTo(room, this.lastSeen[0], this.lastSeen[1], this.spd(room, ENEMY_STATS.static_husk.speed * 0.85), dt) < 1.2 || this.modeMs <= 0 || this.pathFailed) { this.mode = "search"; this.modeMs = SEARCH_MAX_MS; this.beginSearch(room, this.lastSeen); }
         return;
       }
       case "search": {
-        this.modeMs -= dtMs; this.anim = "idle"; this.yaw += dt * 1.1;
-        if (this.modeMs <= 0) this.mode = "wander";
+        this.modeMs -= dtMs;
+        const step = this.searchStep(room, this.spd(room, ENEMY_STATS.static_husk.speed * 0.65), dt);
+        this.anim = step === "move" ? "stalk" : "idle";
+        if (this.modeMs <= 0 || step === "done") this.mode = "wander";
         return;
       }
       default: this.wander(room, this.spd(room, 1.4), dt, 7);
@@ -1054,6 +1113,7 @@ export class SpiralHound extends Walker {
       if (d > range || d >= sd || !room.lineClear(this.x, this.z, p.x, p.z, false)) continue;
       sd = d; seen = p;
     }
+    this.track(seen);
     if (seen || n) this.quietMs = 0; else this.quietMs += dtMs;
     if (seen) {
       this.target = seen; this.lastSeen = [seen.x, seen.z]; this.modeMs = 4000; if (!this.ashenWait) this.softTellMs = 0;
@@ -1071,8 +1131,8 @@ export class SpiralHound extends Walker {
     switch (this.mode) {
       case "hunt": {
         const t = this.target;
-        if (!t || t.state !== "alive") { this.mode = "search"; this.modeMs = 3000; return; }
-        if (!seen) { this.modeMs -= dtMs; if (this.modeMs <= 0) { this.mode = "search"; this.modeMs = 3000; return; } }
+        if (!t || t.state !== "alive") { this.mode = "search"; this.modeMs = SEARCH_MAX_MS; this.beginSearch(room, this.lastSeen); return; }
+        if (!seen) { this.modeMs -= dtMs; if (this.modeMs <= 0) { this.mode = "search"; this.modeMs = SEARCH_MAX_MS; this.beginSearch(room, this.lastSeen); return; } }
         if (this.ashenWait) { // growl pose: rooted, facing the target; a flinch (softTellMs -> 0) cuts it short
           this.softTellMs -= dtMs;
           if (this.softTellMs > 0) { this.anim = "tell"; this.yaw = Math.atan2(-(t.x - this.x), -(t.z - this.z)); return; }
@@ -1092,13 +1152,15 @@ export class SpiralHound extends Walker {
       }
       case "investigate": {
         this.modeMs -= dtMs; this.anim = "skitter";
-        if (this.walkTo(room, this.lastSeen[0], this.lastSeen[1], this.spd(room, ENEMY_STATS.spiral_hound.speed * 0.9), dt) < 1.4 || this.modeMs <= 0 || this.pathFailed) { this.mode = "search"; this.modeMs = 3200; }
+        if (this.walkTo(room, this.lastSeen[0], this.lastSeen[1], this.spd(room, ENEMY_STATS.spiral_hound.speed * 0.9), dt) < 1.4 || this.modeMs <= 0 || this.pathFailed) { this.mode = "search"; this.modeMs = SEARCH_MAX_MS; this.beginSearch(room, this.lastSeen); }
         return;
       }
       case "search": {
-        this.modeMs -= dtMs; this.anim = "sniff"; this.yaw += dt * 2.4;
+        this.modeMs -= dtMs;
+        const step = this.searchStep(room, this.spd(room, ENEMY_STATS.spiral_hound.speed * 0.55), dt);
+        this.anim = step === "move" ? "skitter" : "sniff";
         // a sniffer follows up a lost trail by checking where the squad hid
-        if (this.modeMs <= 0) { if (!(this.has(MUT.SNIFFER) && this.beginGrowl(room))) this.mode = "patrol"; }
+        if (this.modeMs <= 0 || step === "done") { if (!(this.has(MUT.SNIFFER) && this.beginGrowl(room))) this.mode = "patrol"; }
         return;
       }
       case "growl": { // readable tell (>= 2 s) before it goes to check the learned hiding places
