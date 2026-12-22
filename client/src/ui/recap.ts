@@ -166,7 +166,7 @@ export class RecapPanel {
     const luc = sm.lucidityLoss.slice(0, 4);
     const maxL = Math.max(1, ...luc.map((l) => l.amount));
     const lostItems = sm.lostItems.filter((i) => i.itemId);
-    const title = ok ? "EXTRACTED" : died ? "YOU DIED" : "SQUAD LOST";
+    const title = ok ? "EXTRACTED" : died || sm.players.length <= 1 ? "YOU DIED" : "SQUAD LOST";
     const sub = ok ? "The lift groans upward. Daylight, finally." : died ? "The squad is still down there. Watch over them." : r.salvaged ? `Banked loot comes home. ${money(r.salvaged)} was salvaged from your pack; the mine keeps the rest.` : "The mine keeps what you carried. Only banked loot comes home.";
     const epitaph = pickEpitaph(r.kind, r.floor * 31 + r.earned + Math.round(sm.durationMs / 1000), {
       killId,
@@ -268,9 +268,9 @@ export class RecapPanel {
       h("div", { class: "rbtns" },
         died ? h("button", { class: "btn primary big", type: "button", id: "recap-spectate", "data-autofocus": "1", on: { click: () => this.onSpectate() } }, "Spectate squad") : null,
         !died && canLobby ? h("button", { class: "btn primary big", type: "button", id: "back-lobby", "data-autofocus": "1", on: { click: () => (crew ? this.onSameCrew() : this.onLobby(r.kind === "wipe")) } }, crew ? "SAME CREW AGAIN" : "DESCEND AGAIN") : null,
-        !died && canLobby && r.roomCode && sm.players.length < 4 ? h("button", { class: "btn", type: "button", id: "recap-invite", on: { click: () => { void Social.shareInvite(r.roomCode!); this.onLobby(false); } } }, "Invite a friend") : null,
-        this.canSaveProgress() ? h("button", { class: "btn primary", type: "button", id: "save-progress", on: { click: () => this.onSaveProgress() } }, "Save your progress") : null,
-        h("button", { class: "btn", type: "button", id: "leave-hub", on: { click: () => this.onLeave() } }, died ? "Leave run" : "Surface Hub (Shop)"),
+        !died && canLobby && r.roomCode && sm.players.length < 4 ? h("button", { class: "btn", type: "button", id: "recap-invite", on: { click: () => { void Social.shareInvite(r.roomCode!); this.onLobby(false); } } }, "Invite friend") : null,
+        this.canSaveProgress() ? h("button", { class: "btn primary", type: "button", id: "save-progress", on: { click: () => this.onSaveProgress() } }, "Save progress") : null,
+        h("button", { class: "btn", type: "button", id: "leave-hub", on: { click: () => this.onLeave() } }, died ? "Leave run" : "Shop"),
         shareBtn)));
     this.el.classList.remove("hidden");
     if (!died) {

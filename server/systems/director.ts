@@ -234,7 +234,7 @@ export class Director {
       this.flickerUntil = 0;
       room.world.dirty = true;
       this.noteDread("relief");
-      room.broadcastNotice("Power stable. The elevator is ready.");
+      room.broadcastNotice("Power is back.");
       room.broadcast({ t: "event", kind: "power_flicker", ms: 0, text: "Power stable." });
     }
     if (!this.bossAnnounced && tick % 10 === 0) this.checkBoss();

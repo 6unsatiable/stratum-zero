@@ -38,8 +38,7 @@ export function ensureOpeningBeatCss(doc: Document = document): void {
 }
 
 const TOUCH_SUBS: Partial<Record<OpeningBeatDef["id"], string>> = {
-  premise_sound: "Tap the crouch button to stay quiet. Every swing and sprint carries down the hall.",
-  premise_truth: "Hold the eye button to test a shape. Steady hands spot what does not belong.",
+  premise_sound: "Tap crouch to stay quiet. Swings and sprints carry.",
 };
 
 export function openingBeatElement(beat: OpeningBeatDef, touch = false): HTMLElement {

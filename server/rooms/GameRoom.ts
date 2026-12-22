@@ -802,7 +802,7 @@ export class GameRoom {
     endFloorEvolution(this);
     this.floor++;
     this.startFloor();
-    this.broadcastNotice(this.shaft ? `Floor ${this.floor} - ${this.shaft.id} shaft` : `Floor ${this.floor}`);
+    if (this.shaft) this.broadcastNotice(`The ${this.shaft.id} shaft`); // the floor card already names the floor
   }
 
   private endRun(reason: "extract" | "wipe") {
@@ -949,7 +949,7 @@ export class GameRoom {
       this.fx(p, "shock_tick", [p.x, 1, p.z], 1, "last_stand_lamp");
       this.notice(p, LAST_STAND_LINE);
       const lootCost = droppedVal > 0 ? `-$${droppedVal} dropped` : "loot spared";
-      this.notice(p, `LAST STAND: ${lootCost}, noise ${LAST_STAND_NOISE_RADIUS_M}m, lamp ${Math.round(LAST_STAND_LAMP_CAP * 100)}%, ${lastStandLabel(nextScars)}`);
+      this.notice(p, `LAST STAND: ${lootCost}, ${lastStandLabel(nextScars)}`);
       return;
     }
     p.hp = 0; p.state = "down"; p.bleedMs = BLEED_OUT_MS; p.channel = null; p.pillsMs = 0; p.bleedDotMs = 0;
@@ -1106,7 +1106,7 @@ export class GameRoom {
         if (this.tick < this.world.powerReadyTick) { this.notice(p, "The power is still surging. Hold on."); return; }
         this.elevatorOpen = true;
         this.fxAll("flash", [p.x, 1.5, p.z], 0, "elevator_power");
-        this.broadcastNotice("Freight Elevator powered. Bank, push, or extract.");
+        this.broadcastNotice("Elevator powered.");
       }
       this.elevatorDirty = true;
     } else {
@@ -1232,7 +1232,7 @@ export class GameRoom {
       let greedLevel = 0;
       if (this.floor >= 6) for (const q of this.players.values()) if (q.state === "alive") greedLevel = Math.max(greedLevel, greedFor(carriedValue(q), this.floor).level);
       this.collapseMsLeft = Math.max(0, this.collapseMsLeft - TICK_MS * (1 + 0.5 * greedLevel));
-      if (greedLevel >= 0.5 && !this.greedWarned) { this.greedWarned = true; this.broadcastNotice("The timbers groan under the weight you carry. The mine is closing faster."); }
+      if (greedLevel >= 0.5 && !this.greedWarned) { this.greedWarned = true; this.broadcastNotice("Your haul is bringing the mine down faster."); }
     }
     if (!this.draft && !this.shaftDraft) {
       if (this.collapseMsLeft <= 0 && !this.enemies.hasForeman) this.enemies.spawnForeman(this);

@@ -210,7 +210,7 @@ export function tryPickup(room: GameRoom, p: Player, item: WorldItem): boolean {
     if (added <= 0 && (!had || !!ITEMS[item.itemId]?.maxStack)) {
       // no hotbar room: a tool can ride in the pack (move it onto the toolbar from the inventory screen), so a dropped tool is never stranded
       const rest = packAddSlot(p.pack, packCapFor(p), { itemId: item.itemId, count: want });
-      if (!rest) { room.fx(p, "pickup", [item.x, item.y, item.z], want, itemName(item.itemId)); room.items.delete(item.id); room.notice(p, `${itemName(item.itemId)} put in your pack`); return true; }
+      if (!rest) { room.fx(p, "pickup", [item.x, item.y, item.z], want, itemName(item.itemId)); room.items.delete(item.id); return true; }
       if (rest.count < want) { item.count = rest.count; room.fx(p, "pickup", [item.x, item.y, item.z], want - rest.count, itemName(item.itemId)); room.notice(p, "Pack full, some left on the ground"); return false; }
     }
     if (added <= 0) { room.notice(p, "Can't carry more " + itemName(item.itemId)); return false; }

@@ -152,16 +152,18 @@ export class PausePanel {
       h("button", { class: "btn ghost", type: "button", on: { click: () => this.onLeave() } }, "Abandon Descent")), this.cdEl);
     this.el.addEventListener("pointerdown", (e) => { if (e.target === this.el && !this.room?.countdownAt) this.onResume(); });
   }
+  /** true when nobody else is in the room */
+  solo = false;
   /** Room paused (view) or running (null). Re-renders the static text; tick() animates the timers. */
   setRoom(v: RoomPauseView | null) {
     this.room = v;
     this.el.classList.toggle("room", !!v);
     this.el.classList.toggle("cd", !!v?.countdownAt);
-    this.titleEl.textContent = v ? `PAUSED by ${v.byMe ? "you" : v.by}` : "PAUSED";
+    this.titleEl.textContent = v && !(this.solo && v.byMe) ? `PAUSED by ${v.byMe ? "you" : v.by}` : "PAUSED";
     this.subEl.textContent = v
-      ? (v.byMe ? "The whole mine is frozen for everyone. Resume when you are ready." : "The whole mine is frozen. Anyone can resume.")
+      ? this.solo ? "The mine is frozen." : (v.byMe ? "The whole mine is frozen for everyone. Resume when you are ready." : "The whole mine is frozen. Anyone can resume.")
       : "The mine keeps going. Your squad is still down here.";
-    this.resumeBtn.textContent = v ? "Resume for everyone" : "Resume";
+    this.resumeBtn.textContent = v && !this.solo ? "Resume for everyone" : "Resume";
     this.timerEl.classList.toggle("hidden", !v);
     this.tick();
   }

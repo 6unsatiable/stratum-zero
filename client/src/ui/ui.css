@@ -457,3 +457,13 @@ body.hurt-desat #game { filter: saturate(0.55) contrast(1.06); }
 /* the individual animation-play-state wins over the shorthand above */
 .chargebar.held i { animation-play-state: paused; }
 @keyframes chargefill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* one thing at a time on a small screen */
+body.mobile .captions .cap:nth-last-child(n+2) { display: none; }
+body.mobile .ob-lbl { top: calc(50% + 56px); } /* below the crosshair, clear of the hotbar */
+body:has(.runend:not(.hidden)) .ivoice, body:has(.runend:not(.hidden)) .captions { display: none; }
+body.mobile .pausebox .rtitle, .confirmbox .rtitle { padding-inline: 44px; }
+.ob-key.hidden { display: none; }
+body:has(.elev:not(.hidden)) .objective, body:has(.elev:not(.hidden)) .toasts, body:has(.elev:not(.hidden)) .hud .vitals, body:has(.elev:not(.hidden)) .hintbar, body:has(.elev:not(.hidden)) .captions { visibility: hidden; }
+@media (max-height: 480px) { body.mobile .runend .rbtns { flex-wrap: nowrap; gap: 4px; } body.mobile .runend .rbtns .btn { padding-inline: 6px; min-width: 0; flex: 1 1 auto; font-size: .72em; } }
+body.mobile .elev .ek { display: none; }

@@ -105,7 +105,7 @@ export function installFeedback() {
     else if (m.text === "feat:fuse") env.audio.world("fuse_seat", pos);
     else if (m.text === "feat:tremor") env.audio.world("rock_warn", pos);
     else if (m.text === "feat:battery") env.audio.playAction("battery_swap", pos);
-    else if (m.text === "elevator_power") { env.audio.world("lift_gate", pos); env.audio.playFx("banked", pos); env.renderer.lamp.flicker(0.5); env.hud.flash("#ffd68a", 300); env.hud.notice("Elevator powered", "good"); if (d < 18) haptic("crit"); }
+    else if (m.text === "elevator_power") { env.audio.world("lift_gate", pos); env.audio.playFx("banked", pos); env.renderer.lamp.flicker(0.5); env.hud.flash("#ffd68a", 300); if (d < 18) haptic("crit"); }
     else if (m.text === "salute") { env.audio.playFx("revive", pos); if (d < 4) { env.hud.flash("#ffe9b0", 220); haptic("pickup"); env.hud.notice("Lamps raised — a little steadier", "good"); } }
     else if (m.text === "clasp") { env.audio.playFx("revive", pos); if (d < 4) { env.hud.flash("#ffd98a", 320); haptic("pickup"); env.hud.notice("Hands clasped — steady nerve", "good"); } }
     else if (m.text === "pills") { env.audio.playFx("revive", pos); env.hud.flash("#cfe8ff", 260); if (d < 2) { haptic("pickup"); env.hud.notice("Steadied", "good"); } }
@@ -141,8 +141,6 @@ export function installFeedback() {
       }
       env.hud.flash(reduced ? "#b87a52" : "#8a2018", 1200);
       haptic("hurt");
-      const label = lastStandScars >= 2 ? "Scar II" : "Scar I";
-      env.hud.notice(`LAST STAND (${label})`, "warn");
       return;
     }
     if (d < 1.5) { env.hud.flash("#bfe8ff", 400); haptic("pickup"); env.hud.notice(m.text === "healed" ? "Healed" : "Back on your feet", "good"); }
