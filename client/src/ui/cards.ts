@@ -35,7 +35,9 @@ export class CardDraft {
   win = "";
   private vote(id: string) { this.mine = id; this.onVote(id); this.render(); }
 
+  private solo = false;
   show(m: Offer, selfId: string, names: Map<string, string>, kind: "card" | "shaft" = "card") {
+    this.solo = names.size <= 1;
     window.clearTimeout(this.hideT);
     const switched = this.kind !== kind;
     this.kind = kind;
@@ -76,9 +78,9 @@ export class CardDraft {
       h("span", { class: "cd-v" }, tally.get(c.id) ? `${tally.get(c.id)} vote${tally.get(c.id)! > 1 ? "s" : ""}` : "")));
     this.el.append(h("div", { class: "px cd-box" },
       this.win && this.kind === "card" && m.floor === 1 ? h("div", { class: "cd-win", role: "status" }, h("b", null, "FLOOR 1 CLEARED"), h("span", null, this.win)) : null,
-      h("div", { class: "cd-h" }, h("span", { class: "k" }, this.kind === "card" ? "DREAD CARD" : "THE SHAFT"), h("b", null, m.picked ? "The squad has chosen" : this.kind === "card" ? "Choose what follows you down" : "Choose the way down"), this.timer),
+      h("div", { class: "cd-h" }, h("span", { class: "k" }, this.kind === "card" ? "DREAD CARD" : "THE SHAFT"), h("b", null, m.picked ? (this.solo ? "Chosen" : "The squad has chosen") : this.kind === "card" ? "Choose what follows you down" : "Choose the way down"), this.timer),
       h("div", { class: "cd-row" }, ...cards),
-      h("div", { class: "cd-f" }, m.picked ? "Descending..." : this.mine ? "Vote cast. Majority wins, the host breaks ties." : this.kind === "card" ? `${touch() ? "Tap" : "Press 1-3 or tap"} a card. No vote picks the first.` : `${touch() ? "Tap" : "Press 1-2 or tap"} a shaft. No vote takes the safe one.`)));
+      h("div", { class: "cd-f" }, m.picked ? "Descending..." : this.mine ? (this.solo ? "Descending..." : "Vote cast. Majority wins, the host breaks ties.") : this.kind === "card" ? `${touch() ? "Tap" : "Press 1-3 or tap"} a card. ${this.solo ? "Wait and the first is taken." : "No vote picks the first."}` : `${touch() ? "Tap" : "Press 1-2 or tap"} a shaft. ${this.solo ? "Wait and you take the safe one." : "No vote takes the safe one."}`)));
     this.tick();
   }
 }

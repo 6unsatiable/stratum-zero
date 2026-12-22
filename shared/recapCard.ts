@@ -13,6 +13,8 @@ export interface ShareRecapInput {
   revives?: number;
   clasps?: number;
   causeLabel?: string;
+  /** a run of one */
+  solo?: boolean;
 }
 
 export interface EpitaphPickContext {
@@ -96,7 +98,7 @@ export function formatShareRecapCard(r: ShareRecapInput): string {
       ? "STRATUM ZERO — EXTRACTED"
       : r.kind === "died"
         ? "STRATUM ZERO — SHIFT LOST"
-        : "STRATUM ZERO — SQUAD LOST";
+        : r.solo ? "STRATUM ZERO — LOST BELOW" : "STRATUM ZERO — SQUAD LOST";
   const stats = [
     `Floor ${Math.max(1, Math.round(r.floor))}`,
     `Earned $${Math.max(0, Math.round(r.earned))}`,

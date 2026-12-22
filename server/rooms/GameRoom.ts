@@ -1070,7 +1070,7 @@ export class GameRoom {
     if (p.channel) return p.channel.kind === "medkit" ? "Applying med kit..." : p.channel.kind === "charge" ? "Winding up..." : "Stabilising...";
     const t = this.findInteract(p);
     if (!t) return this.blockerHint(p);
-    if (t.kind === "item") return promptForItem(t.item);
+    if (t.kind === "item") return promptForItem(t.item, this.players.size === 1 ? p.name : undefined);
     if (t.kind === "revive") return `Revive ${t.target.name}`;
     if (t.kind === "clasp") return `Clasp hands with ${t.target.name}`;
     if (t.kind === "feature") return t.feat.prompt;

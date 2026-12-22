@@ -127,7 +127,7 @@ export class ElevatorPanel {
 }
 
 /** Room pause state as the overlay shows it (from the server `paused` message; times are local performance.now() deadlines). */
-export interface RoomPauseView { by: string; byMe: boolean; autoAt: number; left: number; countdownAt: number }
+export interface RoomPauseView { by: string; byMe: boolean; autoAt: number; left: number; countdownAt: number; solo?: boolean }
 
 /** Pause menu (desktop: Esc; touch: pause button). Doubles as the co-op room-pause overlay: "PAUSED by NAME", auto-resume timer, Resume button, 3-2-1 countdown. */
 export class PausePanel {
@@ -157,11 +157,11 @@ export class PausePanel {
     this.room = v;
     this.el.classList.toggle("room", !!v);
     this.el.classList.toggle("cd", !!v?.countdownAt);
-    this.titleEl.textContent = v ? `PAUSED by ${v.byMe ? "you" : v.by}` : "PAUSED";
+    this.titleEl.textContent = v && !v.solo ? `PAUSED by ${v.byMe ? "you" : v.by}` : "PAUSED";
     this.subEl.textContent = v
-      ? (v.byMe ? "The whole mine is frozen for everyone. Resume when you are ready." : "The whole mine is frozen. Anyone can resume.")
+      ? (v.solo ? "The mine is frozen. Resume when you are ready." : v.byMe ? "The whole mine is frozen for everyone. Resume when you are ready." : "The whole mine is frozen. Anyone can resume.")
       : "The mine keeps going. Your squad is still down here.";
-    this.resumeBtn.textContent = v ? "Resume for everyone" : "Resume";
+    this.resumeBtn.textContent = v && !v.solo ? "Resume for everyone" : "Resume";
     this.timerEl.classList.toggle("hidden", !v);
     this.tick();
   }
