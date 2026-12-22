@@ -347,6 +347,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - A pause now holds the sledgehammer wind-up, jams and broken wind-ups show on your hands, and the last round no longer shows a phantom extra shot.
 
+## [0.13.59] - 2026-12-21
+
+### Changed
+- The first load is smaller: settings, help, journal, camp wings and the locker load when you open them.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
