@@ -132,6 +132,14 @@ table.ctl { width: 100%; border-collapse: collapse; font-size: .85em; } table.ct
 
 /* ───── recap / scoreboard ───── */
 .recap .runbox { width: min(94vw, 46em); } .runbox.died .rtitle { color: #b4372a; }
+/* the body scrolls, the buttons never leave the screen */
+.runbox.split { overflow: hidden; } .rbody { display: flex; flex-direction: column; gap: .9em; flex: 1 1 auto; min-height: 0; overflow-y: auto; } .rbody > * { flex: none; }
+.runbox.split > .rbtns { flex: none; flex-direction: row; flex-wrap: wrap; justify-content: center; } .runbox.split > .rbtns .btn.big { flex: 1 0 100%; }
+.recap-goal { color: var(--amber); letter-spacing: .06em; }
+.recap-details > .rsub, .recap-details > .recap-epitaph, .recap-details > .rgrid, .recap-details > .rmoney, .recap-details > .lostitems, .recap-details > .newmarks, .recap-details > .rxp, .recap-details > .recap-noticed { margin-top: .4em; }
+@media (max-height: 520px) { .recap .runbox { max-height: 96vh; padding: .6em .8em; gap: .45em; } .rbody { gap: .45em; } .runbox.split > .rbtns { gap: .4em; } .runbox.split > .rbtns .btn.big { flex: 1 0 14em; } .runbox.death .cause { padding: .35em; } .runbox.death .cause-art { max-height: 74px; width: auto; } }
+.deathbeat { position: fixed; inset: 0; z-index: 60; background: #000; pointer-events: auto; touch-action: none; }
+.deathbeat.out { background: transparent; } .deathbeat.hidden { display: none; }
 .cause { display: flex; align-items: center; justify-content: center; gap: 1em; padding: .6em; border: 2px solid #3a1812; background: rgba(60, 14, 8, .35); text-align: left; } .runbox.good .cause { border-color: #1e3a22; background: rgba(14, 50, 20, .3); }
 .cause div { display: flex; flex-direction: column; gap: .2em; } .cause b { font-size: 1.15em; } .cause small { color: #b9b19a; font-weight: normal; }
 .cause-art { width: 3em; height: 5.5em; object-fit: cover; object-position: 50% 0; border: 2px solid #000; image-rendering: pixelated; flex: none; }
@@ -348,3 +356,4 @@ body.mobile .hub-controls { display: none; }
 #voice-panel { position: fixed; right: 8px; top: 150px; z-index: 20; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font: 12px monospace; pointer-events: auto; }
 body.mobile #voice-panel { right: auto; left: max(8px, env(safe-area-inset-left)); top: calc(var(--rowB) + 104px); align-items: flex-start; }
 body.panel-open #voice-panel, body.inv-open #voice-panel { visibility: hidden; }
+body.dying .sbbtn, body.dying .chatbtn, body.dying .pausebtn, body.dying .netq, body.dying .spectbar, body.dying .feed { visibility: hidden !important; }

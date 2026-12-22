@@ -307,6 +307,7 @@ async function scenarioLoop(S, browser) {
   await S.T("hp", { room, player: await G(page, "g.selfId"), value: 0 });
   const ended = await waitFor(page, "g.mode==='ended'", 8000, "run_end");
   await sleep(1800);
+  await page.click(".recap-details > summary"); // the death card keeps haul and money under Details
   const txt = await page.locator(".runbox").innerText().catch(() => "");
   await shot(page, "11-run-end-wipe");
   const money = (n) => "$" + n.toLocaleString("en-US");
