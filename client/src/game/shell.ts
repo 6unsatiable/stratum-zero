@@ -41,6 +41,7 @@ export interface ShellHost {
   /** leave the title and show the squad / descend panel; `code` focuses the join-code field */
   showLobby(focus?: "code"): void;
   startTraining(): void;
+  daily(): void;
   mode(): "hub" | "run" | "ended";
   paused(): boolean;
   resume(): void;
@@ -93,7 +94,7 @@ export class Shell {
 
   constructor(private host: ShellHost) {
     this.title = new TitleScreen({
-      play: () => this.host.showLobby(), coop: () => this.host.showLobby("code"), help: () => this.openHelp(), training: () => this.host.startTraining(),
+      play: () => this.host.showLobby(), daily: () => this.host.daily(), coop: () => this.host.showLobby("code"), help: () => this.openHelp(), training: () => this.host.startTraining(),
       settings: () => this.openSettings(), bestiary: () => this.openBestiary(), journal: () => this.openLogs(), achievements: () => this.openAchievements(), credits: () => this.openCredits(), changelog: () => this.openChangelog(),
     });
     this.nav = new MenuNav(() => this.menuActive(), () => this.back());

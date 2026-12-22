@@ -443,6 +443,16 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Added
 - The mine remembers which scares you have met: new ones come first and seen ones rest for a few runs. Four new small scares, and four moments that each happen once in a career.
 
+## [0.13.73] - 2026-12-21
+
+### Changed
+- Today in the mine is on the title screen and hub, days worked replace the daily streak (your best carries over), and the daily has two twists.
+
+## [0.13.74] - 2026-12-21
+
+### Fixed
+- Signs, pipes, cables, chains and planks now sit against the walls, roof and floor instead of hanging in mid-air; less flickering around lift recesses and kerbs.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
