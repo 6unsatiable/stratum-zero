@@ -548,6 +548,8 @@ const UNREAL_TINT = new THREE.Color(0.55, 1.15, 0.8);
 const HALLUCINATIONS = new Set<EnemyId>(["shadow_tall", "eye_cluster", "whisperer"]);
 
 const SHADOW_MAX = 96;
+const MODEL_STANDOFF_M = 2.1, SPRITE_STANDOFF_M = 1.2;
+
 export class EntityRenderer {
   readonly group = new THREE.Group();
   private camera: THREE.Camera | null = null;
@@ -743,6 +745,14 @@ export class EntityRenderer {
     }
     for (const id of pickModelEntities(cands)) this.modelSet.add(id);
   }
+  /** A monster in melee is drawn no closer than `min` metres (flat) so it never fills the lens with its own insides. Pushed straight away from the eye, so it stays under the same crosshair. */
+  private keepOffLens(p: THREE.Vector3, min: number, yaw: number) {
+    const c = this.camera?.position; if (!c) return;
+    let dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz);
+    if (d >= min) return;
+    if (d < 0.3) { dx = Math.sin(yaw); dz = Math.cos(yaw); d = 1; } // it stands inside you (hounds do): draw it back the way it came (yaw 0 faces -Z)
+    p.x = c.x + (dx / d) * min; p.z = c.z + (dz / d) * min;
+  }
   /** Rig for a one-off visual (death ghost) if allowed and loaded; same gate and the same live-mesh ceiling as the entities. */
   private ghostRig(arch: EnemyId, el: number, pos: Vec3): MonsterRig | null {
     if (arch === "whisperer" || !modelAllowed(this.modelGate(), arch)) return null;
@@ -767,6 +777,7 @@ export class EntityRenderer {
     if (kind === "ceiling") y = v.ceilY; else if (pose.fall >= 0) y = v.ceilY * (1 - pose.fall);
     const lunge = v.arch === "occupant" ? Math.min(pose.toCam, Math.max(0, camD - 2.2)) : 0; // the jolt comes at the lens, never through it
     rig.root.position.set(e.pos[0] + Math.sin(yawToCam) * lunge, y, e.pos[2] + Math.cos(yawToCam) * lunge);
+    if (v.arch !== "occupant") this.keepOffLens(rig.root.position, MODEL_STANDOFF_M * bossK, e.yaw);
     const floored = kind === "knocked" || kind === "banish"; // no clip for these: the mesh takes the sprite's squash and stretch
     rig.root.rotation.set(kind === "knocked" ? -0.35 : 0, e.yaw, 0, "YXZ");
     const far = v.arch === "surveyor" && camD > SURVEYOR.farNearM // it keeps the same size on screen as it recedes: you cannot judge how far it is
@@ -1148,6 +1159,7 @@ export class EntityRenderer {
     }
     const sH = syK * flipK;
     m.position.set(e.pos[0] + rx * (v.jx + pose.ox) + tx * toCam, baseY + (syK - sH) / 2, e.pos[2] + rz * (v.jx + pose.ox) + tz * toCam);
+    if (v.arch !== "occupant") this.keepOffLens(m.position, SPRITE_STANDOFF_M * bossK, e.yaw);
     m.rotation.set(0, yawToCam, v.jr + pose.rz);
     m.scale.set(sxK, sH, 1);
     if (pose.fall < 0 && pose.alpha > 0.3 && v.arch !== "eye_cluster" && !emerging) this.addShadow(e.pos[0], e.pos[1], e.pos[2], spec.w * 0.5 * bossK * pop, Math.min(1, pose.alpha));
