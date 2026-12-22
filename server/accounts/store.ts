@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqua
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { promises as fsp } from "node:fs";
 import { join } from "node:path";
-import { ECHO_MAX_VALUE, GRUDGE_SETTLED_KEPT, sanitizeGrudge, capEchoLootValue, emptyJournal, emptyProfile, migrateProfile, pruneEchoes, type CharacterConfig, type EchoRecord, type Grudge, type InventorySlot, type JournalData, type LoadoutView, type ProfileData, type RunMode } from "@stratum/shared";
+import { ECHO_MAX_VALUE, sanitizeScareMemory, type ScareMemory, GRUDGE_SETTLED_KEPT, sanitizeGrudge, capEchoLootValue, emptyJournal, emptyProfile, migrateProfile, pruneEchoes, type CharacterConfig, type EchoRecord, type Grudge, type InventorySlot, type JournalData, type LoadoutView, type ProfileData, type RunMode } from "@stratum/shared";
 
 /** Zero-dependency JSON file store for accounts + sessions. Atomic (tmp+rename), debounced, flushed on exit/SIGTERM. */
 
@@ -25,6 +25,8 @@ export interface AccountMeta {
   /** the monster that got you, and the names of those you have put down (shared/grudge.ts) */
   grudge?: Grudge;
   settled?: string[];
+  /** scares already met and once-ever moments already had (shared/scareMemory.ts) */
+  scares?: ScareMemory;
 }
 
 export interface RunSave {
@@ -145,6 +147,7 @@ function repairAccount(a: Account | null | undefined): Account {
   else m.journal = { ...emptyJournal(), ...m.journal };
   m.echoes = sanitizeEchoes(m.echoes);
   m.grudge = sanitizeGrudge(m.grudge);
+  if (m.scares !== undefined) m.scares = sanitizeScareMemory(m.scares);
   if (m.settled !== undefined) m.settled = Array.isArray(m.settled) ? m.settled.filter((n): n is string => typeof n === "string").slice(0, GRUDGE_SETTLED_KEPT) : [];
   const db = m.dailyBest as unknown;
   if (db && typeof db === "object" && typeof (db as { id?: unknown }).id === "string" && /^[\w-]{1,20}$/.test((db as { id: string }).id) && Number.isFinite((db as { floor?: unknown }).floor)) {
