@@ -96,9 +96,7 @@ class Client {
   drive() {
     this.timer = setInterval(() => {
       if (!this.pred) return;
-      const stamina = this.snap?.self.stamina ?? 100;
-      let sprint = this.input.sprint && !this.exhausted;
-      if (sprint && !this.pred.canSprint(stamina)) { sprint = false; this.exhausted = true; }
+      const sprint = this.input.sprint && !this.exhausted;
       const pkt = this.pred.apply({ move: this.input.move, yaw: this.input.yaw, pitch: 0, headlamp: true, crouch: false, sprint }, TICK_MS / 1000);
       this.send({ ...pkt, seen: this.clock.seenTick(performance.now()) });
     }, TICK_MS);
