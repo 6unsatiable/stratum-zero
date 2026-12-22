@@ -406,6 +406,18 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.30",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Event rooms now show a cart, vault or radio desk with a lantern; before, they were announced but invisible."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [

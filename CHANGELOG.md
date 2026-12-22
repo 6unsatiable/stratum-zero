@@ -180,6 +180,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - Smoother on slower phones and computers, and each biome has its own mood.
 
+## [0.13.30] - 2026-12-21
+
+### Fixed
+- Event rooms now show a cart, vault or radio desk with a lantern; before, they were announced but invisible.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
