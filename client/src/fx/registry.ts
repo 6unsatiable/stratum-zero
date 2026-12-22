@@ -29,6 +29,8 @@ export interface FxEnv {
   ownWeapon?(): string;
   /** the server says your charged swing was broken */
   dropCharge?(): void;
+  /** the server says your nail gun jammed */
+  nailJam?(): void;
   /** first-person viewmodel animation trigger (hurt / swing / ...) */
   viewTrigger(name: string): void;
   /** per-frame inputs for the atmosphere layer (floor, collapse, lucidity, lamp battery, theme) */

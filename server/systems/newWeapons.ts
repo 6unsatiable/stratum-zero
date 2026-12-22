@@ -90,6 +90,7 @@ export function fireNailGun(room: GameRoom, p: Player, stack: { count: number },
     n.heat = 0;
     p.nextActionTick = room.tick + msToTicks(NAIL.jamMs);
     room.notice(p, "Jammed! Ease off the trigger.");
+    room.fx(p, "flash", [p.x, 1, p.z], 0, "feat:nail_jam"); // so the owner's gun jams even if their own shot count differs
   } else p.nextActionTick = room.tick + msToTicks(NAIL.cdMs * mod.cooldown);
 }
 
