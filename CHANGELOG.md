@@ -98,6 +98,14 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - Balance: the nail gun and pipe wrench hit a little softer, dynamite hits harder on a shorter fuse, the Surveyor strikes less hard and less often, and a lone miner shakes off a Tick Heap sooner.
 
+## [0.13.15] - 2026-12-21
+
+### Changed
+- Monsters show a faint rim light up close. A new death moment and a short death card.
+
+### Fixed
+- Opening the chalk wheel with K on desktop no longer pauses the whole room.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added

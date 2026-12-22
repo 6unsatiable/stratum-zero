@@ -213,6 +213,24 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.15",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Monsters show a faint rim light up close. A new death moment and a short death card."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "Opening the chalk wheel with K on desktop no longer pauses the whole room."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [
