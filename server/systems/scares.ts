@@ -10,6 +10,7 @@ import { DEG, gazeAngle } from "./perception";
  * Tells: the lookalike has no name tag; the hands scratch for 1.2 s first; the stalker takes one step after you stop;
  * the blocked passage can be walked through. Scares Off gets none of it; Soft gets half as much and no slow.
  */
+const STAND_MIN_M = 6;
 const ticks = (ms: number) => Math.round(ms / TICK_MS);
 
 interface S {
@@ -61,9 +62,9 @@ export class Scares {
     if (!spot) {
       const [cx, cy] = worldToCell(p.x, p.z), cands: Array<{ x: number; z: number }> = [];
       for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
-        if (Math.hypot(dx, dy) < 2 || !isWalkable(room.level, cx + dx, cy + dy)) continue;
+        if (Math.hypot(dx, dy) < 2 || Math.hypot(dx, dy) > 2.3 /* 8-9 m: further off the fog swallows it */ || !isWalkable(room.level, cx + dx, cy + dy)) continue;
         const x = (cx + dx + 0.5) * CELL_SIZE, z = (cy + dy + 0.5) * CELL_SIZE;
-        if (Math.hypot(mate.x - x, mate.z - z) < 8 || !room.lineClear(p.x, p.z, x, z, false) || gazeAngle(p, x, z) / DEG > 70) continue;
+        if (Math.hypot(mate.x - x, mate.z - z) < 7 || !room.lineClear(p.x, p.z, x, z, false) || gazeAngle(p, x, z) / DEG > 70) continue;
         cands.push({ x, z });
       }
       spot = cands[Math.floor(Math.random() * cands.length)];
@@ -109,7 +110,9 @@ export class Scares {
     if (t >= k.until) {
       s.stalk = null;
       // sometimes it is standing there when you turn round
-      if (Math.random() < 0.35 && room.enemies.privateOf(p.id).length < 2) room.split.spawnPrivate(p, "shadow_tall", { x: k.trail[0]?.[1] ?? p.x, z: k.trail[0]?.[2] ?? p.z });
+      // only from a distance and behind: a tall shadow point-blank fills the screen with a pale wash
+      const spot = k.trail.find(([, x, z]) => Math.hypot(x - p.x, z - p.z) >= STAND_MIN_M && gazeAngle(p, x, z) / DEG > 90);
+      if (spot && Math.random() < 0.35 && room.enemies.privateOf(p.id).length < 2) room.split.spawnPrivate(p, "shadow_tall", { x: spot[1], z: spot[2] });
       return;
     }
     if (p.moving) { k.trail.push([t, p.x, p.z]); k.stillSince = 0; k.extra = false; }
@@ -131,12 +134,13 @@ export class Scares {
     if (t < s.nextRoom) return;
     s.nextRoom = t + ticks(SCARES.room.everyMs * softFactor(p.scarePref));
     if (room.floor < SCARES.room.fromFloor && p.lucidity >= SCARES.room.lucidityBelow) return;
-    this.openRoom(p, s);
+    if (!this.openRoom(p, s)) s.nextRoom = t + ticks(4000); // no passage in sight behind them yet: try again shortly
   }
 
   private openRoom(p: Player, s: S): boolean {
     const [cx, cy] = worldToCell(p.x, p.z);
-    const cell = pickChangedCell(this.room.level, cx, cy, [-Math.sin(p.yaw), -Math.cos(p.yaw)], (this.room.runSeed ^ Math.imul(this.room.tick, 2654435761)) >>> 0);
+    const cell = pickChangedCell(this.room.level, cx, cy, [-Math.sin(p.yaw), -Math.cos(p.yaw)], (this.room.runSeed ^ Math.imul(this.room.tick, 2654435761)) >>> 0,
+      (x, y) => this.room.lineClear(p.x, p.z, (x + 0.5) * CELL_SIZE, (y + 0.5) * CELL_SIZE, false));
     if (!cell) return false;
     s.room = { until: this.room.tick + ticks(SCARES.room.lastsMs), cx: cell[0], cy: cell[1] };
     this.room.meta?.sight(p, "room", "a passage that had caved in behind you");

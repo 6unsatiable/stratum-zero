@@ -56,6 +56,13 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - Solid red screen on phones: the biome colour tint is off on touch devices.
 - The lobby resets the collapse alarm, and two keyboard-only tips are reworded.
 
+## [0.13.9] - 2026-12-22
+
+### Fixed
+- **Lookalike teammate is readable** (`client/src/world/entityVisuals.ts`, `server/systems/scares.ts`): it stands 8-9 m off, carries a lamp glint and is drawn above the haze; it no longer shines a beam cone into your eyes.
+- **Changed passage actually shows up** (`shared/scares.ts`, `server/systems/splitReality.ts`): it lands 8-12 m straight behind you in line of sight, and is no longer hidden behind an active Two Rooms facade.
+- **No more white wash from a point-blank shadow**: the solo stalker's shadow only stands 6 m or more behind you, and monster glow fades as it reaches the lens.
+
 ## [0.13.8] - 2026-12-21
 
 ### Added

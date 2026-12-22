@@ -315,7 +315,7 @@ export class Beckoner extends Hallucination {
     const o = this.tickLife(room, dt);
     if (!o) return;
     const mate = room.players.get(this.mateId);
-    if (!mate || mate.state !== "alive" || o.lucidity >= 70 || Math.hypot(o.x - mate.x, o.z - mate.z) <= SCARES.beckon.mateDispelM) { this.fade(room); return; }
+    if (!mate || mate.state !== "alive" || o.lucidity >= 70 || (mate !== o && Math.hypot(o.x - mate.x, o.z - mate.z) <= SCARES.beckon.mateDispelM)) { this.fade(room); return; }
     const d = Math.hypot(o.x - this.x, o.z - this.z);
     if (!this.goalAway && d < SCARES.beckon.leaveRangeM) {
       // pick somewhere further from both the owner and the real mate

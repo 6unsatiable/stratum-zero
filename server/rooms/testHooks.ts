@@ -111,6 +111,13 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
       const c = room.split.addFakeCrate(o, [num("x", o.x), num("z", o.z)]);
       return out(200, { id: c?.id ?? null });
     }
+    case "forcescare": { // private scares (server/systems/scares.ts), for screenshots
+      const o = player("owner");
+      if (!o) return out(404, { error: "no owner" });
+      if (q("kind") === "room") return out(200, { ok: room.split.scares.forceRoom(o), ghost: room.split.scares.ghostFor(o) });
+      const e = room.split.scares.spawnBeckoner(o, o, { x: num("x", o.x), z: num("z", o.z) });
+      return out(200, { ok: !!e });
+    }
     case "audio": {
       const o = player("owner");
       if (!o) return out(404, { error: "no owner" });

@@ -11,7 +11,7 @@ a.x = b.x = (level.spawn.x + 0.5) * 4; a.z = b.z = (level.spawn.y + 0.5) * 4;
 const sent: Array<{ to: string; what: string }> = [];
 const room: any = {
   level, tick: 1, floor: 4, runSeed: 4242, players: new Map([[a.id, a], [b.id, b]]),
-  lucidity: { isPinned: () => false }, enemies: { privateOf: () => [] },
+  lucidity: { isPinned: () => false }, lineClear: () => true, enemies: { privateOf: () => [] },
   fx(p: any, kind: string, _pos: unknown, _v: number, text: string) { sent.push({ to: p.id, what: `${kind}:${text}` }); },
   split: { audio(p: any, id: string) { sent.push({ to: p.id, what: id }); } },
 };
