@@ -244,6 +244,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - Every floor is better composed: something to see at the end of long views, lamps at turns, dead-end scenes, light shafts and framed loot rooms.
 
+## [0.13.42] - 2026-12-21
+
+### Fixed
+- Monster models now download compressed, about 5x smaller.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
