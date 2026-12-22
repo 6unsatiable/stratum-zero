@@ -679,7 +679,7 @@ export class Game {
     this.syncEventSite(); this.story?.dispose(); this.story = null; this.edgeEl?.remove(); this.edged = false; this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null; this.twoRooms?.dispose(); this.twoRooms = null;
     this.chalkVisuals?.dispose(); this.chalkVisuals = null; this.chalkWheel.close(); this.chalkCounts = {}; resetChalkCounts();
     this.entities.sync([], [], 0); this.entities.resetFloor(); this.feat.clear(); setDenList([]);
-    juice.reset(); this.hud.setTarget(null); this.tradeOpen = false; this.trade.hide(); this.themeId = "";
+    juice.reset(); this.hud.setTarget(null); this.hud.setBoss(null); this.bossId = ""; this.tradeOpen = false; this.trade.hide(); this.themeId = "";
     this.interpP.clear(); this.interpE.clear(); this.downSince.clear(); this.reviveSince = null;
     this.lastByArch.clear(); this.snap = null; this.floorSeed = -1; this.elevData = null; this.pings = [];
     for (const a of this.avatars.values()) a.dispose();
@@ -874,7 +874,7 @@ export class Game {
     if (!first) { this.shell.tutorial.stop(); void this.shell.screens.blip({ title: `FLOOR ${m.floor}`, sub: biomeName(m.biome) }, 900); }
     this.story?.dispose(); this.story = null; this.fm?.dispose(); this.fm = null;
     this.entities.sync([], [], 0); this.entities.resetFloor(); // frees pose canvases, mark textures, death ghosts; clears the previous floor's den props
-    juice.reset(); this.hud.setTarget(null); this.tradeOpen = false; this.trade.hide();
+    juice.reset(); this.hud.setTarget(null); this.hud.setBoss(null); this.bossId = ""; this.tradeOpen = false; this.trade.hide();
     this.interpP.clear(); this.interpE.clear(); this.downSince.clear(); this.reviveSince = null;
     this.snap = null; this.barricades.clear(); this.pings = []; this.elevData = null;
     const level = generateLevel(m.seed, m.floor);
@@ -1584,6 +1584,7 @@ export class Game {
     const asp = this.renderer.width / Math.max(1, this.renderer.height);
     if (asp !== this.vmAspect) { this.vmAspect = asp; this.view3d.setAspect(asp); } // the renderer can resize itself between window events
     this.hud.setTarget(alive ? this.aimedTarget(px, pz) : null);
+    this.hud.setBoss(alive ? this.bossInFight(px, pz) : null);
     const selIdx = performance.now() < this.selUntil ? this.selLocal : (self?.sel ?? 0);
     const held = self?.hotbar[selIdx]?.itemId || null;
     if (held !== this.viewItem) { this.viewItem = held ?? ""; this.view3d.setItem(held); if (held) this.audio.weapon(held, "equip"); }
@@ -1817,6 +1818,23 @@ export class Game {
     const tv = this.tgtView;
     tv.name = bestiaryDef(best.archetype)?.name ?? best.archetype; tv.frac = best.hp! / best.maxHp!; tv.elite = best.el === 2 ? 2 : best.el === 1 ? 1 : 0; tv.unknown = !journal.isRevealed(best.archetype);
     return tv;
+  }
+
+  /** A shared boss you have seen up close (or already hurt) and are still near. Never a private sight, so the bar cannot give one away. */
+  private bossId = "";
+  private bossInFight(px: number, pz: number): { name: string; frac: number } | null {
+    const lvl = this.level; if (!lvl) return null;
+    for (const e of this.sampleEntities()) {
+      if (!e.boss || e.scope === "private" || e.archetype === "foreman" || !e.maxHp || e.hp === undefined || e.hp <= 0) continue;
+      const d = Math.hypot(e.pos[0] - px, e.pos[2] - pz);
+      if (d > 30) continue;
+      if (this.bossId !== e.id && !(e.hp < e.maxHp) && !(d < 20 && hasLineOfSight(lvl, px, pz, e.pos[0], e.pos[2]))) continue;
+      this.bossId = e.id;
+      const def = bestiaryDef(e.archetype)?.name ?? e.archetype.replace("_", " ");
+      const named = e.archetype === "static_husk" ? "The Bloated Husk" : e.archetype === "grinning_man" ? "The Grin Warden" : def; // as the director announces it
+      return { name: e.el === 2 ? `Apex ${def}` : named, frac: e.hp / e.maxHp };
+    }
+    return null;
   }
 
   private updateRemote(dt: number, px: number, pz: number) {
