@@ -279,6 +279,7 @@ export class Shell {
     if (c.lucidity < 60) this.hints.trigger("ob_luc", "Lucidity is slipping. Keep the lamp lit, stay near flares and teammates. Low Lucidity makes the mine lie.");
   }
   /** First Roll Call (pre-lift head count): taught by doing, once. */
+  hintRadio() { this.hints.trigger("ob_radio", `Unsure if something is real? Point at it and ${isMobileDevice ? "tap RADIO" : `press ${keyLabel(prefs.data.bindings.radio)}`}. It costs lamp and makes noise.`); }
   hintRollCall() { this.hints.trigger("ob_rollcall", "Roll Call: before the lift leaves, count your squad out loud. If the count is one too many, one of them is not a miner."); }
   hintElevator() { this.hints.trigger("elevator", isMobileDevice ? "Freight Elevator: Bank saves your loot, Push goes deeper for a bigger multiplier, Extract ends the run with your haul. Unbanked loot dies with you." : "Freight Elevator: B banks your loot, N pushes deeper, X extracts. Unbanked loot dies with you."); this.tutorial.noteElevator(); }
   hintFakeCrate() { this.hints.trigger("fake_crate", "That crate was a hallucination. A Pocket Watch makes fake loot jitter before you open it."); }

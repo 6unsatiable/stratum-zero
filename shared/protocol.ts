@@ -7,7 +7,7 @@ import type { JournalData, ProfileData, QuestState, RunStats, StreakState } from
 /** WS contract between client and server. Any change here MUST update server handlers and client/src/net/wsClient.ts. */
 export type RealityScope = "shared" | "private";
 export type RunPhase = "hub" | "run" | "ended";
-export type ActionKind = "primary" | "secondary" | "interact" | "ping" | "reality_check" | "use";
+export type ActionKind = "primary" | "secondary" | "interact" | "ping" | "reality_check" | "radio" | "use";
 export type FxKind =
   | "hit" | "hurt" | "shatter" | "static_shriek" | "flash" | "pickup" | "down" | "revive"
   | "gunshot" | "swing" | "flare_burst" | "break_barricade" | "banked" | "foreman_roar" | "dust_pop" | "drop"
@@ -199,6 +199,8 @@ export type ServerMsg =
       itemsD?: ItemDelta;
     }
   | { t: "fx"; kind: FxKind; pos?: Vec3; value?: number; text?: string }
+  /** the solo radio (shared/companion.ts): owner only. No click = it was not really the radio. cooldownMs 0 = an unprompted line. */
+  | { t: "companion"; text: string; click: boolean; cooldownMs: number }
   | { t: "hallucination_audio"; soundId: string; offset: Vec3; pitch: number; durationMs: number }
   | { t: "reality_result"; targetPos: Vec3; outcome: "real" | "dissolved" | "spread" }
   | { t: "elevator_state"; open: boolean; floor: number; banked: number; carried: number; multiplier: number; countdownMs?: number; kind?: "hoist" | "last_call"; recallCost?: number; recallable?: boolean }

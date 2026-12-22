@@ -39,6 +39,7 @@ import { leaveMark, placeStrangerChalk } from "../systems/strangerChalk";
 import { bankCarried, dropCrate, dropItem, dropLootFracCrate, crackFragile, pickupLocked, extractPayout, populateFloor, promptForItem, tryPickup, PICKUP_RANGE } from "../systems/loot";
 import { runQueuedAction } from "../systems/combat";
 import { recordTrails, settleStrikes } from "../systems/lag";
+import { Companion } from "../systems/companion";
 import { cancelChannel, handleAction, noteNoise, startHandRevive, updateStatus } from "../systems/combat";
 import { LucidityManager } from "../systems/lucidity";
 import { SplitReality } from "../systems/splitReality";
@@ -110,6 +111,7 @@ export class GameRoom {
   readonly meta = new RunMeta(this);
   /** Soul hook: radio lines / Grounded / Verified (systems/soulHook.ts). */
   readonly soul = new SoulHook(this);
+  readonly companion = new Companion(this);
   /** P4: the Occupant jump-scare entity + dens. P17: trader / bench / altar runtime. */
   readonly occupant = new OccupantSystem(this);
   readonly midrun = new MidrunRuntime(this);
@@ -476,7 +478,7 @@ export class GameRoom {
     this.shaft = saved?.shaft ? shaftById(this.runSeed, this.floor, saved.shaft) : null;
     resetEvolution(this);
     this.phase = "run";
-    this.split.resetRun();
+    this.split.resetRun(); this.companion.reset();
     try { this.startFloor(); }
     catch (err) { this.phase = "hub"; this.items.clear(); this.enemies.clear(); this.broadcastLobby(); throw err; } // a failed floor build leaves the lobby usable (the ws handler tells the host), not a half-started run that fails every tick
     runStats.started(this.players.values(), this.mode, this.floor, resume, this.weekly);
@@ -488,7 +490,7 @@ export class GameRoom {
     if (this.phase !== "ended") return;
     this.phase = "hub";
     this.items.clear(); this.barricades.clear(); this.zones = []; this.noises = [];
-    this.enemies.clear(); this.split.resetRun(); this.lucidity.reset();
+    this.enemies.clear(); this.split.resetRun(); this.companion.reset(); this.lucidity.reset();
     this.occupant.reset(); this.midrun.reset(); resetEvolution(this);
     this.activeEventRoom = null; this.activeFloorRule = null;
     this.mutators = []; this.mutatorFlags = { ...DEFAULT_MUTATOR_FLAGS }; this.weekly = false;
@@ -512,6 +514,7 @@ export class GameRoom {
         return;
       }
       case "reality_check": this.handleRealityCheck(p, msg.dir); return;
+      case "radio": this.companion.ask(p, msg.dir); return;
       default: handleAction(this, p, msg);
     }
   }
@@ -1270,6 +1273,7 @@ export class GameRoom {
       sampleEvolution(this, TICK_S);
       this.lucidity.update(TICK_S);
       this.split.update();
+      this.companion.update();
       this.meta.update();
     }
     if (this.world.dirty) { this.world.dirty = false; this.sendFloorState(); }

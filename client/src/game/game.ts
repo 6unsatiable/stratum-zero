@@ -813,6 +813,7 @@ export class Game {
         if (m.kind === "pickup" && this.tradeOpen) this.audio.world(this.tradeKind === "bench" ? "craft" : this.tradeKind === "altar" ? "offer" : /^Sold /.test(m.text ?? "") ? "sell" : "buy");
         break;
       case "hallucination_audio": this.onHallu(m); break;
+      case "companion": this.onRadio(m); break;
       case "reality_result": this.onReality(m); break;
       case "elevator_state":
         if (m.open && !this.elevData?.open) { this.shell.hintElevator(); soul.emit({ k: "lift_open" }); }
@@ -1119,6 +1120,7 @@ export class Game {
     }
     this.pred.setSpeedMult((/^(Applying|Stabilising)/.test(s.self.prompt ?? "") ? 0.35 : 1) * greedFor(s.self.carried ?? 0, this.floor).speedMult);
     this.tracker.onSnapshot(s, this.lastInput?.headlamp ?? true);
+    this.input.setRadio(this.lobbyPlayers.length <= 1);
     this.shell.onSnapshot(s, { headlamp: this.lastInput?.headlamp ?? true, dt: STEP, roster: Math.max(0, this.lobbyPlayers.length - 1), exhausted: this.exhausted });
     const at = this.clock.observe(s.tick, this.gameClock());
     this.interpP.delayMs = this.interpE.delayMs = this.clock.delayMs;
@@ -1926,6 +1928,20 @@ export class Game {
       if (/^(Take|Pick up|Recover) /.test(self?.prompt ?? "")) this.view3d.trigger("use"); // the hand reaches at once; the item goes when the server says
     }
     if (s.ping) this.sendPing(sel);
+    if (s.radio && this.lobbyPlayers.length <= 1 && performance.now() >= this.radioReadyAt) {
+      this.send({ t: "action", kind: "radio", slot: sel, dir });
+      this.radioReadyAt = performance.now() + 500; // the server's answer sets the real wait
+    }
+  }
+  private radioReadyAt = 0;
+
+  /** The solo radio speaks: squelch first (with or without the click), then the line. */
+  private onRadio(m: Extract<ServerMsg, { t: "companion" }>) {
+    if (this.mode !== "run") return;
+    if (m.cooldownMs > 0) { this.radioReadyAt = performance.now() + m.cooldownMs; this.input.radioCooldown(m.cooldownMs); }
+    else this.shell.hintRadio();
+    this.audio.radioSquelch(m.click);
+    window.setTimeout(() => { if (this.mode === "run") this.shell.voice.radio(m.text, m.click, 4200); }, 450);
   }
 
   /** At the moment the tool lands, sound the blow if it plainly connects here and the server has not answered yet. */
