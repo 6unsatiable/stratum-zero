@@ -34,7 +34,7 @@ try {
   await A.evaluate(() => window.__game.net.send({ t: "chat", preset: 14 }));
   await sleep(300);
   await B.evaluate(() => window.__game.net.send({ t: "chat", preset: 14 }));
-  await sleep(800);
+  for (let i = 0; i < 60 && !(fx.includes("A") && fx.includes("B")); i++) await sleep(100); // software GL can take over a second to deliver
   check("both miners got the salute steadying fx", fx.includes("A") && fx.includes("B"), JSON.stringify(fx));
 
   section("run end carries sightings field");
