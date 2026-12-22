@@ -12,6 +12,7 @@ const { FeatureVisuals } = await import("../src/world/featureVisuals");
 const { FloorStory } = await import("../src/world/floorStoryVisuals");
 const { RigVisuals } = await import("../src/world/rigVisuals");
 const { EventRoomVisual } = await import("../src/world/eventRoomVisual");
+const { buildMusterRoom } = await import("../src/world/musterBoard");
 const { buildFloorMesh } = await import("../src/world/meshBuilder");
 
 interface Part { min: number[]; max: number[]; name: string; tris: number }
@@ -22,6 +23,7 @@ function parts(root: THREE.Object3D): Part[] {
   root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh || m.scale.y < 0 || (o.parent && o.parent.scale.y < 0)) return;
+    if ((m.material as THREE.Material).blending === THREE.AdditiveBlending && m.name !== "composition-glow") return; // a halo of light is not an object
     const pos = m.geometry.getAttribute("position"), idx = m.geometry.index;
     if (m.geometry.getAttribute("color") && /shell/.test(m.name)) return;
     const n = idx ? idx.count : pos.count, key = new Map<string, number>(), ids: number[] = [], par: number[] = [], pts: number[][] = [];
@@ -92,6 +94,8 @@ for (let floor = 1; floor <= 12; floor++) for (let seed = 1; seed <= seeds; seed
   const extra = (name: string, g: THREE.Object3D) => { g.name = name; fm.group.add(g); };
   extra("feature", new FeatureVisuals(level, biome).group);
   extra("story", new FloorStory(planFloorStory(level, biome)).group);
+  const muster = buildMusterRoom(level, [1, 2]);
+  if (muster) extra("muster", muster);
   if (arenaRigs(level).length) { extra("rig-a", new RigVisuals(level, false).group); extra("rig-b", new RigVisuals(level, true).group); }
   for (const p of floating(level, fm.group)) {
     total++;

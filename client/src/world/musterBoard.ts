@@ -15,7 +15,7 @@ export function hallWalls(level: Level): WallSpot[] {
   const rock = (x: number, y: number) => x < 0 || y < 0 || x >= level.w || y >= level.h || level.cells[y * level.w + x] === Cell.Wall;
   const out: WallSpot[] = [];
   const face = (cx: number, cy: number, dx: number, dy: number) => {
-    if (!rock(cx, cy) && rock(cx + dx, cy + dy)) out.push({ x: (cx + 0.5 + dx * 0.47) * CELL_SIZE, z: (cy + 0.5 + dy * 0.47) * CELL_SIZE, yaw: Math.atan2(-dx, -dy) });
+    if (!rock(cx, cy) && rock(cx + dx, cy + dy)) out.push({ x: (cx + 0.5 + dx * 0.495) * CELL_SIZE, z: (cy + 0.5 + dy * 0.495) * CELL_SIZE, yaw: Math.atan2(-dx, -dy) });
   };
   for (let i = 0; i < hall.w; i++) face(hall.x + i, hall.y, 0, -1);
   for (let i = 0; i < hall.h; i++) face(hall.x + hall.w - 1, hall.y + i, 1, 0);
@@ -66,7 +66,11 @@ export function buildMusterRoom(level: Level, held: readonly number[]): THREE.Gr
     if (j - i > len) { len = j - i; at = i + Math.floor((j - i - 1) / 2); }
   }
   const board = boardMesh(held);
-  if (board) { board.name = "muster-board"; put(board, walls[at]!, 1.55, 0.04); }
+  if (board) {
+    board.name = "muster-board"; put(board, walls[at]!, 1.55, 0.02);
+    // the planks it is nailed to, set into the rock so no gap shows behind it
+    put(new THREE.Mesh(new THREE.BoxGeometry(3.14, 1.99, 0.14), new THREE.MeshLambertMaterial({ color: 0x3a2a1c })), walls[at]!, 1.55, -0.06);
+  }
 
   // twelve lamps round the room
   const spots = walls.filter((_, i) => i !== at);
@@ -77,8 +81,8 @@ export function buildMusterRoom(level: Level, held: readonly number[]): THREE.Gr
   const count = Math.min(LAMP_TAGS.length, spots.length);
   for (let i = 0; i < count; i++) {
     const s = spots[Math.floor((i * spots.length) / count)]!, on = held.includes(LAMP_TAGS[i]!.floor);
-    put(new THREE.Mesh(bulb, on ? lit : ember), s, 2.05, 0.1);
-    put(new THREE.Mesh(tagGeo, dead), s, 1.82, 0.04);
+    put(new THREE.Mesh(bulb, on ? lit : ember), s, 2.05, 0.07);
+    put(new THREE.Mesh(tagGeo, dead), s, 1.82, 0.012);
     if (on) {
       put(new THREE.Mesh(haloGeo, halo), s, 2.05, 0.22);
       const pool = new THREE.Mesh(poolGeo, halo); put(pool, s, 0.04, 0.9); pool.rotation.set(-Math.PI / 2, 0, 0);
@@ -90,13 +94,16 @@ export function buildMusterRoom(level: Level, held: readonly number[]): THREE.Gr
   const span = hall.w * CELL_SIZE, beam = new THREE.BoxGeometry(span, 0.22, 0.24);
   for (let k = 1; k < hall.h; k += 2) {
     const m = new THREE.Mesh(beam, wood); m.position.set(hall.x * CELL_SIZE + span / 2, 2.75, (hall.y + k + 0.5) * CELL_SIZE); group.add(m);
+    for (let i = 1; i < hall.w; i += 2) { // hung from the roof: the hall may open onto a tunnel where a beam ends
+      const rod = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.2, 0.06), wood); rod.position.set((hall.x + i) * CELL_SIZE, 3.45, m.position.z); group.add(rod);
+    }
   }
 
   // the way up: pale light falling down the lift shaft, the one thing in the mine that is not lamplight
   const c = document.createElement("canvas"); c.width = 4; c.height = 64;
   const g = c.getContext("2d")!;
   const fade = g.createLinearGradient(0, 0, 0, 64);
-  fade.addColorStop(0, "rgba(220,232,255,0.55)"); fade.addColorStop(1, "rgba(220,232,255,0.04)");
+  fade.addColorStop(0, "rgba(220,232,255,0.2)"); fade.addColorStop(1, "rgba(220,232,255,0.02)");
   g.fillStyle = fade; g.fillRect(0, 0, 4, 64);
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 2.4, 3.6, 20, 1, true),
     new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }));

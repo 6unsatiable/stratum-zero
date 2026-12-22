@@ -1,6 +1,7 @@
 /** Boss-arena traps (shared/arenaRigs.ts): a chalk ring, a load hung over it, and the winch with its plate and lamp. */
 import * as THREE from "three";
 import { CEILING_HEIGHT, RIG, arenaRigs, type Level } from "@stratum/shared";
+import { propMaterial } from "./propTextures";
 
 const HANG_Y = CEILING_HEIGHT - 0.55, REST_Y = 0.35, FALL_S = 0.16;
 
@@ -20,7 +21,7 @@ export class RigVisuals {
     const geo = <T extends THREE.BufferGeometry>(g: T) => (this.geos.push(g), g);
     const mat = <T extends THREE.Material>(m: T) => (this.mats.push(m), m);
     const iron = mat(new THREE.MeshLambertMaterial({ color: 0x3a342e }));
-    const stone = mat(new THREE.MeshLambertMaterial({ color: 0x6b6158, flatShading: true }));
+    const stone = mat(propMaterial(0x8a8078, "coal")); // textured rock, not a pale cut-out
     const melt = mat(new THREE.MeshBasicMaterial({ color: 0xff7a26 }));
     const rock = geo(new THREE.DodecahedronGeometry(0.55)), pot = geo(new THREE.CylinderGeometry(0.85, 0.55, 0.8, 9, 1, true)), pool = geo(new THREE.CircleGeometry(0.8, 9));
     const link = geo(new THREE.CylinderGeometry(0.04, 0.04, 1, 5)), ringG = geo(new THREE.RingGeometry(RIG.radius - 0.16, RIG.radius, 40));
