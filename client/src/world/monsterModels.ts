@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { AnimKind } from "./monsterAnim";
 import { DIM_ENEMY_GLSL } from "../fx/closeLight";
-import { gaitFor } from "./monsterMotion";
+import { gaitFor, isUpperLegTrack, widenSwing, isLegSlideTrack, widenSlide, STRIDE_BOOST } from "./monsterMotion";
 import { clipFor, isLoopClip, WHISPER_MARKS, type ModelId } from "./monsterModelPlan";
 
 /**
@@ -137,6 +137,8 @@ export class MonsterModels {
   private pool = new Map<ModelId, MonsterRig[]>();
   private live = new Set<MonsterRig>();
   private gen = 0;
+  /** Set by the game: compiles a freshly loaded model's shader before it is first seen. */
+  warm: ((o: THREE.Object3D) => void) | null = null;
   /** Starts a (lazy) load; cheap to call every frame. */
   request(id: ModelId) {
     if (this.tpl.has(id)) return;
@@ -145,8 +147,15 @@ export class MonsterModels {
     lib().then((l) => { cloned = l.clone; return l.loader.loadAsync(url(id)); }).then((gltf) => {
       if (g !== this.gen) { disposeTree(gltf.scene); return; } // the floor swapped while it loaded
       const clips = new Map<string, THREE.AnimationClip>(); for (const c of gltf.animations) clips.set(c.name, c);
+      const boost = STRIDE_BOOST[id], walk = clips.get("walk");
+      if (boost && walk) for (const t of walk.tracks) {
+        if (isUpperLegTrack(t.name)) widenSwing(t.values, boost);
+        if (isLegSlideTrack(t.name)) widenSlide(t.values, boost);
+      }
       const geos = new Set<THREE.BufferGeometry>(); gltf.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) geos.add(m.geometry); });
-      this.tpl.set(id, { scene: gltf.scene, clips, geos });
+      const t: Tpl = { scene: gltf.scene, clips, geos };
+      this.tpl.set(id, t);
+      if (this.warm) { const rig = this.make(id, t); this.warm(rig.root); const p = this.pool.get(id) ?? []; p.push(rig); this.pool.set(id, p); }
     }).catch(() => { if (g === this.gen) this.tpl.set(id, "failed"); }); // failed -> that archetype stays on sprites for the rest of the floor
   }
   ready(id: ModelId) { const t = this.tpl.get(id); return !!t && t !== "loading" && t !== "failed"; }

@@ -313,6 +313,7 @@ export class Game {
     setItemIconResolver(itemIconHtml);
     this.mirrors = new MirrorRig(this.scene); this.crumbs = new GuideCrumbs(this.scene);
     this.entities.setCamera(this.camera);
+    this.entities.setModelWarmer((o) => this.renderer.prewarm(o, this.camera, this.scene));
     this.scene.add(this.entities.group);
     this.view3d = new ViewModel(this.myCfg);
     this.renderer.attachViewmodel(this.view3d.group); // own scene + depth-only second pass: no more camera.add (hands were see-through in the world pass)
@@ -914,6 +915,9 @@ export class Game {
     soul.emit({ k: "floor_start" });
     if (!isMobileDevice) { try { this.plock.acquire(); } catch { /* needs a gesture */ } }
     this.updateBlocking();
+    // link the floor's shaders now, behind the loading card, rather than on the first frame each thing comes into view
+    this.renderer.prewarm(this.scene, this.camera);
+    this.renderer.prewarm(this.renderer.vmScene, this.renderer.vmCamera);
     if (first) this.finishLoading(m.floor);
   }
 

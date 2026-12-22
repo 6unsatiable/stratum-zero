@@ -4,7 +4,6 @@ import { prefs } from "../game/prefs";
 import { account } from "../net/account";
 import { journal } from "../game/journal";
 import { meta } from "../game/meta";
-import { CHANGELOG } from "../changelog";
 import { versionLabel } from "../version";
 
 export interface TitleCallbacks {
@@ -125,13 +124,14 @@ export function creditsPanel(): HTMLElement {
 /** Scrollable release notes, generated from CHANGELOG.md (client/src/changelog.ts). */
 export function changelogPanel(): HTMLElement {
   const root = h("div", { class: "changelog", tabindex: "0" });
-  CHANGELOG.forEach((r, i) => {
+  // the notes are a large file most visits never open: fetched on demand so they are not part of the first load
+  import("../changelog").then(({ CHANGELOG }) => CHANGELOG.forEach((r, i) => {
     const rel = h("section", { class: "cl-rel" },
       h("div", { class: "cl-head" }, h("b", { class: "cl-ver" }, /^\d/.test(r.version) ? `v${r.version}` : r.version), h("span", { class: "cl-date" }, r.date), i === CHANGELOG.findIndex((x) => /^\d/.test(x.version)) ? h("span", { class: "cl-cur" }, "current") : ""));
     for (const sec of r.sections) {
       rel.append(h("div", { class: "cl-sec" }, sec.title), h("ul", { class: "cl-list" }, ...sec.items.map((it) => h("li", null, it))));
     }
     root.append(rel);
-  });
+  })).catch(() => root.append(h("p", { class: "dim" }, "Could not load the release notes.")));
   return root;
 }

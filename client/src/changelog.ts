@@ -509,6 +509,42 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.38",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "The miner and your teammates are rebuilt with shaped bodies, faces and mining gear; the shrine idol, lobby props and hiding places are less blocky."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.39",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Loads lighter and stutters less: monster models download about 6x smaller, and floors and new monsters no longer hitch as they appear."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.40",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Monsters' feet no longer slide, and they can't get stuck on pillars any more."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [

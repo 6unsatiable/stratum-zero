@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { chamferBox } from "./propKit";
 import { CELL_SIZE, CEILING_HEIGHT, type Vec3 } from "@stratum/shared";
 import { generateTexture } from "./textures";
 
@@ -71,7 +72,9 @@ export class DenLayer {
     this.rag = this.mat(new THREE.MeshLambertMaterial({ color: 0x2a2623, side: THREE.DoubleSide }));
   }
   private box(w: number, h: number, d: number, m: THREE.Material, x = 0, y = 0, z = 0, parent?: THREE.Object3D) {
-    const b = new THREE.Mesh(this.boxGeo, m); b.scale.set(w, h, d); b.position.set(x, y, z); (parent ?? this.root).add(b); return b;
+    // anything with a visible edge gets a chamfer (cached at real size); the textured door and grate stay plain boxes
+    const bevel = Math.min(w, h, d) >= 0.05;
+    const b = new THREE.Mesh(bevel ? chamferBox(w, h, d, 0.018) : this.boxGeo, m); if (!bevel) b.scale.set(w, h, d); b.position.set(x, y, z); (parent ?? this.root).add(b); return b;
   }
 
   /** (Re)build the props for this floor. Safe to call with [] to clear. */

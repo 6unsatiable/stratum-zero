@@ -421,6 +421,8 @@ export class Renderer {
     if (shadows) { this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = THREE.PCFShadowMap; }
     this.gl.setClearColor(0x000000, 1);
     this.gl.info.autoReset = false;
+    // asking for the link status stalls the main thread on every new shader; only automated test browsers need the error text
+    this.gl.debug.checkShaderErrors = typeof navigator !== "undefined" && !!navigator.webdriver;
     ps1Uniforms.uJitter.value = (opts.ps1 ?? true) ? 1 : 0;
     this.rt = new THREE.WebGLRenderTarget(2, 2, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, generateMipmaps: false, samples: quality.msaa });
     this.rt.texture.colorSpace = THREE.SRGBColorSpace;
@@ -642,12 +644,26 @@ export class Renderer {
     }
     this.gl.setRenderTarget(null);
     this.gl.render(this.blitScene, this.blitCam);
+    this.keepPrograms();
   }
 
   private vmHasVisible() { const c = this.vmScene.children; for (let i = 0; i < c.length; i++) if (c[i]!.visible) return true; return false; }
 
   /** Compile all shader programs for the scene up front (call during the loading cover) to avoid first-sight hitches. */
-  prewarm(scene: THREE.Scene, camera: THREE.PerspectiveCamera) { try { this.gl.compile(scene, camera); } catch { /* ignore */ } }
+  prewarm(object: THREE.Object3D, camera: THREE.Camera, scene?: THREE.Scene) {
+    // compile against the scene target: the output colour space is part of the program key, so compiling for the canvas would be wasted
+    const prev = this.gl.getRenderTarget();
+    try { this.gl.setRenderTarget(this.rt); this.gl.compile(object, camera, scene ?? null); this.keepPrograms(); } catch { /* ignore */ }
+    this.gl.setRenderTarget(prev);
+  }
+  private kept = new WeakSet<object>();
+  /**
+   * Floor swaps dispose every material, and three.js deletes a shader once nothing uses it: the next floor then links the same shaders
+   * again, a visible hitch on phones. Hold one extra reference on each program (a small, fixed set of variants) so each links once.
+   */
+  private keepPrograms() {
+    for (const p of this.gl.info.programs ?? []) if (!this.kept.has(p)) { this.kept.add(p); p.usedTimes++; }
+  }
 
   /** Renderer memory/draw info for leak checks. */
   info() { return { geometries: this.gl.info.memory.geometries, textures: this.gl.info.memory.textures, programs: this.gl.info.programs?.length ?? 0, calls: this.gl.info.render.calls, triangles: this.gl.info.render.triangles }; }
