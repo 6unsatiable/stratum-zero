@@ -28,5 +28,5 @@ Both are optional and env-configured on the **game server** (systemd `Environmen
 6. Metric: `stratum_client_errors_total` on `/metrics`.
 
 ## Run stats (on the game server, no setup)
-`server/ops/runStats.ts` writes one anonymous line per miner per run to `$DATA_DIR/run-stats.jsonl`: US Eastern date, version, how it ended (extract, wipe, quit, closed page, lost connection, left the lobby), floor, cause, squad size, mode, phone/desktop, minutes. No names, ids, room codes or IPs. Not recorded under `STRATUM_TEST`, or for any run containing an automated browser.
+`server/ops/runStats.ts` writes one anonymous line per miner per run to `$DATA_DIR/run-stats.jsonl`: US Eastern date, version, how it ended (extract, wipe, quit, closed page, lost connection, left the lobby), floor, cause, squad size, mode, phone/desktop, minutes, and for return counts: which run of the visit, first run of the day, played on an earlier day, came by link (the browser keeps its own count in `client/src/ops/visit.ts`; no id). No names, ids, room codes or IPs. Not recorded under `STRATUM_TEST`, or for any run containing an automated browser.
 View at `/api/stats` with the owner's key (`/api/stats#key=...`); only the key's SHA-256 is in the code (`STATS_KEY_SHA256` overrides).

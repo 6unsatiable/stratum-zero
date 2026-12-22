@@ -72,7 +72,7 @@ const ITEM_VIEW_RANGE = 40;
 /** Benchmark/escape hatch: STRATUM_FULL_ITEMS=1 sends the whole item list every snapshot (the pre-delta behaviour). */
 const FULL_ITEMS = process.env.STRATUM_FULL_ITEMS === "1";
 
-export interface JoinRequest { roomCode: string; name: string; character: Player["character"]; token?: string; sessionToken?: string; newbie?: boolean; scare?: 0 | 1 | 2; device?: "phone" | "desktop"; auto?: boolean }
+export interface JoinRequest { roomCode: string; name: string; character: Player["character"]; token?: string; sessionToken?: string; newbie?: boolean; scare?: 0 | 1 | 2; device?: "phone" | "desktop"; auto?: boolean; visit?: { back: boolean; ranToday: boolean; runs: number }; via?: "invite" | "daily" }
 
 /**
  * Authoritative game room. Public fields are intentionally accessible: systems (combat, loot, enemyAI and future
@@ -256,7 +256,7 @@ export class GameRoom {
     const bound = bindJoin(this, p, req.sessionToken);
     if (!bound.ok) { this.reject(ws, bound.reason); return null; }
     this.players.set(p.id, p);
-    runStats.joined(p, req.device, req.auto);
+    runStats.joined(p, req);
     if (!this.hostId || !this.players.has(this.hostId)) this.hostId = p.id;
     this.send(p, { t: "joined", id: p.id, token: p.token, roomCode: this.code, hostId: this.hostId });
     sendProfile(this, p);
@@ -459,7 +459,7 @@ export class GameRoom {
     this.split.resetRun();
     try { this.startFloor(); }
     catch (err) { this.phase = "hub"; this.items.clear(); this.enemies.clear(); this.broadcastLobby(); throw err; } // a failed floor build leaves the lobby usable (the ws handler tells the host), not a half-started run that fails every tick
-    runStats.started(this.players.values(), this.mode, this.floor, resume);
+    runStats.started(this.players.values(), this.mode, this.floor, resume, this.weekly);
     this.broadcastLobby();
   }
 

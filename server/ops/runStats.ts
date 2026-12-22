@@ -15,10 +15,21 @@ export type RunEnd = "extract" | "wipe" | "quit" | "closed" | "lost";
 export interface RunRow {
   d: string; v: string; end: RunEnd | "lobby"; device: "phone" | "desktop" | "unknown"; mins: number;
   mode?: string; squad?: number; start?: number; floor?: number; resumed?: boolean;
+  weekly?: boolean;
+  /** which run of this visit (1 = the first), whether it is this browser's first today, and whether it had played on an earlier day */
+  nth?: number; firstToday?: boolean; back?: boolean;
+  /** arrived by a shared link; on the first row after arriving only */
+  via?: "invite" | "daily";
   /** set when the miner was down or dead as the run ended for them */
   cause?: string; deathFloor?: number;
 }
-interface Track { device: RunRow["device"]; auto: boolean; since: number; ran: boolean; closed: boolean; cause?: string; deathFloor?: number; run?: { mode: string; squad: number; start: number; resumed: boolean; at: number; test: boolean } }
+type Visit = { back: boolean; ranToday: boolean; runs: number };
+interface Arrival { device?: "phone" | "desktop"; auto?: boolean; visit?: Visit; via?: "invite" | "daily" }
+interface Track {
+  device: RunRow["device"]; auto: boolean; since: number; ran: boolean; closed: boolean; cause?: string; deathFloor?: number;
+  visit?: Visit; via?: "invite" | "daily"; started: number;
+  run?: { mode: string; squad: number; start: number; resumed: boolean; weekly: boolean; nth: number; at: number; test: boolean };
+}
 
 const MAX_ROWS = 20_000;
 let file = "";
@@ -48,17 +59,18 @@ function write(row: RunRow): void {
 }
 
 export const runStats = {
-  joined(p: Player, device?: "phone" | "desktop", auto = false): void {
-    tracks.set(p, { device: device ?? "unknown", auto, since: Date.now(), ran: false, closed: false });
+  joined(p: Player, a: Arrival = {}): void {
+    tracks.set(p, { device: a.device ?? "unknown", auto: a.auto === true, since: Date.now(), ran: false, closed: false, visit: a.visit, via: a.via, started: 0 });
   },
-  started(players: Iterable<Player>, mode: string, floor: number, resumed: boolean): void {
+  started(players: Iterable<Player>, mode: string, floor: number, resumed: boolean, weekly = false): void {
     const squad = [...players];
     const test = squad.some((p) => tracks.get(p)?.auto);
     for (const p of squad) {
       const t = tracks.get(p);
       if (!t) continue;
       t.ran = true; t.cause = undefined; t.deathFloor = undefined;
-      t.run = { mode, squad: squad.length, start: floor, resumed, at: Date.now(), test };
+      t.started++;
+      t.run = { mode, squad: squad.length, start: floor, resumed, weekly, nth: t.started, at: Date.now(), test };
     }
   },
   /** the miner just took the hit that put them down (or killed them outright) */
@@ -77,16 +89,18 @@ export const runStats = {
     if (run.test) return;
     write({
       d: today(), v: getVersion().version, end: end === "gone" ? (t.closed ? "closed" : "lost") : end, device: t.device, mins: mins(run.at),
-      mode: run.mode, squad: run.squad, start: run.start, floor, resumed: run.resumed || undefined,
+      mode: run.mode, squad: run.squad, start: run.start, floor, resumed: run.resumed || undefined, weekly: run.weekly || undefined,
+      ...(t.visit ? { nth: t.visit.runs + run.nth, firstToday: run.nth === 1 && !t.visit.ranToday, back: t.visit.back } : {}), via: t.via,
       ...(p.state === "alive" ? {} : { cause: t.cause ?? "unknown", deathFloor: t.deathFloor ?? floor }),
     });
+    t.via = undefined;
   },
   /** left the room without ever starting a run */
   leftLobby(p: Player): void {
     const t = tracks.get(p);
     if (!t || t.ran || t.auto) return;
     t.ran = true;
-    write({ d: today(), v: getVersion().version, end: "lobby", device: t.device, mins: mins(t.since) });
+    write({ d: today(), v: getVersion().version, end: "lobby", device: t.device, mins: mins(t.since), back: t.visit?.back, via: t.via });
   },
 };
 
@@ -113,6 +127,20 @@ function count<T>(list: readonly T[], key: (x: T) => string): [string, T[]][] {
   for (const x of list) { const k = key(x); m.set(k, [...(m.get(k) ?? []), x]); }
   return [...m].sort((a, b) => b[1].length - a[1].length);
 }
+function comingBack(all: readonly RunRow[], runs: readonly RunRow[]): string {
+  const people = runs.filter((r) => r.firstToday), back = people.filter((r) => r.back).length;
+  const known = runs.filter((r) => r.nth !== undefined), visits = known.filter((r) => r.nth === 1).length;
+  const daily = runs.filter((r) => r.mode === "daily");
+  return table("Coming back", ["", "Count"], [
+    ["Players per day, added up", people.length],
+    ["...who had played on an earlier day", `${back} (${pct(back, people.length)})`],
+    ["Runs per visit", visits ? (known.length / visits).toFixed(1) : "-"],
+    ["Runs of today's mine", daily.filter((r) => !r.weekly).length],
+    ["Weekly contract runs", daily.filter((r) => r.weekly).length],
+    ["Joined by invite link", all.filter((r) => r.via === "invite").length],
+    ["Joined by today's mine link", all.filter((r) => r.via === "daily").length],
+  ]);
+}
 const END_LABEL: Record<RunEnd, string> = { extract: "Got out", wipe: "Wiped", quit: "Pressed leave", closed: "Closed the page", lost: "Lost connection" };
 
 export function renderStats(all: readonly RunRow[]): string {
@@ -124,6 +152,7 @@ export function renderStats(all: readonly RunRow[]): string {
     count(runs, key).map(([k, l]) => [k, l.length, pct(l.filter((r) => r.end === "extract").length, l.length), [...l].map((r) => r.floor ?? 1).sort((a, b) => a - b)[Math.floor(l.length / 2)]]));
   const byFloor = count(runs, (r) => String(r.floor ?? 1)).sort((a, b) => +a[0] - +b[0]);
   return `<p><b>${runs.length}</b> player runs, median ${median(runs)} min. ${lobby.length} left the lobby without starting.</p>`
+    + comingBack(all, runs)
     + table("How runs end", ["", "Runs", "Share", "Median min"], count(runs, (r) => END_LABEL[r.end as RunEnd]).map(([k, l]) => [k, l.length, pct(l.length, runs.length), median(l)]))
     + table("Where runs end", ["Floor", "Ended here", "Died", "Walked away", "Got out"], byFloor.map(([f, l]) => [f, l.length, l.filter((r) => r.end === "wipe").length, l.filter((r) => r.end === "quit" || r.end === "closed" || r.end === "lost").length, l.filter((r) => r.end === "extract").length]))
     + table("What put people down", ["Cause", "Times", "Share", "Usual floor"], count(died, (r) => r.cause!).map(([k, l]) => [k.replace(/_/g, " "), l.length, pct(l.length, died.length), count(l, (r) => String(r.deathFloor))[0]![0]]))
