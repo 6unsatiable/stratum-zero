@@ -116,6 +116,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - Quieter screen: one message at a time, nothing but the floor name and objective as a floor opens, vitals and pack fade until they matter, no mark popups mid-run, and you start facing down the tunnel.
 
+## [0.13.18] - 2026-12-21
+
+### Changed
+- Better sound and pacing: the dread builds and releases more deliberately.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
