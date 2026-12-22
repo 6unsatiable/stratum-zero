@@ -5,6 +5,10 @@ import type { Enemy } from "./enemyAI";
 /** Depth C6 (first version): floors 5 and 10 add one named boss. Each weapon class can land its named finisher on it once. */
 
 const BODY = { collapse_hall: "grinning_man", deep_foreman: "static_husk" } as const;
+/** boss health as a multiple of the ordinary creature it is built from, for one miner; each extra miner adds a share */
+const BOSS_HP = { collapse_hall: 12, deep_foreman: 6 } as const;
+const BOSS_HP_PER_MATE = 0.7;
+const BOSS_FLINCH_IMMUNE_MS = 3000;
 /** share of the boss's max HP a finisher takes, and how long it reels */
 const FINISHER_HP = 0.2;
 const REEL_MS = { fast: 600, normal: 1500, slow: 2500 } as const;
@@ -30,7 +34,9 @@ export class SetPieceFight {
     // the arena's centre; the farthest room is the fallback for a level without one
     const [cx, cy] = arena ? [arena.x + (arena.w >> 1), arena.y + (arena.h >> 1)]
       : [...cells].sort((a, b) => Math.hypot(b[0] - spawn.x, b[1] - spawn.y) - Math.hypot(a[0] - spawn.x, a[1] - spawn.y))[0]!;
-    const e = room.enemies.make(BODY[piece.id as keyof typeof BODY], room.tuning.hpMult * 3, room.tuning.dmgMult * 1.3);
+    const squad = [...room.players.values()].filter((p) => p.connected).length;
+    const e = room.enemies.make(BODY[piece.id as keyof typeof BODY], room.tuning.hpMult * BOSS_HP[piece.id as keyof typeof BODY] * (1 + BOSS_HP_PER_MATE * Math.max(0, squad - 1)), room.tuning.dmgMult * 1.3);
+    e.mods = { ...e.mods, flinchImmuneMs: BOSS_FLINCH_IMMUNE_MS }; // hits still land, but cannot hold it in place
     e.boss = true; e.radius *= 1.35;
     e.x = (cx + 0.5) * CELL_SIZE; e.z = (cy + 0.5) * CELL_SIZE;
     room.enemies.enemies.push(e);

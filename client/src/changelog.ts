@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.62",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "**Boss fights on floors 5 and 10 last long enough to matter:** the boss has much more health, more again for each extra miner, and your hits can no longer hold it in place. Winch loads are a little wider, stun for longer and hurt miners less."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.59",
     "date": "2026-12-22",
     "sections": [

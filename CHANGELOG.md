@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.13.62] - 2026-12-22
+
+### Changed
+- **Boss fights on floors 5 and 10 last long enough to matter:** the boss has much more health, more again for each extra miner, and your hits can no longer hold it in place. Winch loads are a little wider, stun for longer and hurt miners less.
+
 ## [0.13.59] - 2026-12-22
 
 ### Added
