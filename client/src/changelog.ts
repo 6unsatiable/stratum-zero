@@ -1075,6 +1075,24 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.77",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "New kinds of monster arrive as your runs go by, each with a first sight, and now and then a floor is very quiet."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "A teammate in a black coat no longer disappears into the dark."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [
