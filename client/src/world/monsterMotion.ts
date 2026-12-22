@@ -79,14 +79,15 @@ const GAIT_KINDS: ReadonlySet<AnimKind> = new Set<AnimKind>(["walk", "stalk", "f
 
 /** Clip and playback rate for a travelling monster; null when `kind` is not locomotion (the normal clip rules apply). */
 export function gaitFor(kind: AnimKind, id: ModelId, has: (clip: string) => boolean, speed: number): { clip: string; rate: number } | null {
-  if (!GAIT_KINDS.has(kind)) return null;
+  // the Scrivener's writing gesture is also how it shuffles about: moving, its legs have to walk
+  if (!GAIT_KINDS.has(kind) && !(kind === "write_wall" && speed >= STILL_MPS)) return null;
   const s = STRIDE[id];
   if (!s) return null;
   if (speed < STILL_MPS) return has("idle") ? { clip: "idle", rate: 1 } : null;
   const [walk, run] = s;
   const runClip = has("run") ? "run" : has("rush") ? "rush" : null;
   const running = !!run && !!runClip && speed > Math.sqrt(walk * run);
-  const clip = running ? runClip! : has(kind) ? kind : has("walk") ? "walk" : null;
+  const clip = running ? runClip! : has(kind) && kind !== "write_wall" ? kind : has("walk") ? "walk" : null;
   if (!clip) return null;
   return { clip, rate: Math.max(RATE_MIN, Math.min(id === "mimic" ? SPIDER_RATE_MAX : RATE_MAX, speed / (running ? run! : walk))) };
 }

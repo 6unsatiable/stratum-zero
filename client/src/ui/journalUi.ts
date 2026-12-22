@@ -1,9 +1,10 @@
-import { ACHIEVEMENTS as SERVER_ACHIEVEMENTS, ENEMY_STATS, NOTES, SURVEY_LOG, type EnemyId } from "@stratum/shared";
+import { ACHIEVEMENTS as SERVER_ACHIEVEMENTS, ENEMY_STATS, LAMP_TAGS, NOTES, STORY_OPENING, SURVEY_LOG, type EnemyId } from "@stratum/shared";
 import { archetypeFrameCount, archetypeSketch } from "../world/entityVisuals";
 import { GROUND_TRUTH_ENTRIES, JOURNAL_BEASTS as BEASTS, journal, variantSummary } from "../game/journal";
 import { ACHIEVEMENTS, MINE_LOGS, statRows, type BeastEntry } from "../game/lore";
 import { h, clear } from "./dom";
 import { surveyFound } from "../game/surveyLog";
+import { tagsHeld } from "../game/story";
 
 /** Bestiary (ink sketches reuse the in-game sprite painter), mine-log viewer and achievements list. */
 
@@ -118,11 +119,21 @@ function surveySection(): HTMLElement {
       h("b", null, have.has(s.id) ? s.title : `Floor ${s.floor}: not found`), have.has(s.id) ? h("p", null, s.text) : null))));
 }
 
+function lastShiftSection(): HTMLElement {
+  const have = new Set(tagsHeld());
+  return h("div", { class: "dsec", id: "last-shift" },
+    h("div", { class: "shead" }, `The last shift (${have.size}/${LAMP_TAGS.length} lamp tags)`),
+    h("p", { class: "dim" }, STORY_OPENING),
+    h("ul", { class: "notelist" }, ...LAMP_TAGS.map((t) => h("li", { class: "wnote", style: have.has(t.floor) ? undefined : { opacity: "0.55" } },
+      h("b", null, have.has(t.floor) ? t.name : `Floor ${t.floor}: still down there`), have.has(t.floor) ? h("p", null, t.memory) : null))));
+}
+
 export function groundTruthPanel(): HTMLElement {
   const unlocked = journal.groundTruthCount();
   return h("div", { class: "gt-panel", id: "ground-truth-panel" },
     h("div", { class: "bhead" }, `${unlocked}/${GROUND_TRUTH_ENTRIES.length} notes verified`),
     h("p", { class: "dim", style: { marginBottom: "0.7em" } }, "Wren's notebook: things noticed in the dark that turned out true. Perception is an instrument."),
+    lastShiftSection(),
     surveySection(),
     h("ul", { class: "notelist", id: "ground-truth-list" },
       ...GROUND_TRUTH_ENTRIES.map((g) => {

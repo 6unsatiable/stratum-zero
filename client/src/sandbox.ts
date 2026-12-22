@@ -7,7 +7,7 @@
  * [ ] change floor, - = lucidity, B blur, G spawn demo entities, T toggle watch.
  */
 import * as THREE from "three";
-import { biomeForFloor, generateLevel, isWalkable, CELL_SIZE, renderAscii, hasFreightElevator, EYE_HEIGHT, EYE_HEIGHT_CROUCH, spawnWorldPos, type CharacterConfig, type EnemyId, type ItemView, type Level } from "@stratum/shared";
+import { planFloorStory, biomeForFloor, generateLevel, isWalkable, CELL_SIZE, renderAscii, hasFreightElevator, EYE_HEIGHT, EYE_HEIGHT_CROUCH, spawnWorldPos, type CharacterConfig, type EnemyId, type ItemView, type Level } from "@stratum/shared";
 import { Renderer } from "./engine/renderer";
 import { Input } from "./engine/input";
 import { Prediction } from "./engine/prediction";
@@ -16,6 +16,8 @@ import { AudioEngine } from "./engine/audio";
 import { buildFloorMesh, type FloorMesh } from "./world/meshBuilder";
 import { Avatar, MirrorRig, ViewModel } from "./world/characterMesh";
 import { EntityRenderer, type EntityView } from "./world/entityVisuals";
+import { FeatureVisuals } from "./world/featureVisuals";
+import { FloorStory } from "./world/floorStoryVisuals";
 
 const q = new URLSearchParams(location.search);
 const canvas = document.getElementById("game") as HTMLCanvasElement;
@@ -71,6 +73,7 @@ function load(f: number) {
   audio.setBiome(b);
   fm = buildFloorMesh(level, b);
   scene.add(fm.group);
+  fm.group.add(new FeatureVisuals(level, b).group, new FloorStory(planFloorStory(level, b)).group);
   mirrors.setPlanes(fm.mirrors);
   floorNo = f;
   const sp = spawnWorldPos(level);
@@ -79,7 +82,7 @@ function load(f: number) {
   camera.position.set(sp[0], EYE_HEIGHT, sp[2]);
   if (demoOn) setupDemo();
 }
-function place(x: number, z: number, yawv: number) { pred.reset(x, z); yaw = yawv; }
+function place(x: number, z: number, yawv: number, pitchv = 0) { pred.reset(x, z); yaw = yawv; pitch = pitchv; }
 
 function setupDemo() {
   demoOn = true;
@@ -106,6 +109,7 @@ function setupDemo() {
   mates.forEach((m) => { scene.add(m.group); mirrors.track(m.group); });
 }
 
+if (q.get("bright")) scene.add(new THREE.AmbientLight(0xffffff, 2.5));
 load(floorNo);
 const tp = (q.get("tp") ?? "").split(",").map(Number);
 if (tp.length >= 3 && !Number.isNaN(tp[0]!)) place((tp[0]! + 0.5) * 4, (tp[1]! + 0.5) * 4, tp[2]!);
@@ -180,6 +184,8 @@ requestAnimationFrame(frame);
   ascii: () => renderAscii(level),
   load, camera, renderer, scene, entities, view, audio, input, interp: new Interpolator(),
   place,
+  level: () => level,
+  pick(px: number, py: number) { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2((px / window.innerWidth) * 2 - 1, -(py / window.innerHeight) * 2 + 1), camera); return rc.intersectObjects(scene.children, true).slice(0, 4).map((h) => { const chain: string[] = []; for (let o: THREE.Object3D | null = h.object; o; o = o.parent) chain.push(o.name || o.type); return { d: h.distance.toFixed(2), p: h.point.toArray().map((v) => v.toFixed(2)), chain: chain.join("<") }; }); },
   /** Test helper: stand at the start of the first straight open run of `cells` cells (4 m each) and face along it. Returns the unit view direction. */
   placeOnRun(cells: number) {
     const dirs: Array<[number, number, number]> = [[0, -1, 0], [-1, 0, Math.PI / 2], [0, 1, Math.PI], [1, 0, -Math.PI / 2]];
