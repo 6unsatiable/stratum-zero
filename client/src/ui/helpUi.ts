@@ -28,7 +28,7 @@ export function helpPanel(start?: Tab): HTMLElement {
   const desktop = () => h("div", null,
     table([
       ["Move", `${k(b.forward)} | ${k(b.left)} | ${k(b.back)} | ${k(b.right)}`], ["Look", "Mouse (click to capture)"], ["Sprint", k(b.sprint)], ["Crouch (stealth)", `${k(b.crouch)} | L-Ctrl`],
-      ["Headlamp", k(b.lamp)], ["Primary: swing or fire", "Left mouse"], ["Reality Check (hold)", "Right mouse"], ["Interact, loot, revive", k(b.interact)], ["Mark wall (chalk)", "K"],
+      ["Headlamp", k(b.lamp)], ["Primary: swing or fire", "Left mouse"], ["Reality Check (hold)", "Right mouse"], ["Interact, loot, revive", k(b.interact)], ["Mark wall (chalk)", "K"], ["Ask the radio (solo)", k(b.radio)],
       ["Use item (flare, pills, kit)", k(b.use)], [`Drop held item (${k("ShiftLeft")}+${k(b.drop)}: newest pack item)`, k(b.drop)], ["Hotbar", `${k(b.slot1)} | ${k(b.slot2)} | ${k(b.slot3)} | ${k(b.slot4)} | Scroll`],
       ["Ping a location", k(b.ping)], ["Quick-chat wheel (hold)", k(b.chat)], ["Squad scoreboard (hold)", k(b.scoreboard)],
       ["Inventory (pack screen; the game keeps running)", "I"], ["Inventory: drop selected (Shift = whole stack)", k(b.drop)], ["Guide arrow to the objective (hold)", "T"], ["Close any panel", "E | I | Esc | X"],
@@ -42,7 +42,7 @@ export function helpPanel(start?: Tab): HTMLElement {
       h("div", { class: "phone" },
         box("p-stick", "Move\n(push to the rim to sprint)"), box("p-look", "Drag anywhere on this side\nto look"), box("p-prim", "Hit / fire"), box("p-eye", "Reality\nCheck"),
         box("p-int", "Interact"), box("p-lamp", "Lamp"), box("p-crouch", "Crouch"), box("p-hot", "Hotbar: tap to select, tap again to use"), box("p-pause", "II")),
-      table([["Hit or fire", "Big button"], ["Reality Check", "Eye button (hold)"], ["Interact, loot, revive", "Hand button (appears when needed)"], ["Use selected item", "Tap the selected slot again"], ["Drop item", "Drop button by the hotbar, or long-press a slot (hold to drop the whole stack)"],
+      table([["Hit or fire", "Big button"], ["Reality Check", "Eye button (hold)"], ["Interact, loot, revive", "Hand button (appears when needed)"], ["Ask the radio (solo)", "RADIO button, above the Eye"], ["Use selected item", "Tap the selected slot again"], ["Drop item", "Drop button by the hotbar, or long-press a slot (hold to drop the whole stack)"],
         ["Inventory", "BAG button, or tap the PACK readout (X closes)"], ["Ping or quick-chat", "Speech button near the top"], ["Squad scoreboard", "Tap the roster"], ["Pause", "II button"]]),
       h("div", { class: "hint" }, "Left-handed layout and button size are in Settings > Controls."));
   };
@@ -71,6 +71,7 @@ export function helpPanel(start?: Tab): HTMLElement {
   const rules = () => h("div", { class: "rules" },
     h("p", null, h("b", null, "Lucidity. "), "A second health bar for your mind. Darkness, staring at things that should not be there, and loud guns drain it. Flare light and the Freight Elevator restore it. Rx Pills are the emergency button."),
     h("p", null, h("b", null, "Reality Check. "), "Aim at something suspicious and hold the Eye. If a teammate with a clear mind (Lucidity 50+) checks the same spot within a few seconds, the hallucination shatters. A shaken teammate can make it spread."),
+    h("p", null, h("b", null, "The radio. "), "On your own you carry one. Point at something and ask whether it is there. It costs lamp, makes noise and needs time between calls. The voice you can trust clicks before it talks."),
     h("p", null, h("b", null, "Loot and the lift. "), "Fill your pack and reach a Freight Elevator on even floors. Bank sends loot up safely, Push descends for a better multiplier, Extract ends the run and pays out. If the squad wipes, banked loot comes home and only a quarter of what you carried is salvaged."),
     h("p", null, h("b", null, "Down and revived. "), "A downed miner has 45 seconds. A teammate with a Med Kit can stabilise them. Dead miners drop their unbanked pack as a crate; carry it to the next lift."),
     h("p", null, h("b", null, "Solo Last Stand. "), "Alone, a lethal hit triggers a once-per-floor Last Stand at a real cost: half your unbanked loot spills into a recoverable crate (75% on a second stand), a loud 25 m noise pulse alerts nearby hostiles, your lamp drops to 25%, and you carry a stacking Scar (-15% max HP for the run). After two Scars, a third stand is impossible."),

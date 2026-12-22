@@ -255,6 +255,9 @@ export class Scares {
     return [{ id: `chg_${viewer.id}_${r.cx}_${r.cy}`, pos: [r.cx * CELL_SIZE, 0, r.cy * CELL_SIZE], facade: "collapsed_tunnel" }];
   }
 
+  /** True while phantom footsteps are following this miner. */
+  stalking(p: Player): boolean { return !!this.st.get(p.id)?.stalk; }
+
   /** Reality Check is the verify verb: it ends the stalker and the changed passage for the checker. */
   onCheck(p: Player): void { const s = this.st.get(p.id); if (s) { s.stalk = null; s.room = null; s.grab = null; } }
 }

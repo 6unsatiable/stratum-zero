@@ -12,11 +12,21 @@ export class InnerVoice {
   /** Sink for `soul.setSink`. scarePref is read live so a mid-run Scares change applies at once (intrusive lines dropped on Soft/Off). */
   show(s: SoulShown, scarePref: 0 | 1 | 2): void {
     if (!scareAllows(s.line, scarePref)) return;
+    if (performance.now() < this.holdUntil) return; // the radio was asked: its answer is not talked over
+    this.put(s.line.reg, s.text, s.ms);
+  }
+  private holdUntil = 0;
+  /** The solo radio's line. "click" is written out so a muted phone still has the tell. */
+  radio(text: string, click: boolean, ms: number): void {
+    this.holdUntil = performance.now() + ms;
+    this.put("radio", `${click ? "*click* " : ""}${text}`, ms);
+  }
+  private put(reg: string, text: string, ms: number): void {
     this.clear();
-    const d = h("div", { class: `iv iv-${s.line.reg}` }, h("span", null, s.text));
+    const d = h("div", { class: `iv iv-${reg}` }, h("span", null, text));
     this.el.append(d);
-    this.t1 = window.setTimeout(() => d.classList.add("out"), Math.max(400, s.ms - 600));
-    this.t2 = window.setTimeout(() => d.remove(), Math.max(1000, s.ms));
+    this.t1 = window.setTimeout(() => d.classList.add("out"), Math.max(400, ms - 600));
+    this.t2 = window.setTimeout(() => d.remove(), Math.max(1000, ms));
   }
   clear(): void { clearTimeout(this.t1); clearTimeout(this.t2); this.el.replaceChildren(); }
 }

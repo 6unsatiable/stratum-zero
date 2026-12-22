@@ -1,4 +1,4 @@
-import {
+import { type RadioTruth,
   CELL_SIZE, ITEMS, isWalkable, LOOT_IDS, REALITY_CHECK_RANGE, REALITY_VERIFY_LUCIDITY, REALITY_VERIFY_WINDOW_MS, TICK_MS, TRUTH, worldToCell,
   assignTwoRoomsFacades, canTriggerTwoRooms, facadeForViewer, resolveTwoRoomsCheck, resolveTwoRoomsClasp,
   PRIVATE_VOICE_CAUGHT_LUCIDITY, canFirePrivateVoice, pickPrivateVoice, pickRollCallLine, CHALK_KINDS, type ChalkMarkView,
@@ -407,6 +407,33 @@ export class SplitReality {
     // the copy remembers who has already had it, so two shaky miners cannot pass it back and forth forever
     if (c) for (const id of [src.ownerId, ...src.infected]) c.infected.add(id);
     return c;
+  }
+
+  // ───────────── What is really there (the solo radio) ─────────────
+  /** Judge the nearest thing along `dir`, wider than a Reality Check: the radio is pointed, not aimed. Changes nothing. */
+  truthAlong(p: Player, dir: [number, number, number]): RadioTruth {
+    const room = this.room;
+    let dx = dir[0], dz = dir[2], l = Math.hypot(dx, dz);
+    if (l < 0.05) { dx = -Math.sin(p.yaw); dz = -Math.cos(p.yaw); l = 1; }
+    const ux = dx / l, uz = dz / l;
+    const wallT = room.rayDistance(p.x, p.z, ux, uz, REALITY_CHECK_RANGE, false);
+    const hidden = room.occupant.hiddenIds();
+    let best: RadioTruth = "nothing", bt = Infinity;
+    const see = (x: number, z: number, half: number, truth: RadioTruth) => {
+      const rx = x - p.x, rz = z - p.z, proj = rx * ux + rz * uz;
+      if (proj < 0 || proj > wallT + 1 || proj >= bt || Math.abs(rx * uz - rz * ux) > half + 0.5) return;
+      best = truth; bt = proj;
+    };
+    for (const e of room.enemies.enemies) {
+      if (e.removed || hidden.has(e.id) || (e.scope === "private" && e.ownerId !== p.id)) continue;
+      const [x, z] = e.markPos();
+      see(x, z, e.checkRadius, e.scope === "private" ? "false" : "real");
+    }
+    for (const f of this.fakes.values()) if (f.ownerId === p.id) see(f.x, f.z, 0.6, "false");
+    for (const f of this.fakeChalk.values()) if (f.ownerId === p.id) see(f.x, f.z, 0.6, "false");
+    for (const g of this.scares.ghostFor(p)) see(g.pos![0], g.pos![2], 1.6, "false");
+    if (best === "nothing" && this.scares.stalking(p)) return "steps";
+    return best;
   }
 
   // ───────────── Reality check ─────────────
