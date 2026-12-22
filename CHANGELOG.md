@@ -493,6 +493,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - Hits and movement feel instant: the server now accounts for what you saw when you acted.
 - Playing alone no longer reads as co-op with friends missing.
 
+## [0.13.79] - 2026-12-21
+
+### Changed
+- Taking a hit reddens the edges of the screen and leaves the middle clear.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
