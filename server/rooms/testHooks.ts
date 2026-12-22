@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { GameRoom } from "./GameRoom";
 import type { PrivateArchetype } from "../systems/splitReality";
-import { CELL_SIZE, ITEMS, isWalkable, packAdd, veinWorld, worldToCell } from "@stratum/shared";
+import { type OnceId, CELL_SIZE, ITEMS, isWalkable, packAdd, veinWorld, worldToCell } from "@stratum/shared";
 import { carriedValue, packCapFor } from "./state";
 import { addToHotbar } from "../systems/loot";
 import { buildMods, ELITE } from "../systems/mutations";
@@ -114,6 +114,7 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
     case "forcescare": { // private scares (server/systems/scares.ts), for screenshots
       const o = player("owner");
       if (!o) return out(404, { error: "no owner" });
+      if (q("kind") === "once") { room.split.scares.playOnce(o, q("id") as OnceId); return out(200, { ok: true }); }
       if (q("kind") === "room") return out(200, { ok: room.split.scares.forceRoom(o), ghost: room.split.scares.ghostFor(o) });
       const e = room.split.scares.spawnBeckoner(o, o, { x: num("x", o.x), z: num("z", o.z) });
       return out(200, { ok: !!e });
