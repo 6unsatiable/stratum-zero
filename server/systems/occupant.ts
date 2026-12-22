@@ -29,9 +29,9 @@ interface MidrunProbe { safeZones?: () => ReadonlyArray<readonly [number, number
 
 export type Variant = 0 | 1 | 2 | 3;
 type DenState = "dormant" | "primed" | "tell" | "ready" | "fired" | "spent";
-type Phase = "lunge" | "linger" | "retreat";
+type Phase = "lunge" | "linger" | "retreat" | "banished";
 
-/** The figure itself: real (shared scope, hittable once revealed), invulnerable, never moves on its own. */
+/** The figure itself: real (shared scope, hittable once revealed), never killed, never moves on its own. One solid hit banishes it. */
 class OccupantEntity extends Enemy {
   /** ms since fire */
   ageMs = 0;
@@ -44,8 +44,10 @@ class OccupantEntity extends Enemy {
   /** hp is 1e9 only so JSON stays finite; it is never killable, never listed with hp, never dropped loot for. */
   override get killable(): boolean { return false; }
   override takeDamage(_amount: number, _fx: number, _fz: number, _kb: number, room: GameRoom): boolean {
-    if (this.phase === "retreat") return false;
+    if (this.phase === "retreat" || this.phase === "banished") return false;
+    this.phase = "banished"; this.retreatAt = this.ageMs; this.setAnim("banish");
     this.staggerMs = Math.max(this.staggerMs, JOLT.staggerMs);
+    room.fxAll("dust_pop", [round2(this.x), 1.2, round2(this.z)], 0, "banish");
     const p = this.lastHitBy ? room.players.get(this.lastHitBy) : undefined;
     if (p && !this.hitBy.has(p.id)) { this.hitBy.set(p.id, this.ageMs); p.stats.joltsHit++; }
     return false;
@@ -402,8 +404,14 @@ export class OccupantSystem {
       [ent.x, ent.z] = resolveCollision(room.level, act.fromX + (act.toX - act.fromX) * e, act.fromZ + (act.toZ - act.fromZ) * e, ent.radius, room.blockFn);
       if (ent.ageMs >= lungeEnd) { ent.phase = "linger"; this.impact(act); }
     }
-    // a hit makes it flinch back at once; otherwise it stands its ground a moment
-    if (ent.phase === "linger" && (ent.ageMs >= lingerEnd || ent.hitBy.size > 0)) {
+    // banished by a hit: it is torn away at once. Hit before it arrived, it never lands (no drain), and the den still pays out.
+    if (ent.phase === "banished") {
+      if (ent.ageMs - ent.retreatAt < JOLT.banishMs) return;
+      if (ent.retreatAt < lungeEnd) { this.dropReward(act.a, false); for (const id of ent.hitBy.keys()) room.meta.note("jolt", FIRE_TEXT[act.a.variant], 9, id); }
+      ent.removed = true; act.a.state = "spent"; this.active = null;
+      return;
+    }
+    if (ent.phase === "linger" && ent.ageMs >= lingerEnd) {
       ent.phase = "retreat"; ent.retreatAt = ent.ageMs; ent.setAnim("retreat");
     }
     if (ent.phase === "retreat" && ent.ageMs - ent.retreatAt >= JOLT.retreatMs) {

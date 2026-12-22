@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import {
-  CELL_SIZE, TICK_MS, SCARES, ENEMY_STATS, FLINCH, FOREMAN, STRIKE_CONE_DEG, WINDUP_MS, flinchMs, foremanSpeed, ITEMS, LOOT_WEIGHTS, MAX_SHARED_ENEMIES, bfs, isWalkable, mulberry32, resolveCollision, rngShuffle, scaledCount, squadHpMult, tuningFor, type FloorTuning,
+  CELL_SIZE, TICK_MS, SCARES, ENEMY_STATS, FLINCH, FOREMAN, STRIKE_CONE_DEG, WINDUP_MS, flinchMs, foremanSpeed, foremanKnockDamage, ITEMS, LOOT_WEIGHTS, MAX_SHARED_ENEMIES, bfs, isWalkable, mulberry32, resolveCollision, rngShuffle, scaledCount, squadHpMult, tuningFor, type FloorTuning,
   SPRINT_SPEED, LAMP_EATER, HOLLOW_MINER, lampShieldM, lampIsBright, APEX_DEFS, apexForFloor, worldToCell, type EnemyId, type Level, type SpawnArch, type Vec3,
   TESSELLATE, SCRIVENER, wave2Counts, TICK_HEAP, WEIGHT, SHADOWCASTER, SURVEYOR, wave3Picks, type Wave3Arch,
 } from "@stratum/shared";
@@ -1195,10 +1195,37 @@ export class Foreman extends Enemy {
   get mode(): ForemanMode { return this.sniffLeftMs > 0 ? "sniff" : "track"; }
   override stagger(ms: number): void { this.staggerMs = Math.max(this.staggerMs, Math.min(ms, FOREMAN.staggerCapMs)); }
 
+  /** Damage built up toward a knockdown; fades, so it takes a burst. */
+  poise = 0;
+  /** ms left on the ground (rise included), then ms left in which he cannot be dropped again */
+  downMs = 0;
+  immuneMs = 0;
+  /** He is never hurt: heavy damage only knocks him down for a moment. */
+  override takeDamage(amount: number, _fx: number, _fz: number, _kb: number, room: GameRoom): boolean {
+    if (this.downMs > 0 || this.immuneMs > 0) return false;
+    this.poise += amount;
+    if (this.poise < foremanKnockDamage(this.squad)) return false;
+    this.poise = 0; this.downMs = FOREMAN.downMs; this.windMs = 0; this.softTellMs = 0; this.staggerMs = 0; this.burstLeftMs = 0; this.path = []; this.repathMs = 0;
+    this.anim = "knocked"; this.animHoldMs = 0; this.lastSpeed = 0;
+    room.fxAll("dust_pop", [round2(this.x), 0.4, round2(this.z)], 0, "knockdown");
+    room.broadcastNotice("The Foreman is down. Run.");
+    return false;
+  }
+
   override update(room: GameRoom, dt: number): void {
     const dtMs = dt * 1000;
     this.hitCooldownMs = Math.max(0, this.hitCooldownMs - dtMs);
     if (this.roarMs > 0) { this.roarMs -= dtMs; this.anim = "roar"; return; }
+    this.poise = Math.max(0, this.poise - FOREMAN.poiseDecayPerSec * dt);
+    if (this.downMs > 0) {
+      const rising = this.downMs <= FOREMAN.riseMs;
+      this.downMs -= dtMs;
+      this.anim = this.downMs > FOREMAN.riseMs ? "knocked" : "roar";
+      if (!rising && this.anim === "roar") room.fxAll("foreman_roar", [this.x, 0, this.z]);
+      if (this.downMs <= 0) { this.downMs = 0; this.immuneMs = FOREMAN.knockImmuneMs; this.hitCooldownMs = 800; this.burstCdMs = FOREMAN.burstCooldownMs; }
+      return;
+    }
+    this.immuneMs = Math.max(0, this.immuneMs - dtMs);
 
     const targets = [...room.players.values()].filter((p) => p.state === "alive" || p.state === "down");
     if (targets.length === 0) { this.anim = "idle"; return; }
@@ -2211,9 +2238,10 @@ export class EnemyManager {
     return e;
   }
 
-  make(arch: SpawnPlan["arch"] | "lamp_eater" | "hollow_miner" | "tessellate" | "scrivener" | Wave3Arch, hpScale: number, dmgScale: number): Enemy {
+  make(arch: SpawnPlan["arch"] | "lamp_eater" | "hollow_miner" | "tessellate" | "scrivener" | Wave3Arch | "foreman", hpScale: number, dmgScale: number): Enemy {
     const id = newId();
     switch (arch) {
+      case "foreman": return new Foreman(id);
       case "static_husk": return new StaticHusk(id, hpScale, dmgScale);
       case "spiral_hound": return new SpiralHound(id, hpScale, dmgScale);
       case "mimic": return new Mimic(id, hpScale, dmgScale);

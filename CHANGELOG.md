@@ -78,6 +78,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - Benches, roots, ribs, landmarks and other big things are now solid: you walk around them, and so does everything else.
 
+## [0.13.11] - 2026-12-21
+
+### Changed
+- The Foreman still can't be killed, but heavy damage now knocks him down for a few seconds. One hit sends the Occupant away.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added

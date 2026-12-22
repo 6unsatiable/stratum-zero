@@ -66,7 +66,11 @@ export function installFeedback() {
     }
   });
   registerFx("dust_pop", ({ m, pos, env }) => {
-    if (pos) { env.entities.dissolve(pos, m.text === "graphite" ? "graphite" : "chalk", 36); env.audio.playFx("dust_pop", pos); env.noteDissolve(); }
+    if (!pos) return;
+    env.entities.dissolve(pos, m.text === "graphite" ? "graphite" : "chalk", 36);
+    if (m.text === "knockdown") { env.audio.knockdown(pos); env.trauma(0.7 * juice.intensity()); haptic("hit"); return; }
+    if (m.text === "banish") { env.audio.banish(pos); env.trauma(0.3 * juice.intensity()); return; }
+    env.audio.playFx("dust_pop", pos); env.noteDissolve();
   });
   registerFx("swing", ({ d, pos, env }) => { if (d > 1.4 && pos) env.audio.weapon("pickaxe", "swing", pos); });
   registerFx("gunshot", ({ m, d, pos, env }) => {
