@@ -94,6 +94,19 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.7",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Solid red screen on phones: the biome colour tint is off on touch devices.",
+          "The lobby resets the collapse alarm, and two keyboard-only tips are reworded."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [
