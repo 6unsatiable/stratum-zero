@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { AnimKind } from "./monsterAnim";
 import { DIM_ENEMY_GLSL } from "../fx/closeLight";
-import { gaitFor, isUpperLegTrack, widenSwing, isLegSlideTrack, widenSlide, STRIDE_BOOST } from "./monsterMotion";
+import { gaitFor, STILL_MPS, isUpperLegTrack, widenSwing, isLegSlideTrack, widenSlide, STRIDE_BOOST } from "./monsterMotion";
 import { clipFor, isLoopClip, WHISPER_MARKS, type ModelId } from "./monsterModelPlan";
 
 /**
@@ -116,14 +116,18 @@ export class MonsterRig {
    * (`tMs` of `durMs`), so a tell always ends exactly when the strike lands and the Occupant's jolt / retreat hold their end pose.
    */
   pose(dt: number, kind: AnimKind, tMs: number, durMs: number, raw = "", speed?: number) {
-    const gait = speed === undefined ? null : gaitFor(kind, this.id, (n) => this.clips.has(n), speed);
+    // a "lunge" is a sprint across the floor until it arrives, not a strike pose sliding along
+    const travel: AnimKind = raw === "lunge" && (speed ?? 0) >= STILL_MPS ? "rush" : kind;
+    const gait = speed === undefined ? null : gaitFor(travel, this.id, (n) => this.clips.has(n), speed);
     if (gait) { this.setClip(dt, gait.clip, gait.rate, tMs, durMs); return; }
     // Wave 1 special clips are named after the server anim itself; a model without one falls through to the generic kind.
     const special = SPECIAL_CLIPS.has(raw) ? this.clips.get(raw) : undefined;
     if (special) {
       const clipMs = special.duration * 1000;
       if (raw !== "recoil_light" || tMs < clipMs) { this.setClip(dt, raw, 1, tMs, raw === "recoil_light" || raw === "snuff" ? clipMs : durMs); return; }
-      this.setClip(dt, clipFor("walk", this.id, (n) => this.clips.has(n))?.clip ?? null, 0.5, tMs, durMs); return; // flinched once, now it creeps away
+      // flinched once, now it creeps away, or holds at the edge of the light: legs at the speed it is really going
+      const creep = gaitFor("walk", this.id, (n) => this.clips.has(n), speed ?? 0);
+      this.setClip(dt, creep?.clip ?? clipFor("walk", this.id, (n) => this.clips.has(n))?.clip ?? null, creep?.rate ?? 0.5, tMs, durMs); return;
     }
     const pick = clipFor(kind, this.id, (n) => this.clips.has(n));
     this.setClip(dt, pick?.clip ?? null, pick?.rate ?? 1, tMs, durMs);
