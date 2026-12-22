@@ -315,8 +315,9 @@ void main(){
     float edge = smoothstep(1.05 - uInk * 0.7 - tend * 0.18 * uInk, 1.15, rr + (hash(floor(uv * uRes * 0.5)) - 0.5) * 0.07);
     col = mix(col, vec3(0.012, 0.012, 0.016), clamp(edge * (0.55 + 0.45 * uInk), 0.0, 0.95));
   }
-  // hurt / flash overlay
-  col = mix(col, uFlashColor, uFlash * 0.55);
+  // hurt / flash overlay. A coloured wash stays round the edges so what is hitting you can still be seen; a pale scare flash covers everything.
+  float pale = step(0.6, min(uFlashColor.r, min(uFlashColor.g, uFlashColor.b)));
+  col = mix(col, uFlashColor, uFlash * 0.55 * mix(mix(0.12, 1.25, smoothstep(0.14, 0.55, length(d))), 1.0, pale));
   // ballpoint/charcoal cross-hatching in the shadows: diagonal pen strokes darken the dim areas, a 2nd direction in the deepest
   float lm = dot(col, vec3(0.333));
   // pen strokes keep the same on-screen width however sharp the picture is
