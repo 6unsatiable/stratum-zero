@@ -1,6 +1,6 @@
 import { SetPieceFight } from "../systems/setPiece";
 import { Objectives } from "../systems/objectives";
-import { DARK_RUN_MAX_LEVEL, STOPS, darkRun, startFloors } from "@stratum/shared";
+import { isWalkable, propCollidersAt, DARK_RUN_MAX_LEVEL, STOPS, darkRun, startFloors } from "@stratum/shared";
 import { applyShaft, shaftById, shaftCache, shaftViews } from "../systems/shaft";
 import type { ShaftOption } from "@stratum/shared";
 import { CollapseChase } from "../systems/collapseChase.js";
@@ -545,6 +545,7 @@ export class GameRoom {
     const [sx, , sz] = spawnWorldPos(this.level);
     const offsets: Array<[number, number]> = [[-1.2, -1.2], [1.2, -1.2], [-1.2, 1.2], [1.2, 1.2]];
     let i = 0;
+    this.placeEventRoom();
     for (const p of this.players.values()) {
       const [ox, oz] = offsets[i++ % offsets.length]!;
       p.x = sx + ox; p.z = sz + oz; p.yaw = 0; p.pitch = 0;
@@ -560,7 +561,7 @@ export class GameRoom {
     }
     if (this.enemies.apex) this.broadcastNotice("Something enormous walks this floor. It is not hiding.");
     if (this.activeFloorRule) this.broadcastNotice(`${this.activeFloorRule.name}: ${this.activeFloorRule.tagline}`);
-    this.placeEventRoom();
+    if (this.activeEventRoom) this.broadcastNotice(`A lantern is still burning somewhere: ${this.activeEventRoom.def.title}.`);
     placeMemorialEchoes(this);
     checkpointAll(this);
   }
@@ -585,10 +586,14 @@ export class GameRoom {
     const pool = candidates;
     const rng = mulberry32((this.runSeed ^ Math.imul(this.floor, 0x9e3779b1)) >>> 0);
     const pick = pool[Math.floor(rng() * pool.length)]!;
-    const cx = Math.floor(pick.x + pick.w * 0.5);
-    const cy = Math.floor(pick.y + pick.h * 0.5);
+    // the middle of the room, or the nearest cell to it that no table, machine or pillar already stands in
+    const mx = Math.floor(pick.x + pick.w * 0.5), my = Math.floor(pick.y + pick.h * 0.5);
+    let cx = mx, cy = my, best = Infinity;
+    for (let y = pick.y; y < pick.y + pick.h; y++) for (let x = pick.x; x < pick.x + pick.w; x++) {
+      const d = Math.hypot(x - mx, y - my);
+      if (d < best && isWalkable(this.level, x, y) && !this.blockFn(x, y) && !propCollidersAt(this.level, x, y)) { best = d; cx = x; cy = y; }
+    }
     this.activeEventRoom = { def, x: (cx + 0.5) * CELL_SIZE, z: (cy + 0.5) * CELL_SIZE, resolved: false };
-    this.broadcastNotice(`Event room spotted: ${def.title}.`);
   }
 
   /** F.1: Server-authoritative once-per-room Event Room interaction (capped reward, noise, collapse, lucidity). */
@@ -599,6 +604,7 @@ export class GameRoom {
     const choice = resolveEventRoomChoice(er.def.kind, rawChoice.id);
     if (!choice) return false;
     er.resolved = true;
+    this.sendFloorState();
     const cash = Math.min(120, Math.max(0, Math.round(choice.rewardCash)));
     if (cash > 0) p.banked += cash;
     if (choice.noiseM > 0) this.emitNoise(er.x, er.z, choice.noiseM, p.id, "event_room");
@@ -637,6 +643,7 @@ export class GameRoom {
     const msg: ServerMsg = {
       t: "floor_state", keys: [...w.keys], fuses: w.fusesHeld, fusesInserted: w.fusesInserted, fusesNeeded: w.fusesNeeded, breaker: w.breaker, powered: w.powered,
       secretsFound: w.secretsFound, secretsTotal: this.level.features?.secrets.length ?? 0, oreLeft: w.oreLeft,
+      site: this.activeEventRoom ? { kind: this.activeEventRoom.def.kind, x: this.activeEventRoom.x, z: this.activeEventRoom.z, done: this.activeEventRoom.resolved } : undefined,
     };
     if (p) this.send(p, msg); else this.broadcast(msg);
   }
