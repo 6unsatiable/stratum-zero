@@ -3,7 +3,7 @@ import { FEEL, NAIL_JAM, NailHeat, repeatsWhileHeld, useCooldownMs } from "./wea
 import { addSurveyPage } from "./surveyLog";
 import { privateVoiceReaction } from "../ui/twoRoomsNote";
 import { pickAimed, assistYaw, ASSIST_CONE, ASSIST_RANGE } from "./aim";
-import { SLEDGE_CHARGE, setSiteCollider, encodePingHint, type PingKind } from "@stratum/shared";
+import { type OnceId, SLEDGE_CHARGE, setSiteCollider, encodePingHint, type PingKind } from "@stratum/shared";
 import { showBeam } from "../ui/beamOverlay";
 import { TwoRoomsVisual } from "../world/twoRoomsVisual";
 import { track, setErrorContext, deathCauseTag } from "../ops/telemetry";
@@ -707,7 +707,7 @@ export class Game {
   private clearRun() {
     showBeam(0, false, false);
     document.body.classList.remove("panel-open"); soul.reset(); this.dropCharge(); this.shots.key = "";
-    this.lampScare = null; this.syncEventSite(); this.story?.dispose(); this.story = null; this.edgeEl?.remove(); this.edged = false; this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null; this.twoRooms?.dispose(); this.twoRooms = null;
+    this.lampScare = null; this.endOnce(); this.syncEventSite(); this.story?.dispose(); this.story = null; this.edgeEl?.remove(); this.edged = false; this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null; this.twoRooms?.dispose(); this.twoRooms = null;
     this.chalkVisuals?.dispose(); this.chalkVisuals = null; this.chalkWheel.close(); this.chalkCounts = {}; resetChalkCounts();
     this.entities.sync([], [], 0); this.entities.resetFloor(); this.feat.clear(); setDenList([]);
     juice.reset(); this.hud.setTarget(null); this.hud.setBoss(null); this.bossId = ""; this.tradeOpen = false; this.trade.hide(); this.themeId = "";
@@ -909,7 +909,7 @@ export class Game {
     else if (m.floor > prevFloor) track("floor_reached", { floor: m.floor, party: this.lobbyPlayers.length || 1 });
     this.hud.setQuotaTarget(m.quotaTarget ?? 0);
     if (!first) { this.shell.tutorial.stop(); void this.shell.screens.blip({ title: `FLOOR ${m.floor}`, sub: biomeName(m.biome) }, 900); }
-    this.lampScare = null; this.story?.dispose(); this.story = null; this.dropRigs(); this.fm?.dispose(); this.fm = null;
+    this.lampScare = null; this.endOnce(); this.story?.dispose(); this.story = null; this.dropRigs(); this.fm?.dispose(); this.fm = null;
     this.entities.sync([], [], 0); this.entities.resetFloor(); // frees pose canvases, mark textures, death ghosts; clears the previous floor's den props
     juice.reset(); this.hud.setTarget(null); this.hud.setBoss(null); this.bossId = ""; this.tradeOpen = false; this.trade.hide();
     this.interpP.clear(); this.interpE.clear(); this.downSince.clear(); this.reviveSince = null;
@@ -1247,9 +1247,36 @@ export class Game {
     });
   }
 
+  /** A once-ever moment (fx/onceMoment), fetched only when the server calls for it. */
+  private onceMoment: import("../fx/onceMoment").OnceMoment | null = null;
+  private onceCamera: THREE.PerspectiveCamera | null = null;
+  private endOnce() { this.onceMoment?.dispose(); this.onceMoment = null; }
+  private startOnce(id: OnceId) {
+    const floor = this.floor;
+    void import("../fx/onceMoment").then(({ OnceMoment }) => {
+      if (this.mode !== "run" || this.floor !== floor || prefs.data.scare === 2) return;
+      this.endOnce();
+      this.onceMoment = new OnceMoment({
+        pose: () => this.pred ?? { x: 0, z: 0 }, yaw: () => this.yaw, turn: (y) => { this.yaw = y; this.pitch = 0; },
+        open: (x, z) => !!this.level && isWalkable(this.level, ...worldToCell(x, z)),
+        lamp: this.renderer.lamp, audio: this.audio, say: (t) => this.hud.notice(t, "warn", undefined, true),
+        scene: this.scene, me: { name: this.lobby.name, character: this.myCfg }, floor, soft: prefs.data.scare === 1 || prefs.data.reducedFlicker,
+      }, id);
+    });
+  }
+  /** What the run frame draws: the mine, or for a few seconds of one moment the lobby, through its own camera. */
+  private drawRun(dt: number) {
+    if (!this.onceMoment?.lobby) { this.renderer.render(this.scene, this.camera, dt); return; }
+    const W = this.renderer.width, H = this.renderer.height, cam = (this.onceCamera ??= new THREE.PerspectiveCamera(36));
+    cam.aspect = W / Math.max(1, H); cam.updateProjectionMatrix();
+    this.hubScene.update(dt, cam, W, H);
+    this.renderer.render(this.hubScene.scene, cam, dt);
+  }
+
   private onFx(m: Extract<ServerMsg, { t: "fx" }>) {
     if (this.mode !== "run") return;
     if (m.kind === "first_scare") { this.startLampScare(); return; }
+    if (m.kind === "once") { this.startOnce(m.text as OnceId); return; }
     if (this.feat.onFx(m)) return;
     if (m.kind.startsWith("rig_")) { this.rigs?.onFx(m.kind, m.value ?? 0); if (m.kind === "rig_drop" && m.pos) this.audio.playAt(m.pos, "thud"); return; }
     const pos = m.pos; const d = this.dist2Self(pos);
@@ -1662,6 +1689,7 @@ export class Game {
     // ── world: remote players, entities, items ──
     this.updateRemote(dt, px, pz);
     if (this.lampScare) { if (this.beat.active || state !== "alive" || this.cardDraft.open) this.lampScare = null; else if (!this.roomPause) { this.lampScare.update(dt); if (this.lampScare.done) this.lampScare = null; } }
+    if (this.onceMoment) { if (this.beat.active || state !== "alive" || this.cardDraft.open) this.endOnce(); else if (!this.roomPause) { this.onceMoment.update(dt); if (this.onceMoment.done) this.onceMoment = null; } }
     const ents = this.beat.active ? this.beatEntities() : this.lampScare ? this.lampScare.entities(this.sampleEntities()) : this.sampleEntities();
     this.entities.holdOff = !this.beatScene;
     this.entities.sync(ents, this.vanillaItems(snap?.items), dt);
@@ -1680,7 +1708,7 @@ export class Game {
     if (alive && allow) this.audio.moveUpdate(dt, this.speed, crouch, s.sprint && this.speed > 1, quiet);
 
     this.renderer.setDetailBoost(1);
-    this.renderer.render(this.scene, this.camera, dt);
+    this.drawRun(dt);
 
     // ── HUD (after render so projection matrices are current) ──
     this.updateHud(dt, s, self, snap, selIdx, state, level);
