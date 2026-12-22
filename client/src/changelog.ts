@@ -328,6 +328,24 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.24",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "A studio look for the title, menus, lobby, transitions, results and HUD, with new fonts and app icons."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "The pause menu no longer shifts under a click."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [

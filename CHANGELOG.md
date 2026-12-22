@@ -147,6 +147,14 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - Every biome has new wall, floor and ceiling materials, broken rock relief, trimmed edges and corner shadows, and no more seams between tiles.
 
+## [0.13.24] - 2026-12-21
+
+### Changed
+- A studio look for the title, menus, lobby, transitions, results and HUD, with new fonts and app icons.
+
+### Fixed
+- The pause menu no longer shifts under a click.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
