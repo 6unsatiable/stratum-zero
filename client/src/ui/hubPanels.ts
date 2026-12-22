@@ -1,5 +1,5 @@
 import "./hubPanels.css";
-import { MAX_RANK, UNLOCKS, type UnlockDef } from "@stratum/shared";
+import { MAX_RANK, UNLOCKS, type UnlockDef, daysWorked } from "@stratum/shared";
 import { h, clear } from "./dom";
 import { meta, mutatorCatalog, togglePick, prunePicks, scoreMultOf, rankTitle, xpFill, unlockName, nextUnlockTease, MAX_PICKED_MUTATORS, type MutatorInfo } from "../game/meta";
 
@@ -68,7 +68,7 @@ export function rankChip(loggedIn: boolean): HTMLElement {
   return h("div", { class: "rankchip" },
     h("div", { class: "rc-top" },
       h("b", { class: "rc-rank" }, `RANK ${p.rank}`), h("span", { class: "rc-title" }, rankTitle(p.rank)),
-      st ? h("span", { class: "rc-streak", title: `Daily streak (best ${st.best})` }, `${st.n}d streak`) : null,
+      st ? h("span", { class: "rc-streak", title: "Days you have finished today's mine" }, `${daysWorked(st)} days worked`) : null,
       trackBtn),
     xpBarEl(xpFill(p.xpInto, p.xpNeed), p.xpNeed > 0 ? `${Math.round(p.xpInto)} / ${p.xpNeed} xp` : undefined),
     tease ? h("div", { class: "rc-next" }, `Next unlock: rank ${tease.rank} - ${tease.name}`) : null);

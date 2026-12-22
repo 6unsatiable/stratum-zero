@@ -31,7 +31,7 @@ export class RigVisuals {
       if (molten) {
         add(load, pot, iron, 0, 0, 0); add(load, pool, melt, 0, 0.3, 0).rotation.x = -Math.PI / 2;
       } else for (const [x, y, z, s] of [[0, 0, 0, 1.25], [0.6, 0.1, 0.3, 0.8], [-0.55, -0.05, 0.25, 0.9], [0.1, 0.15, -0.6, 0.75]] as const) add(load, rock, stone, x, y, z).scale.setScalar(s);
-      const chain = add(this.group, link, iron, r.x, (CEILING_HEIGHT + HANG_Y) / 2, r.z); chain.scale.y = CEILING_HEIGHT - HANG_Y;
+      const chain = add(this.group, link, iron, r.x, (CEILING_HEIGHT + 0.4 + HANG_Y) / 2, r.z); chain.scale.y = CEILING_HEIGHT + 0.4 - HANG_Y; // up into the raised rock
       const ring = mat(new THREE.MeshBasicMaterial({ color: 0xd8c9a0, transparent: true, opacity: 0.35, depthWrite: false }));
       add(this.group, ringG, ring, r.x, 0.03, r.z).rotation.x = -Math.PI / 2;
       add(this.group, plate, iron, r.wx, 0.03, r.wz);

@@ -5,7 +5,7 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## [0.13.70] - 2026-12-22
+## [0.13.76] - 2026-12-22
 
 ### Fixed
 - **Swings no longer vanish on a shaky connection:** one that arrives a moment early is held and performed, not dropped. An attack tapped just before the weapon is ready now goes too.
@@ -15,6 +15,16 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
 ### Changed
 - **Slow connections get a fair fight:** hits count against what you saw and a dodge gets a little extra time (both capped, never through walls). Your blows thud when they land on screen, and your hand reaches for loot at once.
+
+## [0.13.73] - 2026-12-22
+
+### Fixed
+- **Monster encounters:** monsters stop against you instead of standing inside you (and can now hit you when you hold still); packs keep their own space. The Lamp Eater waits at the edge of your light instead of flickering in and out of it. The shadow you stare at draws itself up before it lunges, and sprints instead of sliding. Walking right up to the Grinner no longer keeps it frozen. Shooting the flat panel or the thing on the ceiling wakes it. Less spinning on the spot and moonwalking; the Surveyor's thrust and the Tick Heap's rear now animate.
+
+## [0.13.69] - 2026-12-22
+
+### Added
+- **A reason to go down, and an ending:** the last shift never clocked out. Each floor you get past gives one of their lamp tags, kept between runs and listed in the journal. The lift on floor 12 now stands in the muster room, a timbered hall with a lamp for each of the last shift (lit for every tag you hold) and the board with their names. A voice from topside calls you up, and riding up from there is the ending (all twelve tags for the full one).
 
 ## [0.13.67] - 2026-12-22
 
@@ -433,6 +443,36 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
 ### Added
 - Return-visit counts in the run stats, with no player id.
+
+## [0.13.70] - 2026-12-21
+
+### Added
+- Challenge a friend into today's mine with one link, invite from the lobby and results, and go again with the same crew in one tap.
+
+## [0.13.71] - 2026-12-21
+
+### Added
+- A story and an ending, with a muster room on floor 12.
+
+## [0.13.72] - 2026-12-21
+
+### Added
+- The mine remembers which scares you have met: new ones come first and seen ones rest for a few runs. Four new small scares, and four moments that each happen once in a career.
+
+## [0.13.73] - 2026-12-21
+
+### Changed
+- Today in the mine is on the title screen and hub, days worked replace the daily streak (your best carries over), and the daily has two twists.
+
+## [0.13.74] - 2026-12-21
+
+### Fixed
+- Signs, pipes, cables, chains and planks now sit against the walls, roof and floor instead of hanging in mid-air; less flickering around lift recesses and kerbs.
+
+## [0.13.75] - 2026-12-21
+
+### Fixed
+- Monsters stop against you instead of standing inside you, packs keep their own space, the Lamp Eater, shadow, Grinner, flat panel and ceiling thing behave better, and there is less spinning and moonwalking.
 
 ## [0.12.34] - 2026-12-21
 

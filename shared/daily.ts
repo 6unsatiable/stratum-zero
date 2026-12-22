@@ -34,10 +34,22 @@ export function weeklyId(d: Date = new Date()): string {
 /** Run seed for the weekly contract: FNV-1a over "stratum-weekly:<YYYY-Www>". */
 export function weeklySeed(id: string = weeklyId()): number { return fnv(`stratum-weekly:${id}`); }
 
-/** The day's single forced mutator (universal: ignores rank). */
+/** The day's two non-conflicting forced mutators (universal: ignores rank). */
 export function dailyMutators(id: string = dailyId()): string[] {
   const rng = mulberry32(fnv(`stratum-daily-mut:${id}`));
-  return [MUTATORS[Math.floor(rng() * MUTATORS.length)]!.id];
+  const pool = MUTATORS.map((m) => m.id);
+  const first = pool.splice(Math.floor(rng() * pool.length), 1)[0]!;
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [pool[i], pool[j]] = [pool[j]!, pool[i]!]; }
+  return pickUniversalMutators([first, ...pool]).slice(0, 2);
+}
+
+const PLACE_A = ["Drowned", "Hollow", "Quiet", "Salted", "Broken", "Black", "Whispering", "Last", "Cold", "Crooked", "Buried", "Ashen"];
+const PLACE_B = ["Stair", "Gallery", "Seam", "Shaft", "Drift", "Chapel", "Sump", "Crosscut", "Winze", "Vein", "Landing"];
+/** The name of a day's mine, the same for everyone. */
+export function dailyName(id: string = dailyId()): string {
+  const rng = mulberry32(fnv(`stratum-daily-name:${id}`));
+  const pick = (l: string[]) => l[Math.floor(rng() * l.length)]!;
+  return `The ${pick(PLACE_A)} ${pick(PLACE_B)}`;
 }
 /** The week's three non-conflicting mutators (universal). Weekly runs also force tier 1. */
 export function weeklyMutators(id: string = weeklyId()): string[] {

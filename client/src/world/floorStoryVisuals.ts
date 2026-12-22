@@ -53,15 +53,15 @@ const BUILD: Record<string, (k: Kit) => void> = {
   canary_hook: (k) => { k.box([0.04, 0.04, 0.26], [0, 1.9, 0.14], BRASS); for (let i = 0; i < 6; i++) k.cyl(0.01, 0.34, [-0.14 + i * 0.056, 0.2, 0.22], BRASS); k.box([0.34, 0.03, 0.2], [0, 0.03, 0.22], BRASS); k.box([0.34, 0.03, 0.2], [0, 0.38, 0.22], BRASS); },
   sump_gauge: (k) => { k.cyl(0.05, 1.2, [0, 0.6, 0.18], RUST); k.cyl(0.26, 0.1, [0, 1.3, 0.18], BRASS, [Math.PI / 2, 0, 0], 12); k.cyl(0.21, 0.02, [0, 1.3, 0.24], CHALK, [Math.PI / 2, 0, 0], 12); k.box([0.02, 0.16, 0.01], [0.05, 1.34, 0.26], RED, [0, 0, -0.7]); },
   pump_bell: (k) => { k.box([0.9, 0.015, 0.45], [0, 0.02, 0.3], WATER); k.cyl(0.24, 0.6, [0, 0.3, 0.09], BRASS, [0, 0, 0], 10); k.ball(0.22, [0, 0.62, 0.09], BRASS); k.cyl(0.05, 1.4, [0, 1.4, 0.14], RUST); },
-  salt_line: (k) => { k.box([2.4, 0.05, 0.015], [0, 0.55, 0.12], CHALK); for (let i = 0; i < 9; i++) k.box([0.1, 0.1 + (i % 3) * 0.05, 0.012], [-1.05 + i * 0.26, 0.5, 0.12], CHALK); },
-  boot_rack: (k) => { k.box([1.2, 0.05, 0.24], [0, 0.18, 0.2], TIMBER); for (let i = 0; i < 6; i++) { const x = -0.5 + i * 0.2; k.box([0.11, 0.22, 0.13], [x, 0.32, 0.17], DARK); k.box([0.11, 0.08, 0.2], [x, 0.24, 0.22], DARK); } },
+  salt_line: (k) => { k.box([2.4, 0.05, 0.015], [0, 0.55, 0.015], CHALK); for (let i = 0; i < 9; i++) k.box([0.1, 0.1 + (i % 3) * 0.05, 0.012], [-1.05 + i * 0.26, 0.5, 0.015], CHALK); },
+  boot_rack: (k) => { k.box([1.2, 0.05, 0.24], [0, 0.18, 0.2], TIMBER); for (const x of [-0.56, 0.56]) k.box([0.06, 0.17, 0.2], [x, 0.085, 0.2], TIMBER); for (let i = 0; i < 6; i++) { const x = -0.5 + i * 0.2; k.box([0.11, 0.22, 0.13], [x, 0.32, 0.17], DARK); k.box([0.11, 0.08, 0.2], [x, 0.24, 0.22], DARK); } },
   core_drill: (k) => { k.box([0.6, 0.5, 0.26], [-0.2, 0.55, 0.2], RUST); k.cyl(0.07, 1, [0.55, 0.55, 0.2], IRON, [0, 0, Math.PI / 2]); k.cyl(0.12, 0.2, [1.1, 0.55, 0.2], TIN, [0, 0, -Math.PI / 2], 6); for (const x of [-0.45, 0.05]) k.box([0.07, 0.34, 0.07], [x, 0.17, 0.2], IRON); },
   survey_tripod: (k) => { for (const [x, t] of [[-0.3, -0.27], [0, 0], [0.3, 0.27]] as const) k.cyl(0.025, 1.3, [x / 2, 0.62, 0.2], TIMBER, [0, 0, t]); k.box([0.3, 0.14, 0.16], [0, 1.32, 0.2], BRASS); k.cyl(0.006, 0.6, [0, 0.98, 0.3], PAPER); k.cyl(0.05, 0.12, [0, 0.64, 0.3], BRASS); },
-  seam_chalk: (k) => { let x = -1.2, y = 1.3; for (let i = 0; i < 8; i++) { const up = i % 2 ? -0.18 : 0.22; k.box([0.36, 0.035, 0.012], [x + 0.16, y + up / 2, 0.12], RED, [0, 0, Math.atan2(up, 0.3)]); x += 0.3; y += up; } },
+  seam_chalk: (k) => { let x = -1.2, y = 1.3; for (let i = 0; i < 8; i++) { const up = i % 2 ? -0.18 : 0.22; k.box([0.36, 0.035, 0.012], [x + 0.16, y + up / 2, 0.015], RED, [0, 0, Math.atan2(up, 0.3)]); x += 0.3; y += up; } },
   breaker_desk: (k) => { k.box([1.2, 0.07, 0.28], [0, 0.82, 0.2], TIMBER); for (const x of [-0.52, 0.52]) k.box([0.08, 0.8, 0.24], [x, 0.4, 0.2], TIMBER); k.box([0.34, 0.03, 0.22], [-0.1, 0.87, 0.2], PAPER, [0, 0.12, 0]); k.box([0.18, 0.015, 0.015], [0.2, 0.87, 0.24], DARK); },
   tuning_post: (k) => { k.cyl(0.03, 0.9, [0, 1.25, 0.2], TIN, [Math.PI / 2 - 1.2, 0, 0]); for (const x of [-0.07, 0.07]) k.box([0.035, 0.5, 0.035], [x, 1.8, 0.2], TIN); k.box([0.17, 0.035, 0.035], [0, 1.55, 0.2], TIN); },
   chalk_circle: (k) => { for (let i = 0; i < 22; i++) { const a = (i / 22) * Math.PI * 2; k.box([0.15, 0.012, 0.04], [Math.cos(a) * 0.75, 0.03, 0.85 + Math.sin(a) * 0.75], CHALK, [0, -a - Math.PI / 2, 0]); } for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; k.box([0.05, 0.012, 0.18], [Math.cos(a) * 0.9, 0.03, 0.85 + Math.sin(a) * 0.9], CHALK, [0, Math.PI / 2 - a, 0]); } },
-  coat_hook: (k) => { k.box([0.05, 0.05, 0.22], [0, 1.75, 0.14], BRASS); k.cyl(0.1, 0.16, [0, 1.55, 0.24], BRASS); k.ball(0.06, [0, 1.55, 0.28], LAMP); },
+  coat_hook: (k) => { k.box([0.05, 0.05, 0.22], [0, 1.75, 0.14], BRASS); k.cyl(0.1, 0.16, [0, 1.55, 0.24], BRASS); k.ball(0.06, [0, 1.55, 0.28], LAMP); k.cyl(0.012, 0.14, [0, 1.69, 0.24], BRASS); },
   paper_stack: (k) => { for (let i = 0; i < 7; i++) k.box([0.52 - (i % 3) * 0.04, 0.09, 0.24], [(i % 2) * 0.04, 0.05 + i * 0.095, 0.2], i % 3 ? PAPER : BONE, [0, (i % 2 ? 0.1 : -0.08), 0]); k.box([0.03, 0.68, 0.26], [0, 0.34, 0.2], TIMBER); },
   // remains: a miner slumped against the wall, legs out flat
   remains: (k) => {
@@ -143,6 +143,8 @@ export class FloorStory {
     for (const p of pieces) {
       const build = BUILD[p.kind === "remains" ? "remains" : p.id];
       if (build) build(kitFor(parts, new THREE.Matrix4().makeRotationY(p.yaw).setPosition(p.x, 0, p.z)));
+      // posters and notices are pasted to a plank board set into the rock, so they never hang in front of the wall
+      if (p.kind === "sign" && p.style !== "graffiti") kitFor(parts, new THREE.Matrix4().makeRotationY(p.yaw).setPosition(p.x, 0, p.z)).box([1.24, 0.94, 0.13], [0, 1.6, -0.055], 0x2e2116);
     }
     if (parts.length) {
       const geo = mergeGeometries(parts)!;
@@ -166,7 +168,7 @@ export class FloorStory {
       const q = new THREE.PlaneGeometry(1.3, 0.98);
       const uv = q.attributes.uv!;
       for (let k = 0; k < uv.count; k++) uv.setXY(k, (cx + uv.getX(k)) / cols, 1 - (cy + 1 - uv.getY(k)) / rows);
-      q.translate(0, s.style === "graffiti" ? 1.35 : 1.6, 0.13);
+      q.translate(0, s.style === "graffiti" ? 1.35 : 1.6, 0.018);
       q.applyMatrix4(new THREE.Matrix4().makeRotationY(s.yaw).setPosition(s.x, 0, s.z));
       return q;
     });

@@ -7,8 +7,8 @@
  * Guests never gain xp or persist anything. Quests / perks / prestige are deferred (see docs handoff).
  */
 import {
-  achievementDef, achievementReward, dailyId, mutatorScoreMult, profileXp, rankFor, unlockIdsFor, unlocksBetween,
-  clampLoadout, clampTier, migrateProfile, liveStreak, traitUnlocked, updateStreak, weeklyId, RANK_TRAITS, xpForRun,
+  achievementDef, achievementReward, mutatorScoreMult, profileXp, rankFor, unlockIdsFor, unlocksBetween,
+  clampLoadout, clampTier, migrateProfile, daysWorked, traitUnlocked, updateStreak, weeklyId, RANK_TRAITS, xpForRun,
   type AchievementDef, type ProfileData, type RunRewards, type RunStats, type ServerMsg,
 } from "@stratum/shared";
 import type { Player } from "../rooms/state";
@@ -57,10 +57,9 @@ export function settleProgression(profile: ProfileData, stats: RunStats, newAchi
   let achXp = 0, achCash = 0;
   for (const a of newAchievements) { const r = achievementReward(a); achXp += r.xp; achCash += r.cash; }
 
-  // streak: first completed daily of a new UTC day (extracted, or reached floor 3)
-  const today = dailyId(now);
+  // days worked: first completed daily of a new UTC day (extracted, or reached floor 3)
   if (stats.mode === "daily" && stats.dailyId) p.streak = updateStreak(p.streak, stats.dailyId, stats.extracted || stats.floorReached >= 3);
-  const streakDays = liveStreak(p.streak, today);
+  const streakDays = daysWorked(p.streak);
 
   const mutators = stats.mutators ?? [];
   const mult = mutators.length ? mutatorScoreMult(mutators) : 1;
