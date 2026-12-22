@@ -59,7 +59,9 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ## [0.13.9] - 2026-12-22
 
 ### Fixed
-- **Solo stalker** (`server/systems/scares.ts`): the shadow it can leave now only stands at least 6 m away and behind you, not point-blank.
+- **Lookalike teammate is readable** (`client/src/world/entityVisuals.ts`, `server/systems/scares.ts`): it stands 8-9 m off, carries a lamp glint and is drawn above the haze; it no longer shines a beam cone into your eyes.
+- **Changed passage actually shows up** (`shared/scares.ts`, `server/systems/splitReality.ts`): it lands 8-12 m straight behind you in line of sight, and is no longer hidden behind an active Two Rooms facade.
+- **No more white wash from a point-blank shadow**: the solo stalker's shadow only stands 6 m or more behind you, and monster glow fades as it reaches the lens.
 
 ## [0.13.8] - 2026-12-21
 
