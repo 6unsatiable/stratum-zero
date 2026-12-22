@@ -32,6 +32,8 @@ export class ProximityVoice {
   /** "the mine may borrow my voice": mine, and the peers who said yes (voiceEcho records nobody else) */
   private shareEcho = false;
   private sharers = new Set<string>();
+  /** called whenever who may be borrowed changes, so recordings are dropped at once */
+  onEchoChange: () => void = () => {};
   /** Per-player mute (local only: you stop hearing them; they are unaffected). */
   private mutedPeers = new Set<string>();
   private meter: AnalyserNode | null = null;
@@ -76,6 +78,7 @@ export class ProximityVoice {
     if (on === this.shareEcho) return;
     this.shareEcho = on;
     for (const id of this.peers.keys()) this.tellEcho(id);
+    this.onEchoChange();
   }
   private tellEcho(id: string) { this.send({ t: "voice_signal", to: id, data: { kind: "echo", on: this.shareEcho } }); }
   /** Voices that may be borrowed: consenting teammates; your own only when you are down here alone and said yes. */
@@ -85,10 +88,11 @@ export class ProximityVoice {
     return [...this.peers.values()].filter((p) => p.stream && this.sharers.has(p.id) && !this.mutedPeers.has(p.id)).map((p) => ({ id: p.id, stream: p.stream! }));
   }
 
-  setMuted(m: boolean) { this.muted = m; this.local?.getAudioTracks().forEach((t) => { t.enabled = !m; }); }
+  setMuted(m: boolean) { this.muted = m; this.local?.getAudioTracks().forEach((t) => { t.enabled = !m; }); this.onEchoChange(); }
 
   setPeerMuted(id: string, m: boolean) {
     if (m) this.mutedPeers.add(id); else this.mutedPeers.delete(id);
+    this.onEchoChange();
     const g = this.peers.get(id)?.gain; if (g) g.gain.value = m ? 0 : 1;
   }
   isPeerMuted(id: string) { return this.mutedPeers.has(id); }
@@ -133,7 +137,7 @@ export class ProximityVoice {
   /** Perfect-negotiation signalling handler (the higher id is the polite peer and yields on an offer collision). */
   async onSignal(from: string, data: VoiceSignal) {
     // consent is remembered even before my own voice is up
-    if (data.kind === "echo") { if (data.on) this.sharers.add(from); else this.sharers.delete(from); return; }
+    if (data.kind === "echo") { if (data.on) this.sharers.add(from); else this.sharers.delete(from); this.onEchoChange(); return; }
     if (!this.started) return;
     if (data.kind === "bye") { if (this.peers.has(from)) { this.drop(from); this.open(from); } return; }
     const p = this.peers.get(from) ?? this.open(from);
@@ -193,6 +197,7 @@ export class ProximityVoice {
     const p = this.peers.get(id); if (!p) return;
     this.peers.delete(id);
     this.sharers.delete(id);
+    this.onEchoChange();
     try { p.src?.disconnect(); p.filter?.disconnect(); p.panner?.disconnect(); p.gain?.disconnect(); } catch { /* ignore */ }
     if (p.el) { p.el.srcObject = null; }
     p.pc.close();

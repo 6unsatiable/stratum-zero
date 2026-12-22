@@ -3,6 +3,25 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.59",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Winch traps in the boss halls** (floors 5 and 10): stand on a winch plate and, after a warning, the load hung beside it comes down on whatever is in the chalk ring, you included. At half health the boss gets a second wind and the winches run loose.",
+          "**Strangers' chalk:** how other miners' runs ended on a floor turns up on your walls under their names. The mine rewrites about one in four, and signs those backwards."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "Borrowed voices: turning consent off now also takes effect in the lobby and cuts a voice that is playing."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.56",
     "date": "2026-12-22",
     "sections": [

@@ -36,20 +36,54 @@ export function pickClip(clips: readonly Clip[], now: number, roll: number): Cli
   return old[Math.floor(roll * old.length)];
 }
 
+/** What the listener needs for a borrowed voice to come back; null while nothing may play (lobby, dead, paused, floor 1). */
+export interface EchoListener { me: { x: number; z: number; yaw: number }; scare: 0 | 1 | 2; where: (id: string) => { x: number; z: number } | undefined }
+
 interface Tap { stream: MediaStream; src: MediaStreamAudioSourceNode; an: AnalyserNode; data: Float32Array<ArrayBuffer>; rec: MediaRecorder | null; startedAt: number; quietAt: number }
 
 export class VoiceEcho {
   private taps = new Map<string, Tap>();
   private clips: Clip[] = [];
   private nextAt = 0;
-  private playing: AudioBufferSourceNode | null = null;
+  private playing: { from: string; src: AudioBufferSourceNode; out: GainNode } | null = null;
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private refresh: () => void = () => {};
 
   constructor(private ctx: () => AudioContext | null) {}
+
+  /**
+   * Run beside the voice mesh until `stop`. A timer, not the frame loop, so consent withdrawn in the lobby is honoured there too;
+   * the returned function applies a change at once.
+   */
+  start(sources: () => ReadonlyArray<{ id: string; stream: MediaStream }>, listener: () => EchoListener | null, borrowed: (from: string) => void): () => void {
+    this.refresh = () => this.sync(sources());
+    this.timer ??= setInterval(() => {
+      const now = performance.now();
+      this.refresh(); this.listen(now);
+      const l = listener(), from = l && this.haunt(now, l.scare, l.me, l.where);
+      if (from) borrowed(from);
+    }, 100);
+    return this.refresh;
+  }
+
+  stop(): void {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    this.clear();
+  }
+
+  private silence(): void {
+    const p = this.playing; this.playing = null;
+    if (!p) return;
+    p.out.disconnect(); // cuts the slap-back tail too
+    try { p.src.stop(); } catch { /* finished */ }
+  }
 
   /** Keep a recorder on exactly these voices; anything no longer allowed is forgotten, clips included. */
   sync(sources: ReadonlyArray<{ id: string; stream: MediaStream }>): void {
     const ctx = this.ctx(); if (!ctx || typeof MediaRecorder === "undefined") return;
     const want = new Map(sources.map((s) => [s.id, s.stream]));
+    if (this.playing && !want.has(this.playing.from)) this.silence();
     for (const [id, t] of this.taps) if (want.get(id) !== t.stream) this.forget(id);
     if (this.clips.some((c) => !want.has(c.from))) this.clips = this.clips.filter((c) => want.has(c.from));
     for (const [id, stream] of want) {
@@ -71,7 +105,7 @@ export class VoiceEcho {
   clear(): void {
     for (const id of [...this.taps.keys()]) this.forget(id);
     this.clips = []; this.nextAt = 0;
-    try { this.playing?.stop(); } catch { /* finished */ }
+    this.silence();
   }
 
   /** Per frame: cut what people say into short clips. */
@@ -116,13 +150,13 @@ export class VoiceEcho {
     const ctx = this.ctx();
     if (!clip || !ctx) { this.nextAt = now + 10_000; return null; }
     this.nextAt = now + wait;
-    this.play(ctx, clip.buf, echoSpot(me, where(clip.from), Math.random()));
+    this.play(ctx, clip, echoSpot(me, where(clip.from), Math.random()));
     return clip.from;
   }
 
   /** Slightly slow, muffled, with a rock-wall slap-back: close enough to know the voice, wrong enough to doubt it. */
-  play(ctx: AudioContext, buf: AudioBuffer, at: { x: number; z: number }): void {
-    const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = 0.93;
+  play(ctx: AudioContext, clip: Clip, at: { x: number; z: number }): void {
+    const src = ctx.createBufferSource(); src.buffer = clip.buf; src.playbackRate.value = 0.93;
     const low = ctx.createBiquadFilter(); low.type = "lowpass"; low.frequency.value = 2600;
     const pan = ctx.createPanner(); pan.panningModel = "equalpower"; pan.refDistance = 5; pan.rolloffFactor = 1;
     pan.positionX.value = at.x; pan.positionY.value = 1.6; pan.positionZ.value = at.z;
@@ -131,7 +165,7 @@ export class VoiceEcho {
     const out = ctx.createGain(); out.gain.value = 0.9;
     src.connect(low); low.connect(pan); low.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(pan); pan.connect(out); out.connect(ctx.destination);
     src.onended = () => { setTimeout(() => { fb.disconnect(); out.disconnect(); }, 1500); };
-    this.playing = src;
+    this.playing = { from: clip.from, src, out };
     src.start();
   }
 }
