@@ -14,6 +14,7 @@ import { account, playerName } from "../net/account";
 import { rankChip, ordersPanel, mutatorChips } from "./hubPanels";
 import { lazyPanel } from "./lazy";
 import { memorialWallPanel } from "./memorialWall";
+import { todayCard } from "./today";
 
 /** Hub run-setup disclosure state (module-level so it survives lobby re-renders). */
 let runSetupOpen = false;
@@ -21,7 +22,7 @@ let moreOpen = false;
 
 export interface RoomView { code: string; hostId: string; selfId: string; players: LobbyPlayer[]; public?: boolean; /** mutators the host picked (server echo) */ mutators?: string[] }
 export interface LobbyCallbacks {
-  solo(): void; resume(): void; logout(): void; saveProgress?(): void; canSaveProgress?(): boolean; create(): void; join(code: string): void; start(): void; leave(): void;
+  solo(): void; daily(weekly: boolean): void; resume(): void; logout(): void; saveProgress?(): void; canSaveProgress?(): boolean; create(): void; join(code: string): void; start(): void; leave(): void;
   openSettings(): void; openHelp(): void; openMenu?(): void; training?(): void; gesture(): void;
   social: Social; ready(ready: boolean): void; kick(id: string): void; setPublic(isPublic: boolean): void;
 }
@@ -285,6 +286,7 @@ export class Lobby {
       meta.grudge ? h("p", { class: "grudge", role: "note" }, `${grudgeTitle(meta.grudge)} took you on floor ${meta.grudge.floor}. It is still down there.`) : null,
       meta.resume ? h("button", { class: `btn big${invited ? "" : " primary"}`, id: "resume-btn", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.resume(); } } }, `Resume Run (Floor ${meta.resume.floor})`) : null,
       h("button", { class: `btn big${meta.resume || invited ? "" : " primary"}`, type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.solo(); } } }, meta.resume ? "New Solo Descent" : "Solo Descent"),
+      invited ? null : todayCard((w) => { this.cb.gesture(); this.cb.daily(w); }, !!busy),
       h("button", { class: "btn", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.create(); } } }, "Create Room"),
       invited ? null : join,
       // Solo starts honour the same run setup as a room host (mode, Dread tier, mutators)

@@ -42,7 +42,7 @@ export const XP_WIPE_KEEP = 0.7;
 export const STREAK_BONUS_PER_DAY = 0.05;
 export const STREAK_BONUS_CAP = 0.25;
 
-/** +5% per streak day, capped +25%; no bonus on day 1. */
+/** +5% per day worked, capped +25%; no bonus on day 1. */
 export const streakBonus = (n: number): number => (n > 1 ? Math.min(STREAK_BONUS_CAP, STREAK_BONUS_PER_DAY * n) : 0);
 
 /**
@@ -128,6 +128,7 @@ export function migrateProfile(p: ProfileData): ProfileData {
   const rank = rankFor(p.xp).rank;
   p.rank = rank;
   p.unlocks = unlockIdsFor(rank);
+  if (p.streak && p.streak.n !== p.streak.best) { const n = daysWorked(p.streak); p.streak = { day: p.streak.day, n, best: n }; }
   return p;
 }
 
@@ -167,22 +168,18 @@ export function clampLoadout(rank: number, perks: readonly string[], startItem: 
 /** Perk ids that exist (catalogue deferred: empty). */
 export const PERK_IDS: ReadonlySet<string> = new Set<string>();
 
-// ───────────── Streak ─────────────
+// ───────────── Days worked ─────────────
+/** Days on which a daily was completed. Only goes up. Old consecutive-day streaks carry over as their best. */
+export const daysWorked = (s: StreakState | undefined | null): number => (s ? Math.max(s.n, s.best) : 0);
 /**
- * Fold a completed daily into the streak. Counts only on the first completed (extracted or floor >= 3) daily of a new UTC day;
- * consecutive days extend n, a gap restarts at 1 (best is kept). Pure.
+ * Count a completed daily (extracted or floor >= 3): the first of each new UTC day adds one. A missed day costs nothing.
+ * The state keeps its old `streak` shape on saves and the wire (`n` and `best` are both the count). Pure.
  */
 export function updateStreak(prev: StreakState | undefined, dailyDay: string, completed: boolean): StreakState | undefined {
   if (!completed) return prev;
   if (!prev) return { day: dailyDay, n: 1, best: 1 };
   const d = dayDiff(prev.day, dailyDay);
   if (!Number.isFinite(d) || d <= 0) return prev; // same day (or an old daily): already counted
-  const n = d === 1 ? prev.n + 1 : 1;
-  return { day: dailyDay, n, best: Math.max(prev.best, n) };
-}
-/** Streak days that still count toward the xp bonus on `today`: alive if the last streak day is today or yesterday. */
-export function liveStreak(s: StreakState | undefined, today: string): number {
-  if (!s) return 0;
-  const d = dayDiff(s.day, today);
-  return Number.isFinite(d) && d >= 0 && d <= 1 ? s.n : 0;
+  const n = daysWorked(prev) + 1;
+  return { day: dailyDay, n, best: n };
 }
