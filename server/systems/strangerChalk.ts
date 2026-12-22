@@ -6,6 +6,8 @@ import type { GameRoom } from "../rooms/GameRoom";
 import type { Player } from "../rooms/state";
 
 const KEPT_PER_FLOOR = 12;
+/** guests type any name they like, so only account usernames (the ones the daily board shows) are ever written on a wall */
+const NOBODY = "Someone";
 let entries: StrangerEntry[] | null = null;
 /** beside the account store; memory only until that directory exists (guest-only servers, tests) */
 const file = () => { const dir = process.env.DATA_DIR ?? "./data"; return existsSync(dir) ? join(dir, "strangers.json") : null; };
@@ -24,7 +26,7 @@ function all(): StrangerEntry[] {
 export function forgetStrangers(): void { entries = []; }
 
 export function leaveMark(p: Player, floor: number, kind: StrangerEntry["kind"], killer?: EnemyId): void {
-  const e: StrangerEntry = { floor, name: p.name.slice(0, 24), kind, what: killer ? bestiaryDef(killer)?.name : undefined };
+  const e: StrangerEntry = { floor, name: p.accountId ? p.name.slice(0, 24) : NOBODY, kind, what: killer ? bestiaryDef(killer)?.name : undefined };
   // one mark per miner per floor, newest first
   const rest = all().filter((x) => !(x.floor === floor && x.name === e.name));
   let n = 0;
