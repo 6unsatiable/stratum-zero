@@ -32,6 +32,8 @@ check(p.meta.grudge?.arch === "spiral_hound" && p.meta.grudge.rank === 1 && p.me
 room.enemies.clear(); g.startRun();
 room.floor = 2; g.startFloor(cells);
 check(room.enemies.enemies.length === 0, "it does not appear above its depth");
+room.floor = 5; g.startFloor(cells);
+check(room.enemies.enemies.length === 0, "it does not join a boss fight");
 room.floor = 3; g.startFloor(cells);
 const h = room.enemies.enemies[0];
 const plain = room.enemies.make("spiral_hound", room.tuning.hpMult, 1);

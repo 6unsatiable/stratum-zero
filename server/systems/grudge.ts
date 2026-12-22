@@ -1,5 +1,5 @@
 /** "The one that got you" (shared/grudge.ts): remember who took a miner, bring it back, pay the bounty. */
-import { CELL_SIZE, GRUDGE_DMG_MULT, GRUDGE_SETTLED_KEPT, grudgeBounty, grudgeHpMult, grudgeTitle, nextGrudge } from "@stratum/shared";
+import { CELL_SIZE, GRUDGE_DMG_MULT, GRUDGE_SETTLED_KEPT, grudgeBounty, grudgeHpMult, grudgeTitle, nextGrudge, setPieceForFloor } from "@stratum/shared";
 import { accounts } from "../accounts/service";
 import type { GameRoom } from "../rooms/GameRoom";
 import type { Player } from "../rooms/state";
@@ -50,7 +50,8 @@ export class GrudgeSystem {
   startFloor(cells: ReadonlyArray<readonly [number, number]>): void {
     this.hunter = null; this.downedBy.clear();
     const { room } = this;
-    if (room.mode === "daily" || !cells.length) return;
+    // a boss hall already has its boss: it waits for the next floor instead of piling on
+    if (room.mode === "daily" || !cells.length || setPieceForFloor(room.floor)) return;
     const owner = [...room.players.values()].find((p) => p.connected && p.meta.grudge && !this.met.has(p.id) && room.floor >= p.meta.grudge.floor);
     if (!owner) return;
     const g = owner.meta.grudge!;
