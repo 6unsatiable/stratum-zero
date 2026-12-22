@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { capPropLight } from "../fx/closeLight";
 import { CELL_SIZE, CEILING_HEIGHT } from "@stratum/shared";
 import type { GhostFeature, ScarePref, Vec3 } from "@stratum/shared";
 
@@ -86,7 +87,7 @@ export class TwoRoomsVisual {
     let s = 0x2f1a;
     const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
     for (let i = 0; i < 14; i++) {
-      const m = new THREE.MeshLambertMaterial({ color: 0x4a4038 + ((rnd() * 16) | 0) * 0x010101, transparent: true, opacity: 0 });
+      const m = capPropLight(new THREE.MeshLambertMaterial({ color: 0x4a4038 + ((rnd() * 16) | 0) * 0x010101, transparent: true, opacity: 0 }));
       this.mats.push(m);
       const b = new THREE.Mesh(this.geo, m);
       const w = 0.5 + rnd() * 1.0;
@@ -96,7 +97,7 @@ export class TwoRoomsVisual {
       g.add(b);
     }
     // Snapped mine timber cross-beam across the rubble so it reads unmistakably as a cave-in
-    const beamMat = new THREE.MeshLambertMaterial({ color: 0x5c462e, transparent: true, opacity: 0 });
+    const beamMat = capPropLight(new THREE.MeshLambertMaterial({ color: 0x5c462e, transparent: true, opacity: 0 }));
     this.mats.push(beamMat);
     const beam = new THREE.Mesh(this.geo, beamMat);
     beam.scale.set(CELL_SIZE * 0.86, 0.24, 0.26);

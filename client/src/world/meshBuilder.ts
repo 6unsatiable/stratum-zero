@@ -6,6 +6,8 @@ import {
 } from "@stratum/shared";
 import { applyPS1 } from "../engine/renderer";
 import { TextureSet, type TexKind } from "./textures";
+import { SurfaceSet, type SurfaceKind } from "./surfaces";
+import { flatShade, noise3, wallDistance, wallEnd, wallRelief, wallShade, weldedNormals, type ShellGrid } from "./shellGeometry";
 import { BeamDust, beamState } from "../fx/beamDust";
 import { quality } from "../fx/quality";
 import { dressFloor, type DressKey } from "./horrorDressing";
@@ -64,6 +66,8 @@ const _v = new THREE.Vector3(), _n = new THREE.Vector3(), _nm = new THREE.Matrix
 
 class GeoBuilder {
   p: number[] = []; n: number[] = []; t: number[] = []; i: number[] = [];
+  /** tunnel shell only: baked shade per vertex and the weld key for seam-free normals */
+  c: number[] = []; keys: string[] = [];
   constructor(public smooth = false) {}
   get empty() { return this.i.length === 0; }
 
@@ -81,6 +85,31 @@ class GeoBuilder {
       this.p.push(x, y, z); this.n.push(un.x, un.y, un.z);
       const uu = ((i / su) * ul) / uvScale, vv = ((j / sv) * vl) / uvScale;
       this.t.push((flipU ? ul / uvScale - uu : uu) + uvOff[0], vv + uvOff[1]);
+    }
+    const w = su + 1;
+    for (let j = 0; j < sv; j++) for (let i = 0; i < su; i++) {
+      const a = base + j * w + i, b = a + 1, c = a + w + 1, d = a + w;
+      this.i.push(a, b, c, a, c, d);
+    }
+  }
+
+  /**
+   * A shell quad: like grid(), but each vertex can be pushed back into the rock (`sink`, metres against the normal), takes its
+   * UV from its world position (no seams between cells) and carries a baked shade.
+   */
+  shell(o: Vec3, u: Vec3, v: Vec3, su: number, sv: number, side: string,
+    uv: (x: number, y: number, z: number) => [number, number], shade: (x: number, y: number, z: number, t: number) => number,
+    offset?: (x: number, y: number, z: number, t: number) => Vec3) {
+    const un = _n.set(...u).cross(_v.set(...v)).normalize().clone();
+    const base = this.p.length / 3;
+    for (let j = 0; j <= sv; j++) for (let i = 0; i <= su; i++) {
+      const x = o[0] + (u[0] * i) / su + (v[0] * j) / sv, y = o[1] + (u[1] * i) / su + (v[1] * j) / sv, z = o[2] + (u[2] * i) / su + (v[2] * j) / sv;
+      const d = offset?.(x, y, z, i / su) ?? [0, 0, 0];
+      this.p.push(x + d[0], y + d[1], z + d[2]); this.n.push(un.x, un.y, un.z);
+      this.t.push(...uv(x, y, z));
+      const s = shade(x, y, z, i / su);
+      this.c.push(s, s, s);
+      this.keys.push(`${side}:${Math.round(x * 50)},${Math.round(y * 50)},${Math.round(z * 50)}`);
     }
     const w = su + 1;
     for (let j = 0; j < sv; j++) for (let i = 0; i < su; i++) {
@@ -118,6 +147,7 @@ class GeoBuilder {
     g.setAttribute("position", new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute("normal", new THREE.Float32BufferAttribute(this.n, 3));
     g.setAttribute("uv", new THREE.Float32BufferAttribute(this.t, 2));
+    if (this.c.length) g.setAttribute("color", new THREE.Float32BufferAttribute(this.c, 3));
     g.setIndex(this.i);
     if (this.smooth) g.computeVertexNormals();
     g.computeBoundingSphere();
@@ -140,17 +170,23 @@ type MatKey =
 class MatLib {
   private m = new Map<string, THREE.Material>();
   readonly tex: TextureSet;
+  readonly surf: SurfaceSet;
   tubes: THREE.MeshBasicMaterial[] = [];
   hatch: THREE.MeshBasicMaterial[] = [];
   water?: THREE.MeshPhongMaterial;
   mirror?: THREE.MeshPhongMaterial;
   screen?: THREE.MeshBasicMaterial;
-  constructor(seed: number, private biome: Biome) { this.tex = new TextureSet(seed); }
+  constructor(seed: number, private biome: Biome) { this.tex = new TextureSet(seed); this.surf = new SurfaceSet(); }
   all() { return [...this.m.values()]; }
 
   private lam(tex: TexKind, color = 0xffffff, opts: Partial<THREE.MeshLambertMaterialParameters> = {}, breathe = true) {
     const mat = new THREE.MeshLambertMaterial({ map: this.tex.get(tex), color, ...opts });
     return applyPS1(mat, { breathe });
+  }
+  /** tunnel shell material: 256px relief surface, baked shade in the vertex colours */
+  private shell(kind: SurfaceKind, color = 0xffffff) {
+    const { map, normalMap } = this.surf.get(kind);
+    return applyPS1(new THREE.MeshLambertMaterial({ map, color, vertexColors: true, ...(normalMap ? { normalMap } : {}) }), { breathe: true });
   }
   private solid(color: number, breathe = false) { return applyPS1(new THREE.MeshLambertMaterial({ color, emissive: new THREE.Color(color).multiplyScalar(0.05) }), { breathe }); }
 
@@ -164,11 +200,11 @@ class MatLib {
       case "cloth": mat = this.solid(0x5c5142); break;
       case "sac": mat = applyPS1(new THREE.MeshLambertMaterial({ color: 0x8a7a66, emissive: new THREE.Color(b === "seepage" ? 0x0e241c : 0x160a06) }), { breathe: true }); break;
       case "gore": mat = applyPS1(new THREE.MeshLambertMaterial({ map: this.tex.get("gore"), transparent: true, depthWrite: false, alphaTest: 0.12, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), { breathe: false }); break;
-      case "wallA": mat = b === "sub_basalt" ? this.lam("concrete", 0xc4c9d0) : this.lam("coal", 0xdedede); break;
-      case "wallB": mat = b === "timber_shafts" ? this.lam("timber", 0xb8b8b8) : b === "seepage" ? this.lam("copper") : b === "sub_basalt" ? this.lam("rust", 0xa4a4a4) : this.lam("concrete", 0x8a8a8a); break;
-      case "floor": mat = this.lam(b === "timber_shafts" ? "floor_dirt" : b === "seepage" ? "floor_mud" : b === "sub_basalt" ? "floor_concrete" : "floor_graphite"); break;
+      case "wallA": mat = this.shell(b === "sub_basalt" ? "concrete" : b === "timber_shafts" ? "rock" : b === "seepage" ? "rock_wet" : "rock_graphite"); break;
+      case "wallB": mat = this.shell(b === "timber_shafts" ? "planks" : b === "seepage" ? "slate" : b === "sub_basalt" ? "rust" : "block"); break;
+      case "floor": mat = this.shell(b === "timber_shafts" ? "dirt" : b === "seepage" ? "mud" : b === "sub_basalt" ? "slab" : "flags"); break;
       case "plate": mat = this.lam("floor_plate", 0xd0d6dc, {}, false); break;
-      case "ceil": mat = this.lam(b === "timber_shafts" ? "ceil_planks" : b === "sub_basalt" ? "ceil_concrete" : "ceil_rock"); break;
+      case "ceil": mat = this.shell(b === "timber_shafts" ? "roof_planks" : b === "sub_basalt" ? "roof_concrete" : "roof_rock"); break;
       case "timber": mat = this.lam("timber", 0xd8c8b8, {}, false); break;
       case "rust": mat = this.lam("rust", 0xd0c0b8, {}, false); break;
       case "concrete": mat = this.lam("concrete", 0xcfd4da, {}, false); break;
@@ -204,7 +240,7 @@ class MatLib {
       tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.generateMipmaps = true;
       this.extraTex.push(tx);
       t = applyPS1(new THREE.MeshLambertMaterial({
-        map: tx, transparent: true, depthWrite: false, color: i ? 0xa0a0a8 : 0xe0e0e8, alphaTest: 0.2, emissive: 0x151518,
+        map: tx, transparent: true, depthWrite: false, color: i ? 0x4c4c54 : 0x6c6c76, alphaTest: 0.2, emissive: 0x08080a,
         polygonOffset: true, polygonOffsetFactor: -2 - i, polygonOffsetUnits: -2 - i,
       }), { breathe: true }) as unknown as THREE.MeshBasicMaterial;
       this.hatch[i] = t; this.m.set(`hatch${i}`, t);
@@ -290,6 +326,12 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
   const wallDecals: { cx: number; cy: number; side: number; r: Rng }[] = [];
   const wallFaces: { cx: number; cy: number; side: number }[] = [];
 
+  const shellGrid: ShellGrid = {
+    cellSize: C, height: H,
+    walkable: walk,
+  };
+  const planUv = (scale: number) => (x: number, _y: number, z: number): [number, number] => [x / scale, z / scale];
+
   for (let cy = 0; cy < level.h; cy++) for (let cx = 0; cx < level.w; cx++) {
     if (!walk(cx, cy)) continue;
     const t = cellAt(cx, cy);
@@ -298,15 +340,22 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
     // floor
     if (!wet) {
       const special = t === Cell.Spawn || t === Cell.Exit;
-      const g = B(special ? "plate" : "floor", xm, zm, { smooth: false, reflect: false, shadow: false });
-      g.grid([x0, 0, z0], [0, 0, C], [C, 0, 0], 2, 2, 2.0, special ? 0 : biome === "timber_shafts" ? 0.025 : 0.012, [cx * 2, cy * 2]);
+      if (special) B("plate", xm, zm, { reflect: false }).grid([x0, 0, z0], [0, 0, C], [C, 0, 0], 2, 2, 2.0, 0, [cx * 2, cy * 2]);
+      else {
+        const bump = biome === "timber_shafts" ? 0.03 : biome === "sub_basalt" ? 0.004 : 0.02;
+        B("floor", xm, zm, { reflect: false }).shell([x0, 0, z0], [0, 0, C], [C, 0, 0], 5, 5, "floor", planUv(3.1),
+          (x, y, z) => flatShade(shellGrid, x, y, z),
+          (x, _y, z) => [0, (hash3(x, 3, z) - 0.5) * 2 * bump * Math.min(1, wallDistance(shellGrid, x, z) / 0.8), 0]);
+      }
     } else {
       const g = B("floor", xm, zm, { name: "water", mat: mats.getWater(), reflect: false, order: 3 });
       g.grid([x0, 0.01, z0], [0, 0, C], [C, 0, 0], 2, 2, 3.0, 0, [cx, cy]);
     }
     // ceiling
-    const cg = B("ceil", xm, zm, { smooth: true });
-    cg.grid([x0, H, z0], [C, 0, 0], [0, 0, C], 2, 2, 2.0, biome === "sub_basalt" ? 0.02 : 0.2, [cx * 2, cy * 2]);
+    const rough = biome === "sub_basalt" ? 0.02 : biome === "timber_shafts" ? 0.14 : 0.34;
+    B("ceil", xm, zm, {}).shell([x0, H, z0], [C, 0, 0], [0, 0, C], 5, 5, "ceil", planUv(H),
+      (x, y, z) => flatShade(shellGrid, x, y, z),
+      (x, _y, z) => [0, noise3(x * 0.9, 0, z * 0.9) * rough * Math.min(1, wallDistance(shellGrid, x, z) / 0.9), 0]);
     // walls
     for (let s = 0; s < 4; s++) {
       const nx = cx + wallSides[s]!.dx, ny = cy + wallSides[s]!.dy;
@@ -316,19 +365,30 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
       const accentThreshold = biome === "seepage" ? 0.24 : biome === "sub_basalt" ? 0.14 : biome === "timber_shafts" ? 0.22 : 0.18;
       const useB = r() < accentThreshold && cellAt(cx, cy) !== Cell.Spawn && cellAt(cx, cy) !== Cell.Exit;
       const key: MatKey = useB ? "wallB" : "wallA";
-      const rock = biome !== "sub_basalt" || key === "wallB" && false;
-      const g = B(key, xm, zm, { smooth: rock && key === "wallA", shadow: false });
-      const amp = biome === "sub_basalt" ? 0.012 : key === "wallB" && biome !== "seepage" ? 0.02 : 0.1;
+      // natural rock is broken and deep; built surfaces (planks, concrete, steel, blockwork) stay flat
+      const amp = key === "wallA" ? (biome === "sub_basalt" ? 0 : 0.34) : biome === "seepage" ? 0.24 : 0;
       let o: Vec3, u: Vec3;
       const v: Vec3 = [0, H, 0];
       if (s === 0) { o = [x0, 0, z0]; u = [C, 0, 0]; }
       else if (s === 1) { o = [x0 + C, 0, z0 + C]; u = [-C, 0, 0]; }
       else if (s === 2) { o = [x0, 0, z0 + C]; u = [0, 0, -C]; }
       else { o = [x0 + C, 0, z0]; u = [0, 0, C]; }
-      g.grid(o, u, v, 4, 4, 2.0, amp, [cx * 0.37 + s * 0.3, cy * 0.21]);
-      wallFaces.push({ cx, cy, side: s });
+      const face = { cx, cy, side: s };
+      const start = wallEnd(shellGrid, face, -1), end = wallEnd(shellGrid, face, 1);
+      const out = wallSides[s]!;
+      const along = Math.sign(u[0] + u[2]);
+      B(key, xm, zm, {}).shell(o, u, v, amp ? 8 : 6, amp ? 8 : 6, `w${s}`,
+        (x, y, z) => [((s < 2 ? x : z) * along) / H, y / H],
+        (x, y, z, tt) => wallShade(shellGrid, x, y, z, tt, start, end),
+        (x, y, z, tt) => {
+          const d = wallRelief(shellGrid, x, y, z, tt, start, end, amp);
+          return [out.dx * d, 0, out.dy * d];
+        });
+      wallFaces.push(face);
     }
   }
+  // one set of normals across every shell mesh: no creases at cell or chunk borders
+  weldedNormals([...builders.values()].filter((e) => e.b.keys.length).map((e) => ({ positions: e.b.p, index: e.b.i, keys: e.b.keys, normals: e.b.n })));
   const faceCenter = (f: { cx: number; cy: number; side: number }, inset = 0.03): { p: Vec3; n: Vec3; u: Vec3 } => {
     const x0 = f.cx * C, z0 = f.cy * C;
     switch (f.side) {
@@ -507,6 +567,27 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
     }
   }
 
+  // ── edges: trim and rubble hide where wall meets floor and roof (visual only, hugging the wall) ──
+  for (const f of wallFaces) {
+    const r = cellRng(f.cx, f.cy, 90 + f.side);
+    const fc = faceCenter(f, 0);
+    const yaw = faceYaw(fc.n);
+    const at = (s: number, y: number, out: number): Vec3 => [fc.p[0] + fc.u[0] * s + fc.n[0] * out, y, fc.p[2] + fc.u[2] * s + fc.n[2] * out];
+    const bar = (key: MatKey, y: number, h: number, d: number) => addBoxAt(key, at(0, y, d / 2 - 0.04), [C - 0.02, h, d], [0, yaw, 0], { shadow: false });
+    if (biome === "timber_shafts") {
+      bar("timber", H - 0.1, 0.2, 0.2); // head board under the roof
+      if (r() < 0.5) bar("timber", 0.07, 0.14, 0.14);
+    } else if (biome === "sub_basalt") {
+      bar("concrete", 0.09, 0.18, 0.14); bar("dark", H - 0.07, 0.14, 0.12); // kerb and cornice
+    }
+    if (biome === "sub_basalt") continue;
+    const n = 3 + Math.floor(r() * 4);
+    for (let k = 0; k < n; k++) {
+      const s = (r() - 0.5) * (C - 0.6), size = 0.07 + r() * r() * 0.2;
+      B("coal", fc.p[0], fc.p[2], { shadow: false }).add(ROCK, at(s, size * 0.18, 0.04 + r() * 0.16), [size * 1.3, size * 0.65, size], [r() * 0.6, r() * 6, r() * 0.6], 1.2);
+    }
+  }
+
   // ── chalk graffiti + graphite hatch decals on wall faces ──
   const chalkB = new GeoBuilder();
   const chalkChunks = new Map<string, GeoBuilder>();
@@ -530,7 +611,7 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
       pts.forEach((p, k) => { g.p.push(...p); g.n.push(...fc.n); g.t.push(uvs[k]![0]!, uvs[k]![1]!); });
       g.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
-    if (biome === "scribble_core" && r() < 0.7) {
+    if (biome === "scribble_core" && r() < 0.45) {
       for (let layer = 0; layer < 2; layer++) {
         if (layer === 1 && r() < 0.4) continue;
         const o = faceCenter(f, 0.03 + layer * 0.012);
@@ -785,6 +866,7 @@ export function buildFloorMesh(level: Level, biome: Biome): FloorMesh {
       mats.all().forEach((m) => m.dispose());
       mats.extraTex.forEach((t) => t.dispose());
       mats.tex.dispose();
+      mats.surf.dispose();
       dust.dispose();
       slots.forEach((s) => s.light.dispose());
       group.removeFromParent();
