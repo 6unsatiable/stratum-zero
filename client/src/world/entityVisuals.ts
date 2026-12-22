@@ -11,11 +11,11 @@ import { inkState } from "../engine/renderer";
 import { quality } from "../fx/quality";
 import { prefs } from "../game/prefs";
 import { MonsterModels, type MonsterRig } from "./monsterModels";
-import { modelAllowed, modelIdFor, isApexModel, pickModelEntities, whisperMarkAt, type ModelId } from "./monsterModelPlan";
+import { modelAllowed, modelIdFor, bodyLight, isApexModel, pickModelEntities, whisperMarkAt, type ModelId } from "./monsterModelPlan";
 import { drawOccupant } from "./occupantVisual";
 import { visibility, rimVisibility } from "../fx/enemyVisibility";
 import { DenLayer, type DenLike } from "./denVisuals";
-import { newMotion, stepMotion, type Motion } from "./monsterMotion";
+import { newMotion, stepMotion, postureFor, type Motion } from "./monsterMotion";
 import { poseFor, deathPose, canonAnim, defaultDurMs, isThreatAnim, mutationLook, mutHas, MUT, poseCanvasPlan, buildPoseCanvas, type AnimKind, type MutationLook, type Pose, type PoseCanvasKind, hitFlash, hitLean } from "./monsterAnim";
 
 /**
@@ -808,7 +808,10 @@ export class EntityRenderer {
     const mo = (v.motion ??= newMotion(e.pos[0], e.pos[2], e.yaw));
     stepMotion(mo, e.pos[0], e.pos[2], e.yaw, dt, kind);
     const lean = v.hitAt >= 0 ? hitLean((this.t - v.hitAt) * 1000).rz * (v.hitK ?? 1) : 0; // a hit rocks the body back on its heels, flinch or not
-    rig.root.rotation.set((kind === "knocked" ? -0.35 : 0) + lean * 1.5, mo.yaw, lean * 0.5 * (Math.sin(yawToCam - mo.yaw) >= 0 ? 1 : -1), "YXZ");
+    // front is -Z, so leaning toward its front is a negative turn about X; up close it eases off so a head never goes through the lens
+    const post = postureFor(id, kind, tMs, v.animDur, mo.speed, this.t + v.seed), room = Math.max(0, Math.min(1, (camD - 1.2) / 1.5));
+    rig.root.position.y += post.hop;
+    rig.root.rotation.set((kind === "knocked" ? -0.35 : 0) + lean * 1.5 - post.pitch * (post.pitch > 0 ? room : 1), mo.yaw, lean * 0.5 * (Math.sin(yawToCam - mo.yaw) >= 0 ? 1 : -1) + post.roll, "YXZ");
     const far = v.arch === "surveyor" && camD > SURVEYOR.farNearM // it keeps the same size on screen as it recedes: you cannot judge how far it is
       ? 1 + (Math.min(SURVEYOR.maxScale, camD / SURVEYOR.farNearM) - 1) * Math.max(0, Math.min(1, (SURVEYOR.farM + 3 - camD) / 3)) : 1;
     let slim = 1, short = 1;
@@ -834,7 +837,7 @@ export class EntityRenderer {
         }
       }
     }
-    rig.root.scale.set(slim * k * look.sx * (floored ? pose.sx : 1), narrowedY(slim, SPECS[v.arch].h * bossK) * k * look.sy * (floored ? pose.sy : 1), slim * short * k * look.sx * (floored ? pose.sx : 1));
+    rig.root.scale.set(slim * k * look.sx * (floored ? pose.sx : 1), narrowedY(slim, SPECS[v.arch].h * bossK) * k * look.sy * (floored ? pose.sy : 1) * post.squash, slim * short * k * look.sx * (floored ? pose.sx : 1));
     const fade = Math.min(pose.alpha, Math.min(1, age * 4));
     if (v.arch === "mimic" && age < 0.3 && rig.hasClip("break")) rig.poseClip(dt, "break", age * 1000, 300); // the disguise bursts open
     else rig.pose(dt, kind, tMs, v.animDur, e.anim, mo.speed);
@@ -844,6 +847,7 @@ export class EntityRenderer {
     rig.mat.emissive.setScalar(v.arch === "occupant" ? 0.04 + pose.flash * 0.5 : 0.018 + Math.min(1, Math.max(0, (camD - 6) / 12)) * 0.04 + reveal * 0.012 + pose.flash * 0.75);
     const u = rig.u;
     u.uFade.value = fade; u.uTime.value = this.t; u.uJit.value = halluc ? 1 : 0; u.uGlowK.value = 1;
+    u.uBody.value = bodyLight(id) + (1 - bodyLight(id)) * Math.min(1, pose.flash * 2); // a hit still flashes the whole body
     u.uEmberK.value = look.ember || id === "matron_static" ? 1 : 0;
     if (look.eyeColor !== null) { u.uEyeCol.value.setHex(look.eyeColor); u.uEyeMix.value = 1; } else u.uEyeMix.value = 0;
     rig.root.visible = v.mesh.visible; // the sprite already decided (alpha, hallucination flicker)
@@ -1121,7 +1125,7 @@ export class EntityRenderer {
         r.root.scale.setScalar(k * (f ? this.place(r.root.position, g.pos, 0, g.yaw, f.map((n) => n * k) as Foot) : 1));
         r.poseClip(dt, "death", g.t, g.dur);
         r.mat.color.setScalar(0.85); r.mat.emissive.setScalar(0.05 + pose.flash * 0.75);
-        r.u.uFade.value = pose.alpha; r.u.uTime.value = this.t;
+        r.u.uFade.value = pose.alpha; r.u.uTime.value = this.t; r.u.uBody.value = bodyLight(r.id);
         g.dust -= dt;
         if (g.dust <= 0) { g.dust = 0.09; this.dissolve([g.pos[0], g.pos[1] + 1, g.pos[2]], "graphite", g.apex ? 3 : this.lowTier ? 1 : 2); }
         continue;

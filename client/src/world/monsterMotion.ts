@@ -29,6 +29,39 @@ export function stepMotion(m: Motion, x: number, z: number, yaw: number, dt: num
 }
 
 /**
+ * Body posture laid over the model's own clip, so a chase, a wind-up and a blow read from the silhouette alone.
+ * pitch is radians about the feet, + = toward its front; roll is sideways; hop is metres; squash multiplies height.
+ */
+export interface Posture { pitch: number; roll: number; hop: number; squash: number }
+/** How far each upright body folds (1 = full). Anything not listed (spiders, hounds, the flat and ceiling things) keeps its own shape. */
+const LEAN: Partial<Record<ModelId, number>> = {
+  static_husk: 1, matron_static: 0.8, grinning_man: 0.8, shadow_tall: 1, foreman: 0.6, hollow_miner: 1.2, scrivener: 1, shadowcaster: 1, surveyor: 0.6, lamp_eater: 0.6,
+};
+const HUNT_KINDS: ReadonlySet<AnimKind> = new Set<AnimKind>(["walk", "stalk", "rush", "walk_with"]);
+export function postureFor(id: ModelId, kind: AnimKind, tMs: number, durMs: number, speed: number, time: number): Posture {
+  const p: Posture = { pitch: 0, roll: 0, hop: 0, squash: 1 };
+  if (id === "tick_heap" && speed >= STILL_MPS && (kind === "walk" || kind === "idle")) { // a heap with no feet to watch: it lurches
+    const s = Math.abs(Math.sin(time * 9));
+    p.hop = s * 0.09; p.squash = 0.86 + s * 0.24; p.roll = Math.sin(time * 4.5) * 0.14;
+    return p;
+  }
+  const k = LEAN[id];
+  if (!k) return p;
+  if (HUNT_KINDS.has(kind) && speed > 2) { // hunting: head first, with a hitch in it
+    const run = Math.min(1, (speed - 2) / 2.5);
+    p.pitch = (0.34 * run + (Math.sin(time * 11) > 0.6 ? 0.07 : 0)) * k;
+    p.roll = (Math.sin(time * 6.3) > 0 ? 0.05 : -0.05) * run * k;
+  } else if (kind === "tell") { // draws back, further the closer the blow is
+    const e = Math.max(0, Math.min(1, tMs / Math.max(1, durMs)));
+    p.pitch = -0.28 * e * k; p.squash = 1 + 0.08 * e; p.roll = Math.sin(time * 43) * 0.035 * e * e * k;
+  } else if (kind === "strike") { // and throws itself at you
+    const e = Math.max(0, Math.min(1, tMs / 90));
+    p.pitch = (-0.28 + 0.8 * e) * k; p.squash = 1.08 - 0.12 * e;
+  }
+  return p;
+}
+
+/**
  * Ground speed (m/s) each model's [walk, run] cycle covers at rate 1: how fast its low (planted) feet travel backwards in the glb. Re-measure
  * if a clip changes. Boosted models (below) are measured after the boost. The Grinner and Tick Heap show no feet (coat, shells), so theirs are set by eye.
  */
