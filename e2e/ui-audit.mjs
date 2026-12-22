@@ -45,6 +45,7 @@ async function tapEl(page, loc) { const b = await loc.boundingBox(); if (!b) thr
 try {
   for (const [vp, w, h, touch] of VPS) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: touch ? 2 : 1, hasTouch: touch, isMobile: touch, ...(touch ? { userAgent: UA } : {}) });
+    await ctx.addInitScript(() => { if (!localStorage.getItem("stratum-zero/prefs/v1")) localStorage.setItem("stratum-zero/prefs/v1", JSON.stringify({ tutorialDone: true })); });
     const page = await ctx.newPage(); page.errs = [];
     page.on("pageerror", (e) => page.errs.push(e.message));
     const act = async (loc) => touch ? tapEl(page, loc) : loc.click();
