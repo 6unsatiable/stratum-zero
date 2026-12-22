@@ -3,6 +3,9 @@ import { MusicEngine, type MusicState } from "../audio/music";
 import { softClipCurve } from "../audio/dsp";
 import * as sfx from "../audio/sfx";
 import * as joltFx from "../audio/jolt";
+import { worldSound, LoopBank, nearestEmitters, type Emitter, type WorldSoundId } from "../audio/worldSfx";
+import { surfaceAt, roomReverbMix, distantMineSchedule, type DistantMineKind } from "../audio/sfxCoverage";
+import { makeImpulse } from "../audio/dsp";
 
 /**
  * Fully procedural Web Audio engine (no files). HRTF positional sound, biome drones, footsteps, drips,
@@ -34,7 +37,10 @@ export type WeaponSound = "swing" | "charge" | "fire" | "hit" | "use" | "equip" 
 export class AudioEngine {
   ctx: AudioContext | null = null;
   bus!: GainNode; /** sfx bus */ private ambBus!: GainNode; private sfxG!: GainNode; private ambG!: GainNode; private musicG!: GainNode; private duckG!: GainNode; private mixIn!: GainNode; private master!: GainNode; private muffle!: BiquadFilterNode; private comp!: DynamicsCompressorNode;
-  private reverbIn!: GainNode; private reverbGain!: GainNode;
+  private reverbIn!: GainNode; private reverbGain!: GainNode; private revShort!: GainNode; private revLong!: GainNode;
+  private loops = new LoopBank(this);
+  private flooded = false; private mine: Array<{ tSec: number; kind: DistantMineKind; distM: number }> = []; private mineT = 0; private mineI = 0;
+  get whiteNoise(): AudioBuffer { return this.white; }
   private white!: AudioBuffer; private brown!: AudioBuffer;
   private drone: { nodes: AudioNode[]; oscs: OscillatorNode[]; gains: Record<string, GainNode>; lfo?: OscillatorNode; filters: Record<string, BiquadFilterNode> } | null = null;
   private biome: Biome = "timber_shafts";
@@ -44,7 +50,7 @@ export class AudioEngine {
   private stepAcc = 0;
   private hbT = 0;
   private ringGain?: GainNode;
-  private timers = { creak: 5, drip: 2, thud: 18, zap: 9, whisper: 14 };
+  private timers = { creak: 5, drip: 2, thud: 18, zap: 9, whisper: 14, voice: 7 };
   private voices = 0;
   private tremor = 0;
   private carry = false; private calmS = 0; private breathT = 6; private musicBed!: GainNode;
@@ -61,7 +67,6 @@ export class AudioEngine {
   private musicState: Partial<MusicState> = { biome: "menu", theme: "", floor: 1, boss: false, boss2: false, foreman: false, safe: false, flooded: false, powerless: false, nextBiome: "menu", nextTheme: "" };
   /** accessibility prefs that shape the jolt sting (set from settings; scare 2 = never play). */
   private joltPrefs: { reducedFlicker: boolean; reducedShake: boolean; scare: 0 | 1 | 2 } = { reducedFlicker: false, reducedShake: false, scare: 0 };
-  private surface: sfx.Surface | null = null;
   private pendingBiome: Biome | null = null;
   private unlocked = false;
   private cleanup: Array<() => void> = [];
@@ -114,15 +119,16 @@ export class AudioEngine {
     const lim = c.createDynamicsCompressor(); lim.threshold.value = -4; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.09;
     const clip = c.createWaveShaper(); clip.curve = softClipCurve(0.85);
     this.mixIn.connect(this.muffle); this.muffle.connect(this.comp); this.comp.connect(lim); lim.connect(clip); clip.connect(this.master); this.master.connect(c.destination); this.applyMaster();
-    // reverb send
-    const conv = c.createConvolver();
-    const len = Math.floor(c.sampleRate * 1.9);
-    const ir = c.createBuffer(2, len, c.sampleRate);
-    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
-    conv.buffer = ir;
+    // reverb send: a tight drift and a long hall, crossfaded by the space the listener stands in
     this.reverbIn = c.createGain(); this.reverbGain = c.createGain(); this.reverbGain.gain.value = 0.5;
-    const rl = c.createBiquadFilter(); rl.type = "lowpass"; rl.frequency.value = 2600;
-    this.reverbIn.connect(rl); rl.connect(conv); conv.connect(this.reverbGain); this.reverbGain.connect(this.bus);
+    const rl = c.createBiquadFilter(); rl.type = "lowpass"; rl.frequency.value = 3200; this.reverbIn.connect(rl);
+    const room = (sec: number, decay: number, seed: number, mix: number) => {
+      const conv = c.createConvolver(); conv.buffer = makeImpulse(c, sec, decay, seed, 0.65);
+      const g = c.createGain(); g.gain.value = mix; rl.connect(conv); conv.connect(g); g.connect(this.reverbGain); return g;
+    };
+    const mix = roomReverbMix("room");
+    this.revShort = room(0.7, 3.2, 11, mix.short); this.revLong = room(2.6, 2.6, 23, mix.long);
+    this.reverbGain.connect(this.bus);
     // high ringing tone (very low lucidity)
     const ring = c.createOscillator(); ring.type = "sine"; ring.frequency.value = 6100;
     this.ringGain = c.createGain(); this.ringGain.gain.value = 0; ring.connect(this.ringGain); this.ringGain.connect(this.ambBus); ring.start();
@@ -277,8 +283,8 @@ export class AudioEngine {
   /** Sound+Depth: scale reverb send by room size (tunnel tight, room medium, cavern long). */
   setRoomSpace(kind: sfx.RoomSpaceKind) {
     if (!this.ready()) return;
-    const p = sfx.roomReverbProfile(kind);
-    this.reverbGain.gain.setTargetAtTime(p.send, this.ctx!.currentTime, 0.35);
+    const m = roomReverbMix(kind), t = this.ctx!.currentTime;
+    this.revShort.gain.setTargetAtTime(m.short, t, 0.35); this.revLong.gain.setTargetAtTime(m.long, t, 0.35);
   }
   /** Sound+Depth: low-pass muffle when sounds pass through walls of rock. */
   setWallOcclusion(walls: number) {
@@ -430,6 +436,10 @@ export class AudioEngine {
     ev("drip", b === "seepage" ? 0.9 : 6, b === "seepage" ? 3 : 18, () => this.drip(around(2, 14)));
     if (b === "timber_shafts") ev("creak", 5, 14, () => this.creak(around(3, 12)));
     ev("thud", 16, 40, () => this.distantThud(around(15, 30)));
+    ev("voice", 9, 24, () => this.biomeDetail(around(3, 11))); // each biome's own small noises
+    this.mineT += dt;
+    const next = this.mine[this.mineI];
+    if (next && this.mineT >= next.tSec) { this.mineI++; const a = rr(0, 6.28); this.playDistantMine(next.kind, [this.lpos[0] + Math.cos(a) * next.distM, this.lpos[1], this.lpos[2] + Math.sin(a) * next.distM]); }
     if (b === "sub_basalt") ev("zap", 7, 22, () => this.zap(around(4, 12)));
     if (b === "scribble_core" || this.lucidity < 45) ev("whisper", 12, 30, () => { if (this.lucidity < 60) this.playHallucination("whisper", [rr(-6, 6), 0.5, rr(-6, 6)], rr(0.8, 1.2), 1600); });
     // heartbeat
@@ -455,11 +465,11 @@ export class AudioEngine {
   // ───────── sfx ─────────
   footstep(crouch = false, sprint = false, quiet = 1, surface?: sfx.Surface) {
     if (!this.ready()) return;
-    sfx.footstep(this, surface ?? sfx.surfaceFor(this.biome), crouch, sprint, quiet * (1 + 1.5 * this.quietness));
+    sfx.footstep(this, surface ?? this.surfaceUnder(this.lpos[0], this.lpos[2]), crouch, sprint, quiet * (1 + 1.5 * this.quietness));
   }
   headlampClick(on: boolean) {
     if (!this.ready()) return;
-    const t = this.ctx!.currentTime; const o = this.out({ gain: 0.55 });
+    const t = this.ctx!.currentTime; const o = this.out({ gain: 1.3 });
     this.burst(t, 0.012, o, { type: "highpass", f0: 2500, gain: 0.7, attack: 0.001 });
     this.tone(on ? 1800 : 1300, "square", t, 0.03, 0.1, o, on ? 1000 : 700);
     this.tone(on ? 220 : 160, "sine", t + 0.004, 0.05, 0.25, o, 100);
@@ -470,8 +480,8 @@ export class AudioEngine {
     const c = this.ctx!, t = c.currentTime;
     const o = this.out({ pos, rev: 0.35 });
     const loud = itemId === "rusty_revolver";
-    if (kind === "equip") { this.burst(t, 0.05, o, { f0: 1400, q: 3, gain: 0.15 }); this.tone(900, "sine", t + 0.02, 0.04, 0.05, o); return; }
-    if (kind === "empty") { this.tone(1500, "square", t, 0.02, 0.1, o, 900); this.burst(t, 0.01, o, { type: "highpass", f0: 3000, gain: 0.3 }); return; }
+    if (kind === "equip") { sfx.equip(this, itemId); return; } // metal, cloth and weight, per item
+    if (kind === "empty") { this.tone(1500, "square", t, 0.03, 0.25, o, 900); this.burst(t, 0.02, o, { type: "highpass", f0: 2400, gain: 0.8 }); this.tone(190, "sine", t, 0.07, 0.35, o, 90); return; }
     if (sfx.weapon(this, itemId, kind, pos)) return;
     switch (itemId) {
       case "pickaxe": case "shovel":
@@ -545,6 +555,32 @@ export class AudioEngine {
     this.tone(60, "sine", t, 0.6, 0.9, o, 28); this.burst(t, 0.5, o, { type: "lowpass", f0: 600, f1: 90, gain: 0.7, brown: true });
     if (Math.random() < 0.6) for (let i = 0; i < 6; i++) this.burst(t + 0.2 + i * rr(0.05, 0.14), 0.05, o, { f0: rr(400, 1500), q: 2, gain: 0.12 }); // gravel trickle
   }
+  /** One small, irregular noise that belongs to this biome only. */
+  private biomeDetail(pos: XYZ) {
+    const t = this.ctx!.currentTime, o = this.out({ pos, rev: 0.8, gain: 0.45 }), pick = Math.random();
+    if (this.biome === "timber_shafts") {
+      if (pick < 0.5) for (let i = 0; i < 14; i++) this.burst(t + rr(0, 0.9), 0.03, o, { type: "highpass", f0: rr(2500, 5500), gain: rr(0.05, 0.16) }); // dust sifting off a beam
+      else for (let i = 0; i < 2; i++) { const at = t + i * rr(0.18, 0.35); this.tone(rr(190, 260), "square", at, 0.05, 0.12, o, 110); this.burst(at, 0.05, o, { f0: 900, q: 6, gain: 0.35 }); } // timber knocks
+    } else if (this.biome === "seepage") {
+      if (pick < 0.55) for (let i = 0; i < 18; i++) { const f = rr(380, 1100); this.tone(f, "sine", t + i * rr(0.05, 0.09), 0.05, 0.06, o, f * 1.7); } // a trickle finds a way
+      else { this.tone(rr(120, 160), "sine", t, 1.6, 0.35, o, rr(60, 80), 0.3); this.burst(t, 1.2, o, { f0: 420, f1: 180, q: 7, gain: 0.3, attack: 0.3 }); } // water knocking in a pipe
+    } else if (this.biome === "sub_basalt") {
+      if (pick < 0.5) this.burst(t, rr(0.9, 1.6), o, { type: "highpass", f0: 2800, f1: 1400, gain: 0.22, attack: 0.08 }); // steam vent
+      else for (let i = 0; i < 4; i++) { const at = t + i * rr(0.09, 0.4); this.tone(rr(2200, 3400), "sine", at, 0.06, 0.1, o); this.burst(at, 0.012, o, { type: "highpass", f0: 3500, gain: 0.3 }); } // cooling rock ticks
+    } else {
+      if (pick < 0.6) for (let i = 0; i < 9; i++) this.burst(t + i * rr(0.07, 0.12), rr(0.04, 0.1), o, { f0: rr(2600, 5200), f1: rr(1500, 3000), q: 5, gain: rr(0.1, 0.28), attack: 0.012 }); // pencil on paper
+      else this.burst(t, 0.6, o, { f0: 1800, f1: 4200, q: 1.2, gain: 0.24, attack: 0.3 }); // a page turning
+    }
+  }
+  /** Seed this floor's far-off sounds (creaks, rockfalls, machinery); the same for the whole party. */
+  startFloorAmbience(seed: number, floor: number) { this.mine = distantMineSchedule(seed, floor, 9, 420); this.mineT = 0; this.mineI = 0; this.flooded = false; this.loops.clear(); }
+  stopFloorAmbience() { this.mine = []; this.mineI = 0; this.flooded = false; this.loops.clear(); }
+  setFlooded(v: boolean) { this.flooded = v; }
+  /** Machines and leaks around the listener; call every frame or snapshot. */
+  setEmitters(list: readonly Emitter[]) { this.loops.set(nearestEmitters(list, this.lpos[0], this.lpos[2])); }
+  get activeLoops() { return this.loops.kinds; }
+  world(id: WorldSoundId, pos?: XYZ) { worldSound(this, id, pos); }
+  surfaceUnder(x: number, z: number) { return surfaceAt(this.biome, x, z, this.flooded); }
   private zap(pos: XYZ) {
     const t = this.ctx!.currentTime; const o = this.out({ pos, rev: 0.5, gain: 0.35 });
     for (let i = 0; i < 5; i++) this.burst(t + i * 0.02, 0.02, o, { type: "highpass", f0: rr(2000, 5000), gain: 0.5 });
@@ -599,7 +635,13 @@ export class AudioEngine {
   playAt(pos: XYZ, kind: "drip" | "thud" | "creak" | "zap" | "footstep") {
     if (!this.ready()) return;
     if (kind === "drip") this.drip(pos); else if (kind === "thud") this.distantThud(pos); else if (kind === "creak") this.creak(pos); else if (kind === "zap") this.zap(pos);
-    else { const t = this.ctx!.currentTime; const o = this.out({ pos, rev: 0.4, gain: 0.7 }); this.burst(t, 0.1, o, { f0: 800, f1: 300, gain: 0.5 }); this.tone(75, "sine", t, 0.1, 0.4, o, 45); }
+    else {
+      const p = xyz(pos), s = this.surfaceUnder(p[0], p[2]), v = rr(0.85, 1.15);
+      const t = this.ctx!.currentTime; const o = this.out({ pos, rev: 0.4, gain: 0.7 });
+      const f0 = s === "water" ? 1800 : s === "metal" ? 2100 : s === "concrete" ? 1400 : s === "timber" ? 500 : 800;
+      this.burst(t, s === "water" ? 0.18 : 0.1, o, { f0: f0 * v, f1: f0 * 0.4, gain: 0.5 }); this.tone(75 * v, "sine", t, 0.1, 0.4, o, 45);
+      if (s === "metal") this.tone(310 * v, "sine", t, 0.25, 0.08, o);
+    }
   }
 
   /**

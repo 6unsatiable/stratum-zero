@@ -17,6 +17,8 @@ const ORE_TINT = [0xc87a45, 0x6fd0c8, 0xf0c850];
 
 const GRIMY: ReadonlySet<string> = new Set(["steel", "rustmetal", "iron", "tank", "wheel", "pipe", "wood", "timber", "rubble", "panelbody", "paneldoor", "mr_robe", "mr_hood", "mr_steel", "mr_vise", "decoybody"]);
 
+const FLAME = new THREE.OctahedronGeometry(0.62, 1);
+
 interface Vis {
   group: THREE.Group;
   kind: string; itemId: string; state: number; value: number; seed: number;
@@ -291,18 +293,18 @@ export class FeatureVisuals {
         }
         case "shrine": {
           const [cx, cz] = [(r.x + r.w / 2) * CELL_SIZE, (r.y + r.h / 2) * CELL_SIZE];
-          this.group.add(this.floorDecal(cx, cz, Math.min(r.w, r.h) * CELL_SIZE * 0.95, this.chalkTex("circle"), 0.85, "shr"));
-          const wax = this.lambert("wax", 0xd9d0b8, { emissive: 0.2 });
+          this.group.add(this.floorDecal(cx, cz, Math.min(r.w, r.h) * CELL_SIZE * 0.95, this.chalkTex("circle"), 0.45, "shr"));
+          const wax = this.lambert("wax", 0x8f866f, { emissive: 0.05 });
           const flame = this.basic("flame", { color: 0xffc070 });
           for (let k = 0; k < 5; k++) {
             const a = (k / 5) * Math.PI * 2 + 0.3, rad = Math.min(r.w, r.h) * CELL_SIZE * 0.36;
-            const c = this.mesh(this.box, wax, 0.1, 0.32, 0.1); c.position.set(cx + Math.cos(a) * rad, 0.16, cz + Math.sin(a) * rad); this.group.add(c);
-            const fl = this.mesh(this.box, flame, 0.06, 0.1, 0.06); fl.position.set(c.position.x, 0.38, c.position.z); this.group.add(fl);
+            const c = this.mesh(kit.cyl(0.048, 0.062, 0.32, 8), wax); c.position.set(cx + Math.cos(a) * rad, 0.16, cz + Math.sin(a) * rad); this.group.add(c);
+            const fl = this.mesh(FLAME, flame, 0.06, 0.1, 0.06); fl.position.set(c.position.x, 0.38, c.position.z); this.group.add(fl);
             const off = rng() * 6;
             this.anim.push((t) => { fl.scale.y = 0.1 * (0.8 + 0.4 * Math.sin(t * 17 + off)); });
           }
           for (const wf of this.wallFaces(r).slice(0, 4)) {
-            const gm = this.basic(`gr${wf.cx},${wf.cy}`, { map: this.chalkTex("scribble"), transparent: true, depthWrite: false, side: THREE.DoubleSide });
+            const gm = this.basic(`gr${wf.cx},${wf.cy}`, { color: 0x6e6a60, map: this.chalkTex("scribble"), transparent: true, depthWrite: false, side: THREE.DoubleSide });
             const m = new THREE.Mesh(this.plane, gm); m.scale.setScalar(2.2);
             m.position.set((wf.cx + 0.5) * CELL_SIZE + wf.dx * (CELL_SIZE / 2 - 0.05), 1.7, (wf.cy + 0.5) * CELL_SIZE + wf.dy * (CELL_SIZE / 2 - 0.05));
             m.rotation.y = Math.atan2(-wf.dx, -wf.dy); this.group.add(m);
@@ -529,8 +531,13 @@ export class FeatureVisuals {
       for (const sx of [-1, 1]) { const leg = this.mesh(this.box, wood, 0.1, 0.9, 0.1); leg.position.set(sx * 0.95, 0.45, 0.3); group.add(leg); const leg2 = leg.clone(); leg2.position.z = -0.3; group.add(leg2); }
       const cols = [0xc0392b, 0x5aa0d0, 0xe8d070, 0x7bd88f, 0xd8d0b8];
       for (let k = 0; k < 6; k++) { const w = this.mesh(this.box, this.lambert(`mr_w${k % 5}`, cols[k % 5]!, { emissive: 0.15 }), 0.2 + rnd() * 0.15, 0.14 + rnd() * 0.12, 0.2); w.position.set(-0.8 + k * 0.32, 1.02, 0.05 + rnd() * 0.15); w.rotation.y = rnd(); group.add(w); }
-      const crate = this.mesh(this.box, wood, 0.7, 0.55, 0.7); crate.position.set(1.5, 0.28, -0.6); crate.rotation.y = 0.4; group.add(crate);
-      const pole = this.mesh(this.box, wood, 0.08, 2.5, 0.08); pole.position.set(-1.35, 1.25, -0.5); group.add(pole);
+      const box = new THREE.Group(), iron = this.lambert("iron", 0x2b2c2e);
+      this.beam(box, wood, 0.66, 0.5, 0.66, 0, 0.27, 0, 0, 0, 0, 0.02);
+      for (const x of [-0.32, 0.32]) for (const z of [-0.32, 0.32]) this.beam(box, iron, 0.09, 0.56, 0.09, x, 0.28, z, 0, 0, 0, 0.018);
+      for (const y of [0.04, 0.52]) for (const o of [-0.32, 0.32]) { this.beam(box, wood, 0.6, 0.08, 0.07, 0, y, o); this.beam(box, wood, 0.07, 0.08, 0.6, o, y, 0); }
+      box.position.set(1.5, 0, -0.6); box.rotation.y = 0.4;
+      const holder = new THREE.Group(); holder.add(box); this.bakeInto(holder, group, (f) => vis.extra.push(f));
+      const pole = this.mesh(kit.cyl(0.035, 0.055, 2.5, 8), wood); pole.position.set(-1.35, 1.25, -0.5); group.add(pole);
       const arm = this.mesh(this.box, wood, 0.6, 0.06, 0.06); arm.position.set(-1.05, 2.45, -0.5); group.add(arm);
       const lantern = this.mesh(this.box, this.basic("mr_lantern", { color: 0xffd27a }), 0.2, 0.28, 0.2); lantern.position.set(-0.78, 2.22, -0.5); group.add(lantern);
       const g1 = glow("mr_lglow", 0xffc860, 3.2, 2.2, 0.55); g1.position.x = -0.78; g1.position.z = -0.5;
@@ -541,9 +548,10 @@ export class FeatureVisuals {
       vis.extra.push(() => top.geometry.dispose());
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const l = this.mesh(this.box, wood, 0.14, 0.95, 0.14); l.position.set(sx * 1.05, 0.47, sz * 0.38); group.add(l); }
       const shelf = this.mesh(this.box, wood, 2.2, 0.08, 0.5); shelf.position.set(0, 0.35, 0); group.add(shelf);
-      const anvil = this.mesh(this.box, steel, 0.55, 0.25, 0.3); anvil.position.set(-0.7, 1.15, 0); group.add(anvil);
-      const horn = this.mesh(this.box, steel, 0.35, 0.12, 0.2); horn.position.set(-1.1, 1.18, 0); group.add(horn);
-      const vise = this.mesh(this.box, this.lambert("mr_vise", 0x3a3f42), 0.3, 0.3, 0.3); vise.position.set(0.8, 1.17, 0.2); group.add(vise);
+      const anvil = this.mesh(kit.chamferBox(0.55, 0.12, 0.3, 0.035).clone(), steel); vis.extra.push(() => anvil.geometry.dispose()); anvil.position.set(-0.7, 1.15, 0); group.add(anvil);
+      const horn = this.mesh(kit.cyl(0.012, 0.07, 0.35, 8), steel); horn.position.set(-1.1, 1.18, 0); horn.rotation.z = Math.PI / 2; group.add(horn);
+      const waist = this.mesh(kit.cyl(0.08, 0.13, 0.14, 6), steel); waist.position.set(-0.7, 1.06, 0); group.add(waist);
+      const vise = this.mesh(kit.chamferBox(0.3, 0.3, 0.3, 0.06).clone(), this.lambert("mr_vise", 0x3a3f42)); vis.extra.push(() => vise.geometry.dispose()); vise.position.set(0.8, 1.17, 0.2); group.add(vise);
       for (let k = 0; k < 4; k++) { const tl = this.mesh(this.box, steel, 0.06, 0.04, 0.4 + k * 0.05); tl.position.set(0.1 + k * 0.14, 1.04, 0.2); tl.rotation.y = (rnd() - 0.5) * 0.7; group.add(tl); }
       const lamp = this.mesh(this.box, this.basic("mr_bench_lamp", { color: 0xff3020 }).clone(), 0.14, 0.14, 0.14); lamp.position.set(1.05, 1.1, -0.3); group.add(lamp);
       vis.extra.push(() => (lamp.material as THREE.Material).dispose());
@@ -555,29 +563,40 @@ export class FeatureVisuals {
       };
     } else if (iv.kind === "altar") {
       const stone = this.lambert("mr_stone", 0x8a8678, { map: this.rockTex() });
-      const ring = this.mesh(this.plane, this.basic("mr_circle", { map: this.chalkTex("circle"), transparent: true, depthWrite: false, opacity: 0.9 }), 3.4, 3.4, 1); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; group.add(ring);
+      const ring = this.mesh(this.plane, this.basic("mr_circle", { color: 0x8a8474, map: this.chalkTex("circle"), transparent: true, depthWrite: false, opacity: 0.75 }), 3.4, 3.4, 1); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; group.add(ring);
       const plinth = new THREE.Group();
       this.beam(plinth, stone, 1.3, 0.16, 1.3, 0, 0.08, 0, 0, 0, 0, 0.05);
       this.beam(plinth, stone, 1.06, 0.36, 1.06, 0, 0.34, 0, 0, 0.04, 0, 0.07);
       this.beam(plinth, stone, 0.74, 0.4, 0.74, 0, 0.72, 0, 0, -0.05, 0, 0.09);
       this.beam(plinth, stone, 0.92, 0.1, 0.92, 0, 0.95, 0, 0, 0, 0, 0.03);
       this.bakeInto(plinth, group, (f) => vis.extra.push(f));
-      const idolMat = this.lambert("mr_idol", 0xe6e0cc, { emissive: 0.25 });
-      const idol = this.mesh(this.box, idolMat, 0.34, 0.8, 0.34); idol.position.y = 1.4; group.add(idol);
-      const head = this.mesh(this.box, idolMat, 0.3, 0.3, 0.3); head.position.y = 1.95; group.add(head);
-      const arms = this.mesh(this.box, idolMat, 0.9, 0.1, 0.12); arms.position.y = 1.62; group.add(arms);
+      const idolMat = this.lambert("mr_idol", 0xa49c84, { emissive: 0.08 });
+      const carving = new THREE.Group(), idol = new THREE.Group();
+      this.part(carving, kit.lathe("idolrobe", [[0, -0.42], [0.25, -0.42], [0.2, -0.3], [0.13, 0.02], [0.12, 0.2], [0.17, 0.3], [0.09, 0.38], [0.055, 0.42], [0, 0.42]], 10), idolMat, 0, 0, 0);
+      for (const a of [-1, 1]) {
+        this.part(carving, kit.cyl(0.032, 0.062, 0.4, 7), idolMat, a * 0.27, 0.24, 0, 0, 0, a * -1.42); // arm
+        this.beam(carving, idolMat, 0.08, 0.13, 0.045, a * 0.49, 0.275, 0, 0, 0, a * -0.2, 0.015); // open hand
+        this.part(carving, kit.lathe("idolfold", [[0, 0], [0.03, 0], [0.015, 0.5], [0, 0.5]], 5), idolMat, a * 0.12, -0.42, 0.13, -0.12);
+      }
+      this.part(carving, kit.lathe("idolhead", [[0, 0], [0.07, 0.01], [0.115, 0.09], [0.12, 0.17], [0.085, 0.25], [0, 0.28]], 10), idolMat, 0, 0.4, 0);
+      this.part(carving, kit.lathe("idolhood", [[0.15, 0], [0.165, 0.16], [0.11, 0.28], [0, 0.34]], 10), idolMat, 0, 0.42, -0.025);
+      this.part(carving, kit.torus(0.21, 0.014, 18), idolMat, 0, 0.62, -0.11); // halo
+      const hollow = this.basic("mr_face", { color: 0x0a0806 });
+      for (const a of [-1, 1]) this.beam(carving, hollow, 0.035, 0.022, 0.02, a * 0.042, 0.55, 0.112, 0, 0, 0, 0.004);
+      this.bakeInto(carving, idol, (f) => vis.extra.push(f));
+      idol.position.y = 1.4; group.add(idol);
       const flames: THREE.Mesh[] = [];
       for (let k = 0; k < 4; k++) {
         const a = (k / 4) * 6.283 + 0.4, cx = Math.cos(a) * 1.35, cz = Math.sin(a) * 1.35;
-        const can = this.mesh(this.box, this.lambert("mr_candle", 0xd8d0b8), 0.12, 0.34, 0.12); can.position.set(cx, 0.17, cz); group.add(can);
-        const fl = this.mesh(this.box, this.basic("mr_flame", { color: 0xffb040 }).clone(), 0.08, 0.14, 0.08); fl.position.set(cx, 0.42, cz); group.add(fl); flames.push(fl);
+        const can = this.mesh(kit.cyl(0.055, 0.07, 0.34, 8), this.lambert("mr_candle", 0x9c927a)); can.position.set(cx, 0.17, cz); group.add(can);
+        const fl = this.mesh(FLAME, this.basic("mr_flame", { color: 0xffb040 }).clone(), 0.08, 0.14, 0.08); fl.position.set(cx, 0.42, cz); group.add(fl); flames.push(fl);
         vis.extra.push(() => (fl.material as THREE.Material).dispose());
       }
       const gl = glow("mr_aglow", 0xb89cff, 3.6, 1.5, 0.35);
       vis.update = (t) => {
         const spent = vis.state === 1;
         for (const f of flames) { f.visible = !spent; f.scale.y = 1 + 0.4 * Math.sin(t * 9 + f.position.x * 5); }
-        idolMat.emissive.setHex(spent ? 0x050505 : 0x403a2a);
+        idolMat.emissive.setHex(spent ? 0x050505 : 0x1c180e);
         (gl.material as THREE.MeshBasicMaterial).opacity = spent ? 0 : 0.28 + 0.1 * Math.sin(t * 2 + vis.seed);
         idol.position.y = 1.4 + (spent ? 0 : Math.sin(t * 1.4) * 0.04);
       };

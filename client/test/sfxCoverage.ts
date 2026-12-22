@@ -55,3 +55,19 @@ assert.deepEqual(s1, s2, "distant mine schedule must be deterministic per floor 
 assert.notDeepEqual(s1, s3, "different floor seeds must vary distant mine sounds");
 
 console.log(`sfxCoverage tests ok (${itemIds.length} items, ${ACTION_SFX_IDS.length} actions, depth acoustics)`);
+
+// World sounds: fixed footing per patch of floor, reverb by space, one machine loop per kind.
+{
+  const { surfaceAt, roomReverbMix } = await import("../src/audio/sfxCoverage");
+  const { nearestEmitters } = await import("../src/audio/worldSfx");
+  for (const b of ["timber_shafts", "seepage", "sub_basalt", "scribble_core"]) {
+    assert.equal(surfaceAt(b, 10, 10), surfaceAt(b, 10.4, 10.4), "footing must not change between steps on one patch");
+    assert.equal(surfaceAt(b, 10, 10, true), "water");
+    assert.ok(new Set(Array.from({ length: 64 }, (_, i) => surfaceAt(b, (i % 8) * 9, Math.floor(i / 8) * 9))).size === 2, `${b} has two footings`);
+  }
+  assert.ok(roomReverbMix("cavern").long > roomReverbMix("room").long && roomReverbMix("tunnel").short > roomReverbMix("cavern").short);
+  const near = nearestEmitters([{ kind: "gas", pos: [9, 0, 0] }, { kind: "gas", pos: [3, 0, 0] }, { kind: "ward", pos: [40, 0, 0] }], 0, 0);
+  assert.deepEqual([...near.keys()], ["gas"]);
+  assert.deepEqual(near.get("gas")!.pos, [3, 0, 0]);
+  console.log("world sound helpers ok");
+}

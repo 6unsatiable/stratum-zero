@@ -206,8 +206,15 @@ export class Hud {
   /** Something else is talking (floor opening, a tip): info toasts wait their turn, warnings still surface. */
   setHold(on: boolean) { this.hold = on; }
   /** 1-slot toast queue: deduplicates, caps at 6, drops stale (>12 s) entries, pauses during scare windows. */
-  notice(text: string, kind: "info" | "warn" | "good" = "info", now = performance.now()) {
+  notice(text: string, kind: "info" | "warn" | "good" = "info", now = performance.now(), urgent = false) {
     if (this.activeToast?.text === text && !this.activeToast.fading) return;
+    if (urgent) { // a life-threatening warning never waits behind flavour text
+      this.toastQueue = [{ text, kind, at: now }, ...this.toastQueue.filter((q) => q.text !== text)];
+      this.activeToast?.el.remove();
+      this.activeToast = null;
+      this.pumpToast(now);
+      return;
+    }
     if (this.toastQueue.some((q) => q.text === text)) return;
     this.toastQueue.push({ text, kind, at: now });
     if (this.toastQueue.length > 6) this.toastQueue.shift();

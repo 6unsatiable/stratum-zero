@@ -81,6 +81,13 @@ export function roomReverbProfile(kind: RoomSpaceKind): { send: number; preDelay
   return { send: 0.48, preDelayMs: 18 };
 }
 
+/** Levels of the tight and the long reverb for a space. Pure. */
+export function roomReverbMix(kind: RoomSpaceKind): { short: number; long: number } {
+  if (kind === "cavern") return { short: 0.35, long: 1.15 };
+  if (kind === "tunnel") return { short: 1.1, long: 0.2 };
+  return { short: 0.6, long: 0.6 };
+}
+
 /** Wall occlusion low-pass cutoff (Hz): open air vs 1 wall vs 2+ walls of rock. Pure. */
 export function wallOcclusionCutoff(occludedWalls: number): number {
   if (occludedWalls >= 2) return 850;
@@ -104,4 +111,18 @@ export function distantMineSchedule(floorSeed: number, floor: number, count = 6,
     });
   }
   return out;
+}
+
+export type FootSurface = "dust" | "timber" | "water" | "concrete" | "metal";
+/** What the boot lands on. Fixed per patch of floor (never re-rolled per step), water wherever it has flooded. Pure. */
+export function surfaceAt(biome: string, x: number, z: number, flooded = false): FootSurface {
+  if (flooded) return "water";
+  const h = (Math.imul(Math.floor(x / 9) + 101, 73856093) ^ Math.imul(Math.floor(z / 9) + 211, 19349663)) >>> 0;
+  const r = ((Math.imul(h, 0x27d4eb2d) >>> 0) / 4294967296);
+  switch (biome) {
+    case "timber_shafts": return r < 0.65 ? "timber" : "dust";
+    case "seepage": return r < 0.55 ? "water" : "concrete";
+    case "sub_basalt": return r < 0.4 ? "metal" : "concrete";
+    default: return r < 0.7 ? "dust" : "concrete";
+  }
 }

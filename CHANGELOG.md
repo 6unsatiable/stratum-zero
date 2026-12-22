@@ -190,6 +190,45 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - The event room cart, safe and radio desk are now solid.
 
+## [0.13.32] - 2026-12-21
+
+### Fixed
+- The Extracted screen shows what you earned and your stash at the top.
+
+## [0.13.33] - 2026-12-21
+
+### Fixed
+- A resumed Dark Run stays dark and keeps its loot bonus.
+- On a controller, the button that closes a menu no longer also acts in the game.
+
+## [0.13.34] - 2026-12-21
+
+### Changed
+- Chalk marks and lanterns look right in the dark.
+
+### Fixed
+- The Foreman warning now shows at once.
+
+## [0.13.35] - 2026-12-21
+
+### Fixed
+- On a portrait phone, pop-up messages no longer cover the PACK button.
+
+## [0.13.36] - 2026-12-21
+
+### Added
+- A richer world sound pass: more sounds from the mine itself.
+
+## [0.13.37] - 2026-12-21
+
+### Changed
+- Monsters no longer slide or snap round, take corners smoothly, rock back when hit, and search for you after losing you.
+
+## [0.13.38] - 2026-12-21
+
+### Changed
+- The miner and your teammates are rebuilt with shaped bodies, faces and mining gear; the shrine idol, lobby props and hiding places are less blocky.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added

@@ -1,4 +1,4 @@
-import { parsePingHint } from "@stratum/shared";
+import { ITEMS, parsePingHint } from "@stratum/shared";
 import { registerFx } from "./registry";
 import { prefs } from "../game/prefs";
 import { money } from "../ui/dom";
@@ -39,7 +39,7 @@ export function installFeedback() {
   });
   registerFx("hit", ({ m, pos, d, env }) => {
     const barricade = m.text === "barricade";
-    if (pos) { env.audio.playFx("hit", pos); env.entities.impact(pos, barricade ? "wood" : m.text === "ore" ? "stone" : "flesh", m.text === "crit" || m.text === "backstab" ? 34 : 18); }
+    if (pos) { env.audio.playFx("hit", pos, barricade ? "wood" : m.text === "ore" ? "stone" : "flesh"); env.entities.impact(pos, barricade ? "wood" : m.text === "ore" ? "stone" : "flesh", m.text === "crit" || m.text === "backstab" ? 34 : 18); }
     const own = env.recentOwnAction(), crit = m.text === "crit" || m.text === "backstab", k = juice.intensity();
     if (d >= (own ? 45 : 14)) return; // your own long shots (crossbow, revolver) still confirm
     if (own && !barricade) env.hud.hitMarker(crit ? "crit" : "hit"); // a teammate's hit is not yours
@@ -70,7 +70,11 @@ export function installFeedback() {
     env.entities.dissolve(pos, m.text === "graphite" ? "graphite" : "chalk", 36);
     if (m.text === "knockdown") { env.audio.knockdown(pos); env.trauma(0.7 * juice.intensity()); haptic("hit"); return; }
     if (m.text === "banish") { env.audio.banish(pos); env.trauma(0.3 * juice.intensity()); return; }
-    env.audio.playFx("dust_pop", pos); env.noteDissolve();
+    if (m.text === "feat:ore_break") env.audio.world("ore_break", pos);
+    else if (m.text === "feat:cave_in") env.audio.world("rock_fall", pos);
+    else if (m.text === "feat:timber") env.audio.world("timber_snap", pos);
+    else if (m.text !== "feat:unlock") env.audio.playFx("dust_pop", pos); // the door has its own sound
+    env.noteDissolve();
   });
   registerFx("swing", ({ d, pos, env }) => { if (pos) env.playerAct?.(pos, "swing"); if (d > 1.4 && pos) env.audio.weapon("pickaxe", "swing", pos); });
   registerFx("gunshot", ({ m, d, pos, env }) => {
@@ -91,9 +95,12 @@ export function installFeedback() {
     if (m.text?.startsWith("ping:") && pos) {
       const [, who = "", kind] = m.text.split(":");
       env.addPing(who, pos, parsePingHint(kind).kind);
-      env.audio.playFx("flash", pos);
     }
-    else if (m.text === "elevator_power") { env.audio.playFx("banked", pos); env.renderer.lamp.flicker(0.5); env.hud.flash("#ffd68a", 300); env.hud.notice("Elevator powered", "good"); if (d < 18) haptic("crit"); }
+    else if (m.text === "feat:unlock") env.audio.world("door_unlock", pos);
+    else if (m.text === "feat:fuse") env.audio.world("fuse_seat", pos);
+    else if (m.text === "feat:tremor") env.audio.world("rock_warn", pos);
+    else if (m.text === "feat:battery") env.audio.playAction("battery_swap", pos);
+    else if (m.text === "elevator_power") { env.audio.world("lift_gate", pos); env.audio.playFx("banked", pos); env.renderer.lamp.flicker(0.5); env.hud.flash("#ffd68a", 300); env.hud.notice("Elevator powered", "good"); if (d < 18) haptic("crit"); }
     else if (m.text === "salute") { env.audio.playFx("revive", pos); if (d < 4) { env.hud.flash("#ffe9b0", 220); haptic("pickup"); env.hud.notice("Lamps raised — a little steadier", "good"); } }
     else if (m.text === "clasp") { env.audio.playFx("revive", pos); if (d < 4) { env.hud.flash("#ffd98a", 320); haptic("pickup"); env.hud.notice("Hands clasped — steady nerve", "good"); } }
     else if (m.text === "pills") { env.audio.playFx("revive", pos); env.hud.flash("#cfe8ff", 260); if (d < 2) { haptic("pickup"); env.hud.notice("Steadied", "good"); } }
@@ -101,7 +108,8 @@ export function installFeedback() {
     else env.audio.playFx("flash", pos);
   });
   registerFx("pickup", ({ m, pos, d, env }) => {
-    env.audio.playFx("pickup", pos);
+    const item = Object.values(ITEMS).find((i) => i.name === m.text);
+    if (item) env.audio.playPickup(item.id, pos); else env.audio.playFx("pickup", pos); // copper, cloth, glass and paper each sound like themselves
     if (d < 3) haptic("pickup");
     if (pos && (m.value ?? 0) > 0 && d < 3) pickupCombo(env, pos, m.value!);
     if (m.text) env.hud.notice(`+ ${m.text}${m.value ? ` (${money(m.value)})` : ""}`, "good");
@@ -140,13 +148,14 @@ export function installFeedback() {
     if (d < 9) { env.hud.flash("#ff9a40", 260); env.renderer.flashScreen(0.35, "#ffb060"); env.trauma((d < 5 ? 0.2 : 0.08) * juice.intensity()); }
     if (d < 5) haptic("hit");
   });
-  registerFx("break_barricade", ({ pos, d, env }) => {
-    env.audio.playFx("break_barricade", pos); if (pos) env.entities.dissolve(pos, "graphite", 40); env.trauma(d < 8 ? 0.4 : 0.15);
+  registerFx("break_barricade", ({ m, pos, d, env }) => {
+    if (/^feat:(secret|rubble)$/.test(m.text ?? "")) env.audio.world("rock_break", pos); else env.audio.playFx("break_barricade", pos);
+    if (pos) env.entities.dissolve(pos, "graphite", 40); env.trauma(d < 8 ? 0.4 : 0.15);
   });
   registerFx("banked", ({ m, pos, env }) => { env.audio.playFx("banked", pos); env.hud.flash("#ffe08a", 300); haptic("pickup"); if (m.text) env.hud.notice(m.text, "good"); });
   registerFx("foreman_roar", ({ pos, env }) => {
     env.audio.playFx("foreman_roar", pos); env.roar(2.4); env.trauma(1); env.renderer.lamp.flicker(2.2); env.hud.flash("#7a1008", 600); env.renderer.flashScreen(0.5, "#601008");
-    env.hud.notice("THE FOREMAN HAS ARRIVED", "warn");
+    env.hud.notice("THE FOREMAN HAS ARRIVED", "warn", performance.now(), true);
   });
 
   // ───────── Occupant / monster fx (server already filtered by range and scare pref; the client never infers more than the message says) ─────────

@@ -38,6 +38,8 @@ export interface RunSave {
   collapseLeft?: number;
   /** elevator shaft chosen for this floor ("safe" | "deep") */
   shaft?: string;
+  /** Dark Run dial (1..3) the run was started with; restored on resume like the Dread tier. */
+  darkRun?: number;
   /** C1: floor number (1..999) on which Solo Second-Wind was spent; restored on resume so abandon->resume cannot re-arm it. */
   secondWindUsedFloor?: number;
   /** J: Last Stand Scars carried this run (0..2); each stacks -15% max HP and escalates loot drop cost. */

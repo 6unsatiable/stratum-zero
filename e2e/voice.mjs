@@ -12,7 +12,9 @@ try {
   const { page: B, ctx: ctxB } = await mk();
   const sent = { A: [], B: [] };
   A.on("websocket", (ws) => ws.on("framesent", (f) => { if (String(f.payload).includes('"voice_level"')) sent.A.push(1); }));
-  await openGame(A, S.base);
+  // Settings is opened from the title, so do not use openGame here (it presses Play and leaves the title)
+  await A.addInitScript(() => { if (!localStorage.getItem("stratum-zero/prefs/v1")) localStorage.setItem("stratum-zero/prefs/v1", JSON.stringify({ photoAck: true, tutorialDone: true, hints: false })); });
+  await A.goto(S.base); await waitFor(A, "g && g.shell && g.mode==='hub'", 30000, "title");
   await A.click("#menu-settings"); await sleep(300);
   await A.click(".set-tabs .tab:has-text('Audio')"); await sleep(200);
   check("voice chat is off by default", (await A.locator("#s-voice").count()) === 1 && !(await A.evaluate(() => JSON.parse(localStorage.getItem("stratum-zero/prefs/v1")).voiceChat)));
