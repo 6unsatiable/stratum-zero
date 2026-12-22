@@ -58,7 +58,7 @@ function xpSection(r: RunRewards, setRaf: (id: number) => void): HTMLElement {
   const rankEl = h("b", null, `RANK ${r.rankFrom}`);
   const titleEl = h("span", { class: "rc-title" }, rankTitle(r.rankFrom));
   const b = r.breakdown;
-  const src: Array<[string, number | undefined]> = b ? [["floors", b.floor], ["loot", b.loot], ["kills", b.kills], ["orders", b.contracts], ["marks", b.achievements], ["streak", b.streak]] : [];
+  const src: Array<[string, number | undefined]> = b ? [["floors", b.floor], ["loot", b.loot], ["kills", b.kills], ["orders", b.contracts], ["marks", b.achievements], ["days worked", b.streak]] : [];
   const tease = nextUnlockTease(r.rankTo);
   const stamps = h("div", { class: "rxp-unlocks" });
   const names = unlockNames(r.unlocks.slice(0, 8));
@@ -156,18 +156,19 @@ export class RecapPanel {
     const beastTip = killId ? (BEAST_BY_ID.get(killId) ?? (killId === "occupant" ? OCCUPANT_BEAST : undefined))?.counter[killId === "mimic" && sm.players.length <= 1 ? 1 : 0] : undefined; // the Doppelganger's first tip needs a teammate
     const oneTip = ok
       ? (r.carried > 0 ? "Bank at the Freight Elevator on even floors before pushing deeper." : "Higher floors multiply banked loot — bring flares to steady Lucidity.")
-      : beastTip ?? (killer?.kind === "phantom" ? "Hold Reality Check with a clear-minded teammate to shatter hallucinations."
-        : killer?.kind === "bleed" ? "A teammate with a Med Kit can stabilise you before you bleed out."
+      : beastTip ?? (killer?.kind === "phantom" ? sm.players.length <= 1 ? "Hold Reality Check on anything that looks wrong." : "Hold Reality Check with a clear-minded teammate to shatter hallucinations."
+        : killer?.kind === "bleed" ? sm.players.length <= 1 ? "Keep a Med Kit on your toolbar and use it before you bleed out." : "A teammate with a Med Kit can stabilise you before you bleed out."
         : "Bank carried loot at the Freight Elevator. A wipe salvages only a quarter of what you carry.");
     const cause = h("div", { class: "cause" },
       killId ? (() => { const c = document.createElement("canvas"); const src = archetypeSketch(killId, 0); c.width = src.width; c.height = src.height; c.className = "cause-art"; const g = c.getContext("2d")!; g.fillStyle = "#d8cfb4"; g.fillRect(0, 0, c.width, c.height); g.drawImage(src, 0, 0); return c; })() : null,
-      h("div", null, h("span", { class: "k" }, ok ? "HOW YOU SURVIVED" : "WHAT KILLED YOU"), h("b", null, ok ? (sm.collapsed ? "You beat the collapse" : "You made the lift") : killer ? killer.label : r.kind === "wipe" ? "The squad fell around you" : "The mine"),
+      h("div", null, h("span", { class: "k" }, ok ? "HOW YOU SURVIVED" : "WHAT KILLED YOU"), h("b", null, ok ? (sm.collapsed ? "You beat the collapse" : "You made the lift") : killer ? killer.label : r.kind === "wipe" && sm.players.length > 1 ? "The squad fell around you" : "The mine"),
         h("div", { class: "recap-tip" }, oneTip)));
     const luc = sm.lucidityLoss.slice(0, 4);
     const maxL = Math.max(1, ...luc.map((l) => l.amount));
     const lostItems = sm.lostItems.filter((i) => i.itemId);
-    const title = ok ? "EXTRACTED" : died ? "YOU DIED" : "SQUAD LOST";
-    const sub = ok ? "The lift groans upward. Daylight, finally." : died ? "The squad is still down there. Watch over them." : r.salvaged ? `Banked loot comes home. ${money(r.salvaged)} was salvaged from your pack; the mine keeps the rest.` : "The mine keeps what you carried. Only banked loot comes home.";
+    const alone = sm.players.length <= 1;
+    const title = ok ? "EXTRACTED" : died ? "YOU DIED" : alone ? "LOST BELOW" : "SQUAD LOST";
+    const sub = ok ? "The lift groans upward. Daylight, finally." : died ? (alone ? "The mine keeps you." : "The squad is still down there. Watch over them.") : r.salvaged ? `Banked loot comes home. ${money(r.salvaged)} was salvaged from your pack; the mine keeps the rest.` : "The mine keeps what you carried. Only banked loot comes home.";
     const epitaph = pickEpitaph(r.kind, r.floor * 31 + r.earned + Math.round(sm.durationMs / 1000), {
       killId,
       killKind: killer?.kind,
@@ -198,6 +199,7 @@ export class RecapPanel {
       kind: r.kind, floor: r.floor, earned: r.earned, banked: r.banked,
       kills: r.stats?.killsTotal, revives: r.stats?.revives, clasps: r.stats?.clasps,
       causeLabel: ok ? undefined : killer?.label,
+      solo: sm.players.length <= 1,
     });
     // today's mine: the link leads a friend into the same tunnels; it carries the day, the floor and the sharer's name, nothing else
     const daily = r.mode === "daily" && r.dailyId ? `${location.origin}${location.pathname}?${dailyLinkQuery({ day: r.dailyId, floor: r.floor, by: playerName() })}` : null;

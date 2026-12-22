@@ -38,6 +38,10 @@ export class Scares {
   /** runId:playerId that already had its once-ever moment this run */
   private hadOnce = new Set<string>();
 
+  /** The shared rhythm (systems/pacing.ts). Stub rooms in tests have none: everything may fire. */
+  private may(p: Player, kind: string): boolean { return this.room.director?.pacing?.ready(p, kind) ?? true; }
+  private fired(p: Player, kind: string): void { this.room.director?.pacing?.take(p, kind); }
+
   private state(p: Player): S {
     let s = this.st.get(p.id);
     if (!s) {
@@ -75,6 +79,7 @@ export class Scares {
   private smallScare(p: Player, s: S, deck: Set<ScareKind>): void {
     const room = this.room, t = room.tick;
     if (t < s.nextSmall) return;
+    if (room.director?.pacing?.justHit(p)) { s.nextSmall = t + ticks(5000); return; }
     s.nextSmall = t + ticks(SMALL_EVERY_MS * softFactor(p.scarePref) * (0.8 + Math.random() * 0.4));
     const left = SMALL_SCARES.filter((k) => deck.has(k) && !s.small.has(k));
     const unseen = left.filter((k) => p.meta?.scares?.seen[k] === undefined);
@@ -111,6 +116,8 @@ export class Scares {
     const id = dueOnce(p.meta.scares ?? emptyScareMemory(), runNo(p));
     if (!id) return;
     if (room.enemies.enemies?.some((e) => e.scope === "shared" && !e.removed && e.hp > 0 && Math.hypot(e.x - p.x, e.z - p.z) < ONCE_CLEAR_M)) { s.nextOnce = t + ticks(5000); return; }
+    if (!this.may(p, "once")) { s.nextOnce = t + ticks(3000); return; }
+    this.fired(p, "once");
     this.playOnce(p, id);
     // nothing else lands on top of it
     s.nextSmall = Math.max(s.nextSmall, t + ticks(30_000));
@@ -131,7 +138,9 @@ export class Scares {
     if (p.lucidity >= SCARES.beckon.lucidityBelow) return;
     const mates = [...room.players.values()].filter((q) => q !== p && q.state === "alive");
     if (!mates.length || room.enemies.privateOf(p.id).some((e) => e instanceof Beckoner)) return;
-    if (this.spawnBeckoner(p, mates[Math.floor(Math.random() * mates.length)]!)) met(p, "beckon");
+    if (!this.may(p, "beckon")) { s.nextBeckon = t + ticks(4000); return; }
+    if (this.spawnBeckoner(p, mates[Math.floor(Math.random() * mates.length)]!)) { met(p, "beckon"); this.fired(p, "beckon"); }
+    else this.room.director?.pacing?.pass(p, "beckon");
   }
 
   /** Public for tests: put a copy of `mate` a few cells from `p`. */
@@ -171,6 +180,8 @@ export class Scares {
     if (t < s.nextHands) return;
     s.nextHands = t + ticks(SCARES.hands.everyMs * softFactor(p.scarePref));
     if (p.lucidity >= SCARES.hands.lucidityBelow) return;
+    if (!this.may(p, "hands")) { s.nextHands = t + ticks(4000); return; }
+    this.fired(p, "hands");
     s.grab = { at: t + ticks(SCARES.hands.tellMs), x: p.x, z: p.z };
     room.split.audio(p, "scratch", [0, -1.4, 0.3], 0.7, SCARES.hands.tellMs);
     room.fx(p, "hands", [round2(p.x), 0.1, round2(p.z)], SCARES.hands.tellMs, "tell");
@@ -184,6 +195,8 @@ export class Scares {
     if (!solo && [...room.players.values()].some((q) => q !== p && q.state === "alive" && Math.hypot(q.x - p.x, q.z - p.z) < ALONE_M)) { s.stalk = null; return; }
     if (!s.stalk) {
       if (t < s.nextStalk) return;
+      if (!this.may(p, "stalker")) { s.nextStalk = t + ticks(4000); return; }
+      this.fired(p, "stalker");
       s.nextStalk = t + ticks((SCARES.stalker.everyMs + SCARES.stalker.lastsMs) * softFactor(p.scarePref));
       s.stalk = { until: t + ticks(SCARES.stalker.lastsMs), trail: [], nextStep: 0, stillSince: 0, extra: false };
       room.meta?.sight(p, "voice", "footsteps that were following you");
@@ -217,7 +230,9 @@ export class Scares {
     if (t < s.nextRoom) return;
     s.nextRoom = t + ticks(SCARES.room.everyMs * softFactor(p.scarePref));
     if (room.floor < SCARES.room.fromFloor && p.lucidity >= SCARES.room.lucidityBelow) return;
-    if (!this.openRoom(p, s)) s.nextRoom = t + ticks(4000); // no passage in sight behind them yet: try again shortly
+    if (!this.may(p, "room")) { s.nextRoom = t + ticks(4000); return; }
+    if (this.openRoom(p, s)) this.fired(p, "room");
+    else { this.room.director?.pacing?.pass(p, "room"); s.nextRoom = t + ticks(4000); } // no passage in sight behind them yet: try again shortly
   }
 
   private openRoom(p: Player, s: S): boolean {

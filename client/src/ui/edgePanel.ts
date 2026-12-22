@@ -60,7 +60,8 @@ export function ensureEdgePanelCss(doc: Document = document): void {
 
 export function renderEdgePanelModel(
   status: EdgeStatus,
-  sightings: readonly SightingRecord[] = []
+  sightings: readonly SightingRecord[] = [],
+  solo = false
 ): {
   headline: string;
   hint: string;
@@ -70,7 +71,7 @@ export function renderEdgePanelModel(
   const active = status === "edge";
   return {
     headline: active ? EDGE_PANEL_COPY.edgeHeadline : EDGE_PANEL_COPY.steadyHeadline,
-    hint: active ? EDGE_PANEL_COPY.edgeHint : EDGE_PANEL_COPY.steadyHint,
+    hint: active ? (solo ? EDGE_PANEL_COPY.soloEdgeHint : EDGE_PANEL_COPY.edgeHint) : solo ? EDGE_PANEL_COPY.soloSteadyHint : EDGE_PANEL_COPY.steadyHint,
     sightingsLine: sightings.length > 0 ? formatSayWhatYouSee(sightings) : null,
     active,
   };
@@ -78,10 +79,11 @@ export function renderEdgePanelModel(
 
 export function edgePanelElement(
   status: EdgeStatus,
-  sightings: readonly SightingRecord[] = []
+  sightings: readonly SightingRecord[] = [],
+  solo = false
 ): HTMLElement {
   ensureEdgePanelCss();
-  const model = renderEdgePanelModel(status, sightings);
+  const model = renderEdgePanelModel(status, sightings, solo);
   const root = document.createElement("div");
   root.className = model.active ? "sz-edge-panel sz-edge-active" : "sz-edge-panel";
   root.setAttribute("role", "status");

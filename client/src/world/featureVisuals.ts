@@ -285,7 +285,11 @@ export class FeatureVisuals {
             const p = new THREE.Mesh(cyl, pipe); p.rotation.z = Math.PI / 2; p.scale.set(1, r.w * CELL_SIZE, 1);
             p.position.set((r.x + r.w / 2) * CELL_SIZE, 2.4 + k * 0.35, (r.y + 0.3 + (k + 0.5) * (r.h - 0.6) / 3) * CELL_SIZE); this.group.add(p);
             const joints = new THREE.Group();
-            for (let j = 0.6; j < r.w * CELL_SIZE; j += 1.9) this.part(joints, kit.cyl(0.22, 0.22, 0.09, 10), rust, r.x * CELL_SIZE + j, p.position.y, p.position.z, 0, 0, Math.PI / 2);
+            for (let j = 0.6; j < r.w * CELL_SIZE; j += 1.9) {
+              this.part(joints, kit.cyl(0.22, 0.22, 0.09, 10), rust, r.x * CELL_SIZE + j, p.position.y, p.position.z, 0, 0, Math.PI / 2);
+              const drop = CEILING_HEIGHT + 0.4 - p.position.y; // hanger rod up into the rock
+              this.part(joints, kit.cyl(0.018, 0.018, drop, 5), rust, r.x * CELL_SIZE + j, p.position.y + drop / 2, p.position.z);
+            }
             this.bakeInto(joints, this.group, (f) => this.disposables.push({ dispose: f }));
           }
           break;

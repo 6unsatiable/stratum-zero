@@ -91,6 +91,10 @@ export const PACING = {
   bigGapMs: 30_000,
   /** scripted hit: the mine goes quiet (lead), a far sound hints (hintAt into the lead), then it lands; relief after */
   leadMs: 6000, hintAtMs: 2500, reliefMs: 30_000,
+  /** just after a scare, no hints or small noises; a refused scare keeps its place in line this long */
+  reliefQuietMs: 10_000, queueHoldMs: 15_000,
+  /** a hallucination: the bed drops, a faint knock, then it is there */
+  privateLeadMs: 2500, privateHintMs: 1200,
   /** floor 1: one harmless scare lands in this window */
   firstScareMinMs: 60_000, firstScareMaxMs: 90_000,
   intensityRiseOnThreat: 0.35, /** per second while a hunter is alerted near */
@@ -103,6 +107,8 @@ export const PACING = {
   huddleRadius: 6, huddleMs: 90_000,
   tutorialBeatMs: 90_000,
   microGapMs: 25_000,
+  /** no miner waits longer than this for the next small noise */
+  microMaxGapMs: 150_000,
   /** mean ms between clear-band micro events by floor (1..4+) */
   microMeanMs: (floor: number): number => Math.max(70_000, 180_000 - (floor - 1) * 36_700),
 } as const;

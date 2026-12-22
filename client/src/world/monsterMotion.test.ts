@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import { widenSwing, isUpperLegTrack, gaitFor, newMotion, stepMotion, TURN_RATE, RATE_MAX } from "./monsterMotion";
+import { widenSwing, isUpperLegTrack, gaitFor, postureFor, newMotion, stepMotion, TURN_RATE, RATE_MAX } from "./monsterMotion";
 
 const all = () => true;
 const m = newMotion(0, 0, 0);
@@ -27,4 +27,10 @@ const q = [...half(0.2), ...half(0.6)];
 widenSwing(q, 2);
 assert.ok(Math.abs(2 * Math.asin(q[0]!) - 0) < 1e-6 && Math.abs(2 * Math.asin(q[4]!) - 0.8) < 1e-6, "swing doubles about the average pose");
 assert.ok(isUpperLegTrack("thigh_L.quaternion") && isUpperLegTrack("leg_1_upper_R.quaternion") && !isUpperLegTrack("shin_L.quaternion"));
+assert.ok(postureFor("static_husk", "walk", 0, 1, 4, 0).pitch > 0.25, "a chase leans in");
+assert.equal(postureFor("static_husk", "walk", 0, 1, 1, 0).pitch, 0, "a stroll does not");
+assert.ok(postureFor("static_husk", "tell", 500, 500, 0, 0).pitch < -0.2, "a wind-up draws back");
+assert.ok(postureFor("static_husk", "strike", 150, 200, 0, 0).pitch > 0.4, "a blow comes forward");
+assert.equal(postureFor("mimic", "strike", 150, 200, 0, 0).pitch, 0, "a spider keeps its shape");
+assert.ok(postureFor("tick_heap", "walk", 0, 1, 1, 0.17).hop > 0.05, "the heap lurches");
 console.log("monsterMotion: ok");

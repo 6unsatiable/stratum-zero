@@ -1,10 +1,12 @@
+import { BEAST_BY_ID } from "./lore";
+import { firstSightCard, FIRST_SIGHT_MS } from "../fx/firstSight";
 import type { Emitter } from "../audio/worldSfx";
 import { FEEL, NAIL_JAM, NailHeat, repeatsWhileHeld, useCooldownMs } from "./weaponFeel";
 import { addSurveyPage } from "./surveyLog";
 import { tagsHeld, takeTag } from "./story";
 import { showEnding } from "../ui/ending";
 import { buildMusterRoom, disposeRoom } from "../world/musterBoard";
-import { BOTTOM_CALLS, STORY_OPENING } from "@stratum/shared";
+import { type EnemyId, BOTTOM_CALLS, STORY_OPENING } from "@stratum/shared";
 import { privateVoiceReaction } from "../ui/twoRoomsNote";
 import { pickAimed, assistYaw, ASSIST_CONE, ASSIST_RANGE } from "./aim";
 import { type OnceId, SLEDGE_CHARGE, setSiteCollider, encodePingHint, type PingKind } from "@stratum/shared";
@@ -25,9 +27,11 @@ import {
 } from "@stratum/shared";
 import { Renderer, ps1Uniforms } from "../engine/renderer";
 import { Input, setItemIconResolver, type InputState } from "../engine/input";
-import { Prediction } from "../engine/prediction";
+import { Prediction, type InputFrame } from "../engine/prediction";
 import { enterFullscreen, installFullscreen, autoFullscreen, setFullscreenNotice } from "../engine/fullscreen";
 import { Interpolator } from "../engine/interpolation";
+import { ServerClock } from "../engine/serverClock";
+import { GuessedHits, contactMs, swingTarget } from "./swingPredict";
 import { AudioEngine } from "../engine/audio";
 import { EnemyAudio } from "../audio/enemies";
 import { isMobileDevice } from "../engine/device";
@@ -54,6 +58,7 @@ import { h, money } from "../ui/dom";
 import { chat } from "./chat";
 import { HubScene } from "./hubScene";
 import { FeatureLayer, setDenList } from "./featureLayer";
+import { recordTodayBest } from "../ui/today";
 import { selectedDarkRun, selectedStartFloor, selectedMode, selectedMutators, selectedTier } from "../ui/modeSelect";
 import { rankToast, rankUpToast, clearRankToasts } from "../ui/rankToast";
 import { revealUnlocks } from "../ui/unlockReveal";
@@ -86,6 +91,9 @@ import { DEFAULT_CHARACTER, meta, rankTitle, sanitizeCharacter, type Settings } 
 type Snap = Extract<ServerMsg, { t: "snapshot" }>;
 type PlayerSnap = Snap["players"][number] & { id: string };
 type View = "hub" | "run" | "ended";
+const ECHO_AFTER_SCARE_MS = 20_000;
+/** Messages that are a scare or its lead-in. */
+const isScareMsg = (m: ServerMsg): boolean => (m.t === "event" && ["hush", "blackout", "whisper_storm", "tremor", "ambush"].includes(m.kind)) || (m.t === "fx" && ["jolt", "first_scare", "once", "hands"].includes(m.kind));
 
 const CLIENT_BLEED_OUT_MS = 45_000; // mirrors server GameRoom BLEED_OUT_MS (display only)
 const CLIENT_HAND_REVIVE_MS = 6000; // mirrors server HAND_REVIVE_MS (display only)
@@ -199,11 +207,11 @@ export class Game {
   private edged = false;
   private edgeEl: HTMLElement | null = null;
   private edgeTimer = 0;
-  /** "You see: edge / steady": shown for a few seconds when it changes, so a miner knows to double-check with the others. */
+  /** "You see: edge / steady": shown for a few seconds when it changes, so a miner knows to double-check (with the others, if there are any). */
   private showEdge(edge: boolean) {
     this.edged = edge;
     this.edgeEl?.remove(); clearTimeout(this.edgeTimer);
-    const el = edgePanelElement(edge ? "edge" : "steady");
+    const el = edgePanelElement(edge ? "edge" : "steady", [], this.lobbyPlayers.length <= 1);
     el.id = "edge-readout";
     el.style.cssText = "position:fixed;left:8px;top:44%;max-width:min(22em,44vw);z-index:6";
     document.body.appendChild(el);
@@ -218,8 +226,11 @@ export class Game {
   private level: Level | null = null;
   private pred: Prediction | null = null;
   private avatars = new Map<string, Avatar>();
-  private interpP = new Interpolator<PlayerSnap>(() => this.gameClock());
-  private interpE = new Interpolator<EntityView & { id: string }>(() => this.gameClock());
+  private clock = new ServerClock(); // snapshots are placed by server tick, so jitter does not reach the screen
+  private interpP = new Interpolator<PlayerSnap>(() => this.clock.now(this.gameClock()));
+  private interpE = new Interpolator<EntityView & { id: string }>(() => this.clock.now(this.gameClock()));
+  private guessed = new GuessedHits();
+  private serverHitAt = 0;
   private lastFootPos = new Map<string, [number, number, number]>();
   private footAcc = new Map<string, number>();
 
@@ -239,6 +250,8 @@ export class Game {
   private auth = new AuthScreen();
   private myCfg: CharacterConfig = meta.data.character;
   private cashApplied = false;
+  /** set while the current solo descent is today's mine or the weekly, so "again" repeats it */
+  private soloDaily: { weekly: boolean } | null = null;
   private joining = false;
 
   // run state
@@ -259,7 +272,9 @@ export class Game {
   private selLocal = 0; private selUntil = 0;
   private cooldownUntil = 0;
   private eyeY = EYE_HEIGHT;
-  private prevSim: [number, number] = [0, 0];
+  private lastStep: InputFrame | null = null;
+  /** an attack tapped a moment before the weapon was ready: thrown as soon as it is, instead of being ignored */
+  private earlyTap: { key: string; until: number } | null = null;
   private speed = 0; private lastRender: [number, number] = [0, 0];
   private shake = 0;
   private punch = 0; private punchSm = 0; // camera kick from your own weapon (visual only)
@@ -361,13 +376,14 @@ export class Game {
       social: this.social,
       ready: (r) => this.net.setReady(r), kick: (id) => this.net.kick(id), setPublic: (p) => this.net.setRoomPublic(p),
       solo: () => this.startRoom(randCode(6, "S"), true),
-      resume: () => { if (this.roomCode) this.net.send({ t: "start", resume: true }); else this.startRoom(randCode(6, "S"), true, false, true); },
+      daily: (weekly) => this.startDaily(weekly),
+      resume: () => { this.soloDaily = null; if (this.roomCode) this.net.send({ t: "start", resume: true }); else this.startRoom(randCode(6, "S"), true, false, true); },
       logout: () => void this.logout(),
       saveProgress: () => void this.saveGuestProgress(),
       canSaveProgress: () => !account.loggedIn && this.net.guestKey !== "",
       create: () => this.startRoom(randCode(5), false, this.social.createPublic),
       join: (code) => this.startRoom(code, false),
-      start: () => this.net.startRun({ mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators(), darkRun: selectedDarkRun(), startFloor: selectedStartFloor() }),
+      start: () => (this.soloDaily = null, this.net.startRun({ mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators(), darkRun: selectedDarkRun(), startFloor: selectedStartFloor() })),
       leave: () => this.leaveRoom(),
       openSettings: () => this.openSettings(),
       openHelp: () => this.openHelp(),
@@ -432,23 +448,15 @@ export class Game {
       this.authDecided = true;
       this.boot.classList.remove("hidden");
       this.joining = true;
-      this.net.join({ roomCode: s.roomCode, name: this.lobby.name, character: meta.data.character, sessionToken: account.token || undefined, scare: prefs.data.scare as ScarePref }, s.token);
+      this.net.join({ roomCode: s.roomCode, name: this.lobby.name, character: meta.data.character, sessionToken: account.token || undefined, scare: prefs.data.scare as ScarePref, career: meta.data.stats.runs }, s.token);
       return;
     }
     // invite link: ?join=CODE joins that room (after the sign-in / guest choice)
     const invite = this.social.consumeDeepLink();
     const daily = this.social.consumeDailyLink();
-    if (daily && !invite) showDailyInvite(daily, () => this.playDaily());
+    if (daily && !invite) showDailyInvite(daily, () => this.startDaily());
     // Friction budget: a friend on a link goes straight in as a guest (no sign-in gate); they can sign in from the lobby or the recap.
     if (invite) { this.inviteArrived = true; this.expectCrew = true; this.lobby.setInvite(invite); if (!account.loggedIn && !this.authDecided) { this.authDecided = true; this.applyProfile(null); } this.startRoom(invite, false); }
-  }
-
-  /** One tap from a "beat my floor" link into today's mine, guests included. */
-  private forceDaily = false;
-  private playDaily() {
-    if (this.joining || this.roomCode) return;
-    if (!account.loggedIn && !this.authDecided) { this.authDecided = true; this.applyProfile(null); }
-    this.forceDaily = true; this.audio.attachUnlock(); this.shell.title.hide(); this.lobby.show(); this.startRoom(randCode(6, "S"), true);
   }
 
   /** Account gate for the Play flow: shown once (login / create / key / guest). Resolves immediately when already decided. */
@@ -592,6 +600,7 @@ export class Game {
 
   private shellHost() {
     return {
+      daily: () => this.startDaily(),
       inSession: () => this.joining || !!this.roomCode,
       onTitle: () => (this.audio.stopFloorAmbience(), this.audio.setMusicState({ biome: "menu", lucidity: 100, collapse: 0, threat: 0, inElevator: false, down: false, chase: false })),
       openModal: (t: string, c: HTMLElement) => {
@@ -661,12 +670,26 @@ export class Game {
     if (this.joining) return;
     if (autoFullscreen() && (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive !== false) void enterFullscreen(); // an invite link has no user gesture yet: the browser would refuse
     if (this.shell.title.visible) { this.shell.title.hide(); this.lobby.show(); this.audio.setMusicState({ biome: "hub" }); } // invite link / deep join straight from the title screen
-    this.joining = true; this.autoStart = solo; this.autoResume = resume; this.lastRoomCode = code;
+    this.joining = true; this.autoStart = solo; this.autoResume = resume; this.lastRoomCode = code; this.soloDaily = null;
     this.lobby.setBusy(solo ? "Entering the mine..." : "Joining room...");
     void this.shell.screens.cover({ title: solo ? "DESCENDING" : "JOINING", sub: solo ? (this.forceTutorial ? "Training descent" : "Solo descent") : `Room ${code}`, progress: true }, 380);
     this.shell.screens.setProgress(0.25);
     this.myCfg = sanitizeCharacter(meta.data.character, meta.data.upgrades);
-    this.net.join({ roomCode: code, name: this.lobby.name, character: this.myCfg, sessionToken: account.token || undefined, public: isPublic, scare: prefs.data.scare as ScarePref });
+    this.net.join({ roomCode: code, name: this.lobby.name, character: this.myCfg, sessionToken: account.token || undefined, public: isPublic, scare: prefs.data.scare as ScarePref, career: meta.data.stats.runs });
+  }
+
+  /**
+   * The one way into today's mine (title, hub, ?daily=1 link): solo, one tap, guests included.
+   * `weekly` takes the weekly contract instead. Inside a squad it only shows the lobby: the host picks there.
+   */
+  startDaily(weekly = false) {
+    if (this.joining) return;
+    this.audio.attachUnlock();
+    if (!this.authDecided) { this.authDecided = true; if (!account.token) this.applyAuth({ guest: true }); }
+    this.forceTutorial = false;
+    if (!this.roomCode) { this.startRoom(randCode(6, "S"), true); this.soloDaily = { weekly }; return; }
+    if (this.shell.title.visible) { this.shell.title.hide(); this.lobby.show(); this.audio.setMusicState({ biome: "hub" }); }
+    if (this.hostId === this.selfId && this.lobbyPlayers.length <= 1 && this.mode === "hub") { this.soloDaily = { weekly }; this.net.startRun({ mode: "daily", weekly }); }
   }
 
   private leaveRoom() {
@@ -675,8 +698,8 @@ export class Game {
   }
 
   private toHubOffline(err: string) {
-    this.endDeathBeat(); this.heldMsgs = null;
-    this.selfId = ""; this.roomCode = ""; this.hostId = ""; this.crewGo = false; this.forceDaily = false; this.lobbyPlayers = []; this.lobbyMutators = undefined; this.lobbyPhase = "hub"; this.autoStart = false; this.autoResume = false; this.joining = false;
+    this.endDeathBeat(); this.heldMsgs = null; this.clock.reset();
+    this.selfId = ""; this.roomCode = ""; this.hostId = ""; this.crewGo = false; this.lobbyPlayers = []; this.lobbyMutators = undefined; this.lobbyPhase = "hub"; this.autoStart = false; this.autoResume = false; this.joining = false;
     this.syncVoice();
     this.social.reset(); this.runEnd.hide(); this.pause.show(false); this.dropRoomPause(); this.elevator.update(null); this.leaveWarn.set(null, ""); this.hud.show(false); this.input.exitPointerLock();
     this.shell.tutorial.stop(); this.shell.resetRun(); this.shell.endScreen.hide(); this.shell.confirm.dismiss(); this.deathCard = false;
@@ -732,7 +755,7 @@ export class Game {
   private clearRun() {
     showBeam(0, false, false);
     document.body.classList.remove("panel-open"); soul.reset(); this.dropCharge(); this.shots.key = "";
-    this.lampScare = null; this.endOnce(); this.syncEventSite(); this.story?.dispose(); this.story = null; this.edgeEl?.remove(); this.edged = false; this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null; this.twoRooms?.dispose(); this.twoRooms = null;
+    this.lampScare = null; this.endOnce(); this.endSights(); this.syncEventSite(); this.story?.dispose(); this.story = null; this.edgeEl?.remove(); this.edged = false; this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null; this.twoRooms?.dispose(); this.twoRooms = null;
     this.chalkVisuals?.dispose(); this.chalkVisuals = null; this.chalkWheel.close(); this.chalkCounts = {}; resetChalkCounts();
     this.entities.sync([], [], 0); this.entities.resetFloor(); this.feat.clear(); setDenList([]);
     juice.reset(); this.hud.setTarget(null); this.hud.setBoss(null); this.bossId = ""; this.tradeOpen = false; this.trade.hide(); this.themeId = "";
@@ -757,10 +780,12 @@ export class Game {
     this.viewItem = "__none__";
   }
   private viewItem = "__none__";
+  private lastScareAt = -Infinity;
 
   // ───────────────────────── messages ─────────────────────────
   private onMsg(m: ServerMsg) {
     if (this.heldMsgs) { this.heldMsgs.push(m); return; }
+    if (isScareMsg(m)) this.lastScareAt = performance.now();
     if (m.t === "run_end" && m.reason === "wipe" && this.mode === "run" && (this.beat.active || !this.deathCard)) {
       this.heldMsgs = [m];
       if (!this.beat.active) this.startDeathBeat();
@@ -829,7 +854,7 @@ export class Game {
         this.powered = m.powered;
         this.feat.onMsg(m); this.syncEventSite(m.site); break;
       case "achievement": this.feat.onMsg(m); break;
-      case "bestiary": this.feat.onMsg(m); break; // journal.onServerMsg already ran via shell.onServerMsg above (seen/killed + mutation idx)
+      case "bestiary": this.feat.onMsg(m); if (m.how === "seen" && journal.unsighted.delete(m.id)) this.sightQueue.push(m.id); break; // journal.onServerMsg already ran via shell.onServerMsg above (seen/killed + mutation idx)
       case "trade_state":
         if (m.open !== this.tradeOpen) this.audio.world(m.open ? "pack_open" : "pack_close");
         if (m.open) this.tradeKind = m.kind ?? this.tradeKind;
@@ -866,7 +891,7 @@ export class Game {
     if (!m.on) { this.endRoomPause(); return; }
     const now = performance.now();
     if (!this.roomPause) { this.pausedSince = now; this.holdCharge(); soul.emit({ k: "paused", by: m.pausedBy?.name ?? m.by, self: m.byId === this.selfId }); }
-    this.roomPause = { by: m.by, byMe: m.byId === this.selfId, left: m.left, autoAt: m.until > 0 ? now + m.until : 0, countdownAt: m.cd ? now + m.cd : 0 };
+    this.roomPause = { by: m.by, byMe: m.byId === this.selfId, left: m.left, autoAt: m.until > 0 ? now + m.until : 0, countdownAt: m.cd ? now + m.cd : 0, solo: this.lobbyPlayers.length <= 1 };
     this.pause.setRoom(this.roomPause);
     if (!this.pause.visible) { this.closeInventory(false); this.pause.show(true); this.input.exitPointerLock(); }
     this.updateBlocking();
@@ -904,7 +929,7 @@ export class Game {
       if (this.autoStart && m.hostId === this.selfId) { this.autoStart = false; 
         // solo / training: honour the hub picker (mode, Dread tier, mutators); training and resume stay plain. The server re-validates tier + mutators against rank.
         const plain = this.forceTutorial || this.autoResume;
-        this.net.startRun(this.forceDaily ? { mode: "daily" } : plain ? { mode: "normal", resume: this.autoResume } : { mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators(), darkRun: selectedDarkRun(), startFloor: selectedStartFloor() }); this.autoResume = false; this.forceDaily = false;
+        this.net.startRun(plain ? { mode: "normal", resume: this.autoResume } : this.soloDaily ? { mode: "daily", weekly: this.soloDaily.weekly } : { mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators(), darkRun: selectedDarkRun(), startFloor: selectedStartFloor() }); this.autoResume = false;
       }
     } else if (m.phase === "ended" && this.mode === "hub") {
       this.net.send({ t: "return_hub" }); // we missed the run_end (reconnect); just go back to the lobby
@@ -951,7 +976,7 @@ export class Game {
     else if (m.floor > prevFloor) track("floor_reached", { floor: m.floor, party: this.lobbyPlayers.length || 1 });
     this.hud.setQuotaTarget(m.quotaTarget ?? 0);
     if (!first) { this.shell.tutorial.stop(); void this.shell.screens.blip({ title: `FLOOR ${m.floor}`, sub: biomeName(m.biome) }, 900); }
-    this.lampScare = null; this.endOnce(); this.story?.dispose(); this.story = null; this.dropRigs(); this.fm?.dispose(); this.fm = null;
+    this.lampScare = null; this.endOnce(); this.endSights(); this.story?.dispose(); this.story = null; this.dropRigs(); this.fm?.dispose(); this.fm = null;
     this.entities.sync([], [], 0); this.entities.resetFloor(); // frees pose canvases, mark textures, death ghosts; clears the previous floor's den props
     juice.reset(); this.hud.setTarget(null); this.hud.setBoss(null); this.bossId = ""; this.tradeOpen = false; this.trade.hide();
     this.interpP.clear(); this.interpE.clear(); this.downSince.clear(); this.reviveSince = null;
@@ -994,11 +1019,12 @@ export class Game {
     const barred = (cx: number, cy: number) => this.barricades.has(cy * level.w + cx);
     this.pred.setBlocker(barred);
     this.entities.world = { level, blocked: barred };
-    this.prevSim = [m.spawn[0], m.spawn[2]]; this.lastRender = [m.spawn[0], m.spawn[2]];
+    this.lastStep = null; this.lastRender = [m.spawn[0], m.spawn[2]];
     this.yaw = this.openingYaw(level, biome, m.spawn[0], m.spawn[2]); this.pitch = 0; this.acc = 0; this.auto = null; this.faceOpen = true;
     this.camera.position.set(m.spawn[0], EYE_HEIGHT, m.spawn[2]);
     const piece = setPieceForFloor(m.floor);
     this.loadRigs(level, piece);
+    if (!first && prefs.data.scare === 0 && !prefs.data.reducedFlicker) this.renderer.lamp.blackout(1.1, 1); // arrival: the lamp catches out of the dark
     this.hud.floorCard(m.floor, biome, piece ? piece.tagline : m.mode === "daily" ? `DAILY ${m.dailyId}` : m.mode === "endless" ? "ENDLESS" : m.final ? "THE BOTTOM" : "", piece?.name); // the objective line already says what to do
     if (!first) this.hud.dropFloorNotices();
     this.hud.evolution(m.evo?.tier ?? m.tier ?? 0); // one-line flavour per tier change (carries no spawn info)
@@ -1086,9 +1112,7 @@ export class Game {
     this.snap = s;
     const prev = this.lastSelf;
     this.lastSelf = s.self;
-    const ox = this.pred.x, oz = this.pred.z;
     this.pred.reconcile(s.ackSeq, s.self.pos);
-    this.prevSim[0] += this.pred.x - ox; this.prevSim[1] += this.pred.z - oz; // keep the visual interpolation continuous across corrections
     if (this.faceOpen && this.level) { // floor_init names the middle of the lift; the first snapshot says which corner is yours
       this.faceOpen = false;
       this.yaw = this.openingYaw(this.level, this.biome, this.pred.x, this.pred.z);
@@ -1096,8 +1120,10 @@ export class Game {
     this.pred.setSpeedMult((/^(Applying|Stabilising)/.test(s.self.prompt ?? "") ? 0.35 : 1) * greedFor(s.self.carried ?? 0, this.floor).speedMult);
     this.tracker.onSnapshot(s, this.lastInput?.headlamp ?? true);
     this.shell.onSnapshot(s, { headlamp: this.lastInput?.headlamp ?? true, dt: STEP, roster: Math.max(0, this.lobbyPlayers.length - 1), exhausted: this.exhausted });
-    this.interpP.push(s.players as PlayerSnap[]);
-    this.interpE.push(s.entities as Array<EntityView & { id: string }>);
+    const at = this.clock.observe(s.tick, this.gameClock());
+    this.interpP.delayMs = this.interpE.delayMs = this.clock.delayMs;
+    this.interpP.push(s.players as PlayerSnap[], at);
+    this.interpE.push(s.entities as Array<EntityView & { id: string }>, at);
     // barricade cells for prediction
     const lw = this.level!.w;
     this.barricades.clear();
@@ -1254,11 +1280,12 @@ export class Game {
         return [(v.x * 0.5 + 0.5) * w, (-v.y * 0.5 + 0.5) * hh];
       },
       ownWeapon: () => this.heldFeel,
+      guessedHit: (pos: Vec3) => this.guessed.take(pos, performance.now()),
       dropCharge: () => this.dropCharge(),
       nailJam: () => this.nailJam(),
       recentOwnAction: () => {
         const now = performance.now();
-        return now - this.lastActionAt < 500 || this.lateHits.some(([from, to]) => now >= from && now <= to);
+        return now - this.lastActionAt < 500 + this.net.rtt || this.lateHits.some(([from, to]) => now >= from && now <= to);
       },
       addPing: (who: string, pos: Vec3, ping: PingKind) => {
         const name = this.lobbyPlayers.find((p) => p.id === who)?.name ?? "Ping";
@@ -1300,6 +1327,26 @@ export class Game {
     });
   }
 
+  /** First sights waiting their turn (fx/firstSight), one card at a time. */
+  private sightQueue: EnemyId[] = [];
+  private sightWait = 0;
+  private sightCard: HTMLElement | null = null;
+  private endSights() { this.sightQueue = []; this.sightWait = 0; this.sightCard?.remove(); this.sightCard = null; }
+  private sightTick(dt: number) {
+    this.sightWait -= dt;
+    if (this.sightWait > 0 || !this.sightQueue.length || this.floorT < 4.8 || this.cardDraft.open || this.onceMoment || this.lampScare) return;
+    const id = this.sightQueue.shift()!, def = BEAST_BY_ID.get(id);
+    if (!def) return;
+    this.sightWait = FIRST_SIGHT_MS / 1000 + 1;
+    this.sightCard = firstSightCard(def.name, def.hint);
+    const it = this.sampleEntities().find((e) => e.archetype === id);
+    if (!it || prefs.data.scare === 2) return;
+    // never dim the lamp on something already on top of you
+    const near = !!this.pred && Math.hypot(it.pos[0] - this.pred.x, it.pos[2] - this.pred.z) < 5;
+    if (!near && prefs.data.scare === 0 && !prefs.data.reducedFlicker) this.renderer.lamp.blackout(0.5, 1);
+    this.audio.enemy(id, "alert", it.pos);
+  }
+
   /** A once-ever moment (fx/onceMoment), fetched only when the server calls for it. */
   private onceMoment: import("../fx/onceMoment").OnceMoment | null = null;
   private onceCamera: THREE.PerspectiveCamera | null = null;
@@ -1333,6 +1380,7 @@ export class Game {
     if (this.feat.onFx(m)) return;
     if (m.kind.startsWith("rig_")) { this.rigs?.onFx(m.kind, m.value ?? 0); if (m.kind === "rig_drop" && m.pos) this.audio.playAt(m.pos, "thud"); return; }
     const pos = m.pos; const d = this.dist2Self(pos);
+    if (m.kind === "hit" && d < 6) this.serverHitAt = performance.now();
     this.tracker.onFx(m, this.pred ? [this.pred.x, this.pred.z] : null);
     this.shell.captionFx(m, this.pred ? [this.pred.x, this.pred.z] : null);
     if (m.kind === "static_shriek") this.shell.hintFakeCrate();
@@ -1355,6 +1403,7 @@ export class Game {
   }
 
   private onRunEnd(m: Extract<ServerMsg, { t: "run_end" }>) {
+    if (m.mode === "daily" && !m.weekly && m.dailyId) recordTodayBest(m.dailyId, m.floor);
     if (this.mode === "ended") return;
     soul.emit({ k: "run_end", cause: m.reason }); this.tracker.noteRunStats(m.stats);
     this.mode = "ended";
@@ -1641,19 +1690,27 @@ export class Game {
     }
     const crouch = allow ? s.crouch : false;
     if (connected) {
+      // a start, stop or sharp turn closes the step early with the old input, so nothing already drawn has to be taken back
+      const last = this.lastStep;
+      if (last && this.acc > 0.008 && (Math.hypot(move[0] - last.move[0], move[1] - last.move[1]) > 0.35 || sprint !== last.sprint || crouch !== last.crouch || ((move[0] || move[1]) && Math.abs(Math.atan2(Math.sin(this.yaw - last.yaw), Math.cos(this.yaw - last.yaw))) > 0.35))) {
+        this.send({ ...pred.apply(last, this.acc), seen: this.clock.seenTick(this.gameClock()) });
+        this.acc = 0;
+      }
       this.acc += moveDt; // wall time, not the capped animation step: below 10 fps the player still walks at full speed
       let n = 0;
       while (this.acc >= STEP && n++ < 5) {
         this.acc -= STEP;
-        this.prevSim = [pred.x, pred.z];
-        const pkt = pred.apply({ move, yaw: this.yaw, pitch: this.pitch, headlamp: s.headlamp && !this.lampOut, crouch, sprint, lampLow: s.lampLow }, STEP);
-        this.send(pkt);
+        if (sprint && self && !pred.canSprint(self.stamina)) { sprint = false; this.exhausted = true; } // don't outrun the server's stamina count
+        this.lastStep = { move: [move[0], move[1]], yaw: this.yaw, pitch: this.pitch, headlamp: s.headlamp && !this.lampOut, crouch, sprint, lampLow: s.lampLow };
+        const pkt = pred.apply(this.lastStep, STEP);
+        this.send({ ...pkt, seen: this.clock.seenTick(this.gameClock()) });
       }
       if (this.acc > STEP) this.acc = 0;
     }
     const [ex, ez] = pred.renderPos(rawDt);
-    const k = clamp(this.acc / STEP, 0, 1);
-    const px = this.prevSim[0] + (pred.x - this.prevSim[0]) * k + (ex - pred.x), pz = this.prevSim[1] + (pred.z - this.prevSim[1]) * k + (ez - pred.z);
+    // draw ahead of the last step with the input held right now (not behind it between two old steps: that cost 50 ms)
+    const [ax, az] = connected ? pred.preview({ move, yaw: this.yaw, sprint, crouch }, clamp(this.acc, 0, STEP)) : [pred.x, pred.z];
+    const px = ax + (ex - pred.x), pz = az + (ez - pred.z);
     this.speed = Math.hypot(px - this.lastRender[0], pz - this.lastRender[1]) / Math.max(dt, 1e-3); this.lastRender = [px, pz];
     if (this.speed > 12) this.speed = 0; // teleport guard
 
@@ -1748,6 +1805,7 @@ export class Game {
     // ── world: remote players, entities, items ──
     this.updateRemote(dt, px, pz);
     if (this.lampScare) { if (this.beat.active || state !== "alive" || this.cardDraft.open) this.lampScare = null; else if (!this.roomPause) { this.lampScare.update(dt); if (this.lampScare.done) this.lampScare = null; } }
+    if (!this.roomPause && !this.beat.active && state === "alive") this.sightTick(dt);
     if (this.onceMoment) { if (this.beat.active || state !== "alive" || this.cardDraft.open) this.endOnce(); else if (!this.roomPause) { this.onceMoment.update(dt); if (this.onceMoment.done) this.onceMoment = null; } }
     const ents = this.beat.active ? this.beatEntities() : this.lampScare ? this.lampScare.entities(this.sampleEntities()) : this.sampleEntities();
     this.entities.holdOff = !this.beatScene;
@@ -1786,7 +1844,7 @@ export class Game {
     if (state === "dead" && !this.deathCard && !this.beat.active && !this.runEnd.visible && self) this.startDeathBeat();
     if (this.voice?.active) this.voice.pollLevel(performance.now(), (level) => { if (state === "alive") this.net.send({ t: "voice_level", level }); });
     if (this.voice?.active && self) this.voice.update({ x: px, z: pz, yaw: this.yaw, lucidity: self.lucidity }, this.interpP.sample().map((p) => ({ id: p.id, x: p.pos[0], z: p.pos[2] })));
-    this.shell.frame(dt, { self, state, rtt: this.net.rtt, status: this.net.status, stale: this.roomPause ? 0 : this.tracker.snapAge(), tracker: this.tracker, floor: this.floor, spectatorName: this.spectateName, mode: this.mode });
+    this.shell.frame(dt, { self, state, rtt: this.net.rtt, status: this.net.status, stale: this.roomPause ? 0 : this.net.snapAge(), tracker: this.tracker, floor: this.floor, spectatorName: this.spectateName, mode: this.mode });
   }
 
   private handleActions(s: InputState, alive: boolean, self: Snap["self"] | null) {
@@ -1811,7 +1869,11 @@ export class Game {
     // holding attack keeps swinging (and keeps the nail gun firing), so a fight on a phone is not a tapping contest. Scarce rounds and
     // consumables still take one press each. The extra beat keeps a repeat from reaching the server before its own cooldown is over.
     const repeat = !s.primary && s.primaryHeld && item !== "" && repeatsWhileHeld(item, stack?.count ?? 0) && nowMs >= this.cooldownUntil + 70;
-    if ((s.primary || repeat) && item && ready) {
+    const tapKey = `${sel}:${item}`, category = ITEMS[item]?.category;
+    if (s.primary && !ready && this.cooldownUntil - nowMs <= 220 && (category === "melee" || category === "ranged")) this.earlyTap = { key: tapKey, until: this.cooldownUntil + 120 };
+    const early = !!this.earlyTap && this.earlyTap.key === tapKey && ready && nowMs < this.earlyTap.until;
+    if (early || (s.primary && ready)) this.earlyTap = null;
+    if ((s.primary || repeat || early) && item && ready) {
       const def = ITEMS[item];
       const ranged = def?.category === "ranged";
       const key = `${sel}:${item}`, seen = stack?.count ?? 0;
@@ -1823,7 +1885,7 @@ export class Game {
         this.send({ t: "action", kind: "primary", slot: sel, dir }); this.lastActionAt = nowMs;
         const late = LATE_HITS[item];
         if (late) this.lateHits = [...this.lateHits.filter(([, to]) => to > nowMs), [nowMs + late[0], nowMs + late[1]]];
-        if (def?.category === "melee") { this.view3d.trigger("swing"); this.audio.weapon(item, "swing"); }
+        if (def?.category === "melee") { this.view3d.trigger("swing"); this.audio.weapon(item, "swing"); this.guessContact(item); }
         else if (ranged) {
           const f = FEEL[item];
           this.view3d.trigger("fire"); this.audio.weapon(item, "fire");
@@ -1859,8 +1921,27 @@ export class Game {
       if (item === "pocket_watch") this.watchUntil = nowMs + 2200;
     }
     if (s.drop && !this.inv.isOpen) this.requestDrop(s.drop, sel, self); // with the inventory open Z drops the selected slot instead (onKey)
-    if (s.interact) this.send({ t: "action", kind: "interact", slot: sel, dir });
+    if (s.interact) {
+      this.send({ t: "action", kind: "interact", slot: sel, dir });
+      if (/^(Take|Pick up|Recover) /.test(self?.prompt ?? "")) this.view3d.trigger("use"); // the hand reaches at once; the item goes when the server says
+    }
     if (s.ping) this.sendPing(sel);
+  }
+
+  /** At the moment the tool lands, sound the blow if it plainly connects here and the server has not answered yet. */
+  private guessContact(item: string) {
+    const ms = contactMs(item), tapped = performance.now();
+    if (ms === null) return;
+    setTimeout(() => {
+      const level = this.level, pred = this.pred;
+      if (!level || !pred || this.mode !== "run" || this.roomPause || this.serverHitAt >= tapped || this.snap?.self?.state !== "alive") return;
+      const foes = this.sampleEntities().filter((e) => e.hp !== undefined && e.hp > 0).map((e) => ({ x: e.pos[0], z: e.pos[2] }));
+      const hit = swingTarget(item, pred.x, pred.z, this.yaw, foes, (x, z) => hasLineOfSight(level, pred.x, pred.z, x, z));
+      if (!hit) return;
+      this.guessed.add(hit, performance.now());
+      this.audio.playFx("hit", hit, "flesh", item); this.entities.impact(hit, "flesh", 12);
+      this.shake = Math.max(this.shake, 0.12);
+    }, ms);
   }
 
   /** Drop request from the keybind (held item; Shift = newest pack item) or a mobile control. The server validates everything. */
@@ -1964,7 +2045,7 @@ export class Game {
     void import("../audio/voiceEcho").then(({ VoiceEcho }) => {
       this.voiceEchoLoading = false;
       const v = this.voice; if (!v?.active) return;
-      const echo = this.voiceEcho = new VoiceEcho(() => this.audio.ctx);
+      const echo = this.voiceEcho = new VoiceEcho(() => this.audio.ctx, () => (this.audio.ctx ? this.audio.bus : null));
       v.onEchoChange = echo.start(() => v.echoSources(), () => this.echoListener(),
         (from) => setTimeout(() => this.hud.notice(from === this.selfId ? "That was your voice." : `That sounded like ${this.lobbyPlayers.find((p) => p.id === from)?.name ?? "one of you"}.`, "info"), 2500));
     }).catch(() => { this.voiceEchoLoading = false; });
@@ -1973,6 +2054,7 @@ export class Game {
   private echoListener(): EchoListener | null {
     const self = this.snap?.self;
     if (this.mode !== "run" || !self || self.state !== "alive" || this.floor < 2 || this.roomPause) return null;
+    if (performance.now() - this.lastScareAt < ECHO_AFTER_SCARE_MS) return null; // a borrowed voice never treads on another scare
     const where = (id: string) => { const p = this.interpP.sample().find((q) => q.id === id); return p && { x: p.pos[0], z: p.pos[2] }; };
     return { me: { x: self.pos[0], z: self.pos[2], yaw: this.yaw }, scare: prefs.data.scare, where };
   }

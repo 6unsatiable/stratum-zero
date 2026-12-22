@@ -27,6 +27,8 @@ const rr = (a: number, b: number) => a + Math.random() * (b - a); // audio-only 
 export const BED_TRIM = 0.25;
 /** Exploring (nothing near, no boss or chase): the score steps back too. */
 const MUSIC_EXPLORE = 0.55;
+/** A fight or a chase: still intense, but leaving room for the monsters, your hits and your steps. */
+const MUSIC_BUSY = 0.65;
 /** Enemy voices fall off gentler than other positional sounds, so they are heard well before they are seen. */
 const ENEMY_ROLLOFF = 0.35;
 /** Measured makeup (dB) so every signature sound clears the bed at 20 m. Attacks get half. Hollow Miner is silent by design. */
@@ -301,6 +303,7 @@ export class AudioEngine {
   /** Per-archetype positional vocalisation (HRTF). */
   enemy(archetype: string, kind: sfx.EnemyVoiceKind, pos?: XYZ) {
     const db = (ENEMY_TRIM_DB[archetype] ?? 0) * (kind === "attack" ? 0.5 : 1);
+    if (kind !== "idle") this.duck(0.45, 0.7); // a tell or a strike owns the moment
     this.carry = true; this.makeup = Math.pow(10, db / 20);
     try { sfx.enemyVoice(this, archetype, kind, pos); } finally { this.carry = false; this.makeup = 1; }
   }
@@ -361,7 +364,7 @@ export class AudioEngine {
     if (this.tinn > 0) this.tinn -= dt;
     this.calmS = th < 0.1 && near === 0 ? this.calmS + dt : 0;
     const st = this.musicState, loud = th >= 0.2 || near > 0 || !!st.chase || !!st.boss || !!st.foreman || (st.collapse ?? 0) > 0;
-    this.musicBed.gain.setTargetAtTime(loud ? 1 : MUSIC_EXPLORE, t, loud ? 0.4 : 2.5);
+    this.musicBed.gain.setTargetAtTime(loud ? MUSIC_BUSY : MUSIC_EXPLORE, t, loud ? 0.4 : 2.5);
     if (this.quietness >= 1) { this.breathT -= dt; if (this.breathT <= 0) { this.breathT = rr(5, 8); this.breath(0.25); } }
     // heartbeat rises only when the threat is real and the player is idle; close Foreman = fast heartbeat + breath
     if (th > 0.25 || near > 0) {
@@ -465,7 +468,7 @@ export class AudioEngine {
   // ───────── sfx ─────────
   footstep(crouch = false, sprint = false, quiet = 1, surface?: sfx.Surface) {
     if (!this.ready()) return;
-    sfx.footstep(this, surface ?? this.surfaceUnder(this.lpos[0], this.lpos[2]), crouch, sprint, quiet * (1 + 1.5 * this.quietness));
+    sfx.footstep(this, surface ?? this.surfaceUnder(this.lpos[0], this.lpos[2]), crouch, sprint, quiet * (1 + 0.8 * this.quietness));
   }
   headlampClick(on: boolean) {
     if (!this.ready()) return;
@@ -481,7 +484,7 @@ export class AudioEngine {
     const o = this.out({ pos, rev: 0.35 });
     const loud = itemId === "rusty_revolver";
     if (kind === "equip") { sfx.equip(this, itemId); return; } // metal, cloth and weight, per item
-    if (kind === "empty") { this.tone(1500, "square", t, 0.03, 0.25, o, 900); this.burst(t, 0.02, o, { type: "highpass", f0: 2400, gain: 0.8 }); this.tone(190, "sine", t, 0.07, 0.35, o, 90); return; }
+    if (kind === "empty") { this.tone(1500, "square", t, 0.03, 0.6, o, 900); this.burst(t, 0.02, o, { type: "highpass", f0: 2400, gain: 1.8 }); this.tone(190, "sine", t, 0.07, 0.8, o, 90); return; }
     if (sfx.weapon(this, itemId, kind, pos)) return;
     switch (itemId) {
       case "pickaxe": case "shovel":
@@ -609,7 +612,7 @@ export class AudioEngine {
     const c = this.ctx!, t = c.currentTime;
     const o = this.out({ pos, rev: 0.5 });
     switch (kind) {
-      case "hit": sfx.impact(this, mat ?? "flesh", pos, weaponId); break;
+      case "hit": this.duck(0.35, 0.25); sfx.impact(this, mat ?? "flesh", pos, weaponId); break;
       case "hurt": this.hurt(20); break;
       case "shatter": case "dust_pop":
         this.burst(t, 0.12, o, { f0: 2800, f1: 900, q: 0.6, gain: 0.6, attack: 0.001 });
@@ -659,7 +662,8 @@ export class AudioEngine {
       if (id.startsWith("whisper")) id = "whisper"; else if (id.includes("foot") || id.includes("step")) id = "footsteps"; else if (id.includes("voice") || id.includes("mimic")) id = "reverse_voice";
       else { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0; id = kinds[h % kinds.length]!; }
     }
-    const g = c.createGain(); g.gain.value = 1;
+    // the hands' scratch is a warning you have to hear; the dragged chain was nearly gone
+    const g = c.createGain(); g.gain.value = id === "scratch" ? 3 : id === "chain" ? 1.8 : 1;
     const p = this.makePanner(start); g.connect(p); p.connect(this.bus);
     // S07 fingerprint: dry (low reverb send), 40 ms pre-echo breath/tick, pan locked at source angle (no spatial drift).
     const send = c.createGain(); send.gain.value = 0.08; g.connect(send); send.connect(this.reverbIn);

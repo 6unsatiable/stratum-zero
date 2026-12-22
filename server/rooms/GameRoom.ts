@@ -1,7 +1,7 @@
 import { modStats } from "../systems/mods";
 import { SetPieceFight } from "../systems/setPiece";
 import { Objectives } from "../systems/objectives";
-import { isWalkable, propCollidersAt, setSiteCollider, DARK_RUN_MAX_LEVEL, STOPS, darkRun, startFloors } from "@stratum/shared";
+import { ARRIVALS, isQuietFloor, withheldKinds, isWalkable, propCollidersAt, setSiteCollider, DARK_RUN_MAX_LEVEL, STOPS, darkRun, startFloors } from "@stratum/shared";
 import { applyShaft, shaftById, shaftCache, shaftViews } from "../systems/shaft";
 import type { ShaftOption } from "@stratum/shared";
 import { CollapseChase } from "../systems/collapseChase.js";
@@ -37,6 +37,8 @@ import { placeMemorialEchoes } from "../systems/echoes";
 import { GrudgeSystem } from "../systems/grudge";
 import { leaveMark, placeStrangerChalk } from "../systems/strangerChalk";
 import { bankCarried, dropCrate, dropItem, dropLootFracCrate, crackFragile, pickupLocked, extractPayout, populateFloor, promptForItem, tryPickup, PICKUP_RANGE } from "../systems/loot";
+import { runQueuedAction } from "../systems/combat";
+import { recordTrails, settleStrikes } from "../systems/lag";
 import { cancelChannel, handleAction, noteNoise, startHandRevive, updateStatus } from "../systems/combat";
 import { LucidityManager } from "../systems/lucidity";
 import { SplitReality } from "../systems/splitReality";
@@ -64,6 +66,10 @@ export const MSG_GAP_TICKS: Readonly<Record<string, number>> = {
 
 };
 const TICK_S = TICK_MS / 1000;
+/** seconds of movement a player may have in hand: what a connection stall can deliver late without the server cutting it short */
+const MOVE_BANK_S = 1;
+/** unsent bytes at which snapshots are skipped: about three seconds of play. Queuing more only shows the player an older world. */
+const SNAPSHOT_BACKLOG = 40 * 1024;
 /** Window in which a second PUSH / EXTRACT / lift press confirms a squad-dragging descent, and the double-tap debounce on the same player. */
 export const LEAVE_CONFIRM_MS = 6000;
 const LEAVE_DEBOUNCE_TICKS = 8;
@@ -72,7 +78,7 @@ const ITEM_VIEW_RANGE = 40;
 /** Benchmark/escape hatch: STRATUM_FULL_ITEMS=1 sends the whole item list every snapshot (the pre-delta behaviour). */
 const FULL_ITEMS = process.env.STRATUM_FULL_ITEMS === "1";
 
-export interface JoinRequest { roomCode: string; name: string; character: Player["character"]; token?: string; sessionToken?: string; newbie?: boolean; scare?: 0 | 1 | 2; device?: "phone" | "desktop"; auto?: boolean; visit?: { back: boolean; ranToday: boolean; runs: number }; via?: "invite" | "daily" }
+export interface JoinRequest { roomCode: string; name: string; character: Player["character"]; token?: string; sessionToken?: string; newbie?: boolean; scare?: 0 | 1 | 2; career?: number; device?: "phone" | "desktop"; auto?: boolean; visit?: { back: boolean; ranToday: boolean; runs: number }; via?: "invite" | "daily" }
 
 /**
  * Authoritative game room. Public fields are intentionally accessible: systems (combat, loot, enemyAI and future
@@ -225,6 +231,17 @@ export class GameRoom {
 
   // ───────────── Join / leave ─────────────
   /** Returns the Player on success; null if rejected (socket is told why and closed). */
+  /** Monsters this floor goes without: not arrived for this squad yet, or a quiet floor. Today's mine is the same for everyone. */
+  private withheldArrivals(): Set<string> {
+    if (isQuietFloor(this.runSeed, this.floor)) return new Set(Object.keys(ARRIVALS));
+    if (this.mode === "daily") return new Set();
+    return withheldKinds([...this.players.values()].map((p) => ({
+      // a guest says how many runs this browser has seen; one that says nothing (an older page) is taken for a veteran
+      runs: Math.max(p.meta.profile.runs, p.accountId ? 0 : p.careerRuns ?? Infinity),
+      seen: Object.keys(p.meta.profile.bestiary),
+    })));
+  }
+
   join(ws: WebSocket, req: JoinRequest): Player | null {
     // Reconnect by token
     if (req.token) {
@@ -252,6 +269,7 @@ export class GameRoom {
     if (this.phase !== "hub") { this.reject(ws, "Run in progress"); return null; }
     const p = createPlayer({ name: req.name, character: req.character, token: randomUUID(), ws, upgrades: {} });
     p.newbie = req.newbie === true;
+    p.careerRuns = req.career;
     if (req.scare !== undefined) p.scarePref = req.scare;
     const bound = bindJoin(this, p, req.sessionToken);
     if (!bound.ok) { this.reject(ws, bound.reason); return null; }
@@ -320,7 +338,7 @@ export class GameRoom {
   send(p: Player, msg: ServerMsg) {
     const ws = p.ws;
     if (!ws || ws.readyState !== ws.OPEN) return;
-    if (ws.bufferedAmount > 512 * 1024 && msg.t === "snapshot") { p.itemEnc.invalidate(); return; } // drop snapshots for slow consumers (the next one resyncs items in full)
+    if (ws.bufferedAmount > SNAPSHOT_BACKLOG && msg.t === "snapshot") { p.itemEnc.invalidate(); return; } // drop snapshots for slow consumers (the next one resyncs items in full)
     try { const raw = JSON.stringify(msg); ws.send(raw); netStats.add(msg.t === "snapshot", raw.length); } catch { /* ignore */ }
   }
 
@@ -386,6 +404,7 @@ export class GameRoom {
       case "input": this.handleInput(p, msg); return;
       case "hotbar":
         if (this.phase === "run" && p.state === "alive") {
+          if (p.sel !== msg.slot) p.queuedAction = null;
           if (p.sel !== msg.slot && (p.channel?.kind === "medkit" || p.channel?.kind === "charge")) cancelChannel(this, p, "Interrupted");
           p.sel = msg.slot;
         }
@@ -426,6 +445,7 @@ export class GameRoom {
     if (this.phase !== "run") return;
     if (msg.seq <= p.lastQueuedSeq) return;
     p.lastQueuedSeq = msg.seq;
+    if (msg.seen !== undefined) p.viewLag += (Math.max(0, Math.min(20, this.tick - msg.seen)) - p.viewLag) * 0.1;
     if (p.inputQueue.length >= 40) p.inputQueue.shift();
     p.inputQueue.push({
       seq: msg.seq, dt: msg.dt, move: msg.move, yaw: msg.yaw, pitch: msg.pitch,
@@ -526,7 +546,7 @@ export class GameRoom {
     const secretRooms = (this.level.features?.secrets ?? []).map((s) => this.level.rooms[s.room]!);
     prepareFloorEvolution(this); // P3 seam: stash spawn context (runSeed, mode, rank, style) for spawnForFloor
     const safeCells = midrunSafeCells(this.level); // no hostile spawns within 14 m of the trader / bench
-    this.enemies.spawnForFloor(this.level, this.floor, this.players.size, (x, y) => secretRooms.some((r) => x >= r.x - 1 && x <= r.x + r.w && y >= r.y - 1 && y <= r.y + r.h) || inSafeZone(safeCells, (x + 0.5) * CELL_SIZE, (y + 0.5) * CELL_SIZE), this.tuning);
+    this.enemies.spawnForFloor(this.level, this.floor, this.players.size, (x, y) => secretRooms.some((r) => x >= r.x - 1 && x <= r.x + r.w && y >= r.y - 1 && y <= r.y + r.h) || inSafeZone(safeCells, (x + 0.5) * CELL_SIZE, (y + 0.5) * CELL_SIZE), this.tuning, this.withheldArrivals());
     this.setPiece.startFloor(this.objectives.reachableRoomCells());
     this.grudge.startFloor(this.objectives.reachableRoomCells());
     placeStrangerChalk(this);
@@ -1070,7 +1090,7 @@ export class GameRoom {
     if (p.channel) return p.channel.kind === "medkit" ? "Applying med kit..." : p.channel.kind === "charge" ? "Winding up..." : "Stabilising...";
     const t = this.findInteract(p);
     if (!t) return this.blockerHint(p);
-    if (t.kind === "item") return promptForItem(t.item);
+    if (t.kind === "item") return promptForItem(t.item, this.players.size === 1 ? p.name : undefined);
     if (t.kind === "revive") return `Revive ${t.target.name}`;
     if (t.kind === "clasp") return `Clasp hands with ${t.target.name}`;
     if (t.kind === "feature") return t.feat.prompt;
@@ -1217,6 +1237,7 @@ export class GameRoom {
     for (const p of this.players.values()) {
       this.processInputs(p);
       if (voting) continue;
+      runQueuedAction(this, p);
       updateStatus(this, p, TICK_S);
       this.updateVitals(p);
     }
@@ -1241,6 +1262,8 @@ export class GameRoom {
       this.director.update();
       tickMutators(this, TICK_S);
       this.enemies.update(this, TICK_S);
+      settleStrikes(this);
+      recordTrails(this);
       this.setPiece.update(TICK_S);
       this.occupant.update(TICK_S);
       this.midrun.update(TICK_S);
@@ -1265,7 +1288,8 @@ export class GameRoom {
   }
 
   private processInputs(p: Player) {
-    p.moveBudget = Math.min(0.4, p.moveBudget + TICK_S * 1.3);
+    // the bank covers a stalled connection (up to 1 s of held-back inputs arriving at once); collision still applies to every step
+    p.moveBudget = Math.min(MOVE_BANK_S, p.moveBudget + TICK_S * 1.3);
     let processed = false, moved = false;
     const greed = greedFor(carriedValue(p), this.floor);
     const mult = (this.tick < (p.pinnedUntilTick ?? 0) ? 0 : 1) * (p.channel ? 0.35 : 1) * (this.tick < p.slowUntilTick ? 1 - p.slowK : 1) * greed.speedMult; // slow: server-only (Occupant jolt); the client reconciles

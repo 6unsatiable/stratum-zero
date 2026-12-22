@@ -49,7 +49,8 @@ export class VoiceEcho {
   private timer: ReturnType<typeof setInterval> | null = null;
   private refresh: () => void = () => {};
 
-  constructor(private ctx: () => AudioContext | null) {}
+  /** `dest`: the game's sfx bus, so the player's volume, mute and the death cut apply to borrowed voices too. */
+  constructor(private ctx: () => AudioContext | null, private dest: () => AudioNode | null = () => null) {}
 
   /**
    * Run beside the voice mesh until `stop`. A timer, not the frame loop, so consent withdrawn in the lobby is honoured there too;
@@ -162,8 +163,8 @@ export class VoiceEcho {
     pan.positionX.value = at.x; pan.positionY.value = 1.6; pan.positionZ.value = at.z;
     const delay = ctx.createDelay(0.5); delay.delayTime.value = 0.23;
     const fb = ctx.createGain(); fb.gain.value = 0.35;
-    const out = ctx.createGain(); out.gain.value = 0.9;
-    src.connect(low); low.connect(pan); low.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(pan); pan.connect(out); out.connect(ctx.destination);
+    const out = ctx.createGain(); out.gain.value = 0.6;
+    src.connect(low); low.connect(pan); low.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(pan); pan.connect(out); out.connect(this.dest() ?? ctx.destination);
     src.onended = () => { setTimeout(() => { fb.disconnect(); out.disconnect(); }, 1500); };
     this.playing = { from: clip.from, src, out };
     src.start();

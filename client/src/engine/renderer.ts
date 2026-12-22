@@ -3,7 +3,7 @@ import { LAMP_MODEL, type Biome } from "@stratum/shared";
 import { isMobileDevice } from "./device";
 import { quality, AdaptiveScale } from "../fx/quality";
 import { beamState } from "../fx/beamDust";
-import { clampLampDistance } from "../fx/closeLight";
+import { clampLampDistance, NEAR_FILL } from "../fx/closeLight";
 import { fogCull, fogReach } from "../fx/fogCull";
 import { getLightTuning, effectiveRange } from "../fx/lightTuning";
 import { sightScale } from "../fx/enemyVisibility";
@@ -20,7 +20,7 @@ import { VM_NEAR, VM_FAR, vmFovFor, fovKickAmount, VM_FOV } from "./vmMath";
  * Lighting rule: keep the number of lights in the scene constant (lamp spot + ambient + 2 level + 2 flare) to avoid recompiles.
  */
 
-clampLampDistance(); // before any material compiles
+clampLampDistance(isMobileDevice ? NEAR_FILL.phone : NEAR_FILL.desktop); // before any material compiles
 
 /** Whisperer lock-on telegraph (set by EntityRenderer): 0..1 ink creeping in from the screen edges + extra wobble. */
 export const inkState = { edge: 0 };
@@ -315,8 +315,9 @@ void main(){
     float edge = smoothstep(1.05 - uInk * 0.7 - tend * 0.18 * uInk, 1.15, rr + (hash(floor(uv * uRes * 0.5)) - 0.5) * 0.07);
     col = mix(col, vec3(0.012, 0.012, 0.016), clamp(edge * (0.55 + 0.45 * uInk), 0.0, 0.95));
   }
-  // hurt / flash overlay
-  col = mix(col, uFlashColor, uFlash * 0.55);
+  // hurt / flash overlay. A coloured wash stays round the edges so what is hitting you can still be seen; a pale scare flash covers everything.
+  float pale = step(0.6, min(uFlashColor.r, min(uFlashColor.g, uFlashColor.b)));
+  col = mix(col, uFlashColor, uFlash * 0.55 * mix(mix(0.12, 1.25, smoothstep(0.14, 0.55, length(d))), 1.0, pale));
   // ballpoint/charcoal cross-hatching in the shadows: diagonal pen strokes darken the dim areas, a 2nd direction in the deepest
   float lm = dot(col, vec3(0.333));
   // pen strokes keep the same on-screen width however sharp the picture is

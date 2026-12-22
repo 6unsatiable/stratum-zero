@@ -41,6 +41,7 @@ export interface ShellHost {
   /** leave the title and show the squad / descend panel; `code` focuses the join-code field */
   showLobby(focus?: "code"): void;
   startTraining(): void;
+  daily(): void;
   mode(): "hub" | "run" | "ended";
   paused(): boolean;
   resume(): void;
@@ -93,7 +94,7 @@ export class Shell {
 
   constructor(private host: ShellHost) {
     this.title = new TitleScreen({
-      play: () => this.host.showLobby(), coop: () => this.host.showLobby("code"), help: () => this.openHelp(), training: () => this.host.startTraining(),
+      play: () => this.host.showLobby(), daily: () => this.host.daily(), coop: () => this.host.showLobby("code"), help: () => this.openHelp(), training: () => this.host.startTraining(),
       settings: () => this.openSettings(), bestiary: () => this.openBestiary(), journal: () => this.openLogs(), achievements: () => this.openAchievements(), credits: () => this.openCredits(), changelog: () => this.openChangelog(),
     });
     this.nav = new MenuNav(() => this.menuActive(), () => this.back());
@@ -214,7 +215,7 @@ export class Shell {
       this.scoreboard.update(c.tracker.summary(c.state).players, c.floor, c.tracker.elapsed, rtts);
     }
     // chat buttons (touch)
-    const showTouch = run && isMobileDevice && !this.host.paused();
+    const showTouch = run && isMobileDevice && !this.host.paused() && this.roster > 0; // alone there is nobody to call or to list
     this.chatBtn.classList.toggle("hidden", !showTouch); this.sbBtn.classList.toggle("hidden", !showTouch);
     // connection quality
     this.netq.update(c.rtt, c.status, c.stale, (run || this.host.mode() === "hub") && c.status !== "idle");
@@ -229,24 +230,27 @@ export class Shell {
   }
 
   private scareUntil = 0;
+  /** teammates in the room (0 = alone): picks solo wording */
+  private roster = 0;
   /** B06: true while a hostile is within 12 m or was seen in the last 6 s. */
   get scareActive(): boolean { return performance.now() < this.scareUntil; }
   noteHostileSeen(now = performance.now()) { this.scareUntil = Math.max(this.scareUntil, now + 6000); }
   onSnapshot(s: Snap, ctx: { headlamp: boolean; dt: number; roster: number; exhausted: boolean }) {
     const self = s.self, hp = this.hints;
+    const solo = ctx.roster === 0; this.roster = ctx.roster;
     const now = performance.now();
     for (const e of s.entities) {
       if (e.archetype === "whisperer") continue;
       if (Math.hypot(e.pos[0] - self.pos[0], e.pos[2] - self.pos[2]) <= 12) { this.noteHostileSeen(now); break; }
     }
     if (!ctx.headlamp && self.state === "alive") { this.darkFor += ctx.dt; if (this.darkFor > 6) hp.trigger("dark", isMobileDevice ? "Darkness drains your Lucidity. Tap the bulb button to relight your headlamp." : `Darkness drains your Lucidity. Press ${keyLabel(prefs.data.bindings.lamp)} to relight your headlamp.`); } else this.darkFor = 0;
-    if (self.lucidity < 70) hp.trigger("reality_hint", isMobileDevice ? "Hold the Eye button to Reality Check suspicious sights with a clear-minded teammate." : "Hold Right Mouse to Reality Check suspicious sights with a clear-minded teammate.");
-    if (self.lucidity < 55) hp.trigger("low_luc", "Your Lucidity is falling. Stay near your squad, stand in flare light, or take Rx Pills.");
-    if (self.lucidity < 30) hp.trigger("psychosis", "Psychosis: some of what you see is not there. Ask a teammate to Reality Check it before you trust it.");
+    if (self.lucidity < 70) hp.trigger("reality_hint", `${isMobileDevice ? "Hold the Eye button" : "Hold Right Mouse"} to Reality Check suspicious sights${solo ? "." : " with a clear-minded teammate."}`);
+    if (self.lucidity < 55) hp.trigger("low_luc", solo ? "Your Lucidity is falling. Stand in flare light or take Rx Pills." : "Your Lucidity is falling. Stay near your squad, stand in flare light, or take Rx Pills.");
+    if (self.lucidity < 30) hp.trigger("psychosis", solo ? "Psychosis: some of what you see is not there. Check it before you trust it." : "Psychosis: some of what you see is not there. Ask a teammate to Reality Check it before you trust it.");
     if (self.hp / self.maxHp < 0.35 && self.state === "alive") hp.trigger("low_hp", "You are badly hurt. A Med Kit heals you: select it and use it.");
     if (self.pack.length >= self.packCap) hp.trigger("pack_full", "Your pack is full. Bank at a Freight Elevator on an even floor to make room.");
     if (s.collapse < 0.3 && s.collapse > 0) hp.trigger("collapse", "The structure is failing. Head for the lift before the Foreman comes.");
-    if (self.state === "down") hp.trigger("down", `You are down. A teammate with a Med Kit can stabilise you before you bleed out. ${isMobileDevice ? "Tap the hand button" : `Press ${keyLabel(prefs.data.bindings.interact)}`} to watch your squad meanwhile.`);
+    if (self.state === "down" && !solo) hp.trigger("down", `You are down. A teammate with a Med Kit can stabilise you before you bleed out. ${isMobileDevice ? "Tap the hand button" : `Press ${keyLabel(prefs.data.bindings.interact)}`} to watch your squad meanwhile.`);
     if (ctx.exhausted) hp.trigger("stamina", "Out of stamina. Walk or crouch to recover before you sprint again.");
     for (const e of s.entities) {
       const b = BEAST_BY_ID.get(e.archetype as EnemyId);

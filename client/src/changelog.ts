@@ -3,6 +3,27 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.76",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "**Swings no longer vanish on a shaky connection:** one that arrives a moment early is held and performed, not dropped. An attack tapped just before the weapon is ready now goes too.",
+          "**Monsters and teammates move steadily:** they are placed by server time, so jitter and short stalls no longer make them freeze and jump.",
+          "**Less snapping back:** sprint and connection stalls no longer pull you backwards, and movement starts as soon as you push the stick.",
+          "**The connection bars stop crying POOR** over one slow reading."
+        ]
+      },
+      {
+        "title": "Changed",
+        "items": [
+          "**Slow connections get a fair fight:** hits count against what you saw and a dodge gets a little extra time (both capped, never through walls). Your blows thud when they land on screen, and your hand reaches for loot at once."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.73",
     "date": "2026-12-22",
     "sections": [
@@ -1022,6 +1043,121 @@ export const CHANGELOG: ChangelogRelease[] = [
         "title": "Added",
         "items": [
           "The mine remembers which scares you have met: new ones come first and seen ones rest for a few runs. Four new small scares, and four moments that each happen once in a career."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.73",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Today in the mine is on the title screen and hub, days worked replace the daily streak (your best carries over), and the daily has two twists."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.74",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Signs, pipes, cables, chains and planks now sit against the walls, roof and floor instead of hanging in mid-air; less flickering around lift recesses and kerbs."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.75",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Monsters stop against you instead of standing inside you, packs keep their own space, the Lamp Eater, shadow, Grinner, flat panel and ceiling thing behave better, and there is less spinning and moonwalking."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.76",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Phones: walls, doors, loot and teammates near you now show up beside the lamp beam, and rock no longer breaks into square blocks up close."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.77",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "New kinds of monster arrive as your runs go by, each with a first sight, and now and then a floor is very quiet."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "A teammate in a black coat no longer disappears into the dark."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.78",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Hits and movement feel instant: the server now accounts for what you saw when you acted.",
+          "Playing alone no longer reads as co-op with friends missing."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.79",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Taking a hit reddens the edges of the screen and leaves the middle clear."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.80",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Scares are spaced out so the quiet lands, and footsteps, hits and rockfall warnings are easier to hear."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.81",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Monsters lean into a chase, draw back and lunge; several pale ones are darker and the Tick Heap lurches."
         ]
       }
     ]

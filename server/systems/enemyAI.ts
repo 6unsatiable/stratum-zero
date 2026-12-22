@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { strike } from "./lag";
 import {
   CELL_SIZE, TICK_MS, SCARES, ENEMY_STATS, FLINCH, FOREMAN, STRIKE_CONE_DEG, WINDUP_MS, flinchMs, foremanSpeed, foremanKnockDamage, ITEMS, LOOT_WEIGHTS, MAX_SHARED_ENEMIES, bfs, isWalkable, mulberry32, resolveCollision, rngShuffle, scaledCount, squadHpMult, tuningFor, type FloorTuning,
   SPRINT_SPEED, LAMP_EATER, HOLLOW_MINER, lampShieldM, lampIsBright, APEX_DEFS, apexForFloor, worldToCell, type EnemyId, type Level, type SpawnArch, type Vec3,
@@ -373,9 +374,11 @@ abstract class Walker extends Enemy {
         const dd = Math.hypot(t.x - this.x, t.z - this.z);
         const inCone = dd < 0.7 || ((t.x - this.x) * fx + (t.z - this.z) * fz) / dd >= Math.cos(STRIKE_CONE_DEG * DEG);
         if (t.state === "alive" && dd <= o.reach + 0.55 && inCone && room.lineClear(this.x, this.z, t.x, t.z, false)) {
-          room.damagePlayer(t, o.dmg * this.dmgScale * (room.director.graceDamageScale?.() ?? 1), this.x, this.z, o.knock);
-          if (o.lucidity) room.lucidity.drain(t, o.lucidity);
-          o.onHit?.(t);
+          strike(room, this, t, o.reach + 0.55, () => {
+            room.damagePlayer(t, o.dmg * this.dmgScale * (room.director.graceDamageScale?.() ?? 1), this.x, this.z, o.knock);
+            if (o.lucidity) room.lucidity.drain(t, o.lucidity);
+            o.onHit?.(t);
+          });
         }
       }
       return true;
@@ -620,8 +623,10 @@ export class ShadowTall extends Hallucination {
       this.fade(room, true);
       return;
     }
-    room.damagePlayer(t, ENEMY_STATS.shadow_tall.dmg * this.dmgScale, this.x, this.z, 1.4);
-    room.lucidity.drain(t, 6);
+    strike(room, this, t, this.radius + 0.9, () => {
+      room.damagePlayer(t, ENEMY_STATS.shadow_tall.dmg * this.dmgScale, this.x, this.z, 1.4);
+      room.lucidity.drain(t, 6);
+    });
     this.anger = 0; this.mode = "retreat"; this.modeMs = 5000;
   }
 
@@ -1469,8 +1474,8 @@ export class Foreman extends Enemy {
       if (this.windMs <= 0) { this.anim = "attack"; this.holdAnim("attack", HOLD_STRIKE_MS); }
       if (this.windMs <= 0 && nearest && Math.hypot(nearest.x - this.x, nearest.z - this.z) < this.radius + 1.3) {
         this.hitCooldownMs = 1500;
-        room.damagePlayer(nearest, ENEMY_STATS.foreman.dmg, this.x, this.z, 2.2);
-        room.lucidity.drain(nearest, 8);
+        const hit = nearest;
+        strike(room, this, hit, this.radius + 1.3, () => { room.damagePlayer(hit, ENEMY_STATS.foreman.dmg, this.x, this.z, 2.2); room.lucidity.drain(hit, 8); });
       } else if (this.windMs <= 0) this.hitCooldownMs = 500;
     } else if (nearest && this.hitCooldownMs <= 0 && this.staggerMs <= 0 && Math.hypot(nearest.x - this.x, nearest.z - this.z) < this.radius + 0.9) {
       this.windMs = 400; this.anim = "attack_tell"; this.softTellMs = 400;
@@ -1615,8 +1620,10 @@ export class HollowMiner extends Walker {
         const dd = Math.hypot(t.x - this.x, t.z - this.z);
         this.anim = "attack"; this.holdAnim("attack", HOLD_STRIKE_MS);
         if (dd <= this.radius + 1.9 && room.lineClear(this.x, this.z, t.x, t.z, false)) {
-          room.damagePlayer(t, HOLLOW_MINER.dmg * this.dmgScale * (room.director.graceDamageScale?.() ?? 1), this.x, this.z, 2);
-          room.lucidity.drain(t, 8);
+          strike(room, this, t, this.radius + 1.9, () => {
+            room.damagePlayer(t, HOLLOW_MINER.dmg * this.dmgScale * (room.director.graceDamageScale?.() ?? 1), this.x, this.z, 2);
+            room.lucidity.drain(t, 8);
+          });
         }
       }
       this.state = "flee"; this.stateMs = HOLLOW_MINER.fleeMs; this.resetPath();
@@ -1746,8 +1753,10 @@ export class Tessellate extends Walker {
           const dx = p.x - this.x, dz = p.z - this.z, d = Math.hypot(dx, dz) || 1;
           if (d > TESSELLATE.shutterReach + this.radius || (dx * fx + dz * fz) / d < Math.cos(TESSELLATE.shutterHalfDeg * DEG)) continue;
           if (!room.lineClear(this.x, this.z, p.x, p.z, false)) continue;
-          room.damagePlayer(p, ENEMY_STATS.tessellate.dmg * this.dmgScale * (room.director.graceDamageScale?.() ?? 1), this.x, this.z, 2.0);
-          room.lucidity.drain(p, TESSELLATE.lucidity);
+          strike(room, this, p, TESSELLATE.shutterReach + this.radius, () => {
+            room.damagePlayer(p, ENEMY_STATS.tessellate.dmg * this.dmgScale * (room.director.graceDamageScale?.() ?? 1), this.x, this.z, 2.0);
+            room.lucidity.drain(p, TESSELLATE.lucidity);
+          });
         }
         room.fxAll("shutter", [R2(this.x), 1.2, R2(this.z)], 0, "snap");
         this.state = "recover"; this.stateMs = 900; this.cdMs = TESSELLATE.cooldownMs;
@@ -1833,8 +1842,10 @@ export class Scrivener extends Walker {
         if (this.writing === r) { this.writing = null; this.atkWind = 0; this.holdAnim("attack", 300); }
         for (const p of room.enemies.alive) {
           if (Math.hypot(p.x - r.x, p.z - r.z) > r.r + 0.1) continue;
-          room.damagePlayer(p, SCRIVENER.dmg * this.dmgScale * (room.director.graceDamageScale?.() ?? 1), r.x, r.z, 0.8, "scrivener");
-          room.lucidity.drain(p, SCRIVENER.lucidity);
+          strike(room, this, p, r.r + 0.1, () => {
+            room.damagePlayer(p, SCRIVENER.dmg * this.dmgScale * (room.director.graceDamageScale?.() ?? 1), r.x, r.z, 0.8, "scrivener");
+            room.lucidity.drain(p, SCRIVENER.lucidity);
+          }, r);
         }
         room.fxAll("ink_ring", [R2(r.x), 0.1, R2(r.z)], r.r, "close");
         continue;
@@ -2296,7 +2307,7 @@ export class EnemyManager {
   clear(): void { this.enemies.length = 0; this.foremanSpawned = false; this.alive = []; this.evoCtx = null; this.lateSlot = 0; this.populated = false; this.howlLastTick = -1e9; this.apex = null; }
 
   /** Reset for a new floor and populate it from the spawn table. */
-  spawnForFloor(level: Level, floor: number, playerCount = 1, exclude?: (x: number, y: number) => boolean, tuning?: FloorTuning): void {
+  spawnForFloor(level: Level, floor: number, playerCount = 1, exclude?: (x: number, y: number) => boolean, tuning?: FloorTuning, withheld: ReadonlySet<string> = new Set()): void {
     this.clear();
     const ctx = takeSpawnCtx();
     this.evoCtx = ctx;
@@ -2312,7 +2323,10 @@ export class EnemyManager {
     const wave: Array<"lamp_eater" | "hollow_miner"> = [];
     if (LAMP_EATER.released && floor >= LAMP_EATER.startFloor) { wave.push("lamp_eater"); if (floor >= LAMP_EATER.twoFromFloor) wave.push("lamp_eater"); }
     if (floor >= HOLLOW_MINER.startFloor && playerCount >= HOLLOW_MINER.minPlayers) wave.push("hollow_miner");
-    const w2 = wave2Counts(floor), w3 = wave3Picks(floor, level.seed), reserve = wave.length + w2.scrivener + w2.tessellate + w3.length + 1; // +1: the floor boss slot
+    for (let k = wave.length - 1; k >= 0; k--) if (withheld.has(wave[k]!)) wave.splice(k, 1); // not arrived yet (shared/rollout.ts)
+    const w2 = wave2Counts(floor), w3 = wave3Picks(floor, level.seed).filter((a) => !withheld.has(a));
+    for (const a of ["scrivener", "tessellate"] as const) if (withheld.has(a)) w2[a] = 0;
+    const reserve = wave.length + w2.scrivener + w2.tessellate + w3.length + 1; // +1: the floor boss slot
     for (const { arch, count } of spawnPlan(floor, playerCount, t)) {
       for (let k = 0; k < count && this.enemies.length < MAX_SHARED_ENEMIES - reserve; k++) {
         const c = cells.find(([x, y]) => taken.every(([tx, ty]) => Math.abs(tx - x) + Math.abs(ty - y) >= 5));

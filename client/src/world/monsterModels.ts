@@ -48,10 +48,12 @@ interface Tpl { scene: THREE.Object3D; clips: Map<string, THREE.AnimationClip>; 
 export interface RigUniforms {
   uFade: { value: number }; uEyeCol: { value: THREE.Color }; uEyeMix: { value: number }; uEmberK: { value: number }; uGlowK: { value: number };
   uJit: { value: number }; uTime: { value: number };
+  /** how much of the lamp the body gives back (1 = as modelled); eyes, lamps and seams are not dimmed */
+  uBody: { value: number };
 }
 
 function makeMaterial(doubleSided: boolean): { mat: THREE.MeshLambertMaterial; u: RigUniforms } {
-  const u: RigUniforms = { uFade: { value: 1 }, uEyeCol: { value: new THREE.Color(1, 0.2, 0.15) }, uEyeMix: { value: 0 }, uEmberK: { value: 0 }, uGlowK: { value: 1 }, uJit: { value: 0 }, uTime: { value: 0 } };
+  const u: RigUniforms = { uFade: { value: 1 }, uEyeCol: { value: new THREE.Color(1, 0.2, 0.15) }, uEyeMix: { value: 0 }, uEmberK: { value: 0 }, uGlowK: { value: 1 }, uJit: { value: 0 }, uTime: { value: 0 }, uBody: { value: 1 } };
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, fog: false, emissive: 0x000000, side: doubleSided ? THREE.DoubleSide : THREE.FrontSide });
   mat.userData.u = u;
   mat.onBeforeCompile = (sh) => {
@@ -62,11 +64,11 @@ function makeMaterial(doubleSided: boolean): { mat: THREE.MeshLambertMaterial; u
       // hallucination fingerprint: a vertex or two jumps every few frames (never used on real monsters)
       .replace("#include <skinning_vertex>", "#include <skinning_vertex>\nif (uJit > 0.0) { float h = fract(sin(dot(position, vec3(12.9898, 78.233, 37.719)) + floor(uTime * 8.0) * 1.7) * 43758.5453); if (h > 1.0 - 0.02 * uJit) transformed += (vec3(fract(h * 13.1), fract(h * 7.7), fract(h * 3.3)) - 0.5) * 0.12 * uJit; }");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float uFade;\nuniform vec3 uEyeCol;\nuniform float uEyeMix;\nuniform float uEmberK;\nuniform float uGlowK;\nuniform float uTime;\nvarying vec3 vMask;")
+      .replace("#include <common>", "#include <common>\nuniform float uFade;\nuniform vec3 uEyeCol;\nuniform float uEyeMix;\nuniform float uEmberK;\nuniform float uGlowK;\nuniform float uTime;\nuniform float uBody;\nvarying vec3 vMask;")
       // stipple fade (no blending, matches the dithered look and the sprite material)
       .replace("#include <alphatest_fragment>", "#include <alphatest_fragment>\nif (uFade < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > uFade) discard;")
       // masks: _glow = self-lit (the lamp must not shade it), _ember = slag seams, _eye = recolourable eyes (elite / apex red)
-      .replace("#include <opaque_fragment>", DIM_ENEMY_GLSL + "\nfloat fl = 0.78 + 0.22 * sin(uTime * 13.0) * sin(uTime * 5.3);\noutgoingLight = mix(outgoingLight, diffuseColor.rgb * 1.15, clamp(vMask.z * uGlowK, 0.0, 1.0));\noutgoingLight = mix(outgoingLight, vec3(1.0, 0.46, 0.16) * fl * 1.1, clamp(vMask.y * uEmberK, 0.0, 1.0));\noutgoingLight += diffuseColor.rgb * 0.35 * clamp(vMask.x, 0.0, 1.0);\noutgoingLight = mix(outgoingLight, uEyeCol, clamp(vMask.x * uEyeMix, 0.0, 1.0));\n#include <opaque_fragment>");
+      .replace("#include <opaque_fragment>", DIM_ENEMY_GLSL + "\nfloat fl = 0.78 + 0.22 * sin(uTime * 13.0) * sin(uTime * 5.3);\noutgoingLight *= uBody;\noutgoingLight = mix(outgoingLight, diffuseColor.rgb * 1.15, clamp(vMask.z * uGlowK, 0.0, 1.0));\noutgoingLight = mix(outgoingLight, vec3(1.0, 0.46, 0.16) * fl * 1.1, clamp(vMask.y * uEmberK, 0.0, 1.0));\noutgoingLight += diffuseColor.rgb * 0.35 * clamp(vMask.x, 0.0, 1.0);\noutgoingLight = mix(outgoingLight, uEyeCol, clamp(vMask.x * uEyeMix, 0.0, 1.0));\n#include <opaque_fragment>");
   };
   mat.customProgramCacheKey = () => (doubleSided ? "monster2" : "monster");
   return { mat, u };
@@ -200,7 +202,7 @@ export class MonsterModels {
   }
   release(rig: MonsterRig) {
     if (!this.live.delete(rig)) return;
-    rig.root.visible = false; rig.u.uFade.value = 1; rig.u.uJit.value = 0; rig.u.uEyeMix.value = 0; rig.u.uEmberK.value = 0; rig.u.uGlowK.value = 1; rig.mat.emissive.setScalar(0); rig.mat.color.setScalar(1);
+    rig.root.visible = false; rig.u.uFade.value = 1; rig.u.uJit.value = 0; rig.u.uEyeMix.value = 0; rig.u.uEmberK.value = 0; rig.u.uGlowK.value = 1; rig.u.uBody.value = 1; rig.mat.emissive.setScalar(0); rig.mat.color.setScalar(1);
     let p = this.pool.get(rig.id); if (!p) { p = []; this.pool.set(rig.id, p); }
     if (p.length >= 2) rig.dispose(); else p.push(rig);
   }

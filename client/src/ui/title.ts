@@ -5,14 +5,15 @@ import { account } from "../net/account";
 import { journal } from "../game/journal";
 import { meta } from "../game/meta";
 import { versionLabel } from "../version";
+import { todaySummary } from "./today";
 
 export interface TitleCallbacks {
-  play(): void; coop(): void; help(): void; training(): void; settings(): void; bestiary(): void; journal(): void; achievements(): void; credits(): void; changelog(): void;
+  play(): void; daily(): void; coop(): void; help(): void; training(): void; settings(): void; bestiary(): void; journal(): void; achievements(): void; credits(): void; changelog(): void;
 }
 
 const TAGLINES = [
   "The mine remembers what you take.",
-  "Your eyes lie. Your squad is the only truth you have.",
+  "Your eyes lie. Count what you can touch.",
   "Do you see that tall thing by the track?",
   "Bank it before the ground gives out.",
   "Check what you see. Then check who is checking.",
@@ -49,6 +50,7 @@ export class TitleScreen {
   private foot = h("div", { class: "tfoot" });
   private tagI = 0; private tagTimer = 0;
   private moreOpen = false;
+  private today: HTMLButtonElement | null = null;
 
   constructor(private cb: TitleCallbacks) {
     const logo = h("div", { class: "tlogo" }, h("div", { class: "t1" }, "STRATUM"), h("div", { class: "t2", "data-text": "ZERO" }, "ZERO"));
@@ -77,6 +79,7 @@ export class TitleScreen {
     more.setAttribute("aria-expanded", String(this.moreOpen));
     this.menu.append(
       b("play", "Play", "Begin a run", this.cb.play, "primary"),
+      (this.today = b("today", "Today in the mine", "", this.cb.daily, "today-btn")),
       b("coop", "Co-op", "Squad of 1-4", this.cb.coop),
       b("settings", "Settings", "Graphics, controls, access", this.cb.settings),
       b("help", "Help", "How to play", this.cb.help),
@@ -89,6 +92,13 @@ export class TitleScreen {
   private refreshFoot() {
     const s = meta.runStats();
     const who = account.loggedIn ? `Signed in: ${account.username}` : "Guest (progress not saved)";
+    if (this.today) {
+      const t = todaySummary();
+      // a brand new player gets one choice: Play
+      this.today.classList.toggle("hidden", !prefs.data.tutorialDone && s.runs === 0);
+      this.today.querySelector("b")!.textContent = `Today: ${t.name}`;
+      this.today.querySelector("small")!.textContent = t.line;
+    }
     this.foot.textContent = `${who} - ${s.runs} descents - deepest floor ${s.deepest || "none"}`;
   }
 
