@@ -23,7 +23,7 @@ assert.notEqual(weeklySeed("2026-W51"), weeklySeed("2026-W52"));
 for (let day = 1; day <= 30; day++) {
   const id = `2026-11-${String(day).padStart(2, "0")}`;
   const dm = dailyMutators(id);
-  assert.equal(dm.length, 1);
+  assert.equal(new Set(dm).size, 2);
   assert.ok(MUTATOR_BY_ID.has(dm[0]!));
   assert.deepEqual(dm, dailyMutators(id));
 }

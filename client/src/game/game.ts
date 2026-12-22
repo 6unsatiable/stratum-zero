@@ -54,6 +54,7 @@ import { h, money } from "../ui/dom";
 import { chat } from "./chat";
 import { HubScene } from "./hubScene";
 import { FeatureLayer, setDenList } from "./featureLayer";
+import { recordTodayBest } from "../ui/today";
 import { selectedDarkRun, selectedStartFloor, selectedMode, selectedMutators, selectedTier } from "../ui/modeSelect";
 import { rankToast, rankUpToast, clearRankToasts } from "../ui/rankToast";
 import { revealUnlocks } from "../ui/unlockReveal";
@@ -239,6 +240,8 @@ export class Game {
   private auth = new AuthScreen();
   private myCfg: CharacterConfig = meta.data.character;
   private cashApplied = false;
+  /** set while the current solo descent is today's mine or the weekly, so "again" repeats it */
+  private soloDaily: { weekly: boolean } | null = null;
   private joining = false;
 
   // run state
@@ -361,13 +364,14 @@ export class Game {
       social: this.social,
       ready: (r) => this.net.setReady(r), kick: (id) => this.net.kick(id), setPublic: (p) => this.net.setRoomPublic(p),
       solo: () => this.startRoom(randCode(6, "S"), true),
-      resume: () => { if (this.roomCode) this.net.send({ t: "start", resume: true }); else this.startRoom(randCode(6, "S"), true, false, true); },
+      daily: (weekly) => this.startDaily(weekly),
+      resume: () => { this.soloDaily = null; if (this.roomCode) this.net.send({ t: "start", resume: true }); else this.startRoom(randCode(6, "S"), true, false, true); },
       logout: () => void this.logout(),
       saveProgress: () => void this.saveGuestProgress(),
       canSaveProgress: () => !account.loggedIn && this.net.guestKey !== "",
       create: () => this.startRoom(randCode(5), false, this.social.createPublic),
       join: (code) => this.startRoom(code, false),
-      start: () => this.net.startRun({ mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators(), darkRun: selectedDarkRun(), startFloor: selectedStartFloor() }),
+      start: () => (this.soloDaily = null, this.net.startRun({ mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators(), darkRun: selectedDarkRun(), startFloor: selectedStartFloor() })),
       leave: () => this.leaveRoom(),
       openSettings: () => this.openSettings(),
       openHelp: () => this.openHelp(),
@@ -438,17 +442,9 @@ export class Game {
     // invite link: ?join=CODE joins that room (after the sign-in / guest choice)
     const invite = this.social.consumeDeepLink();
     const daily = this.social.consumeDailyLink();
-    if (daily && !invite) showDailyInvite(daily, () => this.playDaily());
+    if (daily && !invite) showDailyInvite(daily, () => this.startDaily());
     // Friction budget: a friend on a link goes straight in as a guest (no sign-in gate); they can sign in from the lobby or the recap.
     if (invite) { this.inviteArrived = true; this.expectCrew = true; this.lobby.setInvite(invite); if (!account.loggedIn && !this.authDecided) { this.authDecided = true; this.applyProfile(null); } this.startRoom(invite, false); }
-  }
-
-  /** One tap from a "beat my floor" link into today's mine, guests included. */
-  private forceDaily = false;
-  private playDaily() {
-    if (this.joining || this.roomCode) return;
-    if (!account.loggedIn && !this.authDecided) { this.authDecided = true; this.applyProfile(null); }
-    this.forceDaily = true; this.audio.attachUnlock(); this.shell.title.hide(); this.lobby.show(); this.startRoom(randCode(6, "S"), true);
   }
 
   /** Account gate for the Play flow: shown once (login / create / key / guest). Resolves immediately when already decided. */
@@ -592,6 +588,7 @@ export class Game {
 
   private shellHost() {
     return {
+      daily: () => this.startDaily(),
       inSession: () => this.joining || !!this.roomCode,
       onTitle: () => (this.audio.stopFloorAmbience(), this.audio.setMusicState({ biome: "menu", lucidity: 100, collapse: 0, threat: 0, inElevator: false, down: false, chase: false })),
       openModal: (t: string, c: HTMLElement) => {
@@ -661,12 +658,26 @@ export class Game {
     if (this.joining) return;
     if (autoFullscreen() && (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive !== false) void enterFullscreen(); // an invite link has no user gesture yet: the browser would refuse
     if (this.shell.title.visible) { this.shell.title.hide(); this.lobby.show(); this.audio.setMusicState({ biome: "hub" }); } // invite link / deep join straight from the title screen
-    this.joining = true; this.autoStart = solo; this.autoResume = resume; this.lastRoomCode = code;
+    this.joining = true; this.autoStart = solo; this.autoResume = resume; this.lastRoomCode = code; this.soloDaily = null;
     this.lobby.setBusy(solo ? "Entering the mine..." : "Joining room...");
     void this.shell.screens.cover({ title: solo ? "DESCENDING" : "JOINING", sub: solo ? (this.forceTutorial ? "Training descent" : "Solo descent") : `Room ${code}`, progress: true }, 380);
     this.shell.screens.setProgress(0.25);
     this.myCfg = sanitizeCharacter(meta.data.character, meta.data.upgrades);
     this.net.join({ roomCode: code, name: this.lobby.name, character: this.myCfg, sessionToken: account.token || undefined, public: isPublic, scare: prefs.data.scare as ScarePref });
+  }
+
+  /**
+   * The one way into today's mine (title, hub, ?daily=1 link): solo, one tap, guests included.
+   * `weekly` takes the weekly contract instead. Inside a squad it only shows the lobby: the host picks there.
+   */
+  startDaily(weekly = false) {
+    if (this.joining) return;
+    this.audio.attachUnlock();
+    if (!this.authDecided) { this.authDecided = true; if (!account.token) this.applyAuth({ guest: true }); }
+    this.forceTutorial = false;
+    if (!this.roomCode) { this.startRoom(randCode(6, "S"), true); this.soloDaily = { weekly }; return; }
+    if (this.shell.title.visible) { this.shell.title.hide(); this.lobby.show(); this.audio.setMusicState({ biome: "hub" }); }
+    if (this.hostId === this.selfId && this.lobbyPlayers.length <= 1 && this.mode === "hub") { this.soloDaily = { weekly }; this.net.startRun({ mode: "daily", weekly }); }
   }
 
   private leaveRoom() {
@@ -676,7 +687,7 @@ export class Game {
 
   private toHubOffline(err: string) {
     this.endDeathBeat(); this.heldMsgs = null;
-    this.selfId = ""; this.roomCode = ""; this.hostId = ""; this.crewGo = false; this.forceDaily = false; this.lobbyPlayers = []; this.lobbyMutators = undefined; this.lobbyPhase = "hub"; this.autoStart = false; this.autoResume = false; this.joining = false;
+    this.selfId = ""; this.roomCode = ""; this.hostId = ""; this.crewGo = false; this.lobbyPlayers = []; this.lobbyMutators = undefined; this.lobbyPhase = "hub"; this.autoStart = false; this.autoResume = false; this.joining = false;
     this.syncVoice();
     this.social.reset(); this.runEnd.hide(); this.pause.show(false); this.dropRoomPause(); this.elevator.update(null); this.leaveWarn.set(null, ""); this.hud.show(false); this.input.exitPointerLock();
     this.shell.tutorial.stop(); this.shell.resetRun(); this.shell.endScreen.hide(); this.shell.confirm.dismiss(); this.deathCard = false;
@@ -904,7 +915,7 @@ export class Game {
       if (this.autoStart && m.hostId === this.selfId) { this.autoStart = false; 
         // solo / training: honour the hub picker (mode, Dread tier, mutators); training and resume stay plain. The server re-validates tier + mutators against rank.
         const plain = this.forceTutorial || this.autoResume;
-        this.net.startRun(this.forceDaily ? { mode: "daily" } : plain ? { mode: "normal", resume: this.autoResume } : { mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators(), darkRun: selectedDarkRun(), startFloor: selectedStartFloor() }); this.autoResume = false; this.forceDaily = false;
+        this.net.startRun(plain ? { mode: "normal", resume: this.autoResume } : this.soloDaily ? { mode: "daily", weekly: this.soloDaily.weekly } : { mode: selectedMode(), tier: selectedTier(), mutators: selectedMutators(), darkRun: selectedDarkRun(), startFloor: selectedStartFloor() }); this.autoResume = false;
       }
     } else if (m.phase === "ended" && this.mode === "hub") {
       this.net.send({ t: "return_hub" }); // we missed the run_end (reconnect); just go back to the lobby
@@ -1355,6 +1366,7 @@ export class Game {
   }
 
   private onRunEnd(m: Extract<ServerMsg, { t: "run_end" }>) {
+    if (m.mode === "daily" && !m.weekly && m.dailyId) recordTodayBest(m.dailyId, m.floor);
     if (this.mode === "ended") return;
     soul.emit({ k: "run_end", cause: m.reason }); this.tracker.noteRunStats(m.stats);
     this.mode = "ended";
