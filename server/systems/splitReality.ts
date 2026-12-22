@@ -403,7 +403,10 @@ export class SplitReality {
     src.infected.add(to.id);
     const arch = src.archetype as PrivateArchetype;
     // Wall-bound eyes keep their wall; roaming ones re-materialise at a fresh spot around the verifier.
-    return this.spawnPrivate(to, arch, arch === "eye_cluster" ? { x: src.x, z: src.z, yaw: src.yaw } : undefined);
+    const c = this.spawnPrivate(to, arch, arch === "eye_cluster" ? { x: src.x, z: src.z, yaw: src.yaw } : undefined);
+    // the copy remembers who has already had it, so two shaky miners cannot pass it back and forth forever
+    if (c) for (const id of [src.ownerId, ...src.infected]) c.infected.add(id);
+    return c;
   }
 
   // ───────────── Reality check ─────────────
@@ -547,7 +550,9 @@ export class SplitReality {
           if (q.id === e.ownerId || e.infected.has(q.id) || q.lucidity >= 45) continue;
           if (Math.hypot(q.x - mx, q.z - mz) > 7 || !room.lineClear(mx, mz, q.x, q.z, false)) continue;
           if (this.privateCount(q) >= 4 || Math.random() > 0.12) continue;
-          this.clonePrivate(e, q);
+          // catching it is a scare like any other: it waits for the teammate's turn
+          if (room.director?.pacing && !room.director.pacing.ready(q, "contagion")) continue;
+          if (this.clonePrivate(e, q)) room.director?.pacing?.take(q, "contagion");
         }
       }
     }

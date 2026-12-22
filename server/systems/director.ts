@@ -217,7 +217,7 @@ export class Director {
         this.pacing.noteBreather(PACING.reliefMs);
         for (const p of room.enemies.alive) {
           p.stats.eventsSurvived++;
-          if (!p.inWard && p.lucidity < 70 && room.enemies.privateOf(p.id).length < 3) room.split.spawnPrivate(p, "whisperer");
+          if (!p.inWard && p.lucidity < 70 && room.enemies.privateOf(p.id).length < 3) { room.split.spawnPrivate(p, "whisperer"); this.pacing.take(p, "private"); } // the storm's last word: relief follows
         }
         room.broadcast({ t: "event", kind: "whisper_storm", ms: 0, text: "The whispering thins out." });
       } else if (tick >= this.stormNext) {

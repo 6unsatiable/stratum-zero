@@ -68,7 +68,7 @@ const FAST = process.env.STRATUM_PACING_FAST === "1"; // leak test: micro events
 const ticks = (ms: number) => Math.round(ms / TICK_MS);
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
-interface PP { lastHp: number; lastDmgTick: number; lastShockTick: number; lastMicro: number; nextMicro: number; micro: number; lastPos: [number, number]; foot: { until: number } | null; glimpses: number }
+interface PP { nextHit: number; lastTickFx: number; wait: Map<string, { since: number; last: number }>;  lastHp: number; lastDmgTick: number; lastShockTick: number; lastMicro: number; nextMicro: number; micro: number; lastPos: [number, number]; foot: { until: number } | null; glimpses: number }
 
 export class Pacing {
   state: PacingState = "build";
@@ -95,10 +95,48 @@ export class Pacing {
   noteBig(): void { this.lastBig = this.room.tick; this.lastCue = this.room.tick; }
   /** May a squad-wide big scare land now? Not within bigGapMs of another one or of any player's private shock. */
   canBig(): boolean {
+    const free = this.bigFree();
+    // a scripted hit is waiting its turn: hold back personal scares so the gap it needs can open
+    if (!free) this.wantBig = this.room.tick;
+    return free;
+  }
+  /** The same question without booking a place (the Occupant asks every tick while someone stands near). */
+  private bigFree(): boolean {
     const t = this.room.tick, gap = ticks(PACING.bigGapMs);
     if (t - this.lastBig < gap) return false;
     for (const s of this.pp.values()) if (t - s.lastShockTick < gap) return false;
     return true;
+  }
+  private wantBig = -1e9;
+
+  // ── one rhythm for every personal scare (lookalike, hands, stalker, changed passage, hallucinations...) ──
+  private open(s: PP): boolean {
+    const t = this.room.tick;
+    return !this.relaxing && t >= s.nextHit && t - this.lastBig >= ticks(PACING.bigGapMs) && t - this.wantBig > ticks(1000) && t - s.lastDmgTick >= ticks(PACING.postDamageQuietMs);
+  }
+  /** May a scare of this kind land on `pl` now? A refusal holds its place in line: the kind that has waited longest goes first. */
+  ready(pl: Player, kind: string): boolean {
+    const s = this.p(pl), t = this.room.tick;
+    const w = s.wait.get(kind);
+    if (!w || t - w.last > ticks(PACING.queueHoldMs)) s.wait.set(kind, { since: t, last: t }); else w.last = t;
+    if (!this.open(s)) return false;
+    const mine = s.wait.get(kind)!.since;
+    for (const [k, o] of s.wait) if (k !== kind && t - o.last <= ticks(PACING.queueHoldMs) && o.since < mine) return false;
+    return true;
+  }
+  /** The scare landed: quiet for `pl` until its relief is over (a random gap, so it never ticks like a clock). */
+  take(pl: Player, kind: string): void {
+    const s = this.p(pl), t = this.room.tick;
+    s.wait.delete(kind);
+    s.lastShockTick = t; s.nextHit = t + ticks(rnd(PACING.bigGapMs, PACING.shockBudgetMs));
+    this.stats.shocks++; this.lastCue = t;
+  }
+  /** Could not fire after all (nowhere to put it): give up the place in line. */
+  pass(pl: Player, kind: string): void { this.p(pl).wait.delete(kind); }
+  /** True just after a scare: hints and small noises stay out of its relief. */
+  justHit(pl: Player, ms: number = PACING.reliefQuietMs): boolean {
+    const t = this.room.tick;
+    return t - this.p(pl).lastShockTick < ticks(ms) || t - this.lastBig < ticks(ms);
   }
   private caches = 0;
   private lootSeenTotal = -1;
@@ -128,7 +166,7 @@ export class Pacing {
    */
   noteJolt(): void {
     const t = this.room.tick;
-    for (const pl of this.room.players.values()) this.p(pl).lastShockTick = t;
+    for (const pl of this.room.players.values()) { const s = this.p(pl); s.lastShockTick = t; s.nextHit = t + ticks(PACING.shockBudgetMs); }
     this.stats.shocks++; this.noteBig();
     this.relax(JOLT_RELAX_MS);
   }
@@ -142,11 +180,11 @@ export class Pacing {
   /** Pacing half of the Occupant gate (see `joltWindow`). */
   joltWindowOpen(): boolean {
     const left = this.relaxTotal > 0 ? Math.max(0, this.until - this.room.tick) / this.relaxTotal : 1;
-    return joltWindow(this.state, this.intensity, left);
+    return joltWindow(this.state, this.intensity, left) && this.bigFree();
   }
 
   reset(newbie = false): void {
-    this.lastBig = -1e9;
+    this.lastBig = -1e9; this.wantBig = -1e9;
     const t = this.room.tick;
     this.state = "build"; this.intensity = 0.1; this.until = 0; this.relaxTotal = 0; this.pp.clear();
     this.falseAlarm = null; this.nextAlarm = t + ticks(rnd(60_000, 100_000));
@@ -159,32 +197,23 @@ export class Pacing {
 
   private p(pl: Player): PP {
     let s = this.pp.get(pl.id);
-    if (!s) { s = { lastHp: pl.hp, lastDmgTick: -9999, lastShockTick: -9999, lastMicro: -9999, nextMicro: this.room.tick + ticks(FAST ? 1500 : rnd(40_000, 90_000)), micro: 0, lastPos: [pl.x, pl.z], foot: null, glimpses: 0 }; this.pp.set(pl.id, s); }
+    if (!s) { s = { lastHp: pl.hp, lastDmgTick: -9999, lastShockTick: -9999, lastMicro: -9999, nextMicro: this.room.tick + ticks(FAST ? 1500 : rnd(40_000, 90_000)), micro: 0, lastPos: [pl.x, pl.z], foot: null, glimpses: 0, nextHit: 0, lastTickFx: -1e9, wait: new Map() }; this.pp.set(pl.id, s); }
     return s;
   }
 
-  /**
-   * Ask permission for a major scare on `pl`. Returns true if it may fire; false means it was downgraded
-   * (a `shock_tick` fx is sent to the owner only) or suppressed by RELAX.
-   */
-  shock(pl: Player, major = true): boolean {
-    const room = this.room, s = this.p(pl), t = room.tick;
-    if (!major) return true;
-    if (this.relaxing || t - this.lastBig < ticks(PACING.bigGapMs) || t - s.lastDmgTick < ticks(PACING.postDamageQuietMs) || t - s.lastShockTick < ticks(PACING.shockBudgetMs)) {
-      this.stats.shockTicks++;
-      room.fx(pl, "shock_tick", [round2(pl.x), 1, round2(pl.z)], 0.3);
-      this.lastCue = t;
-      return false;
+  /** A hallucination wants to form. Refused ones leave at most an occasional lamp tick. */
+  shock(pl: Player): boolean {
+    if (this.ready(pl, "private")) { this.take(pl, "private"); return true; }
+    const s = this.p(pl), t = this.room.tick;
+    if (t - s.lastTickFx >= ticks(PACING.bigGapMs)) {
+      s.lastTickFx = t; this.stats.shockTicks++; this.lastCue = t;
+      this.room.fx(pl, "shock_tick", [round2(pl.x), 1, round2(pl.z)], 0.3);
     }
-    s.lastShockTick = t; this.stats.shocks++;
-    return true;
+    return false;
   }
 
-  /** Whether a shock would currently be allowed (no side effects). */
-  canShock(pl: Player): boolean {
-    const s = this.p(pl), t = this.room.tick;
-    return !this.relaxing && t - this.lastBig >= ticks(PACING.bigGapMs) && t - s.lastDmgTick >= ticks(PACING.postDamageQuietMs) && t - s.lastShockTick >= ticks(PACING.shockBudgetMs);
-  }
+  /** Whether a personal scare would currently be allowed (no side effects). */
+  canShock(pl: Player): boolean { return this.open(this.p(pl)); }
 
   update(): void {
     const room = this.room, t = room.tick;
@@ -350,13 +379,14 @@ export class Pacing {
       const s = this.p(pl);
       const moved = Math.hypot(pl.x - s.lastPos[0], pl.z - s.lastPos[1]) > 0.05;
       s.lastPos = [pl.x, pl.z];
+      if (this.justHit(pl)) { s.foot = null; continue; }
       if (s.foot) { // a follower that stops when you stop
         if (!moved || t > s.foot.until) { s.foot = null; }
         else if (t % 10 === 0) room.split.audio(pl, "footsteps", [round2(-Math.sin(pl.yaw + Math.PI) * 4), 0, round2(-Math.cos(pl.yaw + Math.PI) * 4)], 1, 500);
       }
       if (t < s.nextMicro || pl.lucidity < 70 || pl.inWard || room.lucidity.isPinned(pl)) continue;
       if (t - s.lastMicro < ticks(FAST ? 1000 : PACING.microGapMs) || t - s.lastDmgTick < ticks(PACING.postDamageQuietMs)) continue;
-      s.nextMicro = t + ticks(FAST ? 1500 : rnd(0.6, 1.4) * microMeanMs(room.floor) * (this.room.director.beat?.microMult ?? 1));
+      s.nextMicro = t + ticks(FAST ? 1500 : Math.min(PACING.microMaxGapMs, rnd(0.6, 1.4) * microMeanMs(room.floor) * (this.room.director.beat?.microMult ?? 1)));
       s.lastMicro = t; this.lastCue = t;
       const k = s.micro++ % 3;
       if (k === 0) s.foot = { until: t + ticks(9000) };

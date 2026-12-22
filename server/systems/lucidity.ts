@@ -1,4 +1,4 @@
-import { MAX_LUCIDITY, TICK_RATE, hasFreightElevator, ITEMS, type ServerMsg } from "@stratum/shared";
+import { MAX_LUCIDITY, TICK_RATE, hasFreightElevator, ITEMS, type ServerMsg, PACING } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { lucidityDrainMult, round2, type Player } from "../rooms/state";
 import { EyeCluster, Hallucination, ShadowTall } from "./enemyAI";
@@ -29,6 +29,7 @@ const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 interface LState {
   nextEntity: number; nextFoot: number; nextCrate: number; nextWhisper: number; nextLie: number; nextDistort: number; nextCull: number;
   forming: Array<{ at: number; arch: PrivateArchetype }>;
+  lead: { at: number; hintAt: number; arch: PrivateArchetype } | null;
   lieUntil: number; lieMate: string; lieHp: number; lieDot: [number, number] | null; lieSeen: boolean;
   distort: { id: string; start: number; end: number; peak: number } | null;
   /** Test hook: freeze lucidity and suppress automatic hallucinations. */
@@ -50,7 +51,7 @@ export class LucidityManager {
       s = {
         nextEntity: t + sec(rnd(8, 16)), nextFoot: t + sec(rnd(12, 30)), nextCrate: t + sec(rnd(15, 30)), nextWhisper: t + sec(rnd(30, 70)),
         nextLie: t + sec(rnd(6, 14)), nextDistort: t + sec(rnd(8, 18)), nextCull: 0,
-        forming: [], lieUntil: 0, lieMate: "", lieHp: 0, lieDot: null, lieSeen: false, distort: null, pinned: false,
+        forming: [], lead: null, lieUntil: 0, lieMate: "", lieHp: 0, lieDot: null, lieSeen: false, distort: null, pinned: false,
       };
       this.st.set(p.id, s);
     }
@@ -146,7 +147,7 @@ export class LucidityManager {
 
     // Inside a chalk ward nothing private can form, and what was already there frays away.
     if (p.inWard) {
-      s.forming.length = 0;
+      s.forming.length = 0; s.lead = null;
       if (mine.length && t >= s.nextCull) { s.nextCull = t + sec(0.5); const o = mine[0]; if (o instanceof Hallucination) o.fade(room); }
       s.nextEntity = Math.max(s.nextEntity, t + sec(4)); s.nextCrate = Math.max(s.nextCrate, t + sec(10));
       return;
@@ -159,14 +160,21 @@ export class LucidityManager {
       if (oldest instanceof Hallucination) oldest.fade(room);
     }
 
+    const lead = s.lead;
+    if (lead && lead.hintAt > 0 && t >= lead.hintAt) { lead.hintAt = -1; room.split.audio(p, "knock", [rnd(-5, 5), 1, rnd(-5, 5)], 0.8, 600); }
+    if (lead && t >= lead.at) { s.lead = null; if (room.enemies.privateOf(p.id).length < max) room.split.spawnPrivate(p, lead.arch); }
+
     // Materialise delayed hallucinations. Skeptics take 50% longer to form them.
     for (let i = s.forming.length - 1; i >= 0; i--) {
       const f = s.forming[i]!;
       if (t < f.at) continue;
       s.forming.splice(i, 1);
       if (room.enemies.privateOf(p.id).length < max) {
-        if (room.director.pacing.shock(p, f.arch !== "whisperer")) room.split.spawnPrivate(p, f.arch);
-        else if (!room.director.pacing.relaxing) s.forming.push({ at: t + sec(rnd(6, 12)), arch: f.arch }); // over budget: try again later
+        if (!s.lead && room.director.pacing.shock(p)) {
+          // quiet, then a hint, then it is there
+          s.lead = { at: t + sec(PACING.privateLeadMs / 1000), hintAt: t + sec(PACING.privateHintMs / 1000), arch: f.arch };
+          room.send(p, { t: "event", kind: "hush", ms: PACING.privateLeadMs, text: "" });
+        } else if (!room.director.pacing.relaxing) s.forming.push({ at: t + sec(rnd(6, 12)), arch: f.arch }); // over budget: try again later
       }
     }
 
