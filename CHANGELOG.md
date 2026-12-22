@@ -268,6 +268,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - Each area of the mine now has its own floor shape.
 
+## [0.13.46] - 2026-12-21
+
+### Fixed
+- A graphics memory leak: the lamp-beam dust added a new shader on every floor.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
