@@ -37,6 +37,8 @@ try {
   await page.keyboard.press("KeyK");
   await sleep(200);
   check("K opens the chalk wheel", (await page.locator(".chalk-wheel.open").count()) === 1);
+  await sleep(300);
+  check("opening the wheel does not pause the game", !(await G(page, "g.pause.visible")));
   await shot(page, "chalk-wheel");
   check("no console errors", page.errs.length === 0, page.errs.join(" | ").slice(0, 300));
   await page.context().close();
