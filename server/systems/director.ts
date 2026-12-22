@@ -1,4 +1,4 @@
-import { DreadLog, type DreadKind, MAX_SHARED_ENEMIES, PACING, TICK_MS, bfs, epochFor, hasFreightElevator, isWalkable, mulberry32, mutatorExtras, worldToCell, type Ambush, type EnemyId } from "@stratum/shared";
+import { isQuietFloor, DreadLog, type DreadKind, MAX_SHARED_ENEMIES, PACING, TICK_MS, bfs, epochFor, hasFreightElevator, isWalkable, mulberry32, mutatorExtras, worldToCell, type Ambush, type EnemyId } from "@stratum/shared";
 import { round2 } from "../rooms/state";
 import type { GameRoom } from "../rooms/GameRoom";
 import { cellCenter } from "./pathing";
@@ -52,6 +52,8 @@ export class Director {
   private firstScareAt = -1;
   private blackoutLive = false;
   private stormLive = false;
+  /** An empty floor now and then (shared/rollout.ts), so the next thing lands. */
+  quiet = false;
   /** Beat for the current floor (headline, Foreman threshold, rest stop...). */
   beat: Beat = beatFor(1);
   /** Director spawns are refused until this tick (floor-9 rest stop). */
@@ -109,6 +111,8 @@ export class Director {
     this.settlingAt = now + ticks(r(35_000, 75_000));
     this.nearClose.clear();
     this.pending = null;
+    this.quiet = isQuietFloor(room.runSeed, room.floor);
+    if (this.quiet) this.blackoutAt = this.stormAt = this.tremorAt = -1;
     this.lampFrom.clear(); this.lampDone.clear();
     this.firstScareAt = room.floor === 1 ? now + ticks(r(PACING.firstScareMinMs, PACING.firstScareMaxMs - 10_000)) : -1;
     if (this.blackoutAt > 0 && this.stormAt > 0 && Math.abs(this.blackoutAt - this.stormAt) < ticks(40_000)) this.stormAt = this.blackoutAt + ticks(45_000);
@@ -185,6 +189,7 @@ export class Director {
     if (this.startPending && tick >= this.floorStartTick + 2) { // after floor_init reached the clients
       this.startPending = false;
       room.soul?.radio("floor_open"); // soul hook: honest, public (see systems/soulHook.ts)
+      if (this.quiet) room.broadcastNotice("It is very quiet down here.");
       if (this.beat.restStopMs > 0) {
         this.pacing.relax(this.beat.restStopMs);
         this.noteDread("rest_stop");

@@ -20,6 +20,8 @@ assert.equal(gaitFor("walk", "spiral_hound", all, 1)!.clip, "walk");
 assert.equal(gaitFor("walk", "static_husk", (c) => c !== "run" && c !== "rush", 0)!.clip, "idle", "standing still does not walk on the spot");
 assert.equal(gaitFor("walk", "scrivener", (c) => c !== "run" && c !== "rush", 9)!.rate, RATE_MAX);
 assert.equal(gaitFor("tell", "static_husk", all, 3), null);
+assert.equal(gaitFor("write_wall", "scrivener", all, 1)!.clip, "walk", "the Scrivener walks when it shuffles");
+assert.equal(gaitFor("write_wall", "scrivener", all, 0), null, "and writes when it stands");
 const half = (a: number) => [Math.sin(a / 2), 0, 0, Math.cos(a / 2)];
 const q = [...half(0.2), ...half(0.6)];
 widenSwing(q, 2);

@@ -46,6 +46,14 @@ function softenLamp(m: THREE.Material) {
 }
 
 // ───────────────────────── Kit: owned resources ─────────────────────────
+/** Cloth and leather never go below a dark charcoal: a black coat still has to read as a coat in a mine. */
+const COAT_FLOOR = new THREE.Color(0x45464e);
+export function liftBlack(c: THREE.Color): THREE.Color {
+  const lum = (k: THREE.Color) => 0.2126 * k.r + 0.7152 * k.g + 0.0722 * k.b;
+  const l = lum(c), floor = lum(COAT_FLOOR);
+  return l >= floor ? c : c.lerp(COAT_FLOOR, 1 - l / floor);
+}
+
 export class Kit {
   /** when true (non-overlay only) primitives are baked + merged per (parent, material) on flush(): fewer draw calls. */
   batch = false;
@@ -57,6 +65,7 @@ export class Kit {
   constructor(public overlay = false, public ps1 = true) {}
   mat(color: THREE.ColorRepresentation, o: { emissive?: number; basic?: boolean; opacity?: number; additive?: boolean; map?: THREE.Texture } = {}): THREE.Material {
     const c = new THREE.Color(color);
+    if (!o.basic && !o.additive) liftBlack(c);
     const key = `${c.getHexString()}|${o.emissive ?? 0.06}|${o.basic ? 1 : 0}|${o.opacity ?? 1}|${o.additive ? 1 : 0}|${o.map ? o.map.id : 0}`;
     let m = this.mats.get(key);
     if (m) return m;

@@ -147,6 +147,8 @@ export interface Player {
   lamp: number;
   /** client hint from the join message: first run */
   newbie: boolean;
+  /** completed runs the client says this browser has (guests only; shared/rollout.ts) */
+  careerRuns?: number;
   // ── enemies / depth batch (P0 contract; owning packages read and write these, never add Player fields themselves) ──
   /** scare setting from `prefs` / join (0 full, 1 soft, 2 off); persists across runs of this connection */
   scarePref: ScarePref;
