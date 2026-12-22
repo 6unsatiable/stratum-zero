@@ -104,7 +104,7 @@ wss.on("connection", (ws: WebSocket, req) => {
       if (isKicked(r, ip) && ![...r.players.values()].some((q) => q.token === msg.token)) { ws.send(JSON.stringify({ t: "notice", text: "You were removed from this room" })); ws.close(1008, "removed"); return; }
       const fresh = r.players.size === 0;
       let p: Player | null = null;
-      try { p = r.join(ws, { roomCode: msg.roomCode, name: msg.name, character: msg.character, token: msg.token, sessionToken: msg.sessionToken, newbie: msg.newbie, scare: msg.scare, device: msg.device, auto: msg.auto }); }
+      try { p = r.join(ws, { roomCode: msg.roomCode, name: msg.name, character: msg.character, token: msg.token, sessionToken: msg.sessionToken, newbie: msg.newbie, scare: msg.scare, device: msg.device, auto: msg.auto, visit: msg.visit, via: msg.via }); }
       catch (err) { // tell the client why (1008 = it will not retry-loop into a generic "connection lost") instead of a bare 1011
         counters.handlerErrors++; logger.error("join failed", { room: msg.roomCode, err });
         try { ws.send(JSON.stringify({ t: "notice", text: "Could not join: server error. Try again in a moment." })); } catch { /* ignore */ }
