@@ -7,6 +7,12 @@ const run = (a: AdaptiveScale, frameMs: number, seconds: number) => { for (let t
 test("phones keep a small pixel ratio and no desktop extras", () => {
   for (const p of [PRESETS.low, PRESETS.medium]) assert.ok(p.maxDpr <= 1.5 && p.msaa === 0 && !p.shadows);
 });
+test("a fast screen reaches full scale within seconds of starting", () => {
+  const a = new AdaptiveScale(PRESETS.high.budgetMs);
+  assert.ok(a.factor < 1);
+  run(a, 1000 / 60, 6);
+  assert.equal(a.factor, 1);
+});
 test("a slow phone drops to the floor within a few seconds", () => {
   const a = new AdaptiveScale(PRESETS.medium.budgetMs);
   run(a, 50, 6);

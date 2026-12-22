@@ -33,14 +33,17 @@ export function detectQuality(): QualityPreset {
 export const quality: QualityPreset = detectQuality();
 
 /**
- * Adaptive render scale: watches smoothed frame time and nudges a 0.45..1 multiplier down when over budget,
- * back up when keeping pace (vsync pins frames at ~16.7 ms, so "keeping pace" counts). Hysteresis + 1s cooldown avoid oscillating RT re-allocations.
+ * Adaptive render scale: watches smoothed frame time and nudges a 0.33..1 multiplier down when over budget,
+ * back up when keeping pace (vsync pins frames at ~16.7 ms, so "keeping pace" counts).
+ * It starts below full scale so a slow device never has to dig itself out of the most expensive frame, and climbs
+ * quickly until the first time it has to step down. Hysteresis + 1s cooldown avoid oscillating RT re-allocations.
  */
 export class AdaptiveScale {
-  factor = 1;
+  factor = 0.7;
+  private dropped = false;
   private ema = 16;
   private cool = 1.5;
-  constructor(public budgetMs: number, public min = 0.45) {}
+  constructor(public budgetMs: number, public min = 0.33) {}
   /** returns true when factor changed (caller should resize) */
   tick(dtSec: number): boolean {
     const ms = Math.min(dtSec * 1000, 200);
@@ -49,9 +52,10 @@ export class AdaptiveScale {
     if (this.cool > 0) return false;
     let f = this.factor;
     if (this.ema > this.budgetMs * 1.2 && f > this.min) f = Math.max(this.min, f - (this.ema > this.budgetMs * 2 ? 0.2 : 0.08)); // a slow phone should not stutter for ten seconds first
-    else if (this.ema < this.budgetMs && f < 1) f = Math.min(1, f + 0.04);
+    else if (this.ema < this.budgetMs && f < 1) f = Math.min(1, f + (this.dropped ? 0.04 : 0.15));
     if (f === this.factor) return false;
-    this.cool = f > this.factor ? 5 : 1.2; // climb back slowly so it does not bounce
+    if (f < this.factor) this.dropped = true;
+    this.cool = f < this.factor ? 1.2 : this.dropped ? 5 : 1.5; // after a drop, climb back slowly so it does not bounce
     this.factor = f;
     return true;
   }

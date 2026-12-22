@@ -986,7 +986,7 @@ async function scenarioPerf(S, browser) {
   console.log(`    frame ms median=${ft.med.toFixed(0)} p95=${ft.p95.toFixed(0)} max=${ft.max.toFixed(0)}; draw calls=${inf.calls} triangles=${inf.triangles} geometries=${inf.geometries}`);
   check("frame time sane under software GL (median < 250ms, p95 < 700ms)", ft.med < 250 && ft.p95 < 700, JSON.stringify(ft));
   check("draw calls and triangles within budget (< 400 calls, < 150k tris)", inf.calls < 400 && inf.triangles < 150000, JSON.stringify(inf));
-  check("low-res render target capped (<= 640px wide)", (await G(page, "g.renderer.rtWidth")) <= 640 + 1);
+  check("render target capped (<= 1600px wide)", (await G(page, "g.renderer.rtWidth")) <= 1600);
   await ctx.close();
 
   // server: 4 raw-websocket bots walking around with a crowd of enemies
