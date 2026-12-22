@@ -90,9 +90,21 @@ export function computeFloorProps(level: Level, biome: Biome = biomeForFloor(lev
   return props;
 }
 
+/** The Event Room's cart, safe or desk: picked at run time by the server, so it is registered on the level by both sides. */
+const siteSolids = new WeakMap<Level, Map<number, PropCollider[]>>();
+export const EVENT_SITE_RADIUS = 0.6;
+
+export function setSiteCollider(level: Level, site: { x: number; z: number } | null | undefined): void {
+  if (!site) { siteSolids.delete(level); return; }
+  const buckets = new Map<number, PropCollider[]>();
+  addBucket(level, buckets, { kind: "circle", cx: site.x, cz: site.z, r: EVENT_SITE_RADIUS, tag: "event_site" });
+  siteSolids.set(level, buckets);
+}
+
 export function propCollidersAt(level: Level, cx: number, cy: number): readonly PropCollider[] | undefined {
   if (cx < 0 || cy < 0 || cx >= level.w || cy >= level.h) return undefined;
-  return computeFloorProps(level).buckets.get(cy * level.w + cx);
+  const k = cy * level.w + cx, fixed = computeFloorProps(level).buckets.get(k), site = siteSolids.get(level)?.get(k);
+  return site ? (fixed ? [...fixed, ...site] : site) : fixed;
 }
 
 function buildFloorProps(level: Level, biome: Biome): FloorProps {

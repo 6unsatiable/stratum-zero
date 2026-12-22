@@ -1,6 +1,6 @@
 import { SetPieceFight } from "../systems/setPiece";
 import { Objectives } from "../systems/objectives";
-import { isWalkable, propCollidersAt, DARK_RUN_MAX_LEVEL, STOPS, darkRun, startFloors } from "@stratum/shared";
+import { isWalkable, propCollidersAt, setSiteCollider, DARK_RUN_MAX_LEVEL, STOPS, darkRun, startFloors } from "@stratum/shared";
 import { applyShaft, shaftById, shaftCache, shaftViews } from "../systems/shaft";
 import type { ShaftOption } from "@stratum/shared";
 import { CollapseChase } from "../systems/collapseChase.js";
@@ -569,6 +569,7 @@ export class GameRoom {
   /** F.1: Place at most one deterministic Event Room in an interior walkable room without changing levelGen hashes. */
   private placeEventRoom() {
     this.activeEventRoom = null;
+    setSiteCollider(this.level, null); // a reused level must not count the old site as furniture
     const def = pickEventRoomForFloor(this.runSeed, this.floor);
     if (!def || !this.level.rooms.length) return;
     const [sx, , sz] = spawnWorldPos(this.level);
@@ -590,10 +591,12 @@ export class GameRoom {
     const mx = Math.floor(pick.x + pick.w * 0.5), my = Math.floor(pick.y + pick.h * 0.5);
     let cx = mx, cy = my, best = Infinity;
     for (let y = pick.y; y < pick.y + pick.h; y++) for (let x = pick.x; x < pick.x + pick.w; x++) {
-      const d = Math.hypot(x - mx, y - my);
+      const d = Math.hypot(x - mx, y - my), wx = (x + 0.5) * CELL_SIZE, wz = (y + 0.5) * CELL_SIZE;
+      if (Math.hypot(wx - sx, wz - sz) <= 6 || Math.hypot(wx - exX, wz - exZ) <= 10) continue; // the same clearances the room was picked by
       if (d < best && isWalkable(this.level, x, y) && !this.blockFn(x, y) && !propCollidersAt(this.level, x, y)) { best = d; cx = x; cy = y; }
     }
     this.activeEventRoom = { def, x: (cx + 0.5) * CELL_SIZE, z: (cy + 0.5) * CELL_SIZE, resolved: false };
+    setSiteCollider(this.level, this.activeEventRoom);
   }
 
   /** F.1: Server-authoritative once-per-room Event Room interaction (capped reward, noise, collapse, lucidity). */
