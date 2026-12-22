@@ -214,7 +214,7 @@ export class Shell {
       this.scoreboard.update(c.tracker.summary(c.state).players, c.floor, c.tracker.elapsed, rtts);
     }
     // chat buttons (touch)
-    const showTouch = run && isMobileDevice && !this.host.paused();
+    const showTouch = run && isMobileDevice && !this.host.paused() && this.host.names().size > 1; // solo: nobody to talk to
     this.chatBtn.classList.toggle("hidden", !showTouch); this.sbBtn.classList.toggle("hidden", !showTouch);
     // connection quality
     this.netq.update(c.rtt, c.status, c.stale, (run || this.host.mode() === "hub") && c.status !== "idle");

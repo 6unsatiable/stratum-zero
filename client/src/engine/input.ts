@@ -239,7 +239,7 @@ export class Input {
       this.interactLabel!.textContent = label;
       // auto-fit: the longest word must fit the 16u label box (uppercase bold monospace is ~0.8u wide per char per unit of font size), and long labels shrink a bit more
       const longest = Math.max(...label.split(" ").map((w) => w.length), 1);
-      const size = Math.max(1.4, Math.min(2.5, 15.5 / (0.8 * longest), label.length > 18 ? 2.1 : 2.5));
+      const size = Math.max(1.4, Math.min(2.5, 15.5 / (1.15 * longest), label.length > 18 ? 2.1 : 2.5));
       this.interactLabel!.style.fontSize = `calc(var(--u)*${size.toFixed(2)})`;
     }
   }

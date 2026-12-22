@@ -31,6 +31,8 @@ export class CardDraft {
     }, true);
   }
 
+  /** Set for the first floor of a run: the draft opens by saying, plainly, that the player just won something. */
+  win = "";
   private vote(id: string) { this.mine = id; this.onVote(id); this.render(); }
 
   show(m: Offer, selfId: string, names: Map<string, string>, kind: "card" | "shaft" = "card") {
@@ -73,6 +75,7 @@ export class CardDraft {
     }, h("span", { class: "cd-k" }, String(i + 1)), this.kind === "card" ? renderCardArt(c.id, !!c.boon) : null, h("b", { class: "cd-n" }, c.name), this.kind === "card" ? h("i", { class: "cd-s" }, cardLine(c.id)) : null, h("span", { class: "cd-d" }, c.desc),
       h("span", { class: "cd-v" }, tally.get(c.id) ? `${tally.get(c.id)} vote${tally.get(c.id)! > 1 ? "s" : ""}` : "")));
     this.el.append(h("div", { class: "px cd-box" },
+      this.win && this.kind === "card" && m.floor === 1 ? h("div", { class: "cd-win", role: "status" }, h("b", null, "FLOOR 1 CLEARED"), h("span", null, this.win)) : null,
       h("div", { class: "cd-h" }, h("span", { class: "k" }, this.kind === "card" ? "DREAD CARD" : "THE SHAFT"), h("b", null, m.picked ? "The squad has chosen" : this.kind === "card" ? "Choose what follows you down" : "Choose the way down"), this.timer),
       h("div", { class: "cd-row" }, ...cards),
       h("div", { class: "cd-f" }, m.picked ? "Descending..." : this.mine ? "Vote cast. Majority wins, the host breaks ties." : this.kind === "card" ? `${touch() ? "Tap" : "Press 1-3 or tap"} a card. No vote picks the first.` : `${touch() ? "Tap" : "Press 1-2 or tap"} a shaft. No vote takes the safe one.`)));

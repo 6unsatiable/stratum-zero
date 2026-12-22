@@ -577,6 +577,10 @@ export class Game {
       modalOpen: () => this.modal.isOpen,
       applyAll: () => this.applySettings(),
       showLobby: (focus?: "code") => {
+        // A brand new player presses Play and is in the mine: guest, solo, no forms (sign in waits in the hub).
+        if (!focus && !account.loggedIn && !this.authDecided && !prefs.data.tutorialDone && meta.runStats().runs === 0) {
+          this.authDecided = true; this.applyAuth({ guest: true }); this.audio.attachUnlock(); this.startRoom(randCode(6, "S"), true); return;
+        }
         // Play: sign in / create an account / continue as guest first (once), then on to the lobby
         void this.ensureAuth().then(() => {
           void this.shell.screens.wipe(() => { this.shell.title.hide(); this.lobby.show(); this.lobby.setTab("play"); this.audio.setMusicState({ biome: "hub" }); });
@@ -765,7 +769,12 @@ export class Game {
         this.elevData = { open: m.open, floor: m.floor, banked: m.banked, carried: m.carried, multiplier: m.multiplier, final: this.floorFinal }; this.elevAt = performance.now();
         break;
       case "leave_pending": if (m.ms > 0 && m.rollCall) this.shell.hintRollCall(); this.leaveWarn.set(m.ms > 0 ? { kind: m.kind, by: m.by, byId: m.byId, away: m.away, until: performance.now() + m.ms, rollCall: m.rollCall } : null, this.selfId); break;
-      case "cards_offer": if (this.mode === "run") this.cardDraft.show(m, this.selfId, new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string]))); break;
+      case "cards_offer": if (this.mode === "run") {
+        const carried = this.snap?.self.carried ?? 0;
+        if (m.floor === 1 && !this.cardDraft.open) { this.audio.playFx("banked"); this.hud.flash("#7cd68a", 420); }
+        this.cardDraft.win = carried > 0 ? `You got out with ${money(Math.round(carried))} in your pack.` : "You found the power and got out alive.";
+        this.cardDraft.show(m, this.selfId, new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string])));
+      } break;
       case "shaft_offer": if (this.mode === "run") this.cardDraft.show({ t: "cards_offer", floor: m.floor, deadlineMs: m.deadlineMs, votes: m.votes, picked: m.picked, offers: m.options.map((o) => ({ id: o.id, name: o.name, desc: o.desc, boon: o.id === "safe" })) }, this.selfId, new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string])), "shaft"); break;
       case "run_end": this.cardDraft.hide(); this.onRunEnd(m); break;
       case "notice":
@@ -1222,8 +1231,25 @@ export class Game {
     };
   }
 
+  /** The first-shift scare (fx/lampScare), fetched only when the server calls for it. */
+  private lampScare: import("../fx/lampScare").LampScare | null = null;
+  private startLampScare() {
+    const floor = this.floor;
+    this.entities.preload("occupant");
+    void import("../fx/lampScare").then(({ LampScare }) => {
+      if (this.mode !== "run" || this.floor !== floor || prefs.data.scare === 2) return;
+      this.lampScare = new LampScare({
+        pose: () => this.pred ?? { x: 0, z: 0 }, yaw: () => this.yaw, turn: (y) => { this.yaw = y; this.pitch = 0; },
+        open: (x, z) => !!this.level && isWalkable(this.level, ...worldToCell(x, z)),
+        lamp: this.renderer.lamp, audio: this.audio, shake: (k) => { if (!prefs.data.reducedShake) this.shake = Math.max(this.shake, k); },
+        say: (t) => this.hud.notice(t, "warn"),
+      }, prefs.data.scare === 1 || prefs.data.reducedFlicker);
+    });
+  }
+
   private onFx(m: Extract<ServerMsg, { t: "fx" }>) {
     if (this.mode !== "run") return;
+    if (m.kind === "first_scare") { this.startLampScare(); return; }
     if (this.feat.onFx(m)) return;
     if (m.kind.startsWith("rig_")) { this.rigs?.onFx(m.kind, m.value ?? 0); if (m.kind === "rig_drop" && m.pos) this.audio.playAt(m.pos, "thud"); return; }
     const pos = m.pos; const d = this.dist2Self(pos);
@@ -1635,7 +1661,8 @@ export class Game {
 
     // ── world: remote players, entities, items ──
     this.updateRemote(dt, px, pz);
-    const ents = this.beat.active ? this.beatEntities() : this.sampleEntities();
+    if (this.lampScare) { if (this.beat.active || state !== "alive") this.lampScare = null; else { this.lampScare.update(dt); if (this.lampScare.done) this.lampScare = null; } }
+    const ents = this.beat.active ? this.beatEntities() : this.lampScare ? this.lampScare.entities(this.sampleEntities()) : this.sampleEntities();
     this.entities.holdOff = !this.beatScene;
     this.entities.sync(ents, this.vanillaItems(snap?.items), dt);
     this.feat.sync(snap?.items ?? [], dt, this.camera.position); this.feat.update(self);
