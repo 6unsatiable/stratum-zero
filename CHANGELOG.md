@@ -214,6 +214,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - On a portrait phone, pop-up messages no longer cover the PACK button.
 
+## [0.13.36] - 2026-12-21
+
+### Added
+- A richer world sound pass: more sounds from the mine itself.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
