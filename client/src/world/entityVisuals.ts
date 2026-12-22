@@ -776,11 +776,12 @@ export class EntityRenderer {
     if (kind === "ceiling") y = v.ceilY; else if (pose.fall >= 0) y = v.ceilY * (1 - pose.fall);
     const lunge = v.arch === "occupant" ? Math.min(pose.toCam, Math.max(0, camD - 2.2)) : 0; // the jolt comes at the lens, never through it
     rig.root.position.set(e.pos[0] + Math.sin(yawToCam) * lunge, y, e.pos[2] + Math.cos(yawToCam) * lunge);
-    rig.root.rotation.y = e.yaw;
+    const floored = kind === "knocked" || kind === "banish"; // no clip for these: the mesh takes the sprite's squash and stretch
+    rig.root.rotation.set(kind === "knocked" ? -0.35 : 0, e.yaw, 0, "YXZ");
     const far = v.arch === "surveyor" && camD > SURVEYOR.farNearM // it keeps the same size on screen as it recedes: you cannot judge how far it is
       ? 1 + (Math.min(SURVEYOR.maxScale, camD / SURVEYOR.farNearM) - 1) * Math.max(0, Math.min(1, (SURVEYOR.farM + 3 - camD) / 3)) : 1;
     const k = (isApexModel(id) ? 1 : bossK) * far; // the apex meshes are already apex-sized
-    rig.root.scale.set(k * look.sx, k * look.sy, k * look.sx);
+    rig.root.scale.set(k * look.sx * (floored ? pose.sx : 1), k * look.sy * (floored ? pose.sy : 1), k * look.sx * (floored ? pose.sx : 1));
     const fade = Math.min(pose.alpha, Math.min(1, age * 4));
     if (v.arch === "mimic" && age < 0.3 && rig.hasClip("break")) rig.poseClip(dt, "break", age * 1000, 300); // the disguise bursts open
     else rig.pose(dt, kind, tMs, v.animDur, e.anim);

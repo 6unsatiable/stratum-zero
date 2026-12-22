@@ -11,7 +11,7 @@ import type { EnemyId } from "@stratum/shared";
  */
 
 export type AnimKind =
-  | "idle" | "walk" | "stalk" | "peek" | "tell" | "strike" | "stagger" | "howl" | "emerge" | "ceiling" | "drop" | "retreat" | "jolt"
+  | "idle" | "walk" | "stalk" | "peek" | "tell" | "strike" | "stagger" | "howl" | "emerge" | "ceiling" | "drop" | "retreat" | "jolt" | "knocked" | "banish"
   | "flee" | "rush" | "stare" | "grin" | "sniff" | "lurk"
   // wave 2 (Tessellate / Scrivener model clips; sprites treat them as idle/walk)
   | "folded" | "unfold" | "mirror_L" | "mirror_R" | "write_wall" | "flinch_light"
@@ -118,7 +118,7 @@ const ALIAS: Record<string, AnimKind> = {
   stalk: "stalk", lurk: "lurk", peek: "peek",
   tell: "tell", attack_tell: "tell", inhale: "tell", unmask: "tell", snuff: "strike", recoil_light: "stagger", walk_with: "walk",
   strike: "strike", attack: "strike", lunge: "strike",
-  stagger: "stagger", recoil: "stagger",
+  stagger: "stagger", recoil: "stagger", knocked: "knocked", banish: "banish",
   howl: "howl", roar: "howl",
   emerge: "emerge", ceiling: "ceiling", drop: "drop", retreat: "retreat", jolt: "jolt",
   twitch: "idle", flee: "flee", rush: "rush", stare: "stare", grin: "grin", sniff: "sniff",
@@ -148,6 +148,8 @@ export function defaultDurMs(k: AnimKind, arch?: EnemyId): number {
     case "lens_break": return 700;
     case "align": return 1000;
     case "retreat": return 1400;
+    case "banish": return 500;
+    case "knocked": return 4000;
     case "jolt": return 350;
     case "peek": return 1800;
     default: return 1000;
@@ -228,6 +230,16 @@ export function poseFor(anim: string | undefined, tMs: number, durMs: number, ar
       const decay = Math.max(0, 1 - t / d);
       p.rz = Math.sin(ts * 38) * 0.2 * decay; p.sy = 0.9; p.sx = 1.04; p.flash = Math.max(0, 1 - t / 90);
       p.fpsK = 1.6; p.frameSet = "stagger"; p.jit = 2; p.ox = Math.sin(ts * 53) * 0.03 * decay;
+      break; }
+    case "knocked": {
+      // slammed to the floor, then lies heaving until the server has him roar back up
+      const e = easeIn(cl(t / 250));
+      p.sy = lerp(1, 0.42, e) + Math.sin(time * 3) * 0.02 * e; p.sx = lerp(1, 1.25, e); p.rz = 0.22 * e; p.frameSet = "stagger";
+      p.flash = Math.max(0, 0.8 - t / 250); p.jit = t < 400 ? 2.5 : 0.6; p.fpsK = 0.3; p.glow = 0; p.glintK = 0.3;
+      break; }
+    case "banish": {
+      const e = easeIn(k);
+      p.sy = lerp(1, 2.2, e); p.sx = lerp(1, 0.08, e); p.alpha = 1 - e * e; p.flash = Math.max(0, 1 - t / 160); p.jit = 3; p.fpsK = 0; p.hold = 2;
       break; }
     case "howl": {
       const e = easeOut(cl(t / 350));
