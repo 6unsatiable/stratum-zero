@@ -52,10 +52,12 @@ try {
     await page.keyboard.press(`Digit${at + 1}`);
     await sleep(2500);
     swings = 0;
+    // the bar only lives for the wind-up, so note that it appeared: a slow machine can miss it by looking later
+    await page.evaluate(() => { window.__bar = false; new MutationObserver(() => { if (document.querySelector(".chargebar")?.getClientRects().length) window.__bar = true; }).observe(document.body, { childList: true, subtree: true }); });
     if (label === "desk") await page.keyboard.press("KeyQ");
     else await page.evaluate(() => { window.__game.input.secondaryEdge = true; });
     await sleep(350);
-    check(`${label}: charge bar shows during the wind-up`, await page.locator(".chargebar").isVisible());
+    check(`${label}: charge bar shows during the wind-up`, await G(page, "window.__bar"));
     await shot(page, `feel-${label}-charge`);
     await sleep(1400);
     check(`${label}: the charged blow lands once`, swings === 1, `swings ${swings}`);

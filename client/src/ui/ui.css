@@ -453,4 +453,6 @@ body.hurt-desat #game { filter: saturate(0.55) contrast(1.06); }
 /* sledgehammer wind-up */
 .chargebar { position: absolute; left: 50%; top: calc(50% + 22px); width: 56px; height: 5px; margin-left: -28px; border: 1px solid rgba(236, 233, 221, 0.7); background: rgba(0, 0, 0, 0.55); pointer-events: none; }
 .chargebar i { display: block; height: 100%; width: 100%; transform-origin: left; background: #ffd68a; animation: chargefill var(--ms) linear both; }
+/* the individual animation-play-state wins over the shorthand above */
+.chargebar.held i { animation-play-state: paused; }
 @keyframes chargefill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
