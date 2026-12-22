@@ -648,6 +648,24 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.49",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Weapons feel heavier and distinct, with their own recoil, camera kick, reload and swing motions."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "Swings and shots are no longer dropped by the server."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [
