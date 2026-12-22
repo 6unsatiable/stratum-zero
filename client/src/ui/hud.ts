@@ -304,6 +304,10 @@ export class Hud {
     this.card.append(h("div", { class: "fc1" }, `FLOOR ${floor}`), h("div", { class: "fc2" }, name ?? biomeName(biome)), h("div", { class: "fc3" }, hint));
     this.seenHp = -1; this.seenPack = ""; this.vitT = this.packT = 0; // a new floor starts with a clear screen
     this.card.classList.remove("show"); void this.card.offsetWidth; this.card.classList.add("show");
+    // the server's floor notices land right behind this card: hold them now, not on the next frame
+    this.hold = true;
+    const t = this.activeToast;
+    if (t && !t.crit) { t.el.remove(); this.activeToast = null; this.toastQueue.unshift({ text: t.text, kind: "info", at: performance.now() }); }
   }
   realityResult(outcome: "real" | "dissolved" | "spread") {
     const txt = outcome === "real" ? "REAL" : outcome === "dissolved" ? "IT WAS NOT THERE" : "IT SPREADS";

@@ -2291,7 +2291,7 @@ export class Game {
     };
     // one voice at a time: nothing chatty while a floor opens, and a tip, a beat and a toast never share the screen (warnings always pass)
     this.hud.setScareWindow(this.shell.scareActive);
-    this.hud.setHold(this.quiet || this.shell.hints.busy || !!this.obEl);
+    this.hud.setHold(this.quiet || this.floorT < 5 /* floor card */ || this.shell.hints.busy || !!this.obEl);
     this.shell.hints.hold = this.quiet || !!this.hud.currentToastText || !!this.obEl;
     this.hud.update(dt, hs);
     this.tickOpeningBeat(self, snap);

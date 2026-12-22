@@ -255,7 +255,7 @@ export class RecapPanel {
     const payout = died ? null : h("div", { class: "rmoney" }, h("div", { class: "rearn" }, h("span", { class: "k" }, "EARNED"), earned), h("div", { class: "rstash" }, h("span", { class: "k" }, "STASH"), stash));
     // Death card: what killed you, what you saw, one next goal. Everything else waits under Details.
     let body: Array<HTMLElement | null>;
-    if (ok) body = [titleEl, subEl, payout, haul, ...flavour, sights, chalkCard, cause, ...rest, details]; // you got out: the pay comes first, on screen without scrolling
+    if (ok) body = [titleEl, subEl, payout, haul, cause, ...flavour, sights, chalkCard, ...rest, details]; // you got out: the pay comes first, on screen without scrolling
     else {
       const firstStat = details.querySelector(".rstats");
       for (const n of [subEl, ...flavour, chalkCard, haul, ...rest, payout]) if (n) details.insertBefore(n, firstStat);
