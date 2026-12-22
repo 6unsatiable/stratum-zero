@@ -1,3 +1,4 @@
+import { modStats } from "../systems/mods";
 import { SetPieceFight } from "../systems/setPiece";
 import { Objectives } from "../systems/objectives";
 import { isWalkable, propCollidersAt, setSiteCollider, DARK_RUN_MAX_LEVEL, STOPS, darkRun, startFloors } from "@stratum/shared";
@@ -9,7 +10,7 @@ import { ChalkBoard } from "../systems/chalk.js";
 import { randomUUID } from "node:crypto";
 import type { WebSocket } from "ws";
 import {
-  CELL_SIZE, RECONNECT_GRACE_MS, greedFor, TICK_MS, biomeForFloor, collapseMsForFloor, dailyId, dailySeed, generateLevel, hasFreightElevator,
+  CELL_SIZE, RECONNECT_GRACE_MS, WIPE_SALVAGE, greedFor, TICK_MS, biomeForFloor, collapseMsForFloor, dailyId, dailySeed, generateLevel, hasFreightElevator,
   hasLineOfSight, isFinalFloor, needsBreaker, pushMultiplier, solidAt, spawnWorldPos, stepPlayer, tuningFor, worldToCell, CARD_BY_ID, CARD_DRAFT_MS, LOOT_MULT_CAP, offerCards, pickFloorRule, themeFor, MAX_TIER,
   type FloorRuleCard,
   DEFAULT_MUTATOR_FLAGS, epochFor, epochRules, mutatorFlagsFor, type EpochRules, type FloorTuning, mutatorScoreMult, profileRank,
@@ -377,7 +378,7 @@ export class GameRoom {
       case "input": this.handleInput(p, msg); return;
       case "hotbar":
         if (this.phase === "run" && p.state === "alive") {
-          if (p.sel !== msg.slot && p.channel?.kind === "medkit") cancelChannel(this, p, "Interrupted");
+          if (p.sel !== msg.slot && (p.channel?.kind === "medkit" || p.channel?.kind === "charge")) cancelChannel(this, p, "Interrupted");
           p.sel = msg.slot;
         }
         return;
@@ -803,16 +804,18 @@ export class GameRoom {
       // extract: the pack that comes home; wipe: the unbanked haul that stays in the mine (incl. a dropped death crate)
       let carried = carriedValue(p);
       if (reason === "wipe") {
-        for (const it of this.items.values()) if (it.kind === "crate" && it.ownerHint === p.name) carried += it.value ?? 0;
+        // echo crates are an earlier run's haul: never paid again
+        for (const it of this.items.values()) if (it.kind === "crate" && !it.echoOf && it.ownerHint === p.name) carried += it.value ?? 0;
       }
+      const salvaged = reason === "wipe" ? Math.floor(carried * WIPE_SALVAGE) : 0;
       const base = reason === "extract" ? extractPayout(p, mult) : p.banked;
       const scored = Math.round(base * scoreMult); // mutator score multiplier (1 without mutators); xp gets the same factor in accounts/progression
       const earned = reason === "extract" ? scored : base; // a wipe only pays what was already banked, the multiplier is leaderboard-only there
       const stats = this.meta.finish(p, reason === "extract", earned, this.floor);
-      const careerMarks = settleRun(this, p, earned, stats); // credits cash, folds the run into the account's career, clears the run save
+      const careerMarks = settleRun(this, p, earned + salvaged, stats); // salvage is cash only: stats and scores count what was really got out // credits cash, folds the run into the account's career, clears the run save
       sendProfile(this, p); // before run_end, so the summary screen already sees the new stash
       this.send(p, {
-        t: "run_end", reason, floor: this.floor, earned, banked: p.banked, carried, mode: this.mode, dailyId: this.dailyId,
+        t: "run_end", reason, floor: this.floor, earned: earned + salvaged, salvaged: salvaged || undefined, banked: p.banked, carried, mode: this.mode, dailyId: this.dailyId,
         stats, rewards: runRewardsFor(p), score: scoreMult > 1 ? scored : undefined,
         mutators: this.mutators.length ? [...this.mutators] : undefined, weekly: this.weekly || undefined,
         achievements: [...new Set([...this.meta.achievementIds(p), ...careerMarks])], ...this.meta.testimony(), sightings: this.meta.sightingsOut(), cards: [...this.cards], contractsDone: this.meta.contracts.filter((c) => c.done).map((c) => c.view.id), bestiary: [...new Set([...stats.seen, ...Object.keys(stats.kills) as typeof stats.seen])],
@@ -1034,7 +1037,7 @@ export class GameRoom {
 
   private promptFor(p: Player): string {
     if (p.state !== "alive") return "";
-    if (p.channel) return p.channel.kind === "medkit" ? "Applying med kit..." : "Stabilising...";
+    if (p.channel) return p.channel.kind === "medkit" ? "Applying med kit..." : p.channel.kind === "charge" ? "Winding up..." : "Stabilising...";
     const t = this.findInteract(p);
     if (!t) return this.blockerHint(p);
     if (t.kind === "item") return promptForItem(t.item);
@@ -1336,7 +1339,7 @@ export class GameRoom {
     const self: SnapshotMsg["self"] = {
       hp: Math.round(p.hp), maxHp: p.maxHp, stamina: Math.round(p.stamina), lucidity: round2(p.lucidity),
       pos: [round2(p.x), 0, round2(p.z)], state: p.state, sel: p.sel,
-      hotbar: this.slots(p.hotbar, 4), pack: this.slots(p.pack), packCap: packCapFor(p),
+      hotbar: this.slots(p.hotbar, 4).map((s) => { const cd = s.itemId ? modStats(p, s.itemId).cooldown : 1; return cd === 1 ? s : { ...s, cd }; }), pack: this.slots(p.pack), packCap: packCapFor(p),
       carried: carriedValue(p), banked: p.banked,
     };
     if (p.state === "down") self.bleedMs = Math.round(p.bleedMs);

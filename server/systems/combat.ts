@@ -1,5 +1,5 @@
 import { critBonus, modStats } from "./mods";
-import { CELL_SIZE, ITEMS, affinityMult, NOISE, TICK_MS, MAX_LUCIDITY, type ActionKind, type Vec3 } from "@stratum/shared";
+import { SLEDGE_CHARGE, CELL_SIZE, ITEMS, affinityMult, NOISE, TICK_MS, MAX_LUCIDITY, type ActionKind, type Vec3 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { EMPTY_SLOT, medChannelMs, medHeal, type Player } from "../rooms/state";
 import { handleToolAction } from "./tools";
@@ -40,7 +40,7 @@ export function handleAction(room: GameRoom, p: Player, msg: ActionMsg): void {
   if (handleToolAction(room, p, stack, slot, msg.kind, aim)) return;
 
   if (msg.kind === "secondary") {
-    if (stack.itemId === "sledgehammer") return melee(room, p, "sledgehammer", aim, def.chargedDamage ?? 72, 4.2, 95, 1800, true);
+    if (stack.itemId === "sledgehammer") return startCharge(room, p, slot);
     if (stack.itemId === "pickaxe") return melee(room, p, "pickaxe", aim, def.chargedDamage ?? 45, 1.6, 80, 1100, true);
     if (stack.itemId === "pocket_watch") {
       p.watchUntilTick = room.tick + msToTicks(700);
@@ -195,6 +195,15 @@ function startMedKit(room: GameRoom, p: Player, slot: number): void {
   room.emitNoise(p.x, p.z, ITEMS.med_kit!.noise, p.id, "medkit");
 }
 
+/** Haul the sledge up. The blow lands when the wind-up ends, aimed wherever the miner faces then; taking a hit or changing hands loses it. */
+function startCharge(room: GameRoom, p: Player, slot: number): void {
+  if (p.channel) return;
+  const k = modStats(p, "sledgehammer").cooldown;
+  p.sel = slot;
+  p.nextActionTick = room.tick + msToTicks((SLEDGE_CHARGE.windupMs + SLEDGE_CHARGE.recoverMs) * k);
+  p.channel = { kind: "charge", targetId: p.id, totalMs: SLEDGE_CHARGE.windupMs * k, remainingMs: SLEDGE_CHARGE.windupMs * k, itemSlot: slot };
+}
+
 /** Start a bare-handed stabilise of the nearest downed teammate (interact). Returns true if started. */
 export function startHandRevive(room: GameRoom, p: Player, target: Player): boolean {
   if (p.channel || target.state !== "down") return false;
@@ -212,8 +221,10 @@ export function noteNoise(room: GameRoom, p: Player, radius: number, kind = "noi
 
 export function cancelChannel(room: GameRoom, p: Player, why?: string): void {
   if (!p.channel) return;
+  const kind = p.channel.kind;
   p.channel = null;
   if (why) room.notice(p, why);
+  if (kind === "charge") room.fx(p, "flash", [p.x, 1, p.z], 0, "feat:charge_broken"); // so the owner's hands drop the swing
 }
 
 /** Per-tick: med kit/revive channels, rx_pills over time, blur decay. */
@@ -237,9 +248,18 @@ export function updateStatus(room: GameRoom, p: Player, dt: number): void {
     }
   }
   if (c.kind === "medkit" && p.hotbar[c.itemSlot]?.itemId !== "med_kit") { p.channel = null; return; }
+  if (c.kind === "charge" && (p.sel !== c.itemSlot || p.hotbar[c.itemSlot]?.itemId !== "sledgehammer")) { cancelChannel(room, p); return; }
   c.remainingMs -= dtMs;
   if (c.remainingMs > 0) return;
   p.channel = null;
+  if (c.kind === "charge") {
+    const def = ITEMS.sledgehammer!, a = aimFromYaw(p.yaw);
+    // melee() sets its own cooldown: keep the one already counted from the start of the wind-up
+    const ready = p.nextActionTick;
+    melee(room, p, "sledgehammer", [a[0], a[2]], def.chargedDamage ?? 72, 4.2, 95, 0, true);
+    p.nextActionTick = ready;
+    return;
+  }
   if (c.kind === "medkit") {
     consume(p, c.itemSlot);
     if (target === p) {

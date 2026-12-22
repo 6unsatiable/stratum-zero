@@ -624,6 +624,139 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.47",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Monsters no longer get stuck on tables, carts or vaults."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.48",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Cracked ceilings and the altar statue sit properly in the dark."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.49",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Weapons feel heavier and distinct, with their own recoil, camera kick, reload and swing motions."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "Swings and shots are no longer dropped by the server."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.50",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "The sledgehammer has a charged swing, traded against its quick hit."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.51",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Character outfits now fit the rebuilt miner."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.52",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Monsters no longer clip into walls or props up close."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.53",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Phones: sharper picture at 30 fps, readable low-lucidity effects and HUD numbers, and no more flat grey shapes in the dark."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.54",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "On phones in landscape, your hands no longer float as pale blobs."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.55",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "A screen pointer to downed teammates and off-screen pings, TAP: GUIDE on phones, touch wording on the card draft and a labelled lamp bar."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.56",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "A wiped team now salvages 25% of its unbanked loot.",
+          "Holding attack keeps swinging."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "The action button label on phones is no longer cut off."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [

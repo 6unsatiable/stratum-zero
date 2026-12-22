@@ -65,6 +65,7 @@ function load(f: number) {
   fm?.dispose();
   entities.sync([], [], 0);
   level = generateLevel(seed, f);
+  entities.world = { level };
   const b = biomeForFloor(f);
   renderer.applyBiome(scene, b);
   audio.setBiome(b);

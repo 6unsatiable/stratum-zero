@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AdaptiveScale, PRESETS } from "./quality";
+import { AdaptiveScale, PHONE, PRESETS } from "./quality";
 
 const run = (a: AdaptiveScale, frameMs: number, seconds: number) => { for (let t = 0; t < seconds; t += frameMs / 1000) a.tick(frameMs / 1000); };
 
@@ -23,4 +23,11 @@ test("the scale climbs back on a 60 Hz screen that keeps pace", () => {
   run(a, 50, 6);
   run(a, 1000 / 60, 90);
   assert.equal(a.factor, 1);
+});
+test("a phone capped at 30 fps keeps its picture, and never goes blocky", () => {
+  const a = new AdaptiveScale(PHONE.budgetMs, PHONE.minScale);
+  run(a, 1000 / 30, 30);
+  assert.ok(a.factor >= 0.7);
+  run(a, 80, 30);
+  assert.equal(a.factor, 0.6);
 });

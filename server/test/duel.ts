@@ -18,11 +18,12 @@ const SEEDS = Number(arg("--seeds", "6"));
 const CHAR: CharacterConfig = { bodyBuild: 1, headStyle: 0, hairStyle: 0, skinTone: "#d9b99b", helmet: 0, lampTint: "#fff2cc", outerwear: 0, coatColor: "#6b4f2a", gloveStyle: 0, charm: 0, trait: "skeptic" };
 class FakeWs { readyState = 1; OPEN = 1; send() { /* sink */ } close() { this.readyState = 3; } terminate() { this.readyState = 3; } }
 
-const WEAPONS = ["pickaxe", "shovel", "sledgehammer", "pipe_wrench", "rusty_revolver", "rivet_gun", "nail_gun", "rebar_crossbow", "blast_charge", "dynamite", "arc_prod"];
+const WEAPONS = ["pickaxe", "shovel", "sledgehammer", "sledge_charged", "pipe_wrench", "rusty_revolver", "rivet_gun", "nail_gun", "rebar_crossbow", "blast_charge", "dynamite", "arc_prod"];
 const ENEMIES = ["static_husk", "spiral_hound", "grinning_man", "lamp_eater", "tessellate", "tick_heap", "weight", "shadowcaster", "surveyor"] as const;
 const START: Record<string, number> = { tick_heap: 2.2, weight: 2 };
 
-function duel(weapon: string, arch: (typeof ENEMIES)[number], seed: number): { t: number; hp: number; down: boolean } {
+function duel(row: string, arch: (typeof ENEMIES)[number], seed: number): { t: number; hp: number; down: boolean } {
+  const charged = row === "sledge_charged", weapon = charged ? "sledgehammer" : row;
   const room = new GameRoom(`D${seed}`);
   const p = room.join(new FakeWs() as never, { roomCode: room.code, name: "Bot", character: { ...CHAR } })!;
   (room as any).runSeed = 1000 + seed * 7919;
@@ -57,7 +58,7 @@ function duel(weapon: string, arch: (typeof ENEMIES)[number], seed: number): { t
     const move: [number, number] = d > reach && arch !== "weight" ? [0, 0.6] : [0, 0];
     room.handleMessage(p, { t: "input", seq: ++seq, dt: TICK_MS / 1000, move, yaw, pitch: 0, headlamp: true, crouch: false, sprint: false });
     // dynamite: don't throw at your own feet
-    if (d <= reach && (weapon !== "dynamite" || d > 4.2 || e.staggerMs > 0)) room.handleMessage(p, { t: "action", kind: "primary", slot: 0, dir });
+    if (d <= reach && (weapon !== "dynamite" || d > 4.2 || e.staggerMs > 0)) room.handleMessage(p, { t: "action", kind: charged ? "secondary" : "primary", slot: 0, dir });
     (room as any).step();
     if (p.state !== "alive") { out = { t: -1, hp: hp0, down: true }; break; }
     out.hp = Math.max(out.hp, hp0 - p.hp);

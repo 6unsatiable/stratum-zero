@@ -66,6 +66,13 @@ function checker(kit: Kit, base: THREE.Color): THREE.Texture {
   return t;
 }
 
+/** A flat strap running from one point to another, so cords and straps always join what they hang from. */
+function strap(k: Kit, parent: THREE.Object3D, a: Vec3, b: Vec3, w: number, t: number, m: THREE.Material) {
+  const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), len = d.length();
+  const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+  k.box(parent, w, len + t, t, m, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], [e.x, e.y, e.z]);
+}
+
 const FRONT_Z = [0.13, 0.13, 0.15, 0.145, 0.14, 0.14, 0.17, 0.16, 0.13];
 const BACK_Z = [0.13, 0.13, 0.15, 0.145, 0.14, 0.14, 0.17, 0.16, 0.13];
 const HEAD_FZ = [0.12, 0.112, 0.11, 0.125];
@@ -134,7 +141,7 @@ export function dressAvatar(rig: Rig, c: CharacterConfig): DressResult {
   if (ow === 2) { // trench: long skirt + collar + dark front seam
     k.geo(torso, shell(tw + 0.02, -0.55, 0.0, 0.29, 1.14), mCoat);
     k.geo(torso, shell(tw + 0.06, 0.55, 0.65, 0.29, 0.96, 0.72), k.mat(shade(coat, 0.6)));
-    k.box(torso, 0.04, 0.4, 0.3, k.mat("#111"), [0, 0.3, -0.135]);
+    k.box(torso, 0.04, 0.55, 0.012, k.mat("#111"), [0, 0.25, -0.146]);
   } else if (ow === 3) { // canvas vest
     k.geo(torso, shell(tw + 0.03, 0.04, 0.58, 0.285), mCoat);
     k.box(torso, 0.06, 0.58, 0.29, mDark, [-tw / 3, 0.3, 0]); k.box(torso, 0.06, 0.58, 0.29, mDark, [tw / 3, 0.3, 0]);
@@ -205,9 +212,11 @@ export function dressAvatar(rig: Rig, c: CharacterConfig): DressResult {
     // hand
     const hand = new THREE.Group(); hand.position.set(0, -0.62, 0); arm.add(hand);
     if (side === 1) handR = hand;
-    if (gs === 3) { k.box(hand, 0.11, 0.07, 0.13, mGlove, [0, 0.03, 0]); k.box(hand, 0.1, 0.07, 0.12, mSkin, [0, -0.04, 0]); }
-    else if (gs === 4) { k.box(hand, 0.11, 0.13, 0.13, mSkin, [0, 0, 0]); k.box(hand, 0.118, 0.035, 0.138, mGlove, [0, 0.03, 0]); k.box(hand, 0.118, 0.035, 0.138, mGlove, [0, -0.03, 0]); }
-    else k.geo(hand, loft([[-0.075, 0.028, 0.036], [-0.05, 0.045, 0.056], [0.02, 0.052, 0.062], [0.075, 0.044, 0.05]], 2.8, 12), mGlove);
+    const palm = (m: THREE.Material) => k.geo(hand, loft([[-0.075, 0.028, 0.036], [-0.05, 0.045, 0.056], [0.02, 0.052, 0.062], [0.075, 0.044, 0.05]], 2.8, 12), m);
+    const band = (y: number, h: number, g: number, m: THREE.Material) => k.geo(hand, loft([[y, 0.05 + g, 0.06 + g], [y + h, 0.05 + g, 0.06 + g]], 2.8, 12), m);
+    if (gs === 3) { palm(mSkin); band(0.005, 0.072, 0.006, mGlove); }
+    else if (gs === 4) { palm(mSkin); band(0.022, 0.026, 0.005, mGlove); band(-0.036, 0.026, 0.005, mGlove); }
+    else palm(mGlove);
     k.geo(hand, limb(0.035, -0.04, 0.022, 0.018, 1, 1), gs === 3 || gs === 4 ? mSkin : mGlove, [side * -0.035, -0.005, -0.06], [-0.35, 0, 0]); // thumb
     if (gs === 1) k.box(hand, 0.12, 0.03, 0.14, k.mat(shade(gc, 1.5)), [0, 0.07, 0]); // rubber cuff flare
   }
@@ -218,7 +227,7 @@ export function dressAvatar(rig: Rig, c: CharacterConfig): DressResult {
   // oval, angular, narrow-chinned, broad: [half width, half depth, jaw, crown]
   const [hw, hd, jaw, crown] = ([[0.112, 0.12, 0.82, 0.86], [0.118, 0.112, 0.66, 0.72], [0.098, 0.11, 0.66, 0.9], [0.127, 0.125, 0.9, 0.84]] as const)[hs] ?? [0.112, 0.12, 0.82, 0.86];
   k.geo(head, skull(hw, hd, jaw, crown), mHeadSkin);
-  for (const x of [-hw, hw]) k.sph(head, 0.028, mHeadSkin, [x, 0.14, 0.012], 5, 4); // ears
+  if (c.helmet !== 3 && c.helmet !== 11) for (const x of [-hw, hw]) k.sph(head, 0.028, mHeadSkin, [x, 0.14, 0.012], 5, 4); // ears
   k.geo(head, loft([[0.09, 0.03, 0.032, -hfz - 0.006], [0.112, 0.033, 0.042, -hfz - 0.008], [0.165, 0.017, 0.022, -hfz + 0.004]], 2.4, 10), mSkin); // nose
   k.cyl(head, 0.052, 0.056, 0.16, 8, mSkin, [0, -0.04, 0.006]); // upper neck (rotates with head)
   k.cyl(torso, 0.06, 0.072, 0.16, 8, mSkin, [0, 0.65, 0.004]); // lower neck bridge (eliminates floating-head gap from torso top 0.58 to head 0.78)
@@ -254,100 +263,152 @@ export function dressAvatar(rig: Rig, c: CharacterConfig): DressResult {
   if (tt === 4) for (let i = 0; i < 3; i++) k.box(head, 0.05, 0.01, 0.006, ink, [0.075, 0.13 - i * 0.025, dz]);
   if (tt === 5) for (let i = 0; i < 6; i++) k.box(head, i % 2 ? 0.006 : 0.012, 0.07, 0.006, ink, [-0.08 + i * 0.012, 0.11, dz]);
 
-  // ───────── hair / beard ─────────
+  // ───────── hair ─────────
+  // Everything on the head is lofted around this skull's own width/depth, so it fits all four head shapes.
   const hair = c.hairStyle, helm = c.helmet;
-  const hairHidden = new Set([0, 1, 3, 5, 6, 11]).has(helm);
-  const topOnlyHats = new Set([2, 7, 8, 9]).has(helm);
+  const hairHidden = helm === 3 || helm === 6 || helm === 11;
+  const covered = !(helm === 4 || helm === 10); // a hat covers the crown: only the back and sides of the hair show
   const hairC = col(hairColorOf(c), "#2a1c14"), mHair = k.mat(hairC);
+  /** shell over the crown, ending at the hairline above the brows */
+  const cap = (g: number, m: THREE.Material = mHair) => k.geo(head, loft([[0.238, hw + g, hd + g], [0.268, hw * 0.99 + g, hd * 0.99 + g], [0.292, hw * crown + g, hd * crown + g], [0.294 + g * 1.4, hw * crown * 0.55, hd * crown * 0.6]], 3.2, 18), m);
+  /** back and sides from `y0` up to the cap; stays behind the face */
+  const back = (y0: number, g: number, flare = 1) => k.geo(head, loft([[y0, (hw + g) * 0.78 * flare, hd * 0.34, hd * 0.66 + g], [y0 + 0.05, (hw + g) * flare, hd * 0.52, hd * 0.52 + g], [0.2, hw + g, hd * 0.6, hd * 0.42 + g], [0.262, hw + g * 0.9, hd * 0.62, hd * 0.38 + g]], 3, 16), mHair);
+  /** a tapered lock hanging from a point on the skull */
+  const lock = (x: number, y: number, z: number, len: number, r: number, rz: number) => k.geo(head, limb(0, -len, r, r * 0.6, 1, 1), mHair, [x, y, z], [-0.1, 0, rz]);
+  let hairG = 0; // how far the hair stands off the skull, for the headband to go round
   if (!hairHidden) {
-    const big = hair === 5 || hair === 6 || hair === 8 || hair === 9;
-    if (!(topOnlyHats && (hair === 5 || hair === 6))) {
-      if (hair === 1) k.box(head, 0.235, 0.05, 0.25, mHair, [0, 0.285, 0.005]);
-      else if (hair === 2) { k.box(head, 0.26, 0.09, 0.27, mHair, [0, 0.27, 0.01]); k.box(head, 0.27, 0.2, 0.08, mHair, [0, 0.14, 0.12]); k.box(head, 0.05, 0.16, 0.2, mHair, [-0.13, 0.15, 0.02]); k.box(head, 0.05, 0.16, 0.2, mHair, [0.13, 0.15, 0.02]); }
-      else if (hair === 3) { k.box(head, 0.24, 0.07, 0.26, mHair, [0, 0.28, 0.01]); k.box(head, 0.06, 0.26, 0.06, mHair, [0, 0.1, 0.17], [0.25, 0, 0]); }
-      else if (hair === 4) k.sph(head, 0.16, k.mat("#3b3a4a"), [0, 0.26, 0.01], 6, 4, [0, Math.PI / 2]);
-      else if (hair === 5) { k.box(head, 0.05, 0.12, 0.27, mHair, [0, 0.33, 0.01]); k.box(head, 0.05, 0.06, 0.1, mHair, [0, 0.27, 0.14]); }
-      else if (hair === 6) k.sph(head, 0.2, mHair, [0, 0.26, 0.02], 7, 5);
-      else if (hair === 7) { k.box(head, 0.235, 0.07, 0.27, mHair, [0, 0.285, 0.015]); k.box(head, 0.2, 0.1, 0.07, mHair, [0, 0.22, 0.14]); }
-      else if (hair === 8) { k.box(head, 0.25, 0.07, 0.27, mHair, [0, 0.28, 0.01]); k.box(head, 0.26, 0.4, 0.06, mHair, [0, 0.0, 0.14]); k.box(head, 0.04, 0.22, 0.15, mHair, [-0.13, 0.13, 0.06]); k.box(head, 0.04, 0.22, 0.15, mHair, [0.13, 0.13, 0.06]); }
-      else if (hair === 9) { k.box(head, 0.245, 0.07, 0.27, mHair, [0, 0.28, 0.01]); for (let i = 0; i < 7; i++) k.box(head, 0.035, 0.3 + (i % 3) * 0.04, 0.035, mHair, [-0.105 + i * 0.035, 0.08, 0.15], [0.05 + (i % 2) * 0.12, 0, (i - 3) * 0.04]); }
+    if (hair === 1) { hairG = 0.005; if (!covered) cap(0.005); back(0.11, 0.003); }
+    else if (hair === 2) { hairG = 0.02; if (!covered) cap(0.022); back(0.07, 0.022, 1.06); for (const s of [-1, 1]) lock(s * (hw + 0.008), 0.24, 0.0, 0.14, 0.024, s * 0.08); }
+    else if (hair === 3) { hairG = 0.01; if (!covered) cap(0.01); back(0.12, 0.008); k.sph(head, 0.042, mHair, [0, 0.2, hd + 0.035], 6, 4); k.geo(head, limb(0, -0.23, 0.038, 0.012, 1, 1.35), mHair, [0, 0.19, hd + 0.05], [-0.22, 0, 0]); }
+    else if (hair === 4) { hairG = 0.016; const bn = k.mat("#3b3a4a"); if (!covered) k.geo(head, loft([[0.236, hw + 0.016, hd + 0.016], [0.275, hw + 0.017, hd + 0.017], [0.315, hw * 0.86, hd * 0.86, 0.008], [0.345, hw * 0.5, hd * 0.52, 0.02]], 2.8, 18), bn); back(0.12, 0.006); }
+    else if (hair === 5) { back(0.19, 0.001); if (!covered) { k.geo(head, loft([[0.27, 0.03, hd * 0.98], [0.33, 0.028, hd * 0.94, 0.008], [0.385, 0.019, hd * 0.7, 0.02], [0.41, 0.008, hd * 0.4, 0.02]], 2.4, 12), mHair); } else k.geo(head, limb(0, -0.14, 0.028, 0.012, 1, 1), mHair, [0, 0.23, hd + 0.012]); }
+    else if (hair === 6) {
+      // a full round crown set back from the face: its front meets the forehead at the hairline
+      if (!covered) k.geo(head, loft([[0.13, 0.07, 0.05, 0.11], [0.17, 0.155, 0.11, 0.07], [0.235, 0.182, 0.15, 0.045], [0.3, 0.185, 0.168, 0.038], [0.37, 0.16, 0.14, 0.04], [0.415, 0.11, 0.096, 0.04], [0.438, 0.04, 0.036, 0.04]], 2.1, 20), mHair);
+      else k.geo(head, loft([[0.06, 0.07, 0.04, 0.11], [0.12, 0.165, 0.09, 0.085], [0.19, 0.18, 0.11, 0.075], [0.245, 0.14, 0.09, 0.07]], 2.1, 18), mHair);
+      hairG = 0.02;
     }
-    void big;
+    else if (hair === 7) { hairG = 0.009; if (!covered) { cap(0.009); k.geo(head, loft([[0.29, hw * 0.62, hd * 0.6, -hd * 0.28], [0.325, hw * 0.5, hd * 0.46, -hd * 0.22]], 2.6, 14), mHair); } back(0.1, 0.014, 0.94); }
+    else if (hair === 8) { hairG = 0.016; if (!covered) cap(0.017); back(-0.07, 0.02, 1.12); for (const s of [-1, 1]) k.geo(head, loft([[0.0, 0.016, 0.034, 0.03], [0.07, 0.022, 0.052, 0.022], [0.25, 0.022, 0.07, 0.012]], 2.6, 10), mHair, [s * (hw + 0.012), 0, 0]); }
+    else if (hair === 9) {
+      hairG = 0.012; if (!covered) cap(0.013); back(0.15, 0.012);
+      for (let i = 0; i < 11; i++) { const t = -1.75 + i * 0.35, x = Math.sin(t) * (hw + 0.014), z = Math.cos(t) * (hd + 0.014); lock(x, 0.24, z, 0.24 + (i % 3) * 0.035, 0.019, Math.sin(t) * 0.14); }
+    }
   }
+
+  // ───────── beard ─────────
   const bd = c.bd ?? 0;
-  if (bd) {
-    const mB = bd === 1 ? k.mat(shade(skin, 0.72)) : mHair, bz2 = dz - 0.004;
-    if (bd === 1) k.box(head, 0.215, 0.08, 0.012, mB, [0, 0.06, bz2 + 0.003]);
-    if (bd === 2) { k.box(head, 0.07, 0.07, 0.03, mB, [0, 0.04, bz2]); k.box(head, 0.08, 0.025, 0.03, mB, [0, 0.085, bz2 - 0.005]); }
-    if (bd === 3) { k.box(head, 0.235, 0.13, 0.05, mB, [0, 0.04, bz2 + 0.015]); k.box(head, 0.235, 0.13, 0.22, mB, [0, 0.0, 0.0]); k.box(head, 0.1, 0.03, 0.04, mB, [0, 0.085, bz2 - 0.012]); }
-    if (bd === 4) { k.box(head, 0.03, 0.14, 0.2, mB, [-0.115, 0.11, 0.0]); k.box(head, 0.03, 0.14, 0.2, mB, [0.115, 0.11, 0.0]); k.box(head, 0.12, 0.03, 0.03, mB, [0, 0.088, bz2 - 0.006]); }
-    if (bd === 5) k.box(head, 0.12, 0.032, 0.03, mB, [0, 0.088, bz2 - 0.008]);
-  }
+  /** hugs the jaw from the chin up to `y1` */
+  const jawShell = (y0: number, y1: number, g: number, m: THREE.Material) => k.geo(head, loft([[y0, hw * jaw * 0.55 + g, hd * 0.42, -hd * 0.55 - g], [0.03, hw * jaw * 0.92 + g, hd * 0.55, -hd * 0.45 - g * 0.6], [y1, hw * 0.93 + g, hd * 0.6, -hd * 0.41 - g * 0.4]], 3, 16), m);
+  const stache = (m: THREE.Material, w: number) => k.geo(head, loft([[0.072, w, 0.012], [0.088, w * 0.9, 0.016], [0.098, w * 0.4, 0.01]], 2.4, 10), m, [0, 0, -hd - 0.006]);
+  if (bd === 1) jawShell(0.0, 0.058, 0.003, k.mat(shade(skin, 0.72)));
+  if (bd === 2) { stache(mHair, 0.048); k.geo(head, loft([[-0.035, 0.012, 0.012], [0.0, 0.034, 0.024], [0.05, 0.036, 0.018]], 2.4, 12), mHair, [0, 0, -hd * 0.95]); }
+  if (bd === 3) { jawShell(-0.05, 0.075, 0.016, mHair); stache(mHair, 0.055); for (const s of [-1, 1]) k.geo(head, loft([[0.04, 0.012, 0.04], [0.17, 0.008, 0.026]], 2.6, 10), mHair, [s * (hw - 0.002), 0, -0.012]); }
+  if (bd === 4) { for (const s of [-1, 1]) k.geo(head, loft([[0.035, 0.012, 0.03, -0.03], [0.09, 0.016, 0.05, -0.02], [0.18, 0.01, 0.024, 0.0]], 2.6, 12), mHair, [s * (hw - 0.004), 0, 0]); stache(mHair, 0.06); }
+  if (bd === 5) { stache(mHair, 0.058); for (const s of [-1, 1]) k.box(head, 0.016, 0.03, 0.016, mHair, [s * 0.052, 0.068, -hd - 0.006], [0, 0, s * 0.3]); }
 
   // ───────── masks ─────────
   const mk = c.mk ?? 0;
   const mMetal = k.mat("#6c7078"), mCloth = k.mat("#3b4038");
-  if (mk === 1) { k.box(head, 0.245, 0.13, 0.26, k.mat(accent), [0, 0.065, 0.005]); k.box(head, 0.05, 0.1, 0.05, k.mat(accent), [0.04, 0.0, 0.16], [0.5, 0, 0.3]); }
-  if (mk === 2) { k.box(head, 0.2, 0.11, 0.05, k.mat("#585e5a"), [0, 0.07, dz - 0.012]); for (const x of [-0.085, 0.085]) k.cyl(head, 0.035, 0.035, 0.05, 6, mMetal, [x, 0.06, dz - 0.03], [Math.PI / 2, 0, 0]); k.box(head, 0.24, 0.012, 0.25, mDark, [0, 0.14, 0]); }
-  if (mk === 3) { const w = k.mat("#d8d4c4"); k.box(head, 0.235, 0.27, 0.01, w, [0, 0.14, dz - 0.006]); for (const x of [-0.055, 0.055]) k.box(head, 0.07, 0.07, 0.012, mDark, [x, 0.185, dz - 0.012]); k.box(head, 0.03, 0.04, 0.012, mDark, [0, 0.12, dz - 0.012]); for (let i = -2; i <= 2; i++) k.box(head, 0.01, 0.045, 0.012, mDark, [i * 0.03, 0.04, dz - 0.012]); }
-  if (mk === 4) { k.box(head, 0.262, 0.03, 0.262, mDark, [0, 0.19, 0]); for (const x of [-0.055, 0.055]) { k.cyl(head, 0.04, 0.04, 0.04, 8, k.mat("#2a3a3a", { emissive: 0.5 }), [x, 0.19, dz - 0.012], [Math.PI / 2, 0, 0]); k.cyl(head, 0.047, 0.047, 0.02, 8, mMetal, [x, 0.19, dz - 0.004], [Math.PI / 2, 0, 0]); } }
-  if (mk === 5) { const w = k.mat("#e0ddd0"); k.box(head, 0.235, 0.27, 0.014, w, [0, 0.14, dz - 0.008]); for (const x of [-0.055, 0.055]) k.box(head, 0.06, 0.012, 0.016, mDark, [x, 0.19, dz - 0.016]); for (let i = 0; i < 6; i++) k.box(head, 0.014, 0.014, 0.016, mDark, [-0.04 + (i % 3) * 0.04, 0.09 - Math.floor(i / 3) * 0.03, dz - 0.016]); k.box(head, 0.014, 0.05, 0.016, k.mat("#a02820"), [-0.075, 0.12, dz - 0.016], [0, 0, 0.3]); k.box(head, 0.014, 0.05, 0.016, k.mat("#a02820"), [-0.055, 0.12, dz - 0.016], [0, 0, 0.3]); }
+  const nose = -hd - 0.055; // the front of anything worn over the nose
+  /** a domed face plate that clears the nose */
+  const plateMask = (m: THREE.Material) => k.geo(head, loft([[0.0, hw * 0.42, 0.018, -hd - 0.016], [0.045, hw * 0.78, 0.03, -hd - 0.018], [0.13, hw * 0.98, 0.038, -hd - 0.018], [0.23, hw * 0.98, 0.034, -hd - 0.014], [0.272, hw * 0.6, 0.014, -hd - 0.006]], 3.4, 18), m);
+  /** a band round the head at height y */
+  const headBand = (y: number, h: number, g: number, m: THREE.Material) => k.geo(head, loft([[y, hw + g, hd + g], [y + h, hw + g, hd + g]], 3.2, 18), m);
+  if (mk === 1) { const rag = k.mat(accent); k.geo(head, loft([[-0.02, 0.012, 0.012, -hd * 0.9], [0.03, hw * 0.8, hd * 0.95, -0.02], [0.07, hw + 0.01, hd + 0.026, -0.026], [0.128, hw + 0.008, hd + 0.025, -0.029]], 2.8, 18), rag); k.geo(head, limb(0, -0.09, 0.028, 0.01, 1, 1), rag, [0.035, 0.08, hd + 0.004], [-0.5, 0, 0.3]); }
+  if (mk === 2) { k.geo(head, loft([[0.025, 0.045, 0.028], [0.07, 0.078, 0.042], [0.125, 0.06, 0.04], [0.16, 0.02, 0.024]], 2.6, 14), k.mat("#585e5a"), [0, 0, -hd - 0.012]); for (const x of [-0.072, 0.072]) k.cyl(head, 0.032, 0.036, 0.04, 8, mMetal, [x, 0.065, -hd - 0.035], [Math.PI / 2, 0, x < 0 ? -0.6 : 0.6]); headBand(0.13, 0.014, 0.006, mDark); }
+  if (mk === 3) { plateMask(k.mat("#d8d4c4")); for (const x of [-0.05, 0.05]) k.box(head, 0.052, 0.056, 0.012, mDark, [x, 0.188, nose + 0.003]); k.box(head, 0.026, 0.036, 0.012, mDark, [0, 0.12, nose]); for (let i = -2; i <= 2; i++) k.box(head, 0.008, 0.038, 0.012, mDark, [i * 0.022, 0.05, nose + 0.004]); headBand(0.17, 0.02, 0.004, mDark); }
+  if (mk === 4) { headBand(0.176, 0.03, 0.008, mDark); for (const x of [-0.055, 0.055]) { k.cyl(head, 0.04, 0.04, 0.04, 10, k.mat("#2a3a3a", { emissive: 0.5 }), [x, 0.19, -hd - 0.02], [Math.PI / 2, 0, 0]); k.cyl(head, 0.047, 0.047, 0.02, 10, mMetal, [x, 0.19, -hd - 0.012], [Math.PI / 2, 0, 0]); } }
+  if (mk === 5) { plateMask(k.mat("#e0ddd0")); const red = k.mat("#a02820"); for (const x of [-0.052, 0.052]) k.box(head, 0.042, 0.022, 0.012, mDark, [x, 0.19, nose + 0.004]); for (let i = 0; i < 6; i++) k.box(head, 0.012, 0.012, 0.012, mDark, [-0.03 + (i % 3) * 0.03, 0.082 - Math.floor(i / 3) * 0.028, nose + 0.002]); for (const x of [-0.07, -0.048]) k.box(head, 0.012, 0.046, 0.012, red, [x, 0.125, nose], [0, 0, 0.3]); headBand(0.17, 0.02, 0.004, mDark); }
 
   // ───────── hats ─────────
   const mTin = k.mat("#8a7f66"), mYellow = k.mat("#d4a017"), mHood = k.mat("#232a22");
   const hatC = c.ac ? accent : null;
+  const bareLamp = -hd - 0.026;
   let lampPos: Vec3 = [0, 0.3, -0.14];
+  /** fabric hood: sides and back reach down to `y0`, the crown closes over the top, the face stays open */
+  const hood = (m: THREE.Material, y0: number, g: number) => {
+    k.geo(head, loft([[y0, hw * 0.8, hd * 0.35, hd * 0.75], [0.08, hw + g, hd * 0.62, hd * 0.5 + g], [0.27, hw + g, hd * 0.68, hd * 0.42 + g]], 3, 18), m);
+    k.geo(head, loft([[0.245, hw + g, hd + g], [0.3, hw + g * 0.6, hd + g * 0.6, 0.006], [0.34, hw * 0.6, hd * 0.65, 0.018]], 2.8, 18), m);
+    for (const s of [-1, 1]) k.geo(head, loft([[0.04, 0.012, hd * 0.5, 0.02], [0.25, 0.016, hd * 0.85, -0.005]], 3, 10), m, [s * (hw + g * 0.6), 0, 0]);
+  };
   if (helm === 0) { k.cyl(head, 0.1, 0.17, 0.16, 8, mTin, [0, 0.32, 0]); k.cyl(head, 0.21, 0.21, 0.02, 8, mTin, [0, 0.25, 0]); lampPos = [0, 0.33, -0.16]; }
-  else if (helm === 1) { k.sph(head, 0.17, mYellow, [0, 0.25, 0], 8, 4, [0, Math.PI / 2]); k.box(head, 0.34, 0.02, 0.3, mYellow, [0, 0.25, -0.03]); k.box(head, 0.05, 0.03, 0.34, k.mat("#b58612"), [0, 0.42, 0]); lampPos = [0, 0.32, -0.17]; }
-  else if (helm === 2) { k.box(head, 0.25, 0.08, 0.26, mCloth, [0, 0.29, 0.005]); k.box(head, 0.23, 0.02, 0.1, mCloth, [0, 0.26, -0.17]); lampPos = [0, 0.29, -0.14]; }
-  else if (helm === 3) { k.box(head, 0.3, 0.36, 0.3, mHood, [0, 0.15, 0.015]); k.box(head, 0.24, 0.16, 0.24, mHood, [0, -0.08, 0.015]); k.cyl(head, 0.05, 0.065, 0.12, 6, mMetal, [0, 0.07, -0.19], [Math.PI / 2, 0, 0]); const lens = k.mat("#10161a", { emissive: 0.6 }); k.cyl(head, 0.045, 0.045, 0.02, 6, lens, [-0.065, 0.17, -0.155], [Math.PI / 2, 0, 0]); k.cyl(head, 0.045, 0.045, 0.02, 6, lens, [0.065, 0.17, -0.155], [Math.PI / 2, 0, 0]); k.box(head, 0.03, 0.2, 0.03, mMetal, [0.12, -0.06, -0.1], [0, 0, 0.3]); lampPos = [0, 0.31, -0.16]; }
-  else if (helm === 4) { k.box(head, 0.25, 0.03, 0.26, mBelt, [0, 0.26, 0.005]); lampPos = [0, 0.27, -0.14]; }
-  else if (helm === 5) { const bc = k.mat(hatC ?? new THREE.Color("#4a4a52")); k.sph(head, 0.155, bc, [0, 0.235, 0.005], 7, 4, [0, Math.PI / 2]); k.box(head, 0.255, 0.06, 0.265, k.mat(shade(hatC ?? new THREE.Color("#4a4a52"), 0.8)), [0, 0.235, 0.005]); k.sph(head, 0.03, bc, [0, 0.395, 0.005], 4, 3); lampPos = [0, 0.28, -0.15]; }
-  else if (helm === 6) { const hc = k.mat(shade(coat, 0.9)); k.box(head, 0.3, 0.1, 0.3, hc, [0, 0.27, 0.01]); k.box(head, 0.3, 0.38, 0.08, hc, [0, 0.1, 0.16]); k.box(head, 0.05, 0.3, 0.28, hc, [-0.15, 0.13, 0.02]); k.box(head, 0.05, 0.3, 0.28, hc, [0.15, 0.13, 0.02]); lampPos = [0, 0.31, -0.14]; }
-  else if (helm === 7) { const bc = k.mat(hatC ?? new THREE.Color("#6a6a52")); k.cyl(head, 0.11, 0.15, 0.1, 8, bc, [0, 0.31, 0]); k.cyl(head, 0.22, 0.22, 0.015, 10, bc, [0, 0.265, 0]); lampPos = [0, 0.34, -0.15]; }
-  else if (helm === 8) { const bc = k.mat(hatC ?? new THREE.Color("#3a2e22")); k.cyl(head, 0.25, 0.25, 0.012, 10, bc, [0, 0.265, 0]); k.cyl(head, 0.1, 0.14, 0.15, 8, bc, [0, 0.34, 0.01], [-0.12, 0, 0]); k.cyl(head, 0.145, 0.145, 0.03, 8, mBelt, [0, 0.285, 0]); lampPos = [0, 0.33, -0.16]; }
-  else if (helm === 9) { const bc = k.mat(hatC ?? new THREE.Color("#2a3a50")); k.sph(head, 0.155, bc, [0, 0.245, 0.005], 7, 4, [0, Math.PI / 2]); k.box(head, 0.2, 0.014, 0.14, bc, [0, 0.248, -0.2]); k.box(head, 0.1, 0.03, 0.02, k.mat("#d8d8d0"), [0, 0.28, -0.152]); lampPos = [0, 0.27, -0.2]; }
-  else if (helm === 10) { k.box(head, 0.25, 0.045, 0.26, k.mat(hatC ?? new THREE.Color("#8a3a2a")), [0, 0.25, 0.005]); k.box(head, 0.04, 0.09, 0.03, k.mat(hatC ?? new THREE.Color("#8a3a2a")), [0.07, 0.2, 0.14], [0, 0, 0.4]); lampPos = [0, 0.26, -0.14]; }
-  else { const sh = k.mat("#3a3f46"); k.box(head, 0.3, 0.34, 0.31, sh, [0, 0.15, 0.01]); k.box(head, 0.3, 0.06, 0.1, sh, [0, 0.32, -0.12]); k.box(head, 0.24, 0.1, 0.02, k.mat("#2a8a5a", { emissive: 0.7 }), [0, 0.19, -0.152]); k.box(head, 0.32, 0.03, 0.04, mBelt, [0, 0.27, -0.15]); lampPos = [0, 0.37, -0.1]; }
+  else if (helm === 1) { k.sph(head, 0.17, mYellow, [0, 0.25, 0], 8, 4, [0, Math.PI / 2]); k.box(head, 0.34, 0.02, 0.3, mYellow, [0, 0.25, -0.03]); k.geo(head, new THREE.TorusGeometry(0.168, 0.018, 4, 10, Math.PI), k.mat("#b58612"), [0, 0.25, 0], [0, Math.PI / 2, 0]); lampPos = [0, 0.32, -0.17]; }
+  else if (helm === 2) { k.geo(head, loft([[0.245, hw + 0.014, hd + 0.014], [0.3, hw + 0.016, hd + 0.016, -0.008], [0.328, hw * 0.75, hd * 0.8, -0.015]], 3, 18), mCloth); k.box(head, 0.19, 0.018, 0.09, mCloth, [0, 0.252, -hd - 0.04], [-0.12, 0, 0]); lampPos = [0, 0.295, -hd - 0.035]; }
+  else if (helm === 3) {
+    k.geo(head, loft([[-0.04, hw * 0.8, hd * 0.9], [0.04, hw + 0.012, hd + 0.04, -0.016], [0.16, hw + 0.026, hd + 0.048, -0.012], [0.27, hw + 0.024, hd + 0.03], [0.33, hw * 0.7, hd * 0.75]], 3, 20), mHood);
+    k.geo(head, loft([[-0.11, 0.1, 0.1], [-0.02, 0.085, 0.09]], 2.6, 16), mHood);
+    k.cyl(head, 0.05, 0.065, 0.09, 8, mMetal, [0, 0.065, -hd - 0.075], [Math.PI / 2, 0, 0]);
+    const lens = k.mat("#10161a", { emissive: 0.6 });
+    for (const x of [-0.058, 0.058]) { k.cyl(head, 0.044, 0.044, 0.02, 10, mMetal, [x, 0.175, -hd - 0.054], [Math.PI / 2, 0, 0]); k.cyl(head, 0.035, 0.035, 0.02, 10, lens, [x, 0.175, -hd - 0.064], [Math.PI / 2, 0, 0]); }
+    strap(k, head, [0.03, 0.05, -hd - 0.09], [0.09, -0.09, -0.11], 0.026, 0.026, mMetal);
+    lampPos = [0, 0.3, -hd - 0.04];
+  }
+  else if (helm === 4) { headBand(0.252, 0.026, hairG + 0.007, mBelt); lampPos = [0, 0.27, bareLamp]; }
+  else if (helm === 5) { const base = hatC ?? new THREE.Color("#4a4a52"), bc = k.mat(base); k.geo(head, loft([[0.245, hw + 0.018, hd + 0.018], [0.3, hw + 0.014, hd + 0.014], [0.345, hw * 0.8, hd * 0.82], [0.372, hw * 0.4, hd * 0.42]], 2.6, 18), bc); headBand(0.238, 0.042, 0.022, k.mat(shade(base, 0.8))); k.sph(head, 0.028, bc, [0, 0.385, 0], 5, 4); lampPos = [0, 0.275, -hd - 0.035]; }
+  else if (helm === 6) { const hc = k.mat(shade(coat, 0.9)); hood(hc, -0.045, 0.028); lampPos = [0, 0.31, -hd - 0.025]; }
+  else if (helm === 7) { const bc = k.mat(hatC ?? new THREE.Color("#6a6a52")); k.cyl(head, 0.118, 0.158, 0.11, 10, bc, [0, 0.31, 0]); k.cyl(head, 0.22, 0.22, 0.015, 12, bc, [0, 0.262, 0]); lampPos = [0, 0.335, -0.15]; }
+  else if (helm === 8) { const bc = k.mat(hatC ?? new THREE.Color("#3a2e22")); k.cyl(head, 0.25, 0.25, 0.012, 12, bc, [0, 0.262, 0]); k.cyl(head, 0.11, 0.146, 0.15, 10, bc, [0, 0.335, 0.008], [-0.12, 0, 0]); k.cyl(head, 0.15, 0.15, 0.03, 10, mBelt, [0, 0.282, 0]); lampPos = [0, 0.33, -0.16]; }
+  else if (helm === 9) { const bc = k.mat(hatC ?? new THREE.Color("#2a3a50")); k.sph(head, 0.155, bc, [0, 0.245, 0.005], 7, 4, [0, Math.PI / 2]); k.box(head, 0.2, 0.014, 0.14, bc, [0, 0.248, -0.2]); k.box(head, 0.1, 0.03, 0.02, k.mat("#d8d8d0"), [0, 0.28, -0.152]); lampPos = [0, 0.29, -0.168]; }
+  else if (helm === 10) { const rm = k.mat(hatC ?? new THREE.Color("#8a3a2a")); headBand(0.234, 0.042, hairG + 0.006, rm); k.box(head, 0.035, 0.09, 0.022, rm, [0.055, 0.2, hd + hairG + 0.02], [0.2, 0, 0.4]); lampPos = [0, 0.255, -hd - hairG - 0.025]; }
+  else {
+    const sh = k.mat("#3a3f46");
+    k.geo(head, loft([[0.0, hw * 0.75, hd * 0.8, -0.03], [0.05, hw + 0.026, hd + 0.04, -0.022], [0.27, hw + 0.03, hd + 0.045, -0.018], [0.33, hw * 0.75, hd * 0.8, -0.01]], 3.6, 20), sh);
+    k.box(head, 0.17, 0.085, 0.02, k.mat("#2a8a5a", { emissive: 0.7 }), [0, 0.185, -2 * hd - 0.064 + hd]);
+    for (const s of [-1, 1]) k.cyl(head, 0.025, 0.025, 0.02, 8, mBelt, [s * (hw + 0.035), 0.19, -0.01], [0, 0, Math.PI / 2]);
+    lampPos = [0, 0.35, -hd - 0.01];
+  }
 
   // ───────── neck / back / shoulder / patch ─────────
   const nk = c.nk ?? 0;
   const mAcc = k.mat(accent), mMet = k.mat("#aab0b4", { emissive: 0.12 }), mChain = k.mat("#8a8470");
-  if (nk === 1 || nk === 2) {
-    const g = new THREE.Group(); g.position.set(0, 0.62, -fz + 0.02); torso.add(g);
-    k.box(torso, 0.3, 0.1, 0.29, mAcc, [0, 0.64, 0]);
-    if (nk === 1) { k.box(g, 0.07, 0.32, 0.025, mAcc, [0.07, -0.16, -0.01]); k.box(g, 0.07, 0.04, 0.03, k.mat(shade(accent, 0.6)), [0.07, -0.3, -0.01]); sway.push({ o: g, amp: 0.1, ph: 0.4, axis: "x", speed: 1.6 }); }
-    else k.box(g, 0.13, 0.13, 0.02, mAcc, [0, -0.04, 0], [0, 0, Math.PI / 4]);
+  const nz = -fz - 0.014; // just proud of whatever is on the chest
+  /** cloth wrapped round the neck, above any collar */
+  const wrap = (m: THREE.Material) => k.geo(torso, loft([[0.648, 0.112, 0.114], [0.685, 0.122, 0.124], [0.728, 0.088, 0.094]], 2.6, 18), m);
+  /** a cord from the neck, over the collar, meeting on the chest at y */
+  const cords = (m: THREE.Material, w: number, y: number) => { for (const s of [-1, 1]) { strap(k, torso, [s * 0.062, 0.71, -0.075], [s * 0.066, 0.655, nz + 0.004], w, w, m); strap(k, torso, [s * 0.066, 0.655, nz + 0.004], [0, y, nz + 0.004], w, w, m); } };
+  if (nk === 1) {
+    wrap(mAcc);
+    k.geo(torso, loft([[0.34, 0.036, 0.01, nz], [0.6, 0.036, 0.011, nz], [0.66, 0.04, 0.013, nz + 0.012], [0.7, 0.044, 0.016, -0.11]], 3, 10), mAcc, [0.062, 0, 0]);
+    k.box(torso, 0.076, 0.03, 0.024, k.mat(shade(accent, 0.6)), [0.062, 0.355, nz]);
   }
-  if (nk === 3 || nk === 4) {
-    k.box(torso, 0.012, 0.2, 0.012, nk === 3 ? mChain : mAcc, [-0.09, 0.56, -0.07], [0, 0, 0.5]); k.box(torso, 0.012, 0.2, 0.012, nk === 3 ? mChain : mAcc, [0.09, 0.56, -0.07], [0, 0, -0.5]);
-    const g = new THREE.Group(); g.position.set(0, 0.45, -fz - 0.012); torso.add(g);
-    if (nk === 3) { k.box(g, 0.05, 0.075, 0.008, mMet, [-0.015, -0.02, 0]); k.box(g, 0.05, 0.075, 0.008, mMet, [0.02, -0.04, -0.008]); }
-    else { k.box(g, 0.085, 0.115, 0.01, k.mat("#e8e0c8"), [0, -0.06, 0]); k.box(g, 0.06, 0.04, 0.012, mAcc, [0, -0.03, -0.002]); k.box(g, 0.03, 0.03, 0.012, mDark, [-0.015, -0.085, -0.002]); }
-    sway.push({ o: g, amp: 0.12, ph: 1.3, axis: "x", speed: 2.1 });
+  if (nk === 2) { wrap(mAcc); k.geo(torso, loft([[0.545, 0.006, 0.007, nz], [0.63, 0.062, 0.01, nz], [0.665, 0.082, 0.013, nz + 0.012], [0.7, 0.096, 0.016, -0.108]], 3, 10), mAcc); }
+  if (nk === 3) { cords(mChain, 0.011, 0.5); k.box(torso, 0.046, 0.07, 0.008, mMet, [-0.016, 0.47, nz], [0, 0, -0.12]); k.box(torso, 0.046, 0.07, 0.008, mMet, [0.018, 0.455, nz - 0.007], [0, 0, 0.14]); }
+  if (nk === 4) { cords(mAcc, 0.016, 0.505); k.box(torso, 0.085, 0.115, 0.01, k.mat("#e8e0c8"), [0, 0.455, nz]); k.box(torso, 0.06, 0.04, 0.012, mAcc, [0, 0.485, nz - 0.002]); k.box(torso, 0.03, 0.03, 0.012, mDark, [-0.015, 0.43, nz - 0.002]); }
+  if (nk === 5) { const gold = k.mat("#c9a227", { emissive: 0.3 }); cords(gold, 0.018, 0.49); k.cyl(torso, 0.036, 0.036, 0.012, 10, gold, [0, 0.47, nz - 0.002], [Math.PI / 2, 0, 0]); }
+  if (nk === 6) {
+    // a coil slung over one shoulder to the opposite hip, two turns thick
+    const top = tw * 0.36, low = -tw * 0.46, yt = ow === 6 ? 0.675 : 0.645;
+    for (const [dx, m] of [[0, k.mat("#a89868")], [0.034, k.mat("#8a7a52")]] as const) {
+      for (const z of [nz - 0.008, bz + 0.022]) strap(k, torso, [top + dx, yt, z], [low + dx, 0.08, z], 0.03, 0.03, m);
+      strap(k, torso, [top + dx, yt, nz - 0.008], [top + dx, yt, bz + 0.022], 0.03, 0.03, m);
+      strap(k, torso, [low + dx, 0.08, nz - 0.008], [low + dx, 0.08, bz + 0.022], 0.03, 0.03, m);
+    }
   }
-  if (nk === 5) { k.torus(torso, 0.15, 0.011, mChain, [0, 0.66, 0.0], [Math.PI / 2, 0, 0], 10); k.box(torso, 0.012, 0.15, 0.012, mChain, [-0.075, 0.57, -0.1], [0, 0, 0.5]); k.box(torso, 0.012, 0.15, 0.012, mChain, [0.075, 0.57, -0.1], [0, 0, -0.5]); k.box(torso, 0.05, 0.06, 0.012, k.mat("#c9a227", { emissive: 0.3 }), [0, 0.47, -fz - 0.005]); }
-  if (nk === 6) { k.torus(torso, 0.2, 0.034, k.mat("#a89868"), [0.0, 0.5, 0.0], [Math.PI / 2 + 0.25, 0.3, 0.2], 10); k.torus(torso, 0.2, 0.034, k.mat("#8a7a52"), [0.0, 0.44, 0.0], [Math.PI / 2 + 0.25, 0.3, 0.2], 10); }
-  if (nk === 7) { k.torus(torso, 0.15, 0.012, mBelt, [0, 0.64, 0.0], [Math.PI / 2, 0, 0], 10); k.box(torso, 0.13, 0.1, 0.07, k.mat("#585e5a"), [0, 0.48, -fz - 0.02]); for (const x of [-0.04, 0.04]) k.cyl(torso, 0.03, 0.03, 0.05, 6, mMetal, [x, 0.44, -fz - 0.04], [Math.PI / 2, 0, 0]); }
+  if (nk === 7) {
+    cords(mBelt, 0.014, 0.65);
+    k.geo(torso, loft([[0.575, 0.03, 0.02], [0.61, 0.056, 0.034], [0.655, 0.042, 0.03], [0.68, 0.016, 0.018]], 2.6, 14), k.mat("#585e5a"), [0, 0, nz - 0.012]);
+    for (const x of [-0.05, 0.05]) k.cyl(torso, 0.025, 0.028, 0.032, 8, mMetal, [x, 0.605, nz - 0.03], [Math.PI / 2, 0, x < 0 ? -0.6 : 0.6]);
+  }
 
   const bk = c.bk ?? 0;
   if (bk) {
-    if (bk === 1) { k.box(torso, 0.34, 0.42, 0.16, k.mat("#4a4a30"), [0, 0.32, bz + 0.1]); k.box(torso, 0.34, 0.16, 0.18, k.mat("#3a3a26"), [0, 0.5, bz + 0.1]); k.box(torso, 0.1, 0.1, 0.03, k.mat("#2a2a1c"), [0, 0.3, bz + 0.19]); for (const x of [-0.13, 0.13]) k.box(torso, 0.04, 0.4, 0.012, k.mat("#2a2a1c"), [x, 0.34, -fz - 0.004]); }
+    if (bk === 1) { k.box(torso, 0.34, 0.42, 0.16, k.mat("#4a4a30"), [0, 0.32, bz + 0.08]); k.box(torso, 0.34, 0.16, 0.18, k.mat("#3a3a26"), [0, 0.5, bz + 0.08]); k.box(torso, 0.1, 0.1, 0.03, k.mat("#2a2a1c"), [0, 0.3, bz + 0.17]); const mS = k.mat("#2a2a1c"), top = ow === 6 ? 0.67 : 0.62; for (const x of [-0.13, 0.13]) { strap(k, torso, [x, 0.14, -fz - 0.006], [x, top, -fz - 0.006], 0.04, 0.012, mS); strap(k, torso, [x, top, -fz - 0.006], [x, top, bz + 0.02], 0.04, 0.012, mS); } }
     if (bk === 2) { k.box(torso, 0.05, 0.75, 0.012, k.mat("#3a2a1a"), [0, 0.3, -fz - 0.004], [0, 0, -0.82]); k.box(torso, 0.05, 0.75, 0.012, k.mat("#3a2a1a"), [0, 0.3, bz + 0.004], [0, 0, -0.82]); k.box(torso, 0.07, 0.23, 0.26, k.mat("#5a4528"), [-tw / 2 - 0.1, 0.0, 0.0]); k.box(torso, 0.08, 0.06, 0.27, k.mat("#3a2a1a"), [-tw / 2 - 0.1, 0.1, 0.0]); }
-    if (bk === 3) { const mT = k.mat("#7a8086"); for (const x of [-0.08, 0.08]) { k.cyl(torso, 0.07, 0.07, 0.5, 8, mT, [x, 0.3, bz + 0.1]); k.cyl(torso, 0.04, 0.05, 0.06, 6, mMetal, [x, 0.58, bz + 0.1]); } k.box(torso, 0.3, 0.025, 0.02, mDark, [0, 0.4, bz + 0.1]); k.cyl(torso, 0.012, 0.012, 0.3, 4, mBelt, [0.1, 0.62, bz + 0.0], [0.5, 0, -0.4]); }
+    if (bk === 3) { const mT = k.mat("#7a8086"); for (const x of [-0.08, 0.08]) { k.cyl(torso, 0.07, 0.07, 0.5, 8, mT, [x, 0.3, bz + 0.075]); k.cyl(torso, 0.04, 0.05, 0.06, 6, mMetal, [x, 0.58, bz + 0.075]); } k.box(torso, 0.3, 0.025, 0.02, mDark, [0, 0.4, bz + 0.075]); k.cyl(torso, 0.012, 0.012, 0.3, 4, mBelt, [0.1, 0.62, bz + 0.0], [0.5, 0, -0.4]); }
     if (bk === 4) { k.cyl(torso, 0.075, 0.075, 0.44, 8, k.mat("#6a5a3c"), [0, 0.62, bz + 0.08], [0, 0, Math.PI / 2]); for (const x of [-0.12, 0.12]) k.cyl(torso, 0.08, 0.08, 0.03, 8, mBelt, [x, 0.62, bz + 0.08], [0, 0, Math.PI / 2]); }
-    if (bk === 5) { k.box(torso, 0.26, 0.32, 0.12, k.mat("#4a5a3a"), [0, 0.32, bz + 0.08]); k.box(torso, 0.2, 0.1, 0.02, k.mat("#1a2218"), [0, 0.38, bz + 0.15]); k.cyl(torso, 0.018, 0.018, 0.03, 6, k.mat("#c0392b", { emissive: 0.4 }), [0.08, 0.24, bz + 0.15], [Math.PI / 2, 0, 0]); const g = new THREE.Group(); g.position.set(0.1, 0.48, bz + 0.08); torso.add(g); k.cyl(g, 0.006, 0.006, 0.55, 4, mMetal, [0, 0.27, 0]); sway.push({ o: g, amp: 0.06, ph: 0, axis: "z", speed: 1.3 }); }
+    if (bk === 5) { k.box(torso, 0.26, 0.32, 0.12, k.mat("#4a5a3a"), [0, 0.32, bz + 0.065]); k.box(torso, 0.2, 0.1, 0.02, k.mat("#1a2218"), [0, 0.38, bz + 0.135]); k.cyl(torso, 0.018, 0.018, 0.03, 6, k.mat("#c0392b", { emissive: 0.4 }), [0.08, 0.24, bz + 0.135], [Math.PI / 2, 0, 0]); const g = new THREE.Group(); g.position.set(0.1, 0.48, bz + 0.08); torso.add(g); k.cyl(g, 0.006, 0.006, 0.55, 4, mMetal, [0, 0.27, 0]); sway.push({ o: g, amp: 0.06, ph: 0, axis: "z", speed: 1.3 }); }
     if (bk === 6) { const g = new THREE.Group(); g.position.set(0, 0.3, bz + 0.07); g.rotation.z = 0.6; torso.add(g); k.cyl(g, 0.016, 0.02, 0.85, 6, k.mat("#6b4a2a"), [0, 0, 0]); k.box(g, 0.28, 0.05, 0.05, k.mat("#4d5056"), [0, 0.4, 0]); k.box(g, 0.05, 0.06, 0.06, k.mat("#4d5056"), [0, 0.4, 0]); k.box(torso, 0.05, 0.74, 0.012, k.mat("#3a2a1a"), [0, 0.3, -fz - 0.004], [0, 0, 0.82]); }
     if (bk === 7) { const g = new THREE.Group(); g.position.set(-tw / 2 - 0.08, 0.0, 0.05); torso.add(g); k.cyl(g, 0.006, 0.006, 0.12, 4, mChain, [0, 0.08, 0]); const gl = k.mat("#ffb060", { basic: true }); k.cyl(g, 0.05, 0.05, 0.12, 6, gl, [0, -0.04, 0]); k.cyl(g, 0.055, 0.055, 0.015, 6, mMetal, [0, 0.03, 0]); k.cyl(g, 0.055, 0.055, 0.015, 6, mMetal, [0, -0.11, 0]); for (const a of [0, 1, 2, 3]) k.box(g, 0.012, 0.12, 0.012, mDark, [Math.cos(a * 1.57) * 0.052, -0.04, Math.sin(a * 1.57) * 0.052]); sway.push({ o: g, amp: 0.18, ph: 2, axis: "z", speed: 1.7 }); }
   }
 
   const sh = c.sh ?? 0;
   if (sh) {
-    const sx = tw / 2 + 0.07 + (puff ? 0.03 : 0);
-    if (sh === 1) for (const s of [-1, 1]) { k.box(torso, 0.15, 0.025, 0.17, mAcc, [s * sx, 0.6, 0]); k.box(torso, 0.15, 0.03, 0.04, mDark, [s * sx, 0.605, -0.04]); }
-    if (sh === 2) { k.sph(torso, 0.11, k.mat("#4a3220"), [sx, 0.58, 0], 6, 4, [0, Math.PI / 2]); k.box(torso, 0.13, 0.02, 0.18, mBelt, [sx, 0.58, 0]); }
+    const sx = tw / 2 + 0.05 + (puff ? 0.04 : 0), sy = puff ? 0.657 : 0.632;
+    if (sh === 1) for (const s of [-1, 1]) { k.box(torso, 0.15, 0.025, 0.17, mAcc, [s * sx, sy, 0]); k.box(torso, 0.15, 0.03, 0.04, mDark, [s * sx, sy + 0.006, -0.04]); }
+    if (sh === 2) { k.sph(torso, 0.11, k.mat("#4a3220"), [sx + 0.005, sy - 0.04, 0], 6, 4, [0, Math.PI / 2]); k.box(torso, 0.15, 0.022, 0.2, mBelt, [sx + 0.005, sy - 0.038, 0]); }
     if (sh === 3) { k.box(torso, 0.05, 0.7, 0.012, k.mat("#4a3a22"), [0, 0.3, -fz - 0.006], [0, 0, 0.82]); for (let i = 0; i < 6; i++) { const t = (i - 2.5) * 0.11; k.cyl(torso, 0.014, 0.014, 0.06, 5, k.mat("#c9a227", { emissive: 0.3 }), [-t * 0.62 * 1.0, 0.3 + t * 0.78 * 0.9, -fz - 0.025]); } }
-    if (sh === 4) { const g = new THREE.Group(); g.position.set(sx, 0.64, -0.02); torso.add(g); const cb = k.mat("#0e0e12"); k.sph(g, 0.065, cb, [0, 0.03, 0.02], 6, 4); k.sph(g, 0.04, cb, [0, 0.1, -0.04], 5, 3); k.cone(g, 0.015, 0.06, 4, k.mat("#c9a227"), [0, 0.095, -0.1], [-Math.PI / 2, 0, 0]); k.box(g, 0.05, 0.02, 0.1, cb, [0, 0.0, 0.1], [-0.3, 0, 0]); k.box(g, 0.01, 0.01, 0.01, k.mat("#c0392b", { basic: true }), [0.03, 0.11, -0.065]); sway.push({ o: g, amp: 0.1, ph: 0.8, axis: "z", speed: 0.9 }); }
+    if (sh === 4) { const g = new THREE.Group(); g.position.set(sx, sy + 0.025, -0.02); torso.add(g); const cb = k.mat("#0e0e12"); k.sph(g, 0.065, cb, [0, 0.03, 0.02], 6, 4); k.sph(g, 0.04, cb, [0, 0.1, -0.04], 5, 3); k.cone(g, 0.015, 0.06, 4, k.mat("#c9a227"), [0, 0.095, -0.1], [-Math.PI / 2, 0, 0]); k.box(g, 0.05, 0.02, 0.1, cb, [0, 0.0, 0.1], [-0.3, 0, 0]); k.box(g, 0.01, 0.01, 0.01, k.mat("#c0392b", { basic: true }), [0.03, 0.11, -0.065]); sway.push({ o: g, amp: 0.1, ph: 0.8, axis: "z", speed: 0.9 }); }
     if (sh === 5) { k.box(torso, 0.05, 0.7, 0.012, mBelt, [0, 0.3, -fz - 0.006], [0, 0, -0.82]); k.box(torso, 0.1, 0.12, 0.07, k.mat("#c8431f"), [-0.14, 0.18, -fz - 0.03]); for (const x of [-0.17, -0.12]) k.cyl(torso, 0.016, 0.016, 0.1, 5, k.mat("#e8e0c8"), [x, 0.26, -fz - 0.03]); }
   }
 
@@ -395,6 +456,9 @@ export function dressAvatar(rig: Rig, c: CharacterConfig): DressResult {
   const lampMat = new THREE.MeshBasicMaterial({ color: lampBase.clone() });
   const lp = c.lp ?? 0;
   let blink: THREE.MeshBasicMaterial | undefined;
+  // a dark housing, so a lamp reads as a lamp and not as a pale block stuck to the forehead
+  const lw = lp === 2 ? 0.158 : lp === 1 ? 0.104 : 0.092;
+  k.box(head, lw, 0.082, 0.03, k.mat("#1c1a17"), [lampPos[0], lampPos[1], lampPos[2] + 0.018]);
   const lampMesh = lp === 1 ? k.cyl(head, 0.04, 0.045, 0.05, 8, lampMat, lampPos, [Math.PI / 2, 0, 0]) : k.box(head, lp === 2 ? 0.045 : 0.07, 0.06, 0.05, lampMat, lp === 2 ? [lampPos[0] - 0.045, lampPos[1], lampPos[2]] : lampPos);
   lampMesh.material = lampMat;
   if (lp === 2) { const m2 = k.box(head, 0.045, 0.06, 0.05, lampMat, [lampPos[0] + 0.045, lampPos[1], lampPos[2]]); m2.material = lampMat; }

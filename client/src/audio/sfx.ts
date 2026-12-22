@@ -38,6 +38,12 @@ const WEAPON_IMPACT_MOD: Record<string, { pitch: number; gain: number; ringGain:
   sledgehammer: { pitch: 0.72, gain: 1.25, ringGain: 1.4 },
   rivet_gun: { pitch: 1.2, gain: 0.85, ringGain: 1.3 },
   rusty_revolver: { pitch: 1.15, gain: 0.9, ringGain: 0.8 },
+  rivet_gun_plus: { pitch: 1.05, gain: 1.0, ringGain: 1.3 },
+  blast_charge: { pitch: 0.68, gain: 1.3, ringGain: 0.6 },
+  pipe_wrench: { pitch: 1.12, gain: 0.9, ringGain: 1.6 },
+  nail_gun: { pitch: 1.5, gain: 0.65, ringGain: 1.1 },
+  rebar_crossbow: { pitch: 0.9, gain: 1.05, ringGain: 1.2 },
+  arc_prod: { pitch: 1.6, gain: 0.7, ringGain: 1.5 },
 };
 
 /** B30: 4-layer impact synthesis (body thump + transient crack + material resonance + debris) with +/-8% pitch variance. */
@@ -141,9 +147,26 @@ export function breath(a: AudioEngine, intensity: number) {
 
 export function weapon(a: AudioEngine, id: string, kind: string, pos?: XYZ): boolean {
   const c = a.ctx!, t = c.currentTime, o = a.out({ pos, rev: 0.4 });
+  if (kind === "cycle") { // the action worked by hand: a catch, a slide, a catch
+    const low = id === "rebar_crossbow" ? 0.7 : id === "blast_charge" ? 0.85 : 1.15;
+    a.burst(t, 0.022, o, { f0: 2600 * low, q: 5, gain: 0.45, attack: 0.001 }); a.tone(420 * low, "square", t, 0.03, 0.14, o, 210 * low);
+    a.burst(t + 0.03, 0.09, o, { f0: 900 * low, f1: 1700 * low, q: 2, gain: 0.16, attack: 0.02 });
+    return true;
+  }
+  if (kind === "jam") { // a nail wedged: a dead clunk and the motor straining against it
+    a.tone(150, "square", t, 0.09, 0.4, o, 70); a.burst(t, 0.05, o, { f0: 1400, q: 3, gain: 0.6, attack: 0.001 });
+    a.tone(95, "sawtooth", t + 0.1, 0.5, 0.12, o, 60);
+    for (let i = 0; i < 3; i++) a.burst(t + 0.75 + i * 0.3, 0.025, o, { f0: 2200, q: 4, gain: 0.35, attack: 0.001 });
+    return true;
+  }
   switch (id) {
     case "pickaxe": case "shovel": case "sledgehammer": case "pipe_wrench": {
       const heavy = id === "sledgehammer";
+      if (heavy && kind === "charge") { // leather creaks and the head scrapes up, rising until it is ready
+        a.tone(55, "sawtooth", t, 0.75, 0.16, o, 150);
+        for (let i = 0; i < 5; i++) a.burst(t + i * i * 0.028 + i * 0.05, 0.04, o, { f0: 380 + i * 130, q: 6, gain: 0.18 + i * 0.05, attack: 0.004 });
+        a.tone(880, "sine", t + 0.74, 0.14, 0.2, o, 1320); // ready
+      }
       // the wrench ratchets as it swings
       if (id === "pipe_wrench" && kind === "swing") for (let i = 0; i < 3; i++) a.burst(t + i * 0.035, 0.015, o, { type: "highpass", f0: 2600, gain: 0.2, attack: 0.001 });
       if (kind === "swing" || kind === "charge") a.burst(t, kind === "charge" || heavy ? 0.34 : 0.22, o, { f0: heavy ? 170 : 250, f1: heavy ? 1100 : 1800, q: 0.9, gain: kind === "charge" ? 0.38 : 0.27, attack: 0.08 });

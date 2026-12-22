@@ -1,6 +1,6 @@
 # Owner rules (apply to every agent: Claude, Gemini, anyone)
 
-These are the standing instructions from the project owner. Read this, `docs/AGENTS.md` and `docs/AGENT_HANDOFF.md` before doing anything.
+These are the standing instructions from the project owner. Start each session with `docs/AGENT_BRIEF.md`. Open this file, `docs/AGENTS.md` (hard rules) and the relevant sections of `docs/AGENT_HANDOFF.md` when the task needs them.
 
 ## Goal
 STRATUM ZERO is a first-person co-op (1-4), split-reality extraction roguelike horror game for browsers (desktop and mobile). The owner wants it fully built, flawless, ridiculously fun, somewhat scary, addictive and endlessly playable, with evolving enemies that depend on level. Keep working; don't stop to ask for input. Use your best judgement. If a usage limit hits, resume when it resets.
@@ -49,7 +49,7 @@ Claude and Gemini may both push the deploy branch `claude/optimistic-mayer-e4voz
 2. Keep `docs/AGENT_HANDOFF.md` and `README.md` current.
 3. Push only to your own branch. The deploy branch is `claude/optimistic-mayer-e4vozq`; the LXC auto-updates from it. Other agents work on their own branch (e.g. `gemini/<topic>`) and merge in only when green.
 4. Do not open a pull request unless the owner asks.
-5. Commit trailers for Claude work: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` plus the `Claude-Session:` URL. Other agents use their own co-author line.
+5. Commit trailers for Claude work: `Co-Authored-By: Claude <model you are running as> <noreply@anthropic.com>` (for example `Claude Opus 5.6`) plus the `Claude-Session:` URL. Other agents use their own co-author line.
 
 ## Hard constraints
 - No secrets, tokens, API keys or Discord webhook URLs in chat or in the repo (use `/etc/stratum/notify.env` on the server or GitHub secrets).

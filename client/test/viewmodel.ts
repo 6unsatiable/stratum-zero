@@ -8,7 +8,7 @@ const check = (c: boolean, m: string) => { if (!c) { fails++; console.error("FAI
 const a = viewmodelAspect(0.46), b = viewmodelAspect(1.78), c = viewmodelAspect(2.3), d = viewmodelAspect(NaN);
 check(Math.abs(a.xK - 0.5) < 1e-9 && Math.abs(a.scaleK - 1.1) < 1e-9, "portrait 390x844: xK 0.5, scale 1.1");
 check(b.xK === 1 && b.scaleK === 1 && b.lift === 0, "16:9 neutral");
-check(c.lift === 0.02, "ultrawide lifts");
+check(Math.abs(c.lift - 0.075) < 1e-9 && Math.abs(c.xK - 1.4) < 1e-9, "landscape phone: hands lifted and spread clear of the hotbar");
 check(Number.isFinite(d.xK), "NaN aspect safe");
 
 const cfg = {} as never;

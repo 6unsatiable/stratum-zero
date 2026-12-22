@@ -32,7 +32,7 @@ const ENEMY_ROLLOFF = 0.35;
 /** Measured makeup (dB) so every signature sound clears the bed at 20 m. Attacks get half. Hollow Miner is silent by design. */
 const ENEMY_TRIM_DB: Record<string, number> = { spiral_hound: 6, eye_cluster: 2, lamp_eater: 3, weight: 2, shadowcaster: 2, scrivener: 15, tick_heap: 16, occupant: 17 };
 
-export type WeaponSound = "swing" | "charge" | "fire" | "hit" | "use" | "equip" | "empty";
+export type WeaponSound = "swing" | "charge" | "fire" | "hit" | "use" | "equip" | "empty" | "cycle" | "jam";
 
 export class AudioEngine {
   ctx: AudioContext | null = null;

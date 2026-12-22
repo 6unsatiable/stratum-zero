@@ -46,7 +46,7 @@ export function applyPS1<T extends THREE.Material>(material: T, opts: { breathe?
         `#include <begin_vertex>\n${breathe ? `
         {
           float bph = dot(position, vec3(1.7, 2.3, 1.3));
-          transformed += normal * (sin(bph * 1.9 + uTime * 1.6) * 0.5 + sin(bph * 4.1 - uTime * 2.3) * 0.25) * uBreath * 0.085;
+          transformed += normal * (sin(bph * 1.9 + uTime * 1.6) * 0.5 + sin(bph * 4.1 - uTime * 2.3) * 0.25) * uBreath * 0.035;
         }` : ""}`,
       )
       .replace(
@@ -61,7 +61,7 @@ export function applyPS1<T extends THREE.Material>(material: T, opts: { breathe?
     if (breathe) {
       shader.vertexShader = shader.vertexShader.replace(
         "#include <uv_vertex>",
-        `#include <uv_vertex>\n#ifdef USE_MAP\n vMapUv += vec2(sin(uTime * 1.3 + position.y * 3.0 + position.x), cos(uTime * 1.1 + position.z * 2.7)) * uBreath * 0.05;\n#endif`,
+        `#include <uv_vertex>\n#ifdef USE_MAP\n vMapUv += vec2(sin(uTime * 1.3 + position.y * 3.0 + position.x), cos(uTime * 1.1 + position.z * 2.7)) * uBreath * 0.015;\n#endif`,
       );
     }
   };
@@ -202,9 +202,9 @@ export class Headlamp {
     k *= lt.intensityMul;
     if (lt.flicker > 0 && this.flickerScale > 0 && Math.sin(this.t * 11) * Math.sin(this.t * 3.1) > 0.97 - lt.flicker * 0.12) k *= 1 - 0.7 * this.flickerScale;
     this.light.distance = effectiveRange(this.baseRange, this.biome, this.battery) * (this.low ? LAMP_MODEL.lowSightMul : 1) * (1 - this.eaten * 0.6);
-    // psychosis: cone narrows 0.62 -> 0.45 and goes cold below 35 lucidity
+    // psychosis: cone narrows by up to 15% and goes cold below 35 lucidity
     const psy = Math.max(0, Math.min(1, (0.35 - lucidity01) / 0.35));
-    this.light.angle = LAMP_ANGLE * this.widthMul * (1 - psy * 0.27) * lt.angleMul;
+    this.light.angle = LAMP_ANGLE * this.widthMul * (1 - psy * 0.15) * lt.angleMul;
     this.light.intensity = this.baseIntensity * k; // close range is handled per surface (fx/closeLight)
     this.light.color.copy(this.tint).lerp(COLD_TINT, Math.max(this.cold, psy * 0.5));
     if (this.red > 0) this.light.color.lerp(RED, this.red * 0.7);
@@ -257,10 +257,10 @@ void main(){
   vec2 uv = vUv;
   vec2 px = 1.0 / uRes;
   // breathing screen wobble
-  uv += uBreath * 0.006 * vec2(sin(uv.y * 22.0 + uTime * 1.7), cos(uv.x * 17.0 + uTime * 1.3));
+  uv += uBreath * 0.0018 * vec2(sin(uv.y * 22.0 + uTime * 1.7), cos(uv.x * 17.0 + uTime * 1.3));
   // chromatic aberration scales with insanity, radial
   vec2 d = uv - 0.5;
-  float ca = (0.0004 + 0.006 * uIns * uIns + 0.0015 * uIns) * (0.4 + dot(d, d) * 4.0);
+  float ca = (0.0004 + 0.0018 * uIns * uIns + 0.0005 * uIns) * (0.4 + dot(d, d) * 4.0);
   vec3 col;
   if (uBlur > 0.01) {
     float r = uBlur * 3.2;
@@ -302,7 +302,7 @@ void main(){
   // film grain
   vec2 gp = floor(uv * uRes);
   float gr = hash(gp + floor(uTime * 24.0) * 17.3) - 0.5;
-  col += gr * (0.02 + 0.1 * uIns);
+  col += gr * (0.02 + 0.035 * uIns);
   // rare scanline crawl at low lucidity
   col *= 1.0 - uIns * 0.08 * step(0.5, fract(uv.y * uRes.y * 0.5 + uTime * 3.0));
   // vignette
@@ -323,7 +323,7 @@ void main(){
   vec2 hp = floor(uv * uRes / max(1.0, uRes.x / 640.0));
   float h1 = step(0.5, fract((hp.x + hp.y) * 0.25 + floor(uTime * 6.0) * 0.17));
   float h2 = step(0.5, fract((hp.x - hp.y) * 0.25 + 0.31));
-  col *= 1.0 - (smoothstep(0.34, 0.08, lm) * (0.1 + 0.12 * uIns) * h1 + smoothstep(0.14, 0.02, lm) * (0.08 + 0.1 * uIns) * h2);
+  col *= 1.0 - (smoothstep(0.34, 0.08, lm) * (0.1 + 0.04 * uIns) * h1 + smoothstep(0.14, 0.02, lm) * (0.08 + 0.03 * uIns) * h2);
   // biome palette: remap hue through a 5-stop ramp, keeping luminance
   if (uPalMix > 0.001) {
     float pl = clamp(dot(col, vec3(0.333)) * 2.4, 0.0, 1.0) * 4.0;
@@ -400,7 +400,7 @@ export class Renderer {
   rollScale = 1;
   private get flickerOK() { return this.lamp.flickerScale > 0; }
   /** adaptive frame-time governor (multiplies resScale) */
-  readonly adapt = new AdaptiveScale(quality.budgetMs);
+  readonly adapt = new AdaptiveScale(quality.budgetMs, quality.minScale);
   private sized = false;
   private lastFrameAt = 0;
   /**
@@ -597,7 +597,7 @@ export class Renderer {
     const u = this.blitMat.uniforms;
     u.uTime!.value = this.time; u.uIns!.value = ins; u.uBlur!.value = this.blur; u.uBreath!.value = breath;
     u.uFlash!.value = this.flash; u.uInk!.value = inkState.edge;
-    u.uLevels!.value = this.gradeLevels - ins * 50; // fine steps when calm, gritty as the mind goes u.uDither!.value = this.ditherStrength;
+    u.uLevels!.value = this.gradeLevels - ins * 24; // fine steps when calm, gritty as the mind goes u.uDither!.value = this.ditherStrength;
     const grade = darkGrade(this.brightness, this.isMobile, !!this.fog && scene === this.sceneRef);
     u.uBlackPt!.value = grade.black; u.uCurve!.value = grade.curve; u.uExpo!.value = grade.expo;
     if (this.fog) this.fog.density = this.fogBase * (1 + ins * 0.22);

@@ -273,6 +273,63 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - A graphics memory leak: the lamp-beam dust added a new shader on every floor.
 
+## [0.13.47] - 2026-12-21
+
+### Fixed
+- Monsters no longer get stuck on tables, carts or vaults.
+
+## [0.13.48] - 2026-12-21
+
+### Fixed
+- Cracked ceilings and the altar statue sit properly in the dark.
+
+## [0.13.49] - 2026-12-21
+
+### Changed
+- Weapons feel heavier and distinct, with their own recoil, camera kick, reload and swing motions.
+
+### Fixed
+- Swings and shots are no longer dropped by the server.
+
+## [0.13.50] - 2026-12-21
+
+### Changed
+- The sledgehammer has a charged swing, traded against its quick hit.
+
+## [0.13.51] - 2026-12-21
+
+### Fixed
+- Character outfits now fit the rebuilt miner.
+
+## [0.13.52] - 2026-12-21
+
+### Fixed
+- Monsters no longer clip into walls or props up close.
+
+## [0.13.53] - 2026-12-21
+
+### Fixed
+- Phones: sharper picture at 30 fps, readable low-lucidity effects and HUD numbers, and no more flat grey shapes in the dark.
+
+## [0.13.54] - 2026-12-21
+
+### Fixed
+- On phones in landscape, your hands no longer float as pale blobs.
+
+## [0.13.55] - 2026-12-21
+
+### Added
+- A screen pointer to downed teammates and off-screen pings, TAP: GUIDE on phones, touch wording on the card draft and a labelled lamp bar.
+
+## [0.13.56] - 2026-12-21
+
+### Changed
+- A wiped team now salvages 25% of its unbanked loot.
+- Holding attack keeps swinging.
+
+### Fixed
+- The action button label on phones is no longer cut off.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added

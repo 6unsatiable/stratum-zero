@@ -215,7 +215,7 @@ export type ServerMsg =
   | { t: "lore_page"; id: string; first: boolean }
   | { t: "contract_progress"; id: string; progress: number; target: number }
   | { t: "contract_done"; id: string; name: string; reward: number }
-  | { t: "run_end"; reason: "extract" | "wipe"; floor: number; earned: number; banked: number; carried: number; mode?: RunMode; dailyId?: string; stats?: RunStats; achievements?: string[]; bestiary?: EnemyId[]; testimony?: TestimonyEntry[]; /** private sights, revealed only at run end */ sightings?: PrivateSighting[]; superlatives?: Superlative[]; cards?: string[]; contractsDone?: string[]; killer?: string;
+  | { t: "run_end"; reason: "extract" | "wipe"; floor: number; earned: number; banked: number; carried: number; /** wipe only: the part of `earned` salvaged from the unbanked haul */ salvaged?: number; mode?: RunMode; dailyId?: string; stats?: RunStats; achievements?: string[]; bestiary?: EnemyId[]; testimony?: TestimonyEntry[]; /** private sights, revealed only at run end */ sightings?: PrivateSighting[]; superlatives?: Superlative[]; cards?: string[]; contractsDone?: string[]; killer?: string;
       /** accounts only: xp / rank / unlock result of this run */ rewards?: RunRewards; /** mutator-weighted score (cash x mult) */ score?: number; mutators?: string[]; weekly?: boolean }
   | { t: "floor_state"; keys: string[]; fuses: number /* held */; fusesInserted?: number; fusesNeeded: number; breaker: boolean; powered: boolean; secretsFound: number; secretsTotal: number; oreLeft: number; /** the floor's Event Room site, so the client can put something there */ site?: { kind: string; x: number; z: number; done: boolean } }
   | { t: "event"; kind: EventKind; ms: number; text: string; pos?: Vec3 }

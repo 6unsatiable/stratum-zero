@@ -1,8 +1,9 @@
 import type { Emitter } from "../audio/worldSfx";
+import { FEEL, NAIL_JAM, NailHeat, repeatsWhileHeld, useCooldownMs } from "./weaponFeel";
 import { addSurveyPage } from "../ui/journalUi";
 import { privateVoiceReaction } from "../ui/twoRoomsNote";
 import { pickAimed, assistYaw, ASSIST_CONE, ASSIST_RANGE } from "./aim";
-import { setSiteCollider, encodePingHint, type PingKind } from "@stratum/shared";
+import { SLEDGE_CHARGE, setSiteCollider, encodePingHint, type PingKind } from "@stratum/shared";
 import { showBeam } from "../ui/beamOverlay";
 import { TwoRoomsVisual } from "../world/twoRoomsVisual";
 import { track, setErrorContext, deathCauseTag } from "../ops/telemetry";
@@ -117,8 +118,6 @@ const shortPrompt = (raw: string): string | null => {
 };
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
-/** Client-side action cooldowns (ms) mirroring the server so we don't spam animations the server will drop. */
-const COOLDOWN: Record<string, number> = { pickaxe: 600, shovel: 450, flare_gun: 800, rivet_gun: 550, rusty_revolver: 900, road_flare: 800, rx_pills: 1000, med_kit: 400, pocket_watch: 300, nail_gun: 350, rebar_crossbow: 2000, dynamite: 900, arc_prod: 1500, pipe_wrench: 320 };
 
 const LATE_HITS: Record<string, [number, number]> = { dynamite: [2300, 3300], arc_prod: [0, 1600] };
 const PING_LABEL: Record<PingKind, string> = { here: "", danger: ": danger", loot: ": loot", door: ": door" };
@@ -255,6 +254,12 @@ export class Game {
   private prevSim: [number, number] = [0, 0];
   private speed = 0; private lastRender: [number, number] = [0, 0];
   private shake = 0;
+  private punch = 0; private punchSm = 0; // camera kick from your own weapon (visual only)
+  private nailHeat = new NailHeat();
+  private heldFeel = "";
+  private chargeTimer = 0;
+  /** A wind-up that will not land: hit out of it, hands changed, or down. */
+  private dropCharge() { if (!this.chargeTimer) return; clearTimeout(this.chargeTimer); this.chargeTimer = 0; this.hud.charge(0); this.view3d.lower(); this.cooldownUntil = Math.min(this.cooldownUntil, performance.now() + SLEDGE_CHARGE.recoverMs); }
   private shakeT = 0; private rollSm = 0; private heartT = 0; private fovSprint = 0;
   private roarT = 0;
   private flickerT = 6;
@@ -315,7 +320,7 @@ export class Game {
     this.entities.setCamera(this.camera);
     this.entities.setModelWarmer((o) => this.renderer.prewarm(o, this.camera, this.scene));
     this.scene.add(this.entities.group);
-    this.view3d = new ViewModel(this.myCfg);
+    this.view3d = new ViewModel(this.myCfg); this.wireViewmodel();
     this.renderer.attachViewmodel(this.view3d.group); // own scene + depth-only second pass: no more camera.add (hands were see-through in the world pass)
     this.view3d.setAspect(this.renderer.width / Math.max(1, this.renderer.height));
     this.entities.setLowTier(quality.level === "low");
@@ -691,7 +696,7 @@ export class Game {
   private rebuildView() {
     this.renderer.detachViewmodel(this.view3d.group); this.view3d.dispose();
     this.view3d = new ViewModel(this.myCfg);
-    this.view3d.bobScale = prefs.data.viewBob; this.view3d.setAspect(this.renderer.width / Math.max(1, this.renderer.height));
+    this.wireViewmodel(); this.view3d.bobScale = prefs.data.viewBob; this.view3d.setAspect(this.renderer.width / Math.max(1, this.renderer.height));
     this.renderer.attachViewmodel(this.view3d.group);
     this.selfAvatar?.dispose();
     this.selfAvatar = new Avatar(this.myCfg, { beam: false });
@@ -901,7 +906,9 @@ export class Game {
     const dens = computeDens(level, midrunCells(level)); this.entities.buildDens(dens); setDenList(dens);
     this.mirrors.setPlanes(this.fm.mirrors);
     if (!this.pred) this.pred = new Prediction(level, m.spawn[0], m.spawn[2]); else this.pred.setLevel(level, m.spawn[0], m.spawn[2]);
-    this.pred.setBlocker((cx, cy) => this.barricades.has(cy * level.w + cx));
+    const barred = (cx: number, cy: number) => this.barricades.has(cy * level.w + cx);
+    this.pred.setBlocker(barred);
+    this.entities.world = { level, blocked: barred };
     this.prevSim = [m.spawn[0], m.spawn[2]]; this.lastRender = [m.spawn[0], m.spawn[2]];
     this.yaw = this.openingYaw(level, biome, m.spawn[0], m.spawn[2]); this.pitch = 0; this.acc = 0; this.auto = null; this.faceOpen = true;
     this.camera.position.set(m.spawn[0], EYE_HEIGHT, m.spawn[2]);
@@ -1160,6 +1167,8 @@ export class Game {
         const w = this.canvas.clientWidth, hh = this.canvas.clientHeight;
         return [(v.x * 0.5 + 0.5) * w, (-v.y * 0.5 + 0.5) * hh];
       },
+      ownWeapon: () => this.heldFeel,
+      dropCharge: () => this.dropCharge(),
       recentOwnAction: () => {
         const now = performance.now();
         return now - this.lastActionAt < 500 || this.lateHits.some(([from, to]) => now >= from && now <= to);
@@ -1234,7 +1243,7 @@ export class Game {
     for (const id of m.achievements ?? []) journal.onServerMsg({ t: "achievement", id });
     for (const id of m.bestiary ?? []) journal.noteSeen(id, m.floor);
     this.shell.tutorial.stop(); this.shell.hints.clear(); this.shell.wheel.close(); this.shell.scoreboard.show(false); this.shell.spectBarHide();
-    this.runEnd.show({ kind: m.reason, floor: m.floor, earned: m.earned, banked: m.banked, carried: m.carried, stash: meta.data.cash, summary: sm, stats: m.stats, marks: (m.achievements ?? []).map((id) => SERVER_ACHS.find((a) => a.id === id)?.name ?? id), rewards: m.rewards, score: m.score, sightings: m.sightings, selfId: this.selfId, roomCode: this.roomCode }, true);
+    this.runEnd.show({ kind: m.reason, floor: m.floor, earned: m.earned, banked: m.banked, carried: m.carried, salvaged: m.salvaged, stash: meta.data.cash, summary: sm, stats: m.stats, marks: (m.achievements ?? []).map((id) => SERVER_ACHS.find((a) => a.id === id)?.name ?? id), rewards: m.rewards, score: m.score, sightings: m.sightings, selfId: this.selfId, roomCode: this.roomCode }, true);
     this.updateBlocking();
   }
 
@@ -1587,7 +1596,7 @@ export class Game {
     this.hud.setBoss(alive ? this.bossInFight(px, pz) : null);
     const selIdx = performance.now() < this.selUntil ? this.selLocal : (self?.sel ?? 0);
     const held = self?.hotbar[selIdx]?.itemId || null;
-    if (held !== this.viewItem) { this.viewItem = held ?? ""; this.view3d.setItem(held); if (held) this.audio.weapon(held, "equip"); }
+    if (held !== this.viewItem) { this.viewItem = held ?? ""; if (this.chargeTimer && held !== "sledgehammer") this.dropCharge(); this.view3d.setItem(held); this.heldFeel = held ?? ""; if (held) this.audio.weapon(held, "equip"); }
     this.view3d.update(dt, { speed: this.speed, sprint: s.sprint && this.speed > 1, crouch, yawDelta: s.yawDelta, pitchDelta: s.pitchDelta, lampOn: s.headlamp, down: state === "down" });
     if (this.input.isMobile && self) this.input.setHotbar(self.hotbar.map((sl) => ({ itemId: sl.itemId || undefined, count: sl.count })), selIdx);
     if (s.headlampToggled) this.audio.headlampClick(s.headlamp);
@@ -1658,22 +1667,45 @@ export class Game {
       this.specLatch = lr;
       return;
     }
-    if (s.primary && item && ready) {
+    // holding attack keeps swinging (and keeps the nail gun firing), so a fight on a phone is not a tapping contest. Scarce rounds and
+    // consumables still take one press each. The extra beat keeps a repeat from reaching the server before its own cooldown is over.
+    const repeat = !s.primary && s.primaryHeld && item !== "" && repeatsWhileHeld(item, stack?.count ?? 0) && nowMs >= this.cooldownUntil + 70;
+    if ((s.primary || repeat) && item && ready) {
       const def = ITEMS[item];
       const ranged = def?.category === "ranged";
       if (ranged && (stack?.count ?? 0) <= 0) { this.audio.weapon(item, "empty"); this.view3d.trigger("dry"); this.cooldownUntil = nowMs + 300; }
       else {
-        this.cooldownUntil = nowMs + (COOLDOWN[item] ?? 300);
+        this.cooldownUntil = nowMs + useCooldownMs(item, stack?.cd);
         this.send({ t: "action", kind: "primary", slot: sel, dir }); this.lastActionAt = nowMs;
         const late = LATE_HITS[item];
         if (late) this.lateHits = [...this.lateHits.filter(([, to]) => to > nowMs), [nowMs + late[0], nowMs + late[1]]];
         if (def?.category === "melee") { this.view3d.trigger("swing"); this.audio.weapon(item, "swing"); }
-        else if (ranged) { this.view3d.trigger("fire"); this.audio.weapon(item, "fire"); this.renderer.flashScreen(item === "rusty_revolver" ? 0.3 : 0.15, "#ffd890"); this.shake = Math.max(this.shake, item === "rusty_revolver" ? 0.35 : 0.15); if ((stack?.count ?? 0) <= 1) haptic("last_round"); }
+        else if (ranged) {
+          const f = FEEL[item];
+          this.view3d.trigger("fire"); this.audio.weapon(item, "fire");
+          if (f?.flash) juice.flash(this.fxEnv(), f.flash, "#ffd890");
+          this.shake = Math.max(this.shake, f?.shake ?? 0);
+          if (!prefs.data.reducedShake) this.punch += (f?.punch ?? 0) * Math.min(1, prefs.data.fxIntensity);
+          if ((stack?.count ?? 0) <= 1) haptic("last_round");
+          if (item === "nail_gun" && this.nailHeat.shot(nowMs)) { this.cooldownUntil = nowMs + NAIL_JAM.jamMs * (stack?.cd ?? 1); this.view3d.jam(NAIL_JAM.jamMs / 1000); this.audio.weapon(item, "jam"); haptic("hit"); }
+        }
         else { this.view3d.trigger("use"); this.audio.weapon(item, "use"); }
       }
     } else if (s.secondary && item && ready) {
-      this.cooldownUntil = nowMs + (item === "pickaxe" ? 1100 : COOLDOWN[item] ?? 300);
-      if (item === "pickaxe") {
+      const k = stack?.cd ?? 1;
+      this.cooldownUntil = nowMs + (item === "pickaxe" ? Math.round(1100 * k) + 25 : item === "sledgehammer" ? Math.round((SLEDGE_CHARGE.windupMs + SLEDGE_CHARGE.recoverMs) * k) + 25 : useCooldownMs(item, stack?.cd));
+      if (item === "sledgehammer") {
+        const ms = Math.round(SLEDGE_CHARGE.windupMs * k);
+        this.send({ t: "action", kind: "secondary", slot: sel, dir });
+        this.lateHits = [...this.lateHits.filter(([, to]) => to > nowMs), [nowMs + ms - 100, nowMs + ms + 600]];
+        this.view3d.trigger("charge", ms / 1000); this.audio.weapon(item, "charge"); this.hud.charge(ms);
+        clearTimeout(this.chargeTimer);
+        this.chargeTimer = window.setTimeout(() => {
+          this.chargeTimer = 0; this.hud.charge(0);
+          if (this.heldFeel !== item || this.snap?.self?.state !== "alive") return;
+          this.view3d.release(); this.audio.weapon(item, "swing"); this.shake = Math.max(this.shake, 0.4);
+        }, ms);
+      } else if (item === "pickaxe") {
         this.send({ t: "action", kind: "secondary", slot: sel, dir }); this.lastActionAt = nowMs + 400;
         this.view3d.trigger("charge"); this.audio.weapon(item, "charge");
         setTimeout(() => { this.view3d.release(); this.audio.weapon(item, "swing"); }, 380);
@@ -1703,6 +1735,9 @@ export class Game {
     this.net.drop(slot, from);
     this.view3d.trigger("use");
   }
+
+  /** The viewmodel reports the moments in a reload that make a noise. */
+  private wireViewmodel() { this.view3d.onCue = () => { if (this.heldFeel) this.audio.weapon(this.heldFeel, "cycle"); }; }
 
   private updateCamera(dt: number, px: number, pz: number, state: "alive" | "down" | "dead", crouch: boolean, s: InputState) {
     const cam = this.camera;
@@ -1747,7 +1782,8 @@ export class Game {
     const fov = prefs.data.fov + this.fovSprint + juice.fov() + beat * 1.2 * fi;
     if (Math.abs(cam.fov - fov) > 0.02) { cam.fov = fov; cam.updateProjectionMatrix(); }
     cam.position.set(tx + sx, this.eyeY + sy + bob + dip - beat * 0.012 * fi, tz + n3 * amp * 0.5);
-    cam.rotation.set(pitch + sy * 0.6 - beat * 0.004 * fi, yaw + sx * 0.6, roll + n3 * amp * 0.9 + this.rollSm + this.renderer.lucidityRoll);
+    this.punch *= Math.exp(-dt * 9); this.punchSm += (this.punch - this.punchSm) * Math.min(1, dt * 30); // snaps up, settles back
+    cam.rotation.set(pitch + this.punchSm + sy * 0.6 - beat * 0.004 * fi, yaw + sx * 0.6, roll + n3 * amp * 0.9 + this.rollSm + this.renderer.lucidityRoll);
     cam.updateMatrixWorld();
     void s;
   }
@@ -1943,6 +1979,16 @@ export class Game {
     return [(v.x * 0.5 + 0.5) * W, (-v.y * 0.5 + 0.5) * H, v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1, v.z];
   }
 
+  /** `project`, or a point on the left/right screen edge facing the target when it is out of view. Always drawable. */
+  private projectOrEdge(p: Vec3): [number, number, boolean] {
+    const [x, y, on] = this.project(p);
+    const W = this.renderer.width, H = this.renderer.height;
+    if (on && x >= 60 && x <= W - 60) return [x, clamp(y, H * 0.22, H * 0.7), true];
+    const off = Math.atan2(-(p[0] - this.camera.position.x), -(p[2] - this.camera.position.z)) - this.yaw;
+    const left = Math.atan2(Math.sin(off), Math.cos(off)) > 0; // positive yaw turns left
+    return [left ? 70 : W - 70, H * 0.46, true];
+  }
+
   /** "It is locked" notes have nothing to press; they step aside while a monster is on top of you, so the fight is not read through a text box. */
   private fightPrompt(prompt: string, snap: Snap): string {
     if (!this.pred || !/LOCKED|^Elevator dead|fuses? missing/.test(prompt)) return prompt;
@@ -1997,8 +2043,17 @@ export class Game {
     }
     const markers: MarkerView[] = [];
     for (const p of this.pings) {
-      const [x, y, on] = this.project(p.pos);
+      // a squad ping behind you points from the screen edge instead of vanishing
+      const [x, y, on] = p.kind === "ping" ? this.projectOrEdge(p.pos) : this.project(p.pos);
       markers.push({ id: p.id, label: p.label, x: clamp(x, 20, this.renderer.width - 20), y: clamp(y, 20, this.renderer.height - 20), onScreen: on, kind: p.kind, tone: p.tone });
+    }
+    // a downed squadmate is never just a line of text: mark where they are (edge arrow when off screen) with time and distance
+    if (state === "alive" && this.pred) for (const q of snap.players) {
+      if (q.id === this.selfId || q.state !== "down" || tags.some((t) => t.id === q.id)) continue;
+      const r = roster.find((e) => e.id === q.id); if (!r) continue;
+      const [x, y] = this.projectOrEdge([q.pos[0], 1, q.pos[2]]);
+      const secs = Math.ceil((r.bleedMs ?? 0) / 1000), m = Math.round(Math.hypot(q.pos[0] - this.pred.x, q.pos[2] - this.pred.z));
+      markers.push({ id: `down:${q.id}`, label: `${r.name} DOWN ${secs}s · ${m} m`, x, y, onScreen: true, kind: "ping", tone: "danger" });
     }
     const dot = snap.hudOverride?.fakeTeammateDot;
     if (dot && Math.sin(nowMs / 90) > -0.6) { // the tell: a real teammate's marker never stutters

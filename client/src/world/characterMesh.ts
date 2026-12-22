@@ -5,6 +5,7 @@ import { applyPS1 } from "../engine/renderer";
 import { dressAvatar, gloveColor, sleeveInfo, col as colA, type DressResult, type Sway } from "./avatarParts";
 import type { MirrorPlane } from "./meshBuilder";
 import { addNewWeaponParts } from "./newWeaponModels";
+import { FEEL } from "../game/weaponFeel";
 import { buildArm } from "./vmHands";
 import { bakeLight, grimeTexture, MuzzleFx } from "./vmSurface";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -618,12 +619,19 @@ const pulse = (u: number, a: number, b: number) => ease(clamp01(u / a)) * (1 - e
 
 /** Viewmodel sits a bit smaller and further from the lens so held items don't crowd the screen. */
 const VM_SCALE = 0.66, VM_PUSH_Z = -0.16, VM_DROP = 0.05;
-/** portrait rule (spec DIRECTOR REVIEW 5): hand X offsets shrink with aspect, hands scale up a little; very wide screens lift the group */
+/** Keep first-person cloth and leather inside a readable range: dark coats vanished into the grade and pale gloves floated as white blobs. */
+function vmTone(c: THREE.Color, lo: number, hi: number): THREE.Color {
+  const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, out = c.clone();
+  if (l > hi) return out.multiplyScalar(hi / l);
+  return l < lo ? out.addScalar(lo - l) : out;
+}
+/** portrait rule (spec DIRECTOR REVIEW 5): hand X offsets shrink with aspect, hands scale up a little. Landscape phones (wide) spread and lift the hands so they clear the hotbar. */
 export function viewmodelAspect(aspect: number): { xK: number; scaleK: number; lift: number } {
   const a = Number.isFinite(aspect) && aspect > 0 ? aspect : 1.78;
-  const xK = Math.max(0.5, Math.min(1, a / 1.1));
+  const wide = THREE.MathUtils.smoothstep(a, 1.8, 2.1);
+  const xK = Math.max(0.5, Math.min(1, a / 1.1)) + 0.4 * wide;
   const scaleK = a < 1 ? 1 + 0.1 * (1 - Math.max(0.46, a)) / 0.54 : 1;
-  return { xK, scaleK, lift: a > 2.1 ? 0.02 : 0 };
+  return { xK, scaleK, lift: 0.075 * wide };
 }
 
 export class ViewModel {
@@ -646,6 +654,8 @@ export class ViewModel {
   private sprintK = 0; private crouchK = 0; private downK = 0; private grabK = 0;
   private muzzleFx = new MuzzleFx();
   private fired = false;
+  private cycle: { style: "break" | "crank" | "rack" | "jam"; t: number; at: number; dur: number; cues: number[] } | null = null;
+  /** called when a reload reaches a moment that makes a noise */ onCue: (() => void) | null = null;
   private lampK = 1;
   // scratch (no per-frame allocation)
   private v1 = new THREE.Vector3(); private v2 = new THREE.Vector3(); private v3 = new THREE.Vector3(); private v4 = new THREE.Vector3();
@@ -664,8 +674,8 @@ export class ViewModel {
     const si = sleeveInfo(cfg), skinC = colA(cfg.skinTone, "#c68642");
     const sleeveC = new THREE.Color(si.sleeve ?? skinC);
     const mats = {
-      glove: k.mat(glove.clone().multiplyScalar(0.6), { emissive: 0.1 }), pad: k.mat(glove.clone().multiplyScalar(0.45), { emissive: 0.1 }),
-      sleeve: k.mat(sleeveC.clone().multiplyScalar(0.75), { emissive: 0.08 }), cuff: k.mat(new THREE.Color(si.sleeve ? si.cuff : skinC).multiplyScalar(0.7), { emissive: 0.1 }),
+      glove: k.mat(vmTone(glove.clone().multiplyScalar(0.6), 0.035, 0.16), { emissive: 0.1 }), pad: k.mat(vmTone(glove.clone().multiplyScalar(0.45), 0.02, 0.1), { emissive: 0.1 }),
+      sleeve: k.mat(vmTone(sleeveC.clone().multiplyScalar(0.75), 0.035, 0.18), { emissive: 0.08 }), cuff: k.mat(new THREE.Color(si.sleeve ? si.cuff : skinC).multiplyScalar(0.7), { emissive: 0.1 }),
       strap: k.mat("#241c16", { emissive: 0.1 }), metal: k.mat("#8f8a78", { emissive: 0.2 }),
     };
     for (const m of Object.values(mats)) if (m.transparent) throw new Error("viewmodel hand materials must be opaque");
@@ -701,6 +711,7 @@ export class ViewModel {
   setItem(id: string | null) {
     if (id === this.itemId && this.item) return;
     this.item?.dispose(); this.item = null; this.itemId = id;
+    this.cycle = null;
     this.grip = (id && GRIPS[id]) || DEFAULT_GRIP;
     if (id) {
       this.item = buildItemModel(id, { overlay: true });
@@ -712,15 +723,26 @@ export class ViewModel {
     this.trigger("equip");
   }
   /** Play an animation. "charge" holds at wind-up until release(). */
-  trigger(kind: ViewAnim) {
+  trigger(kind: ViewAnim, seconds?: number) {
     const hold = kind === "charge";
+    const f = FEEL[this.itemId ?? ""];
     let dur = DUR[kind] ?? 0.4;
-    if (kind === "swing" && this.itemId === "sledgehammer") dur = 0.62;
+    if (kind === "swing" && f?.swing) dur = f.swing.dur;
+    if (kind === "fire") dur = f?.fire === "throw" ? 0.6 : f?.fire === "zap" ? 1.2 : (f?.recoil ?? 1) > 1.5 ? 0.45 : DUR.fire!;
+    if (seconds) dur = seconds;
     this.anim = { kind, t: 0, dur, hold };
-    if (kind === "fire") this.fired = !!this.item?.muzzle;
+    if (kind === "fire") {
+      this.fired = !!this.item?.muzzle && f?.fire === "gun";
+      const c = f?.cycle;
+      this.cycle = c ? { style: c.style, t: 0, at: c.at / 1000, dur: c.ms / 1000, cues: c.style === "crank" ? [0.18, 0.45, 0.72, 0.95] : [0.12, 0.85] } : null;
+    }
   }
+  /** The nail gun wedges: the hands fight it until it clears. */
+  jam(seconds: number) { this.cycle = { style: "jam", t: 0, at: 0.12, dur: seconds - 0.12, cues: [] }; }
+  /** Abandon a held charge without swinging. */
+  lower() { if (this.anim?.kind === "charge") this.anim = null; }
   /** Release a held charge into a heavy swing. */
-  release() { if (this.anim?.kind === "charge") this.anim = { kind: "swing", t: 0.1, dur: this.itemId === "sledgehammer" ? 0.58 : 0.38 }; }
+  release() { if (this.anim?.kind === "charge") this.anim = { kind: "swing", t: 0.1, dur: this.itemId === "sledgehammer" ? 0.66 : 0.38 }; }
   /** Dev/test: freeze an animation at progress 0..1 (null = resume normal playback). */
   debugPose(kind: ViewAnim | null, progress = 0) {
     if (!kind) { this.freeze = -1; this.anim = null; return; }
@@ -772,23 +794,47 @@ export class ViewModel {
       let u01 = clamp01(a.t / a.dur);
       if (a.hold) { // charge: ease into wind-up then tremble
         const w = ease(clamp01(a.t / a.dur));
-        px += 0.06 * w; py += 0.1 * w; pz += 0.0 * w; rx += 0.6 * w; rz -= 0.3 * w; wx += 0.2 * w;
-        if (a.t > a.dur) px += Math.sin(this.t * 60) * 0.003;
+        const big = id === "sledgehammer" ? 1.35 : 1;
+        px += 0.06 * w; py += 0.1 * w * big; pz += 0.04 * w * (big - 1); rx += 0.6 * w * big; rz -= 0.3 * w * big; wx += 0.2 * w;
+        const strain = a.t > a.dur ? 1 : big > 1 ? w * w : 0; // the sledge shakes harder the higher it goes
+        px += Math.sin(this.t * 60) * 0.004 * strain; rz += Math.sin(this.t * 47) * 0.02 * strain * (big - 1);
         u01 = 0.5;
       } else switch (a.kind) {
         case "swing": {
-          const wind = ease(clamp01(u01 / 0.28)), strike = ease(clamp01((u01 - 0.28) / 0.27)), rec = ease(clamp01((u01 - 0.6) / 0.4));
+          const style = FEEL[id]?.swing?.style ?? "chop";
+          // the sledge is hauled up and lingers where it lands; the wrench is all wrist
+          const [tw, ts, tr] = style === "slam" ? [0.3, 0.16, 0.64] : style === "snap" ? [0.2, 0.25, 0.55] : [0.24, 0.24, 0.56];
+          const wind = ease(clamp01(u01 / tw)), lin = clamp01((u01 - tw) / ts), strike = lin * lin, rec = ease(clamp01((u01 - tr) / (1 - tr))); // the strike accelerates into the blow
           const w = wind * (1 - strike), s = strike * (1 - rec);
-          if (melee) {
+          const jolt = u01 > tw + ts && u01 < tr ? Math.sin((u01 - tw - ts) * 60) * (1 - (u01 - tw - ts) / Math.max(0.01, tr - tw - ts)) : 0; // the haft rings at the end of the swing
+          if (melee && style === "sweep") { // the shovel comes across, not down
+            px += 0.12 * w - 0.26 * s; py += 0.02 * w - 0.01 * s; pz += -0.1 * s; ry += 0.7 * w - 0.9 * s; rz += -0.5 * w + 0.9 * s; rx += -0.3 * s; wx += -0.15 * s;
+          } else if (melee && style === "slam") {
+            px += 0.06 * w - 0.14 * s; py += 0.16 * w - 0.1 * s + jolt * 0.012; pz += 0.05 * w - 0.2 * s;
+            rx += 0.75 * w - 1.25 * s + jolt * 0.03; rz += -0.35 * w + 0.45 * s; ry += 0.2 * w - 0.25 * s; wx += 0.45 * w - 0.4 * s;
+          } else if (melee) {
+            py += jolt * 0.008; rx += jolt * 0.04;
             px += (0.08 * w - 0.12 * s) * heavy; py += (0.06 * w - 0.02 * s) * heavy; pz += (0.0 * w - 0.14 * s) * heavy;
             rx += (0.3 * w - 0.9 * s) * heavy; rz += -0.3 * w + 0.5 * s; ry += 0.2 * w - 0.3 * s;
             wx += 0.3 * w - 0.3 * s; // wrists cock back then snap through
           } else { pz += -0.12 * Math.sin(u01 * PI); rx -= 0.3 * Math.sin(u01 * PI); ly += 0.03 * Math.sin(u01 * PI); }
           break; }
         case "fire": {
-          const k = Math.exp(-u01 * 7), big = id === "blast_charge" ? 1.25 : id === "rusty_revolver" ? 1.2 : 1;
-          pz += 0.09 * k * big; py += 0.02 * k * big; rx += 0.32 * k * big; wx += 0.7 * k * big; // wrist kicks up
-          lz += 0.03 * k; ly += 0.015 * k;
+          const f = FEEL[id];
+          if (f?.fire === "throw") { // cocked back over the shoulder, then flung
+            const back = ease(clamp01(u01 / 0.3)) * (1 - ease(clamp01((u01 - 0.3) / 0.2))), th = ease(clamp01((u01 - 0.3) / 0.2)) * (1 - ease(clamp01((u01 - 0.62) / 0.38)));
+            px += 0.06 * back - 0.14 * th; py += 0.05 * back + 0.02 * th; pz += 0.02 * back - 0.26 * th; rx += 0.55 * back - 1.1 * th; wx += 0.25 * back - 0.5 * th;
+          } else if (f?.fire === "zap") { // thrust out and held while the current runs
+            const m = pulse(u01, 0.08, 0.2), buzz = m * (Math.sin(this.t * 83) + Math.sin(this.t * 131)) * 0.5;
+            px += -0.07 * m + buzz * 0.007; py += 0.04 * m + buzz * 0.005; pz += -0.1 * m; rx += -0.1 * m + buzz * 0.025; wz += buzz * 0.03;
+          } else if (f?.fire === "bow") { // the string lets go: the stock jumps forward and twists, no muzzle climb
+            const k = Math.exp(-u01 * 9);
+            pz += -0.05 * k; py += -0.012 * k; rz += Math.sin(u01 * 46) * 0.09 * k; rx += 0.08 * k;
+          } else {
+            const big = f?.recoil ?? 1, k = Math.exp(-u01 * (big > 1.5 ? 5 : 7));
+            pz += 0.08 * k * big; py += 0.015 * k * big; rx += 0.3 * k * Math.min(big, 1.15); wx += 0.55 * k * Math.min(big, 1.1); // wrist kicks up; big guns shove back more than they climb, so the barrel never crosses the view
+            lz += 0.03 * k * big; ly += 0.015 * k * big;
+          }
           break; }
         case "dry": {
           const k = Math.sin(u01 * PI);
@@ -846,6 +892,24 @@ export class ViewModel {
       else if (a.kind === "swing" || a.kind === "use" || a.kind === "check") py += 0.04 * Math.sin(clamp01(a.t / a.dur) * PI);
       if (!a.hold && a.t >= a.dur && this.freeze < 0) this.anim = null;
     }
+    // reload work between shots, on top of whatever the trigger hand is doing
+    const c = this.cycle;
+    if (c) {
+      const before = (c.t - c.at) / c.dur;
+      c.t += dt;
+      const v = (c.t - c.at) / c.dur;
+      if (c.cues.length && v >= c.cues[0]!) { c.cues.shift(); this.onCue?.(); }
+      if (v >= 1) this.cycle = null;
+      else if (v > 0 && before < 1) {
+        const m = pulse(v, 0.18, 0.18);
+        if (c.style === "break") { rx -= 0.22 * m; py += 0.035 * m; px -= 0.05 * m; rz += 0.4 * m; wx -= 0.18 * m; lx += 0.1 * m * Math.sin(v * PI); ly += 0.09 * Math.sin(v * PI * 2) * m; }
+        else if (c.style === "crank") { rx -= 0.18 * m; py += 0.015 * m; px -= 0.08 * m; rz += 0.35 * m; const pull = Math.abs(Math.sin(v * PI * 3)) * m; lz += 0.11 * pull; ly -= 0.02 * pull; pz += 0.015 * pull; }
+        else if (c.style === "rack") { const p = Math.sin(v * PI); pz += 0.035 * p; rz += 0.12 * p; lz += 0.08 * p; }
+        else { const shakeIt = v < 0.75 ? Math.sin(v * 70) * (Math.sin(v * PI * 4) > 0 ? 1 : 0) : 0; rz += 0.5 * m + shakeIt * 0.09; px += -0.06 * m + shakeIt * 0.006; py -= 0.02 * m; ry += 0.3 * m; }
+      }
+    }
+    // a thrown stick has left the hand until the next one comes up
+    if (this.item) this.item.group.visible = !(a && a.kind === "fire" && FEEL[id]?.fire === "throw" && a.t / a.dur > 0.46);
     this.grabK += (gk - this.grabK) * Math.min(1, dt * 14);
     if (this.freeze >= 0) this.grabK = gk;
 
@@ -861,7 +925,9 @@ export class ViewModel {
     R.updateMatrix(); rh.updateMatrix(); hp.updateMatrix();
     // left arm: idle = shadows the right a little; grab = hand wraps the item at g.two (or a per-item point)
     const L = this.leftRoot, gkk = this.grabK;
-    L.position.set(this.lBase.x * this.xK + lx + px * 0.35, this.lBase.y + ly + py * 0.5, this.lBase.z + lz + pz * 0.5);
+    // a hand with nothing to do sits fully out of frame rather than poking up as a stump
+    const idle = this.item ? 0.16 : 0;
+    L.position.set(this.lBase.x * this.xK + lx + px * 0.35, this.lBase.y - idle + ly + py * 0.5, this.lBase.z + lz + pz * 0.5);
     L.quaternion.copy(this.lQ);
     if (gkk > 0.001 && g.two) {
       const v = this.v1.set(g.two[0] - g.at[0], g.two[1] - g.at[1], g.two[2] - g.at[2]);
@@ -869,7 +935,7 @@ export class ViewModel {
       if (v.z > -0.3) v.z = -0.3; // never let the grabbing hand reach the lens
       // forearm runs from the grab point back to the left shoulder (so it never lies along the item or over the right arm);
       // the twist follows the item a little (lq) so the glove reads as wrapped round it
-      this.v4.copy(this.lShoulder); this.v4.x *= this.xK; this.v4.sub(v).normalize();
+      this.v4.copy(this.lShoulder); this.v4.y -= this.lift * 9; this.v4.sub(v).normalize(); // on wide screens the elbow drops, so the arm comes up from below instead of barring the view
       this.q2.setFromUnitVectors(this.Z, this.v4);
       this.q1.copy(R.quaternion).multiply(rh.quaternion).multiply(hp.quaternion);
       this.q2.slerp(this.q1, (g.lq ?? 0.4) * 0.35);
