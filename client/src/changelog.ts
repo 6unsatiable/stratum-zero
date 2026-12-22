@@ -991,6 +991,18 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.71",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "A story and an ending, with a muster room on floor 12."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [

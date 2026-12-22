@@ -433,6 +433,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Added
 - Challenge a friend into today's mine with one link, invite from the lobby and results, and go again with the same crew in one tap.
 
+## [0.13.71] - 2026-12-21
+
+### Added
+- A story and an ending, with a muster room on floor 12.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
