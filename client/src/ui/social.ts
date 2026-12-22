@@ -1,3 +1,4 @@
+import { parseDailyLink, type DailyLink } from "@stratum/shared";
 import type { LobbyPlayer, ServerMsg } from "@stratum/shared";
 import type { WsClient } from "../net/wsClient";
 import { QUICK_CHAT } from "@stratum/shared";
@@ -69,8 +70,25 @@ export class Social {
     const code = raw.toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 16);
     return code.length >= 1 ? code : null;
   }
-  async copyInvite(code: string, btn: HTMLButtonElement) {
+  /** `?daily=...` from a "beat my floor" link, stripped from the address bar like `?join`. */
+  consumeDailyLink(): DailyLink | null {
+    const link = parseDailyLink(location.search);
+    if (!link) return null;
+    const q = new URLSearchParams(location.search);
+    for (const k of ["daily", "floor", "by"]) q.delete(k);
+    try { history.replaceState(null, "", location.pathname + (q.toString() ? `?${q}` : "") + location.hash); } catch { /* ignore */ }
+    return link;
+  }
+  /** Phone share sheet where there is one, else copy the link. Call it straight from a tap. */
+  static async shareInvite(code: string, btn?: HTMLButtonElement) {
     const url = Social.inviteUrl(code);
+    const nav = navigator as Navigator & { share?: (d: unknown) => Promise<void> };
+    if (nav.share && matchMedia("(pointer: coarse)").matches) {
+      try { await nav.share({ title: "Stratum Zero", text: "Come down the mine with me.", url }); return; } catch (e) { if ((e as Error)?.name === "AbortError") return; }
+    }
+    if (btn) await Social.copy(url, btn); else await navigator.clipboard?.writeText(url).catch(() => {});
+  }
+  static async copy(url: string, btn: HTMLButtonElement) {
     try { await navigator.clipboard.writeText(url); } catch {
       const t = h("textarea", { value: url, style: { position: "fixed", opacity: "0" } }); document.body.append(t); t.select(); try { document.execCommand("copy"); } catch { /* ignore */ } t.remove();
     }

@@ -79,6 +79,10 @@ export function portrait(cfg: CharacterConfig, size = 48): HTMLCanvasElement {
 
 const campWings = lazyPanel(() => import("./campWings"));
 
+const CREW_KEY = "stratum-zero/crew";
+/** Remember a squad of two or more for "Same Crew Again". Solo room codes (S...) are only kept once someone joined. */
+export const rememberCrew = (code: string): void => { try { localStorage.setItem(CREW_KEY, code); } catch { /* ignore */ } };
+
 /** Surface Hub: tabs for lobby / character creator / shop+stash, wrapped around the 3D stage. */
 export class Lobby {
   readonly el = h("div", { class: "hub" });
@@ -192,6 +196,11 @@ export class Lobby {
     this.renderBody();
   }
 
+  /** Room code of the last squad: everyone who taps it lands in the same room again. */
+  private lastCrew(): string | null {
+    try { const c = localStorage.getItem(CREW_KEY); return c && /^[A-Z0-9_-]{3,8}$/.test(c) ? c : null; } catch { return null; }
+  }
+
   private doJoin() {
     const code = this.codeIn.value.trim();
     if (code.length < 3) { this.setError("Enter a room code (3-8 letters or digits)"); this.codeIn.focus(); return; }
@@ -286,6 +295,7 @@ export class Lobby {
       meta.resume ? h("button", { class: `btn big${invited ? "" : " primary"}`, id: "resume-btn", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.resume(); } } }, `Resume Run (Floor ${meta.resume.floor})`) : null,
       h("button", { class: `btn big${meta.resume || invited ? "" : " primary"}`, type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.solo(); } } }, meta.resume ? "New Solo Descent" : "Solo Descent"),
       h("button", { class: "btn", type: "button", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.create(); } } }, "Create Room"),
+      this.lastCrew() && !invited ? h("button", { class: "btn", type: "button", id: "same-crew-btn", disabled: !!busy, on: { click: () => { this.cb.gesture(); this.cb.join(this.lastCrew()!); } } }, `Same Crew Again (${this.lastCrew()})`) : null,
       invited ? null : join,
       // Solo starts honour the same run setup as a room host (mode, Dread tier, mutators)
       this.runSetup(),
@@ -314,7 +324,6 @@ export class Lobby {
   private renderRoom() {
     const r = this.room!;
     const isHost = r.hostId === r.selfId;
-    const url = Social.inviteUrl(r.code);
     const me = r.players.find((p) => p.id === r.selfId);
     const waiting = r.players.filter((p) => p.id !== r.hostId && p.connected && !p.ready).length;
     const copy = async (txt: string, btn: HTMLButtonElement) => {
@@ -329,7 +338,7 @@ export class Lobby {
         h("span", { class: "k" }, "ROOM CODE"), h("div", { class: "code-big", id: "room-code" }, r.code),
         h("div", { class: "row" },
           (cb1 = h("button", { class: "btn small", type: "button", on: { click: () => copy(r.code, cb1) } }, "Copy Code")),
-          (cb2 = h("button", { class: "btn small", type: "button", on: { click: () => copy(url, cb2) } }, "Copy Invite Link")))),
+          (cb2 = h("button", { class: "btn small primary", type: "button", id: "invite-btn", on: { click: () => void Social.shareInvite(r.code, cb2) } }, "Invite Friends")))),
       h("div", { class: "plist-h" }, h("span", { class: "k" }, "SQUAD"), h("span", { class: "cnt" }, `${r.players.length}/4`)),
       h("ul", { class: "plist" }, ...r.players.map((p) => h("li", { class: `pl${p.id === r.selfId ? " self" : ""}${p.connected ? "" : " away"}` },
         portrait(p.character, 44),
