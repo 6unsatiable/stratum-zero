@@ -137,6 +137,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - Better first-person gloved hands and held items, muzzle flash and smoke, impact effects with floor splats, and teammates that visibly swing and shoot.
 
+## [0.13.22] - 2026-12-21
+
+### Changed
+- Props, supports, lifts, machines and pickups rebuilt with bevelled detail and contact shadows.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
