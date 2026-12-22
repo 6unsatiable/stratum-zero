@@ -1,8 +1,9 @@
 /** Private scares: owner-only, Scares Off/Soft respected, hands can be escaped, the changed passage is per viewer. */
 import assert from "node:assert/strict";
-import { DEFAULT_CHARACTER, SCARES, TICK_MS, generateLevel, pickChangedCell, isWalkable } from "@stratum/shared";
+import { DEFAULT_CHARACTER, SCARES, emptyScareMemory, scareDeck, TICK_MS, generateLevel, pickChangedCell, isWalkable } from "@stratum/shared";
 import { createPlayer } from "../rooms/state";
 import { Scares } from "../systems/scares";
+import { accounts } from "../accounts/service";
 
 const level = generateLevel(4242, 4);
 const mk = (name: string) => createPlayer({ name, character: DEFAULT_CHARACTER, token: name, ws: null as never, upgrades: {} });
@@ -53,4 +54,18 @@ b.x = a.x + 3; (scares as any).stalk(a, stray);
 assert.equal(stray.stalk, null, "company breaks it off");
 stray.nextStalk = room.tick; (scares as any).stalk(a, stray);
 assert.equal(stray.stalk, null, "never starts beside a squadmate");
+// the mine remembers: a met scare is written down and rests; once-ever moments are the owner's alone and happen once
+a.scarePref = 0; a.accountId = ""; b.x = a.x + 3; room.enemies.enemies = [];
+const s2 = (scares as any).state(a);
+a.meta.scares = emptyScareMemory();
+sent.length = 0; s2.nextSmall = room.tick; (scares as any).smallScare(a, s2, scareDeck(emptyScareMemory(), 1));
+assert.ok(sent.length > 0 && sent.every((s) => s.to === a.id), "owner only");
+assert.equal(Object.keys(a.meta.scares!.seen).length, 1, "remembered");
+a.accountId = "acct"; a.meta.profile.runs = 2; a.meta.scares = emptyScareMemory(); sent.length = 0;
+const save = accounts().store.touch; accounts().store.touch = () => {};
+s2.nextOnce = room.tick; (scares as any).once(a, s2);
+assert.deepEqual(sent.map((s) => [s.to, s.what]), [[a.id, "once:double"]]);
+s2.nextOnce = room.tick; a.meta.profile.runs = 40; (scares as any).once(a, s2);
+assert.equal(sent.length, 1, "one a run");
+accounts().store.touch = save;
 console.log("PASS (private scares)");
