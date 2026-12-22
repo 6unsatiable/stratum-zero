@@ -7,7 +7,7 @@ import { clampLampDistance } from "../fx/closeLight";
 import { fogCull, fogReach } from "../fx/fogCull";
 import { getLightTuning, effectiveRange } from "../fx/lightTuning";
 import { sightScale } from "../fx/enemyVisibility";
-import { darkGrade, LAMP_DECAY, LAMP_INTENSITY, LAMP_PENUMBRA } from "../fx/lightTuning";
+import { darkGrade, LAMP_ANGLE, LAMP_DECAY, LAMP_INTENSITY, LAMP_PENUMBRA } from "../fx/lightTuning";
 import { rampFor, ditherConfigFor, PALETTE_MIX } from "../fx/biomePalettes";
 import { VM_NEAR, VM_FAR, vmFovFor, fovKickAmount, VM_FOV } from "./vmMath";
 
@@ -149,7 +149,7 @@ export class Headlamp {
 
   constructor(shadows: boolean) {
     this.cookie = makeCookie();
-    this.light = new THREE.SpotLight(0xfff2cc, this.baseIntensity, 15, 0.62, LAMP_PENUMBRA, LAMP_DECAY);
+    this.light = new THREE.SpotLight(0xfff2cc, this.baseIntensity, 15, LAMP_ANGLE, LAMP_PENUMBRA, LAMP_DECAY);
     this.light.map = this.cookie;
     this.light.position.set(0, 0.1, 0.45); // set back from the eye so a wall at arm's length is not a clipped white disc
     this.light.target.position.set(0, 0, -5);
@@ -209,7 +209,7 @@ export class Headlamp {
     this.light.distance = effectiveRange(this.baseRange, this.biome, this.battery) * (this.low ? LAMP_MODEL.lowSightMul : 1) * (1 - this.eaten * 0.6);
     // psychosis: cone narrows 0.62 -> 0.45 and goes cold below 35 lucidity
     const psy = Math.max(0, Math.min(1, (0.35 - lucidity01) / 0.35));
-    this.light.angle = 0.62 * this.widthMul * (1 - psy * 0.27) * lt.angleMul;
+    this.light.angle = LAMP_ANGLE * this.widthMul * (1 - psy * 0.27) * lt.angleMul;
     this.light.intensity = this.baseIntensity * k; // close range is handled per surface (fx/closeLight)
     this.light.color.copy(this.tint).lerp(COLD_TINT, Math.max(this.cold, psy * 0.5));
     if (this.red > 0) this.light.color.lerp(RED, this.red * 0.7);
