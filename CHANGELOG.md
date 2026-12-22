@@ -503,6 +503,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - Scares are spaced out so the quiet lands, and footsteps, hits and rockfall warnings are easier to hear.
 
+## [0.13.81] - 2026-12-21
+
+### Changed
+- Monsters lean into a chase, draw back and lunge; several pale ones are darker and the Tick Heap lurches.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
