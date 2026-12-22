@@ -361,6 +361,15 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - The first load is smaller: settings, help, journal, camp wings and the locker load when you open them.
 
+## [0.13.60] - 2026-12-21
+
+### Added
+- Floor 5 and 10 bosses get winch traps and a second wind.
+- Chalk marks left by strangers.
+
+### Fixed
+- Withdrawing consent for voice borrowing applies at once.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added

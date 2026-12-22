@@ -826,6 +826,25 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.60",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "Floor 5 and 10 bosses get winch traps and a second wind.",
+          "Chalk marks left by strangers."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "Withdrawing consent for voice borrowing applies at once."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [

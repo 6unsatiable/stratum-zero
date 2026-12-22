@@ -1,7 +1,7 @@
 {
   "name": "stratum-zero",
   "private": true,
-  "version": "0.13.59",
+  "version": "0.13.60",
   "workspaces": [
     "shared",
     "server",
