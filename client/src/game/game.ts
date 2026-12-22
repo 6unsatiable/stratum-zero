@@ -204,11 +204,11 @@ export class Game {
   private edged = false;
   private edgeEl: HTMLElement | null = null;
   private edgeTimer = 0;
-  /** "You see: edge / steady": shown for a few seconds when it changes, so a miner knows to double-check with the others. */
+  /** "You see: edge / steady": shown for a few seconds when it changes, so a miner knows to double-check (with the others, if there are any). */
   private showEdge(edge: boolean) {
     this.edged = edge;
     this.edgeEl?.remove(); clearTimeout(this.edgeTimer);
-    const el = edgePanelElement(edge ? "edge" : "steady");
+    const el = edgePanelElement(edge ? "edge" : "steady", [], this.lobbyPlayers.length <= 1);
     el.id = "edge-readout";
     el.style.cssText = "position:fixed;left:8px;top:44%;max-width:min(22em,44vw);z-index:6";
     document.body.appendChild(el);
@@ -886,7 +886,7 @@ export class Game {
     if (!m.on) { this.endRoomPause(); return; }
     const now = performance.now();
     if (!this.roomPause) { this.pausedSince = now; this.holdCharge(); soul.emit({ k: "paused", by: m.pausedBy?.name ?? m.by, self: m.byId === this.selfId }); }
-    this.roomPause = { by: m.by, byMe: m.byId === this.selfId, left: m.left, autoAt: m.until > 0 ? now + m.until : 0, countdownAt: m.cd ? now + m.cd : 0 };
+    this.roomPause = { by: m.by, byMe: m.byId === this.selfId, left: m.left, autoAt: m.until > 0 ? now + m.until : 0, countdownAt: m.cd ? now + m.cd : 0, solo: this.lobbyPlayers.length <= 1 };
     this.pause.setRoom(this.roomPause);
     if (!this.pause.visible) { this.closeInventory(false); this.pause.show(true); this.input.exitPointerLock(); }
     this.updateBlocking();

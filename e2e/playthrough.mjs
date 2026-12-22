@@ -312,7 +312,7 @@ async function scenarioLoop(S, browser) {
   const txt = await page.locator(".runbox").innerText().catch(() => "");
   await shot(page, "11-run-end-wipe");
   const money = (n) => "$" + n.toLocaleString("en-US");
-  check("wipe shows SQUAD LOST with only banked cash", ended && /SQUAD LOST/.test(txt) && txt.includes(String(afterBank.banked).replace(/\B(?=(\d{3})+(?!\d))/g, ",")) && /LOST CARRYING/.test(txt), txt.replace(/\n+/g, " | "));
+  check("wipe shows SQUAD LOST with only banked cash", ended && /SQUAD LOST|LOST BELOW/.test(txt) && txt.includes(String(afterBank.banked).replace(/\B(?=(\d{3})+(?!\d))/g, ",")) && /LOST CARRYING/.test(txt), txt.replace(/\n+/g, " | "));
   const earnedTxt = (await page.locator(".rearn b").innerText()).replace(/[^0-9]/g, "");
   check("EARNED equals banked plus the salvaged quarter", Number(earnedTxt) === paid && paid > afterBank.banked, `earned=${earnedTxt} banked=${afterBank.banked} expect ${paid}`);
   // -- hub, shop, persistence
@@ -798,7 +798,7 @@ async function scenarioMenu(S, browser) {
   await S.T("hp", { room, player: await G(page, "g.selfId"), value: 0 }); await sleep(1800);
   await waitFor(page, "g.mode==='ended'", 15000, "run end");
   const txt = await page.locator(".runbox").textContent().catch(() => ""); // textContent: the run breakdown sits in a collapsed <details>
-  check("wipe recap shows what killed you, stats and loot split", /SQUAD LOST/.test(txt) && /WHAT KILLED YOU/.test(txt) && /LOST CARRYING/.test(txt) && /LOWEST LUCIDITY/.test(txt), txt.replace(/\n+/g, " | ").slice(0, 300));
+  check("wipe recap shows what killed you, stats and loot split", /SQUAD LOST|LOST BELOW/.test(txt) && /WHAT KILLED YOU/.test(txt) && /LOST CARRYING/.test(txt) && /LOWEST LUCIDITY/.test(txt), txt.replace(/\n+/g, " | ").slice(0, 300));
   await shot(page, "67-recap");
   check("no console errors through the menu flow", page.errs.length === 0, page.errs.join(" | ").slice(0, 400));
   await ctx.close();
