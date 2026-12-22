@@ -400,6 +400,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - The Descend button no longer wraps on phones.
 
+## [0.13.66] - 2026-12-21
+
+### Fixed
+- The first-shift lamp scare stops during pauses, votes and floor changes, and a returning grudge no longer appears on boss floors.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
