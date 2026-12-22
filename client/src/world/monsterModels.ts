@@ -122,7 +122,11 @@ export class MonsterRig {
     }
     this.mixer.update(dt);
   }
-  dispose() { this.mixer?.stopAllAction(); this.mixer?.uncacheRoot(this.root.children[0]!); this.mat.dispose(); this.root.removeFromParent(); this.root.clear(); }
+  dispose() {
+    this.mixer?.stopAllAction(); this.mixer?.uncacheRoot(this.root.children[0]!); this.mat.dispose();
+    this.root.traverse((o) => { const s = o as THREE.SkinnedMesh; if (s.isSkinnedMesh) s.skeleton?.dispose(); }); // every clone has its own bone texture: the template's dispose does not free it
+    this.root.removeFromParent(); this.root.clear();
+  }
 }
 
 export class MonsterModels {
