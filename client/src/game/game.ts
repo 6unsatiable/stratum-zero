@@ -2013,6 +2013,7 @@ export class Game {
   private obLastFloor = 0;
 
   private tickOpeningBeat(self: NonNullable<typeof this.snap>["self"], snap: NonNullable<typeof this.snap>) {
+    if (this.floor === 1 && this.floorT > 3.5 && this.mode === "run" && !this.shell.tutorial.active && !this.shell.screens.isActive) this.shell.hintBasics();
     if (this.floor === 1 && this.obLastFloor !== 1) {
       this.obSeen.clear();
       this.obElapsedS = 0;
