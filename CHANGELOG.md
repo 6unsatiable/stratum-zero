@@ -195,6 +195,12 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - The Extracted screen shows what you earned and your stash at the top.
 
+## [0.13.33] - 2026-12-21
+
+### Fixed
+- A resumed Dark Run stays dark and keeps its loot bonus.
+- On a controller, the button that closes a menu no longer also acts in the game.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
