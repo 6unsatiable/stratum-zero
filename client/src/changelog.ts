@@ -1003,6 +1003,18 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.72",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "The mine remembers which scares you have met: new ones come first and seen ones rest for a few runs. Four new small scares, and four moments that each happen once in a career."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [

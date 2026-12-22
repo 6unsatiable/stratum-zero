@@ -438,6 +438,11 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Added
 - A story and an ending, with a muster room on floor 12.
 
+## [0.13.72] - 2026-12-21
+
+### Added
+- The mine remembers which scares you have met: new ones come first and seen ones rest for a few runs. Four new small scares, and four moments that each happen once in a career.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
