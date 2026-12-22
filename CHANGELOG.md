@@ -32,6 +32,14 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - Workbench mods now work on the nail gun, crossbow, dynamite, arc prod and shotgun.
 - Invite-link joiners get the mic noise meter; Ctrl+W while crouch-walking asks first; the shaft vote survives reloads and resumed runs.
 
+## [0.13.5] - 2026-12-21
+
+### Added
+- Hand-made arenas for floors 5 and 10, with the set-piece name on the floor card.
+
+### Changed
+- A leaner workbench list.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added
