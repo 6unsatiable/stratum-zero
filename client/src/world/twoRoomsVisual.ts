@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { capPropLight } from "../fx/closeLight";
+import { rockSkin } from "./surfaces";
 import { CELL_SIZE, CEILING_HEIGHT } from "@stratum/shared";
 import type { GhostFeature, ScarePref, Vec3 } from "@stratum/shared";
 
@@ -21,6 +22,7 @@ export class TwoRoomsVisual {
   private mound: THREE.Group | null = null;
   private mats: THREE.MeshLambertMaterial[] = [];
   private geo = new THREE.BoxGeometry(1, 1, 1);
+  private skin: THREE.CanvasTexture | null = null;
   private target = 0;
   private alpha = 0;
   private lastId = "";
@@ -86,8 +88,9 @@ export class TwoRoomsVisual {
     g.position.set(pos[0]! + CELL_SIZE / 2, 0, pos[2]! + CELL_SIZE / 2);
     let s = 0x2f1a;
     const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+    this.skin ??= rockSkin();
     for (let i = 0; i < 14; i++) {
-      const m = capPropLight(new THREE.MeshLambertMaterial({ color: 0x4a4038 + ((rnd() * 16) | 0) * 0x010101, transparent: true, opacity: 0 }));
+      const m = capPropLight(new THREE.MeshLambertMaterial({ color: (this.skin ? 0xb0a290 : 0x4a4038) + ((rnd() * 16) | 0) * 0x010101, map: this.skin, transparent: true, opacity: 0 }));
       this.mats.push(m);
       const b = new THREE.Mesh(this.geo, m);
       const w = 0.5 + rnd() * 1.0;
@@ -126,5 +129,5 @@ export class TwoRoomsVisual {
     this.mats = []; this.mound = null; this.alpha = 0;
   }
 
-  dispose(): void { this.clear(); this.geo.dispose(); this.target = 0; this.activeFacade = null; this.centerPos = null; }
+  dispose(): void { this.clear(); this.geo.dispose(); this.skin?.dispose(); this.skin = null; this.target = 0; this.activeFacade = null; this.centerPos = null; }
 }
