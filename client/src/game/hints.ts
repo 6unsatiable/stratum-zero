@@ -11,7 +11,7 @@ export class Hints {
     h("span", { class: "ht" }),
     h("button", { class: "hb-close", type: "button", "aria-label": "Dismiss tip" }, "×"));
   private text = this.el.querySelector(".ht") as HTMLElement;
-  private queue: Array<{ id: string; text: string; at: number }> = [];
+  private queue: Array<{ id: string; text: string; at: number; urgent?: boolean }> = [];
   private showing = false; private cool = 0; private t = 0;
   private fading = false;
   /** true while the tutorial, loading screen, or scare-window owns the screen */
@@ -22,9 +22,9 @@ export class Hints {
   shown: string[] = [];
 
   /** Queue a hint if it has never been shown. Returns true if it was accepted. */
-  trigger(id: string, text: string, now = performance.now()): boolean {
+  trigger(id: string, text: string, now = performance.now(), urgent = false): boolean {
     if (!prefs.data.hints || prefs.hintSeen(id) || this.queue.some((q) => q.id === id)) return false;
-    this.queue.push({ id, text, at: now });
+    this.queue.push({ id, text, at: now, urgent }); // urgent = the basics: not made to wait for the floor's quiet opening
     if (this.queue.length > 4) this.queue.shift();
     return true;
   }
@@ -44,7 +44,7 @@ export class Hints {
       return;
     }
     while (this.queue.length && now - this.queue[0]!.at > 15_000) this.queue.shift();
-    if (this.hold || this.cool > 0 || !this.queue.length) return;
+    if (this.cool > 0 || !this.queue.length || (this.hold && !this.queue[0]!.urgent)) return;
     const n = this.queue.shift()!;
     prefs.markHint(n.id); this.shown.push(n.id);
     this.text.textContent = n.text; this.el.classList.remove("hidden");
