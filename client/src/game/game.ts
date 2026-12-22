@@ -1,5 +1,5 @@
 import type { Emitter } from "../audio/worldSfx";
-import { FEEL, NAIL_JAM, NailHeat, useCooldownMs } from "./weaponFeel";
+import { FEEL, NAIL_JAM, NailHeat, repeatsWhileHeld, useCooldownMs } from "./weaponFeel";
 import { addSurveyPage } from "../ui/journalUi";
 import { privateVoiceReaction } from "../ui/twoRoomsNote";
 import { pickAimed, assistYaw, ASSIST_CONE, ASSIST_RANGE } from "./aim";
@@ -1244,7 +1244,7 @@ export class Game {
     for (const id of m.achievements ?? []) journal.onServerMsg({ t: "achievement", id });
     for (const id of m.bestiary ?? []) journal.noteSeen(id, m.floor);
     this.shell.tutorial.stop(); this.shell.hints.clear(); this.shell.wheel.close(); this.shell.scoreboard.show(false); this.shell.spectBarHide();
-    this.runEnd.show({ kind: m.reason, floor: m.floor, earned: m.earned, banked: m.banked, carried: m.carried, stash: meta.data.cash, summary: sm, stats: m.stats, marks: (m.achievements ?? []).map((id) => SERVER_ACHS.find((a) => a.id === id)?.name ?? id), rewards: m.rewards, score: m.score, sightings: m.sightings, selfId: this.selfId, roomCode: this.roomCode }, true);
+    this.runEnd.show({ kind: m.reason, floor: m.floor, earned: m.earned, banked: m.banked, carried: m.carried, salvaged: m.salvaged, stash: meta.data.cash, summary: sm, stats: m.stats, marks: (m.achievements ?? []).map((id) => SERVER_ACHS.find((a) => a.id === id)?.name ?? id), rewards: m.rewards, score: m.score, sightings: m.sightings, selfId: this.selfId, roomCode: this.roomCode }, true);
     this.updateBlocking();
   }
 
@@ -1669,7 +1669,10 @@ export class Game {
       this.specLatch = lr;
       return;
     }
-    if (s.primary && item && ready) {
+    // holding attack keeps swinging (and keeps the nail gun firing), so a fight on a phone is not a tapping contest. Scarce rounds and
+    // consumables still take one press each. The extra beat keeps a repeat from reaching the server before its own cooldown is over.
+    const repeat = !s.primary && s.primaryHeld && item !== "" && repeatsWhileHeld(item, stack?.count ?? 0) && nowMs >= this.cooldownUntil + 70;
+    if ((s.primary || repeat) && item && ready) {
       const def = ITEMS[item];
       const ranged = def?.category === "ranged";
       if (ranged && (stack?.count ?? 0) <= 0) { this.audio.weapon(item, "empty"); this.view3d.trigger("dry"); this.cooldownUntil = nowMs + 300; }

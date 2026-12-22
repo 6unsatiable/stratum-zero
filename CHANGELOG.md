@@ -327,6 +327,15 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Added
 - A screen pointer to downed teammates and off-screen pings, TAP: GUIDE on phones, touch wording on the card draft and a labelled lamp bar.
 
+## [0.13.56] - 2026-12-21
+
+### Changed
+- A wiped team now salvages 25% of its unbanked loot.
+- Holding attack keeps swinging.
+
+### Fixed
+- The action button label on phones is no longer cut off.
+
 ## [0.12.34] - 2026-12-21
 
 ### Added

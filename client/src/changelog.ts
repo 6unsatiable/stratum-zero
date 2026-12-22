@@ -751,6 +751,25 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.56",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "A wiped team now salvages 25% of its unbanked loot.",
+          "Holding attack keeps swinging."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "The action button label on phones is no longer cut off."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.34",
     "date": "2026-12-21",
     "sections": [

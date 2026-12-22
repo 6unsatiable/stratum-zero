@@ -1,4 +1,5 @@
 /** How each held item answers the trigger. Timing mirrors the server; everything else is look, sound and camera only. */
+import { ITEMS } from "@stratum/shared";
 
 export type FireStyle = "gun" | "bow" | "throw" | "zap";
 export type CycleStyle = "break" | "crank" | "rack";
@@ -55,3 +56,8 @@ export class NailHeat {
 
 /** 0.35 (a graze) .. 1.7 (a shotgun at arm's length): how heavy a landed blow should feel. */
 export const hitWeight = (damage: number): number => Math.max(0.35, Math.min(1.7, damage / 55));
+
+/** Items that repeat while attack is held: melee, and the nail gun while it has nails. Everything else takes one press per use. */
+export function repeatsWhileHeld(itemId: string, count: number): boolean {
+  return ITEMS[itemId]?.category === "melee" || (itemId === "nail_gun" && count > 0);
+}

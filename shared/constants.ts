@@ -329,3 +329,6 @@ export function themeFor(runSeed: number, floor: number): ThemeDef {
   }
   return THEMES[idx]!;
 }
+
+/** Share of the unbanked haul a squad wipe still pays out, so an early death leaves something for the shop. Banking is still worth four times more. */
+export const WIPE_SALVAGE = 0.25;
