@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.89",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "The orange bars under elite and apex monsters are gone."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.88",
     "date": "2026-12-22",
     "sections": [
