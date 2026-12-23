@@ -24,7 +24,7 @@ export type StalkStep = "none" | "handled" | "rush";
 /** Faster than a walk, slower than a sprint: you cannot stroll away from it, you can run. */
 export const RUSH_SPEED = 4.3;
 export const SPRING_M = 5, HUSH_MS = 700;
-const SHADOW_M = 8.5, SEEN_MS = 550, VANISH_SPEED = 4.6, CUT_SPEED = 4.2, CUT_WAIT_MS = 12_000, LOST_MS = 3500, BREAKOFF_GAP_MS = 18_000, FOUGHT_MS = 4000;
+const SHADOW_M = 8.5, SEEN_MS = 550, VANISH_SPEED = 4.6, CUT_SPEED = 4.2, CUT_WAIT_MS = 7000, LOST_MS = 3500, BREAKOFF_GAP_MS = 18_000, FOUGHT_MS = 4000, CROWD_M = 2;
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
 export class StalkMind {
@@ -42,6 +42,22 @@ export class StalkMind {
   /** Waiting out of the way until someone comes close. */
   lurk(): void { this.state = "lurk"; this.target = null; }
   reset(): void { this.state = "off"; this.target = null; this.spot = null; }
+  /**
+   * One at a time: while another is already coming for them (or a boss is on them) this one keeps back in the dark.
+   * Anyone who walks right into it gets it regardless.
+   */
+  private turnTaken(room: GameRoom, me: Stalker, t: Player): boolean {
+    if (dist(t, me) < CROWD_M) return false;
+    return room.enemies.enemies.some((e) => {
+      if ((e as unknown) === me || e.removed || dist(t, e) > 12) return false;
+      const m = (e as { mind?: StalkMind }).mind;
+      return (e.boss && dist(t, e) < 6) || (!!m && m !== this && (m.state === "hush" || m.state === "rush") && m.target === t);
+    });
+  }
+  /** Come for them now, if it is its turn; otherwise shadow. */
+  press(room: GameRoom, me: Stalker, t: Player): void {
+    if (this.turnTaken(room, me, t)) { this.target = t; this.shadow(); } else this.commit(t);
+  }
   /** It is being fought or startled: no more games. */
   commit(t: Player): void { this.state = "rush"; this.target = t; this.lostMs = 0; this.swung = false; }
 
@@ -55,12 +71,12 @@ export class StalkMind {
 
     if (this.state === "lurk") {
       const near = alive.find((p) => dist(p, me) < SPRING_M && room.lineClear(me.x, me.z, p.x, p.z, false));
-      if (near) this.hush(room, near); else { me.anim = "idle"; return "handled"; }
+      if (near && !this.turnTaken(room, me, near)) this.hush(room, near); else { me.anim = "idle"; return "handled"; }
     }
     if (this.state === "off") {
       if (!seen) return "none";
       this.target = seen;
-      if (dist(seen, me) < SPRING_M) this.hush(room, seen); else this.shadow();
+      if (dist(seen, me) < SPRING_M && !this.turnTaken(room, me, seen)) this.hush(room, seen); else this.shadow();
     }
     const t = this.target!;
     const d = dist(t, me);
@@ -70,7 +86,9 @@ export class StalkMind {
       case "shadow": {
         this.ms -= dtMs;
         if (!seen) { this.lostMs += dtMs; if (this.lostMs > LOST_MS * 2) { this.reset(); return "none"; } } else this.lostMs = 0;
-        if (d < SPRING_M || this.ms <= 0) { this.hush(room, t); return this.step(room, me, seen, 0); }
+        const held = this.turnTaken(room, me, t);
+        if (!held && (d < SPRING_M || this.ms <= 0)) { this.hush(room, t); return this.step(room, me, seen, 0); }
+        if (held && d < SHADOW_M - 2) { me.anim = "walk"; me.go(room, me.x + ((me.x - t.x) / d) * 3, me.z + ((me.z - t.z) / d) * 3, WALK_SPEED, dt); return "handled"; }
         const watched = alive.some((p) => watching(room, p, me.x, me.z));
         this.lookedMs = watched ? this.lookedMs + dtMs : 0;
         if (this.lookedMs > SEEN_MS) { this.vanish(room, me, t); return "handled"; }
@@ -84,13 +102,14 @@ export class StalkMind {
         this.ms -= dtMs;
         const left = this.spot ? me.go(room, this.spot[0], this.spot[1], VANISH_SPEED, dt) : 0;
         me.anim = "walk";
-        if (left < 1 || !alive.some((p) => watching(room, p, me.x, me.z))) this.cutOff(room, me, t);
-        else if (this.ms <= 0) this.hush(room, t); // nowhere to go: it turns on them
+        // gone means out of the light and well away, not merely behind their back
+        if (left < 1 || (d > 8 && !alive.some((p) => watching(room, p, me.x, me.z)))) this.cutOff(room, me, t);
+        else if (this.ms <= 0) { if (this.turnTaken(room, me, t)) this.shadow(); else this.hush(room, t); } // nowhere to go: it turns on them
         return "handled";
       }
       case "cut": {
         this.ms -= dtMs;
-        if (d < SPRING_M + 1 && room.lineClear(me.x, me.z, t.x, t.z, false)) { this.hush(room, t); return "handled"; }
+        if (d < SPRING_M + 1 && this.ms < CUT_WAIT_MS - 1500 && room.lineClear(me.x, me.z, t.x, t.z, false) && !this.turnTaken(room, me, t)) { this.hush(room, t); return "handled"; }
         if (this.spot && me.go(room, this.spot[0], this.spot[1], CUT_SPEED, dt) > 0.8) me.anim = "walk";
         else { this.spot = null; face(); me.anim = "idle"; }
         if (this.ms <= 0) this.shadow();
@@ -121,10 +140,10 @@ export class StalkMind {
     this.state = "hush"; this.target = t; this.ms = HUSH_MS;
     room.send?.(t, { t: "event", kind: "hush", ms: HUSH_MS + 300, text: "" }); // the mine holds its breath
   }
-  private shadow(): void { this.state = "shadow"; this.ms = rnd(9000, 18_000); this.lookedMs = 0; this.lostMs = 0; }
+  private shadow(): void { this.state = "shadow"; this.ms = rnd(6000, 12_000); this.lookedMs = 0; this.lostMs = 0; }
   private vanish(room: GameRoom, me: Stalker, t: Player): void {
     this.state = "vanish"; this.ms = 3500;
-    this.spot = hidingSpot(room, me.x, me.z, 4, 10, (x, z) => Math.hypot(x - t.x, z - t.z) >= dist(t, me) - 1);
+    this.spot = hidingSpot(room, me.x, me.z, 4, 10, (x, z) => Math.hypot(x - t.x, z - t.z) >= Math.max(8, dist(t, me) - 1));
   }
   /** Get somewhere out of sight ahead of the prey, and wait there. */
   private cutOff(room: GameRoom, me: Stalker, t: Player): void {

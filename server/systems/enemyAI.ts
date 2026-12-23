@@ -395,6 +395,9 @@ abstract class Walker extends Enemy {
 const LUNGE_SPEED = 5.2;
 const LAMP_EDGE_M = 1.5, GRIN_REACH_M = 2.2, CORNERED_MS = 900;
 /** Room a miner's own body takes: a monster stops against it instead of standing inside them (which spun it on the spot and hid it in the lens). */
+/** squat thing: any closer and it is under the bottom of the screen */
+const LAMP_EATER_STAND_M = 1.9;
+const BOSS_STAND_M = 0.75;
 const MINER_RADIUS = 0.45, SHOVE_M = 0.3, CROWD_M = 0.06;
 /** Widest body used for walking: a table or cart in the middle of a 4 m cell leaves 1.42 m on each side, so anything wider wedged there for good. */
 const WALK_RADIUS_MAX = 0.65;
@@ -1255,7 +1258,7 @@ export class SpiralHound extends Walker {
         }
         this.huntMs += dtMs;
         if (!this.boss && !this.isApex && !this.packOf) {
-          if (this.mind.state === "off") this.mind.commit(t);
+          if (this.mind.state === "off") this.mind.press(room, this, t);
           if (this.mind.step(room, this, seen, dt) === "handled") {
             this.modeMs = 4000; if (seen) this.lastSeen = [seen.x, seen.z];
             this.anim = this.anim === "idle" ? "sniff" : "skitter";
@@ -1530,6 +1533,9 @@ export class LampEater extends Walker {
   private target = "";
   private hungerMs = 0;
   private shielded = false;
+  /** where it slinks off to once it has fed, and for how long it stays gone */
+  private hide: [number, number] | null = null;
+  private fedMs = 0;
   constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "lamp_eater", hpScale); this.radius = 0.55; this.dmgScale = dmgScale; this.checkRadius = 0.9; }
 
   /** Source of light that keeps it out: a flare bubble, or a bright lamp shining on it. Returns the light's position or null. */
@@ -1575,10 +1581,18 @@ export class LampEater extends Walker {
       }
       room.fx(t, "lamp_pop", [round2(t.x), 1.6, round2(t.z)], 0, "snuff");
       this.mode = "prowl"; this.softTellMs = 0;
+      this.fedMs = 7000; this.hide = hidingSpot(room, this.x, this.z, 6, 12);
       return;
     }
 
     this.atkCd = Math.max(0, this.atkCd - dtMs);
+    this.fedMs = Math.max(0, this.fedMs - dtMs);
+    // fed, it is gone: when your lamp comes back there is nothing there
+    if (this.fedMs > 0 && this.hide && this.hp >= this.maxHp) {
+      this.anim = "walk";
+      if (this.walkTo(room, this.hide[0], this.hide[1], RUSH_SPEED, dt) < 1 || this.pathFailed) this.hide = null;
+      return;
+    }
     // It will not stand in light: back off from the source, slowly.
     const src = this.lightSource(room);
     this.shielded = !!src;
@@ -1605,6 +1619,8 @@ export class LampEater extends Walker {
       this.mode = "tell"; this.modeMs = LAMP_EATER.tellMs; this.target = prey.id; this.softTellMs = this.modeMs; this.anim = "inhale"; this.resetPath();
       return;
     }
+    const beaten = d < 6 && room.enemies.enemies.some((e) => e !== this && e instanceof LampEater && !e.removed && e.fedMs <= 0 && e.id < this.id && Math.hypot(e.x - prey.x, e.z - prey.z) < d + 0.5);
+    if (beaten || d <= LAMP_EATER_STAND_M) { this.anim = "idle"; this.yaw = Math.atan2(-(prey.x - this.x), -(prey.z - this.z)); this.resetPath(); return; }
     this.anim = "walk";
     // it creeps while anyone's lamp is on it and runs the moment every beam has left it
     const unseen = d > 3 && d < 14 && !seenByAny(room, this.x, this.z);
@@ -2618,7 +2634,8 @@ export class EnemyManager {
     if (!e.solid || e.removed) return;
     for (const p of this.alive) {
       if (e.scope === "private" && p.id !== e.ownerId) continue;
-      const dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz), gap = e.radius + MINER_RADIUS;
+      // a boss is tall: held a little further off it stays a shape in front of you instead of a wall of ribs
+      const dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz), gap = e instanceof LampEater ? LAMP_EATER_STAND_M : e.radius + (e.boss ? BOSS_STAND_M : MINER_RADIUS);
       if (d >= gap) continue;
       const k = Math.min(gap - d, SHOVE_M);
       if (d > 0.01) this.nudge(room, e, (dx / d) * k, (dz / d) * k);
