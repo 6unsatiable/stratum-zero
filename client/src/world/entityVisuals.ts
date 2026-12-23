@@ -528,7 +528,7 @@ function spriteMaterial(): THREE.MeshLambertMaterial {
 // ───────────────────────── EntityRenderer ─────────────────────────
 interface Deco { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }
 interface Ghost { rig?: MonsterRig; yaw: number; arch: EnemyId; mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial; t: number; dur: number; dir: 1 | -1; pos: Vec3; apex: boolean; dust: number; seed: number }
-interface SpriteVis { kind: "sprite"; arch: EnemyId; rig?: MonsterRig; rigId?: ModelId; motion?: Motion; animRaw: string; animKind: AnimKind; animSince: number; animDur: number; ceilY: number; ember?: Deco; mark?: Deco; ashAt: number; mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial; seed: number; jx: number; jy: number; jr: number; js: number; lastStep: number; born: number; lastPos: Vec3; scope: string; foot?: Foot; glints?: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; nx: number; ny: number }>; blink?: number; lastHp?: number; hitAt: number; hitK?: number; haze?: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial } }
+interface SpriteVis { kind: "sprite"; arch: EnemyId; rig?: MonsterRig; rigId?: ModelId; motion?: Motion; animRaw: string; animKind: AnimKind; animSince: number; animDur: number; ceilY: number; ember?: Deco; ashAt: number; mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial; seed: number; jx: number; jy: number; jr: number; js: number; lastStep: number; born: number; lastPos: Vec3; scope: string; foot?: Foot; glints?: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; nx: number; ny: number }>; blink?: number; lastHp?: number; hitAt: number; hitK?: number; haze?: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial } }
 interface AvatarVis { kind: "avatar"; avatar: Avatar; cfgKey: string; spider?: SpriteVis; born: number; lastPos: Vec3; jit: number; scope: string }
 interface MarkVis { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; life: number; max: number; vx?: number; vz?: number; smear?: boolean }
 interface WhispVis { kind: "whisper"; rig?: MonsterRig; ghost?: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }; group: THREE.Group; marks: MarkVis[]; spawn: number; lastPos: Vec3; scope: string; born: number }
@@ -609,7 +609,6 @@ export class EntityRenderer {
   private modelSet = new Set<string>();
   private modelForce = typeof location !== "undefined" ? new URLSearchParams(location.search).get("models") : null;
   private poseTex = new Map<EnemyId, Map<PoseCanvasKind, THREE.CanvasTexture>>();
-  private markTexs: THREE.CanvasTexture[] = [];
   private ghosts: Ghost[] = [];
   private recentDeaths: Array<{ x: number; z: number; until: number }> = [];
   /** Den props (lockers / vents / doorways) for the Occupant; see denVisuals.ts. Wire fx den_tell / den_open to `denTell` / `denOpen`. */
@@ -679,7 +678,6 @@ export class EntityRenderer {
     for (const t of this.ghostTex) s.add(t);
     s.add(this.hazeTex); if (this.smearTex) s.add(this.smearTex);
     for (const m of this.poseTex.values()) for (const t of m.values()) s.add(t);
-    for (const t of this.markTexs) if (t) s.add(t);
     for (const t of this.dens.ownedTextures()) s.add(t);
     for (const t of this.particles.textures) s.add(t);
     return s;
@@ -725,7 +723,7 @@ export class EntityRenderer {
       && !this.recentDeaths.some((d) => d.until > this.t && Math.hypot(d.x - v.lastPos[0], d.z - v.lastPos[2]) < 3)) {
       this.dissolve(v.lastPos, "graphite", 34); this.dissolve(v.lastPos, "chalk", 12); // death: ink bursts apart
     }
-    if (v.kind === "sprite") { for (const d of [v.ember, v.mark]) if (d) { d.mesh.removeFromParent(); d.mat.dispose(); } v.ember = v.mark = undefined; }
+    if (v.kind === "sprite") { if (v.ember) { v.ember.mesh.removeFromParent(); v.ember.mat.dispose(); v.ember = undefined; } }
     if (v.kind === "sprite") { v.glints?.forEach((gl) => { gl.mesh.removeFromParent(); gl.mat.dispose(); }); v.glints = undefined; if (v.haze) { v.haze.mesh.removeFromParent(); v.haze.mat.dispose(); v.haze = undefined; } }
     if (v.kind === "sprite") { if (v.rig) { this.models.release(v.rig); v.rig = undefined; } this.releaseSprite(v.arch, { mesh: v.mesh, mat: v.mat }); }
     else if (v.kind === "avatar") { v.avatar.dispose(); if (v.spider) this.releaseSprite("mimic", { mesh: v.spider.mesh, mat: v.spider.mat }); }
@@ -790,7 +788,7 @@ export class EntityRenderer {
   }
   /**
    * Draw this sprite entity as a mesh when it was picked (see pickModels) and its file is loaded; otherwise leaves the sprite alone.
-   * All the sprite-side bookkeeping (pose clock, hit flash, shadow blob, haze, floor mark, lamp light) already ran, so the mesh only replaces the quad.
+   * All the sprite-side bookkeeping (pose clock, hit flash, shadow blob, haze, lamp light) already ran, so the mesh only replaces the quad.
    */
   private updateModel(v: SpriteVis, e: EntityView, dt: number, age: number, pose: Pose, look: MutationLook, kind: AnimKind, tMs: number, camD: number, yawToCam: number, bossK: number, df: number, litK: number, reveal: number) {
     const want = this.modelSet.has(e.id), id = modelIdFor(v.arch, e.el ?? 0);
@@ -954,7 +952,6 @@ export class EntityRenderer {
   private disposePose() {
     for (const m of this.poseTex.values()) for (const t of m.values()) t.dispose();
     this.poseTex.clear();
-    for (const t of this.markTexs) t?.dispose(); this.markTexs.length = 0;
     for (const g of this.ghosts) { g.mesh.removeFromParent(); g.mat.dispose(); if (g.rig) this.models.release(g.rig); }
     this.ghosts.length = 0; this.recentDeaths.length = 0;
   }
@@ -1075,22 +1072,6 @@ export class EntityRenderer {
     for (const v of this.ents.values()) if (v.kind === "sprite" && v.rig) { this.models.release(v.rig); v.rig = undefined; }
     this.models.disposeAll(); // skeletons, materials and geometry of the last floor's monsters; the next floor loads only what it spawns
   }
-  private markTexture(level: 1 | 2): THREE.CanvasTexture {
-    let t = this.markTexs[level - 1];
-    if (!t) {
-      const c = document.createElement("canvas"); c.width = 128; c.height = 24; const g = c.getContext("2d")!;
-      g.strokeStyle = level === 2 ? "#ff6a50" : CHALK; g.lineCap = "round"; g.lineWidth = level === 2 ? 3 : 2.4;
-      let sd = 17 + level; const r = () => ((sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0) / 4294967296);
-      for (let ln = 0; ln < level; ln++) {
-        const y = level === 2 ? 6 + ln * 11 : 12; g.beginPath(); g.moveTo(6, y + (r() - 0.5) * 2);
-        for (let x = 14; x <= 122; x += 12) g.lineTo(x, y + (r() - 0.5) * 3);
-        g.stroke();
-      }
-      t = canvasTex(c); this.markTexs[level - 1] = t;
-    }
-    return t;
-  }
-
   // ───── den + death fx entry points (wired by game.ts / fx registry) ─────
   buildDens(list: readonly DenLike[]) { this.dens.build(list); }
   denTell(id: number | string, ms: number) { this.dens.tell(id, ms); }
@@ -1252,7 +1233,7 @@ export class EntityRenderer {
     if (e.archetype === "foreman") this.pushLight(e.pos[0], 1.9, e.pos[2], 0xffa030, 28, 13, e.id);
   }
 
-  /** Slag ember seam (additive glow on the chest) and the elite / apex floor mark (a chalk / red underline). At most 2 extra draw calls per mutated monster. */
+  /** Slag ember seam (additive glow on the chest). At most 1 extra draw call per mutated monster. */
   private updateDeco(v: SpriteVis, spec: Spec, look: MutationLook, pose: Pose, yawToCam: number, camD: number, footY: number, sx: number, sy: number) {
     const murk = murkAt(camD);
     if (look.ember) {
@@ -1266,16 +1247,6 @@ export class EntityRenderer {
       d.mesh.rotation.y = yawToCam; d.mesh.scale.set(sx * 0.9, sy * 0.38, 1);
       d.mat.opacity = Math.min(1, (0.4 + pose.glow * 0.3) * flick) * pose.alpha * Math.min(1, camD / 3) * murk;
     } else if (v.ember) { v.ember.mesh.removeFromParent(); v.ember.mat.dispose(); v.ember = undefined; }
-    if (look.mark) {
-      if (!v.mark) {
-        const mat = new THREE.MeshBasicMaterial({ map: this.markTexture(look.mark), transparent: true, depthWrite: false, opacity: 0.85, fog: false, side: THREE.DoubleSide });
-        const mesh = new THREE.Mesh(this.centerGeo, mat); mesh.frustumCulled = false; mesh.renderOrder = -1; this.group.add(mesh); v.mark = { mesh, mat };
-      }
-      const d = v.mark;
-      d.mesh.position.set(v.mesh.position.x, footY + 0.05, v.mesh.position.z);
-      d.mesh.rotation.y = yawToCam; d.mesh.scale.set(Math.max(0.9, sx * 1.05), look.mark === 2 ? 0.2 : 0.12, 1);
-      d.mat.opacity = (0.55 + 0.25 * Math.sin(this.t * 2.2 + v.seed)) * pose.alpha * murk;
-    } else if (v.mark) { v.mark.mesh.removeFromParent(); v.mark.mat.dispose(); v.mark = undefined; }
     void spec;
   }
 
