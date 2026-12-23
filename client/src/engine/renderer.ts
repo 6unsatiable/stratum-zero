@@ -572,7 +572,7 @@ export class Renderer {
       timber_shafts: { fog: 0.085, color: 0x120c07, amb: 0x30221a, ambI: 5.4 }, // warm umber dust
       seepage: { fog: 0.1, color: 0x050f0e, amb: 0x23454a, ambI: 6.4 },          // drowned teal
       sub_basalt: { fog: 0.078, color: 0x0b0913, amb: 0x2e2e4a, ambI: 5.8 },     // cold violet stone
-      scribble_core: { fog: 0.108, color: 0x100708, amb: 0x3c2e31, ambI: 5.0 },  // bruised red-black
+      scribble_core: { fog: 0.108, color: 0x100708, amb: 0x4a282a, ambI: 5.0 },  // bruised red-black
     };
     const c = cfg[biome] ?? cfg.timber_shafts!;
     this.lamp.biome = biome; this.palette = rampFor(biome, this.floorN); this.syncPalette();

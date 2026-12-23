@@ -1386,7 +1386,12 @@ export class EntityRenderer {
       case "loot": {
         const gs = lootGlintStyle(iv.value ?? 0);
         vis.model = buildItemModel(iv.itemId); vis.model.group.scale.setScalar(1.7); vis.model.group.position.y = 0.2; group.add(vis.model.group);
-        addGlint(0.42, gs.scale, gs.color); break; }
+        addGlint(0.42, gs.scale, gs.color);
+        // a soft pool of light under it, in its value colour: finds it among rubble without waiting for the glint to flash
+        const pm = new THREE.MeshBasicMaterial({ map: this.glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, color: gs.color, opacity: 0.55, side: THREE.DoubleSide });
+        vis.extraDispose.push(() => pm.dispose());
+        const pool = new THREE.Mesh(this.centerGeo, pm); pool.rotation.x = -Math.PI / 2; pool.position.y = 0.05 - iv.pos[1]; pool.scale.setScalar(0.7 + gs.scale); group.add(pool);
+        break; }
       case "tool": {
         vis.model = buildItemModel(iv.itemId); vis.model.group.position.y = 0.12; vis.model.group.rotation.set(0, 0, 0);
         if (["pickaxe", "shovel"].includes(iv.itemId)) { vis.model.group.rotation.set(0.0, 0.6, 0); vis.model.group.position.y = 0.05; vis.model.group.scale.setScalar(1.0); }

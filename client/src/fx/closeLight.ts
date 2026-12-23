@@ -21,7 +21,7 @@ const FILL_SHADE = "irradiance *= 0.3 + 1.1 * pow( saturate( dot( geometryNormal
  */
 export const NEAR_FILL = { phone: 2.6, desktop: 0.7 };
 export const NEAR_FILL_FAR_M = 11;
-const nearFillGlsl = (k: number) => `irradiance += vec3( 0.85, 0.92, 1.0 ) * ${k.toFixed(3)} * ( 1.0 - smoothstep( 2.0, ${NEAR_FILL_FAR_M.toFixed(1)}, length( vViewPosition ) ) ) * ( 0.25 + 0.75 * pow( saturate( dot( geometryViewDir, geometryNormal ) ), 1.5 ) );`;
+const nearFillGlsl = (k: number) => `irradiance += mix( vec3( 1.0 ), min( ambientLightColor / max( dot( ambientLightColor, vec3( 0.333 ) ), 0.0001 ), vec3( 1.3 ) ), 0.6 ) * ${k.toFixed(3)} * ( 1.0 - smoothstep( 2.0, ${NEAR_FILL_FAR_M.toFixed(1)}, length( vViewPosition ) ) ) * ( 0.25 + 0.75 * pow( saturate( dot( geometryViewDir, geometryNormal ) ), 1.5 ) );`;
 const POINT = "getDistanceAttenuation( lightDistance, pointLight.distance, pointLight.decay )";
 
 const KNEE_GLSL = `
@@ -58,9 +58,11 @@ export const DIM_ENEMY_GLSL = `{
   float taken = dot(refl, vec3(0.333)) / max(dot(diffuseColor.rgb, vec3(0.333)), 0.004);
   float facing = abs(dot(normalize(vViewPosition), normal));
   refl *= (0.2 + 0.8 * facing * facing) / (1.0 + taken / 0.36);
+  // the cap alone levels every surface to one value: a fixed key from over the shoulder gives the body volume again
+  refl *= 0.5 + 0.85 * max(dot(normal, normalize(vec3(-0.45, 0.65, 0.6))), 0.0);
   // within a few metres of a lit lamp the outline catches the light, so a black body still reads against a black wall
   float nearLit = (1.0 - smoothstep(4.0, 9.0, length(vViewPosition))) * smoothstep(0.0, 0.08, taken);
-  refl += nearLit * (vec3(0.16, 0.17, 0.20) * pow(1.0 - facing, 2.0) + diffuseColor.rgb * 0.07);
+  refl += nearLit * (vec3(0.16, 0.17, 0.20) * pow(1.0 - facing, 2.0) * (1.0 - smoothstep(0.04, 0.22, dot(diffuseColor.rgb, vec3(0.333)))) + diffuseColor.rgb * 0.07);
   outgoingLight = refl + totalEmissiveRadiance;
 }`;
 
