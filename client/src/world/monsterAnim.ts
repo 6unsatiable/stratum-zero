@@ -77,7 +77,7 @@ export interface MutationLook {
   /** silhouette tweaks */
   sx: number; sy: number; size: number;
   /** extra decor sprites: ember seam (slag) / floor mark (elite 1, apex 2) */
-  ember: boolean; mark: 0 | 1 | 2;
+  ember: boolean;
   /** graphite smoke trail (ashen) */
   ash: boolean;
   /** eye glints never blink (lampwise) / are dimmed (hollow) / scaled and recoloured (elite, apex) */
@@ -94,7 +94,7 @@ export function mutationLook(mu: number | undefined, el: number | undefined): Mu
   const m = mu ?? 0, e = el === 2 ? 2 : el === 1 ? 1 : 0;
   const key = m * 4 + e;
   const hit = lookCache.get(key); if (hit) return hit;
-  const L: MutationLook = { tint: [1, 1, 1], glow: 0, haze: HAZE0, hazeK: 1, sx: 1, sy: 1, size: 1, ember: false, mark: 0, ash: false, noBlink: false, eyeDim: 1, eyeScale: 1, eyeColor: null, jit: 1 };
+  const L: MutationLook = { tint: [1, 1, 1], glow: 0, haze: HAZE0, hazeK: 1, sx: 1, sy: 1, size: 1, ember: false, ash: false, noBlink: false, eyeDim: 1, eyeScale: 1, eyeColor: null, jit: 1 };
   const mul = (t: [number, number, number]) => { L.tint = [L.tint[0] * t[0], L.tint[1] * t[1], L.tint[2] * t[2]]; };
   if (mutHas(m, MUT.slag)) { mul([1, 0.75, 0.6]); L.glow += 0.4; L.haze = [1, 0.55, 0.3]; L.hazeK = 1.5; L.ember = true; }
   if (mutHas(m, MUT.howler)) { L.sy *= 1.05; L.glow += 0.1; }
@@ -106,8 +106,8 @@ export function mutationLook(mu: number | undefined, el: number | undefined): Mu
   if (mutHas(m, MUT.hollow)) { mul([0.86, 0.9, 0.96]); L.eyeDim = 0.25; L.glow += 0.15; }
   if (mutHas(m, MUT.gaunt)) { L.sx *= 0.8; L.sy *= 1.08; }
   if (mutHas(m, MUT.fluent)) { mul([0.93, 1, 0.93]); L.glow += 0.1; L.jit *= 0.6; }
-  if (e === 1) { L.size = 1.15; L.mark = 1; L.glow += 0.3; L.eyeScale *= 1.25; L.eyeColor = 0xff3a2a; L.haze = [0.9, 0.5, 0.4]; L.hazeK *= 1.3; }
-  if (e === 2) { L.size = 1.4; L.mark = 2; L.glow += 0.6; L.eyeScale *= 1.5; L.eyeColor = 0xff2010; L.haze = [1, 0.3, 0.25]; L.hazeK *= 1.8; }
+  if (e === 1) { L.size = 1.15; L.glow += 0.3; L.eyeScale *= 1.25; L.eyeColor = 0xff3a2a; L.haze = [0.9, 0.5, 0.4]; L.hazeK *= 1.3; }
+  if (e === 2) { L.size = 1.4; L.glow += 0.6; L.eyeScale *= 1.5; L.eyeColor = 0xff2010; L.haze = [1, 0.3, 0.25]; L.hazeK *= 1.8; }
   lookCache.set(key, L);
   return L;
 }

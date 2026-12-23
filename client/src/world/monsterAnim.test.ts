@@ -58,7 +58,7 @@ ok(mutHas(mu, MUT.slag) && mutHas(mu, MUT.hollow) && !mutHas(mu, MUT.howler) && 
 const slag = mutationLook(1 << MUT.slag, 0), gaunt = mutationLook(1 << MUT.gaunt, 0), ash = mutationLook(1 << MUT.ashen, 0);
 ok(slag.ember && slag.tint[0] === 1 && slag.tint[1] === 0.75 && slag.glow >= 0.4, "slag look");
 ok(gaunt.sx === 0.8 && ash.tint[0] === 0.55 && ash.ash, "gaunt/ashen look");
-ok(mutationLook(0, 1).mark === 1 && mutationLook(0, 1).size === 1.15 && mutationLook(0, 2).size === 1.4 && mutationLook(0, 2).mark === 2 && mutationLook(0, 0).mark === 0, "elite/apex marks");
+ok(mutationLook(0, 1).size === 1.15 && mutationLook(0, 2).size === 1.4, "elite/apex size");
 ok(mutationLook(mu, 1) === mutationLook(mu, 1), "look is cached (no per-frame alloc)");
 // hollow: frozen mid-step while watched, faster when not
 const hw = poseFor("walk", 0, 1000, "grinning_man", 1 << MUT.hollow, 0, { watched: true }), hu = poseFor("walk", 0, 1000, "grinning_man", 1 << MUT.hollow, 0, { watched: false });
