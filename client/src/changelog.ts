@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.97",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "From floor 3, more hounds answer the floor generator when it starts."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.96",
     "date": "2026-12-22",
     "sections": [

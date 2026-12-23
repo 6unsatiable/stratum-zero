@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.13.97] - 2026-12-22
+
+### Changed
+- From floor 3, more hounds answer the floor generator when it starts.
+
 ## [0.13.96] - 2026-12-22
 
 ### Changed
