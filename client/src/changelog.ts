@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.88",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "New models for the Hollow Miner, Scrivener, Spiral Hound and Alpha Spiral."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.87",
     "date": "2026-12-22",
     "sections": [
