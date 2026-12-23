@@ -944,7 +944,8 @@ async function scenarioSoak(S, browser) {
   // counts uploaded textures, so it also moves with whatever is in view when sampled; texRefs (unique textures referenced from the scene) does not.
   const plateau = mem.filter((m) => m.floor >= 7);
   const texP = plateau.map((m) => m.textures);
-  const prog = mem.map((m) => m.programs);
+  // from floor 2: floor 1 opens with no monster in view, so its first sample has not compiled their shaders yet (lazy warm-up, not churn)
+  const prog = mem.filter((m) => m.floor >= 2).map((m) => m.programs);
   check("shader programs stay bounded (no recompile churn)", Math.max(...prog) <= Math.min(...prog) + 14 && Math.max(...prog) < 60, `${Math.min(...prog)}..${Math.max(...prog)}`);
   const objs = mem.map((m) => m.objects);
   check("scene object count stays bounded", Math.max(...objs.slice(-6)) <= Math.max(...objs.slice(0, 6)) * 2.5 + 50, `${objs.slice(0, 3)}..${objs.slice(-3)}`);
