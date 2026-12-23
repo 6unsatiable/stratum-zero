@@ -367,6 +367,16 @@ body.dying .sbbtn, body.dying .chatbtn, body.dying .pausebtn, body.dying .netq, 
 .today-board .dim { opacity: .65; font-size: .9em; }
 .today-week { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid #2a2620; padding-top: 6px; font-size: .88em; color: #b4ac94; }
 .today-week .btn { flex: none; }
+/* short phones (landscape, or small portrait): Create/Join must stay reachable under today's card */
+@media (max-height: 520px), (max-height: 700px) and (max-width: 420px) {
+  .today { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 6px 8px; font-size: 12px; align-items: center; }
+  .today > .k, .today-none, .today-signin { display: none; }
+  .today-name, .today-twists, .today-board { grid-column: 1; }
+  .today > #today-play { grid-column: 2; grid-row: 1 / span 2; }
+  .today-week { grid-column: 1 / -1; padding-top: 3px; }
+}
 #ui .title .tmenu #menu-today { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; text-align: left; }
 #ui .title .tmenu #menu-today small { display: block; color: var(--amber); text-align: left; max-width: none; }
 #ui .title .tmenu #menu-today.hidden { display: none; }
+/* short phones, extract recap: pay, marks and the lift card all fit above the buttons */
+@media (max-height: 520px) { .runbox.good .rsub { display: none; } .runbox.good .newmarks { display: flex; justify-content: center; align-items: baseline; gap: .6em; padding: .25em .5em; } }

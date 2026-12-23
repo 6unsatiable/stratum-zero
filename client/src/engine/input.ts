@@ -46,6 +46,8 @@ export interface InputState {
   secondary: boolean;
   interact: boolean;
   ping: boolean;
+  /** edge: ask the solo radio */
+  radio: boolean;
   /** drop request this poll: the held hotbar item (from "hotbar", slot omitted), the newest pack item ("pack"), or an explicit hotbar slot (mobile long-press) */
   drop?: { from: "hotbar" | "pack"; slot?: number };
   /** requested hotbar slot 0..3 (keys 1-4, scroll, hotbar tap) */
@@ -104,10 +106,17 @@ const CSS = `
 .sz-eye{width:calc(var(--u)*13);height:calc(var(--u)*13);right:calc(var(--u)*8 + env(safe-area-inset-right,0px));bottom:calc(var(--u)*40 + env(safe-area-inset-bottom,0px))}
 .sz-interact{width:calc(var(--u)*17);height:calc(var(--u)*17);right:calc(var(--u)*26 + env(safe-area-inset-right,0px));bottom:calc(var(--u)*34 + env(safe-area-inset-bottom,0px));flex-direction:column;gap:2px;padding:3px 4px;box-sizing:border-box;overflow:hidden;border-color:#e8d070;background:rgba(60,50,10,.6);display:none}
 .sz-interact svg{width:32%!important;height:32%!important;flex:none}
-.sz-interact span{flex:none;font-size:clamp(8px,calc(var(--u)*2.0),11px);max-width:100%;text-align:center;line-height:1.05;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;text-overflow:ellipsis;word-break:break-word}
+.sz-interact span{flex:none;font-size:clamp(8px,calc(var(--u)*2.0),11px);max-width:100%;text-align:center;line-height:1.05;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;text-overflow:ellipsis;word-break:break-word}
 .sz-lamp{width:calc(var(--u)*11);height:calc(var(--u)*11);right:calc(var(--u)*3 + env(safe-area-inset-right,0px));top:calc(var(--u)*3 + env(safe-area-inset-top,0px))}
+.sz-radio{width:calc(var(--u)*11);height:calc(var(--u)*11);right:calc(var(--u)*9 + env(safe-area-inset-right,0px));bottom:calc(var(--u)*56 + env(safe-area-inset-bottom,0px));font-size:calc(var(--u)*2.2);overflow:hidden}
+.sz-radio.busy{color:#7d7a6c;border-color:#5d5a4c}
+.sz-radio u{position:absolute;left:0;bottom:0;height:calc(var(--u)*1.2);width:0;background:#e8d070}
+.sz-radio.busy u{animation:szradio var(--cd,20s) linear forwards}
+@keyframes szradio{from{width:100%}to{width:0}}
 .sz-crouch{width:calc(var(--u)*13);height:calc(var(--u)*13);right:calc(var(--u)*26 + env(safe-area-inset-right,0px));bottom:calc(var(--u)*17 + env(safe-area-inset-bottom,0px))}
 .sz-drop{width:calc(var(--u)*9.5);height:calc(var(--u)*9.5);left:calc(50% + var(--u)*31);bottom:calc(var(--u)*2.4 + env(safe-area-inset-bottom,0px));font-size:calc(var(--u)*2.2);color:#d8c9a0}
+.sz-eye::after,.sz-lamp::after,.sz-crouch::after,.sz-drop::after,.sz-primary:has(svg)::after{position:absolute;left:0;right:0;bottom:1px;text-align:center;font-size:max(8px,calc(var(--u)*1.9));letter-spacing:0;line-height:1;color:#d8cfb4}
+.sz-eye::after{content:"check"}.sz-lamp::after{content:"lamp"}.sz-crouch::after{content:"crouch"}.sz-drop::after{content:"drop"}.sz-primary:has(svg)::after{content:"hit"}
 .sz-hotbar{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--u)*2 + env(safe-area-inset-bottom,0px));display:flex;gap:calc(var(--u)*1.2);pointer-events:none}
 .sz-slot{pointer-events:auto;position:relative;width:calc(var(--u)*12);height:calc(var(--u)*12);display:flex;align-items:center;justify-content:center;color:#cfc7a8;background:rgba(18,16,12,.55);
  border:calc(var(--u)*.6) solid #5d5a4c;box-shadow:calc(var(--u)*.6) calc(var(--u)*.6) 0 #000;font-size:calc(var(--u)*2.6)}
@@ -123,6 +132,7 @@ const CSS = `
 .sz-stick-knob{position:absolute;left:50%;top:50%;width:42%;height:42%;margin:-21% 0 0 -21%;border:calc(var(--u)*.7) solid #e8e0c8;background:rgba(232,224,200,.35);border-radius:50%}
 .sz-touch.lefty .sz-primary{right:auto;left:calc(var(--u)*4 + env(safe-area-inset-left,0px))}
 .sz-touch.lefty .sz-eye{right:auto;left:calc(var(--u)*8 + env(safe-area-inset-left,0px));bottom:calc(var(--u)*34 + env(safe-area-inset-bottom,0px))}
+.sz-touch.lefty .sz-radio{right:auto;left:calc(var(--u)*9 + env(safe-area-inset-left,0px));bottom:calc(var(--u)*50 + env(safe-area-inset-bottom,0px))}
 .sz-touch.lefty .sz-interact{right:auto;left:calc(var(--u)*26 + env(safe-area-inset-left,0px))}
 .sz-touch.lefty .sz-crouch{right:auto;left:calc(var(--u)*26 + env(safe-area-inset-left,0px))}
 .sz-stick-idle{position:absolute;pointer-events:none;border:calc(var(--u)*.5) dashed rgba(200,192,160,.18);border-radius:50%}
@@ -146,7 +156,7 @@ export class Input {
   private keys = new Set<string>();
   private yaw = 0; private pitch = 0;
   private primaryEdge = false; private primaryDown = false;
-  private padAimAt = -1e9; private secondaryEdge = false; private interactEdge = false; private pingEdge = false;
+  private padAimAt = -1e9; private secondaryEdge = false; private interactEdge = false; private pingEdge = false; private radioEdge = false; private radioTimer = 0;
   private realityDown = false; private realityEdge = false;
   private crouchToggle = false; private crouchHold = false;
   private lamp = true; private lampEdge = false; private lampLowOn = false; private lampTapAt = 0;
@@ -164,7 +174,7 @@ export class Input {
   private zone?: HTMLDivElement;
   private stickBase?: HTMLDivElement; private stickKnob?: HTMLDivElement; private stickIdle?: HTMLDivElement;
   private interactBtn?: HTMLDivElement; private interactLabel?: HTMLSpanElement;
-  private dropBtn?: HTMLDivElement; private lampBtn?: HTMLDivElement; private crouchBtn?: HTMLDivElement; private primaryBtn?: HTMLDivElement; private eyeBtn?: HTMLDivElement;
+  private dropBtn?: HTMLDivElement; private lampBtn?: HTMLDivElement; private crouchBtn?: HTMLDivElement; private radioBtn?: HTMLDivElement; private primaryBtn?: HTMLDivElement; private eyeBtn?: HTMLDivElement;
   private slotEls: HTMLDivElement[] = [];
   private stickId = -1; private stickOrigin: [number, number] = [0, 0]; private stickVec: [number, number] = [0, 0]; private stickSprint = false; private stickR = 60;
   private lookId = -1; private lookLast: [number, number] = [0, 0];
@@ -229,6 +239,18 @@ export class Input {
   setHeadlamp(on: boolean) { this.lamp = on; this.syncButtons(); }
   setCrouchToggle(on: boolean) { this.crouchToggle = on; this.syncButtons(); }
 
+  /** The solo radio button (mobile): hidden with a squad. */
+  setRadio(on: boolean) { if (this.radioBtn) this.radioBtn.style.display = on ? "flex" : "none"; }
+  /** Grey the radio button out for `ms`, with a bar that runs down. */
+  radioCooldown(ms: number) {
+    const b = this.radioBtn; if (!b) return;
+    clearTimeout(this.radioTimer);
+    b.classList.remove("busy"); void b.offsetWidth; // restart the bar
+    if (ms <= 0) return;
+    b.style.setProperty("--cd", `${ms}ms`); b.classList.add("busy");
+    this.radioTimer = window.setTimeout(() => b.classList.remove("busy"), ms);
+  }
+
   /** Contextual interact button (mobile). null hides it. */
   setInteractPrompt(text: string | null) {
     if (!this.interactBtn) return;
@@ -239,7 +261,7 @@ export class Input {
       this.interactLabel!.textContent = label;
       // auto-fit: the longest word must fit the 16u label box (uppercase bold monospace is ~0.8u wide per char per unit of font size), and long labels shrink a bit more
       const longest = Math.max(...label.split(" ").map((w) => w.length), 1);
-      const size = Math.max(1.4, Math.min(2.5, 15.5 / (1.15 * longest), label.length > 18 ? 2.1 : 2.5));
+      const size = Math.max(1.4, Math.min(2.5, 15.5 / (1.15 * longest), label.length > 10 ? 2.0 : 2.5));
       this.interactLabel!.style.fontSize = `calc(var(--u)*${size.toFixed(2)})`;
     }
   }
@@ -293,10 +315,10 @@ export class Input {
     if (crouch) sprint = false;
     const s: InputState = {
       move: [mx, mf], yawDelta: this.yaw, pitchDelta: this.pitch, analogAim: this.isMobile || performance.now() - this.padAimAt < 4000, sprint, crouch, headlamp: this.lamp, lampLow: this.lampLowOn, headlampToggled: this.lampEdge,
-      primary: this.primaryEdge, primaryHeld: this.primaryDown || !!pad?.primaryHeld, secondary: this.secondaryEdge, interact: this.interactEdge, ping: this.pingEdge,
+      primary: this.primaryEdge, primaryHeld: this.primaryDown || !!pad?.primaryHeld, secondary: this.secondaryEdge, interact: this.interactEdge, ping: this.pingEdge, radio: this.radioEdge,
       hotbar: this.hotbarReq, drop: this.dropReq, realityCheck: this.realityDown || !!pad?.realityHeld, realityCheckPressed: this.realityEdge,
     };
-    this.yaw = this.pitch = 0; this.primaryEdge = this.secondaryEdge = this.interactEdge = this.pingEdge = this.realityEdge = this.lampEdge = false;
+    this.yaw = this.pitch = 0; this.primaryEdge = this.secondaryEdge = this.interactEdge = this.pingEdge = this.radioEdge = this.realityEdge = this.lampEdge = false;
     this.hotbarReq = undefined; this.dropReq = undefined;
     return s;
   }
@@ -324,6 +346,7 @@ export class Input {
         case "interact": this.interactEdge = true; break;
         case "use": this.secondaryEdge = true; break;
         case "ping": this.pingEdge = true; break;
+        case "radio": this.radioEdge = true; break;
         case "drop": this.dropReq = { from: e.shiftKey ? "pack" : "hotbar" }; break;
         case "crouch": if (!this.crouchHold_) this.crouchToggle = !this.crouchToggle; break;
         case "sprint": if (this.sprintToggle) { this.sprintLatch = !this.sprintLatch; this.latchAt = performance.now(); } break;
@@ -380,6 +403,10 @@ export class Input {
     this.interactLabel = this.interactBtn.querySelector("span") as HTMLSpanElement;
     this.lampBtn = mkBtn("sz-lamp", pixIcon("bulb"));
     this.crouchBtn = mkBtn("sz-crouch", pixIcon("crouch"));
+    this.radioBtn = mkBtn("sz-radio", "<span>RADIO</span><u></u>");
+    this.radioBtn.setAttribute("aria-label", "Ask the radio");
+    this.radioBtn.style.display = "none";
+    this.hold(this.radioBtn, () => { this.radioEdge = true; });
     this.dropBtn = mkBtn("sz-drop", pixIcon("drop"));
     const hb = document.createElement("div"); hb.className = "sz-hotbar"; root.appendChild(hb);
     for (let i = 0; i < 4; i++) {

@@ -263,7 +263,7 @@ export class FloorState {
     if (this.fusesInserted >= this.fusesNeeded) {
       this.powered = true;
       this.room.director.onBreakerRestored();
-    } else this.room.broadcastNotice(`Fuse seated (${this.fusesInserted}/${this.fusesNeeded}).`);
+    } // the objective line counts seated fuses
   }
 
   // ───────────── Mining / smashing ─────────────

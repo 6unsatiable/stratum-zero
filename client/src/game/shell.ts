@@ -243,45 +243,43 @@ export class Shell {
       if (e.archetype === "whisperer") continue;
       if (Math.hypot(e.pos[0] - self.pos[0], e.pos[2] - self.pos[2]) <= 12) { this.noteHostileSeen(now); break; }
     }
-    if (!ctx.headlamp && self.state === "alive") { this.darkFor += ctx.dt; if (this.darkFor > 6) hp.trigger("dark", isMobileDevice ? "Darkness drains your Lucidity. Tap the bulb button to relight your headlamp." : `Darkness drains your Lucidity. Press ${keyLabel(prefs.data.bindings.lamp)} to relight your headlamp.`); } else this.darkFor = 0;
-    if (self.lucidity < 70) hp.trigger("reality_hint", `${isMobileDevice ? "Hold the Eye button" : "Hold Right Mouse"} to Reality Check suspicious sights${solo ? "." : " with a clear-minded teammate."}`);
-    if (self.lucidity < 55) hp.trigger("low_luc", solo ? "Your Lucidity is falling. Stand in flare light or take Rx Pills." : "Your Lucidity is falling. Stay near your squad, stand in flare light, or take Rx Pills.");
-    if (self.lucidity < 30) hp.trigger("psychosis", solo ? "Psychosis: some of what you see is not there. Check it before you trust it." : "Psychosis: some of what you see is not there. Ask a teammate to Reality Check it before you trust it.");
-    if (self.hp / self.maxHp < 0.35 && self.state === "alive") hp.trigger("low_hp", "You are badly hurt. A Med Kit heals you: select it and use it.");
-    if (self.pack.length >= self.packCap) hp.trigger("pack_full", "Your pack is full. Bank at a Freight Elevator on an even floor to make room.");
-    if (s.collapse < 0.3 && s.collapse > 0) hp.trigger("collapse", "The structure is failing. Head for the lift before the Foreman comes.");
-    if (self.state === "down" && !solo) hp.trigger("down", `You are down. A teammate with a Med Kit can stabilise you before you bleed out. ${isMobileDevice ? "Tap the hand button" : `Press ${keyLabel(prefs.data.bindings.interact)}`} to watch your squad meanwhile.`);
-    if (ctx.exhausted) hp.trigger("stamina", "Out of stamina. Walk or crouch to recover before you sprint again.");
+    if (!ctx.headlamp && self.state === "alive") { this.darkFor += ctx.dt; if (this.darkFor > 6) this.hintLamp(); } else this.darkFor = 0;
+    if (self.lucidity < 30) hp.trigger("psychosis", "Some of what you see is not there. Check before you trust it.");
+    if (self.hp / self.maxHp < 0.35 && self.state === "alive") hp.trigger("low_hp", "Badly hurt. Use a Med Kit.");
+    if (self.pack.length >= self.packCap) hp.trigger("pack_full", "Pack full. Bank at a freight elevator.");
+    if (s.collapse < 0.3 && s.collapse > 0) hp.trigger("collapse", "The mine is coming down. Get to the lift.");
+    if (self.state === "down" && !solo) hp.trigger("down", isMobileDevice ? "Tap the hand button to watch your squad." : `Press ${keyLabel(prefs.data.bindings.interact)} to watch your squad.`);
     for (const e of s.entities) {
       const b = BEAST_BY_ID.get(e.archetype as EnemyId);
       // B08: never spoil a brand-new archetype's name or counter on first sight; wait until revealed
-      if (b && journal.isRevealed(b.id)) hp.trigger(`beast_${b.id}`, `${b.name}: ${b.hint}`);
+      if (b && journal.isRevealed(b.id)) hp.trigger(`beast_${b.id}`, `${b.name}: ${(solo && b.soloHint) || b.hint}`);
     }
     for (const p of s.players) {
-      if (p.state === "down" && !this.seenTeammateDown.has(p.id)) { this.seenTeammateDown.add(p.id); hp.trigger("mate_down", `A teammate is down. Stand over them and hold ${isMobileDevice ? "the hand button" : keyLabel(prefs.data.bindings.interact)} with a Med Kit to bring them back.`); }
+      if (p.state === "down" && !this.seenTeammateDown.has(p.id)) { this.seenTeammateDown.add(p.id); hp.trigger("mate_down", `Teammate down. Hold ${isMobileDevice ? "the hand button" : keyLabel(prefs.data.bindings.interact)} over them with a Med Kit.`); }
     }
-    if (ctx.roster > 0) hp.trigger("squad_chat", isMobileDevice ? "Teammates around? The CHAT button has quick calls (try Raise lamp: if they answer, you both steady)." : `Teammates around? Hold ${keyLabel(prefs.data.bindings.chat)} for the quick-chat wheel (try Raise lamp: if they answer, you both steady), or press ${keyLabel(prefs.data.bindings.ping)} to ping.`);
+    if (ctx.roster > 0) hp.trigger("squad_chat", isMobileDevice ? "CHAT has quick calls. Try Raise lamp together." : `Hold ${keyLabel(prefs.data.bindings.chat)} for quick calls, ${keyLabel(prefs.data.bindings.ping)} to ping.`);
   }
-  hintBreaker() { this.hints.trigger("breaker", isMobileDevice ? "Find the breaker fuse and seat it at the panel to unlock the exit." : `Find the breaker fuse and press ${keyLabel(prefs.data.bindings.interact)} at the panel to unlock the exit.`); }
   /** C4 onboarding: four non-blocking event toasts (first pickup / sighting / low stamina / lucidity < 60). */
-  hintFirstPickup() { this.hints.trigger("ob_pickup", `Loot goes in your pack. Only banked loot is safe: the elevator banks it.`); }
+  hintFirstPickup() { this.hints.trigger("ob_pickup", "Only banked loot is safe. Bank it at a freight elevator."); }
   /** A first-ever player is told how to move and act: nothing else in a normal run says it (Training is optional and tucked away). */
   hintBasics() {
     const k = (a: Parameters<typeof keyLabel>[0]) => keyLabel(a), b = prefs.data.bindings;
-    this.hints.trigger("ob_move", isMobileDevice ? "Left thumb walks (push to the rim to run). Right thumb looks around." : `Walk with ${k(b.forward)} ${k(b.left)} ${k(b.back)} ${k(b.right)}, look with the mouse, hold ${k(b.sprint)} to run.`, undefined, true);
-    this.hints.trigger("ob_act", isMobileDevice ? "The big button swings. The hand button picks things up and works doors and panels." : `Left click swings. ${k(b.interact)} picks things up and works doors and panels. ${k(b.lamp)} is your lamp.`, undefined, true);
+    this.hints.trigger("ob_move", isMobileDevice ? "Left thumb walks, right thumb looks. Push to the rim to run." : `Walk with ${k(b.forward)} ${k(b.left)} ${k(b.back)} ${k(b.right)}, look with the mouse, hold ${k(b.sprint)} to run.`, undefined, true);
+    this.hints.trigger("ob_act", isMobileDevice ? "Big button swings. Hand button grabs and opens." : `Left click swings, ${k(b.interact)} grabs and opens, ${k(b.lamp)} is your lamp.`, undefined, true);
   }
   markOnboardSeen() { for (const id of ["ob_move", "ob_act", "ob_pickup", "ob_sight", "ob_stamina", "ob_luc", "ob_lamp", "ob_rollcall"]) prefs.markHint(id); }
+  private hintLamp() { this.hints.trigger("ob_lamp", isMobileDevice ? "Darkness drains Lucidity. Bulb button: lamp. Double-tap: Low or Bright." : `Darkness drains Lucidity. ${keyLabel(prefs.data.bindings.lamp)}: lamp. ${keyLabel(prefs.data.bindings.lampLow)}: Low or Bright.`); }
   onboardTick(c: { stamina: number; lucidity: number; nearestEnemy: number }) {
-    if (c.nearestEnemy < 16) this.hints.trigger("ob_sight", isMobileDevice ? `Something is out there. Tap the big button to swing, back away from the light, and hold the eye button to check if it is real.` : `Something is out there. Swing with left mouse, back away from the light, and hold Right Mouse to check if it is real.`);
-    if (c.stamina < 20) this.hints.trigger("ob_stamina", "Out of breath. Sprinting drains stamina and makes noise. Stop to recover.");
-    if (c.lucidity < 85) this.hints.trigger("ob_lamp", isMobileDevice ? "Your headlamp is your nerve. Tap the bulb button to toggle it, double-tap for Low (short sight, quieter) or Bright (see far, noticed from farther). Darkness drains Lucidity." : `Your headlamp is your nerve. Press ${keyLabel(prefs.data.bindings.lamp)} to toggle it, ${keyLabel(prefs.data.bindings.lampLow)} for Low (short sight, quieter) or Bright (see far, noticed from farther). Darkness drains Lucidity.`);
-    if (c.lucidity < 60) this.hints.trigger("ob_luc", "Lucidity is slipping. Keep the lamp lit, stay near flares and teammates. Low Lucidity makes the mine lie.");
+    if (c.nearestEnemy < 16) this.hints.trigger("ob_sight", isMobileDevice ? "Something is there. Swing, or hold the eye to check it is real." : "Something is there. Swing, or hold Right Mouse to check it is real.");
+    if (c.stamina < 20) this.hints.trigger("ob_stamina", "Out of breath. Sprinting is loud; stop to recover.");
+    if (c.lucidity < 85) this.hintLamp();
+    if (c.lucidity < 60) this.hints.trigger("ob_luc", "Lucidity is slipping. Light, friends and Rx Pills steady you.");
   }
   /** First Roll Call (pre-lift head count): taught by doing, once. */
-  hintRollCall() { this.hints.trigger("ob_rollcall", "Roll Call: before the lift leaves, count your squad out loud. If the count is one too many, one of them is not a miner."); }
-  hintElevator() { this.hints.trigger("elevator", isMobileDevice ? "Freight Elevator: Bank saves your loot, Push goes deeper for a bigger multiplier, Extract ends the run with your haul. Unbanked loot dies with you." : "Freight Elevator: B banks your loot, N pushes deeper, X extracts. Unbanked loot dies with you."); this.tutorial.noteElevator(); }
-  hintFakeCrate() { this.hints.trigger("fake_crate", "That crate was a hallucination. A Pocket Watch makes fake loot jitter before you open it."); }
+  hintRadio() { this.hints.trigger("ob_radio", `Unsure if something is real? Point at it and ${isMobileDevice ? "tap RADIO" : `press ${keyLabel(prefs.data.bindings.radio)}`}. It costs lamp and makes noise.`); }
+  hintRollCall() { this.hints.trigger("ob_rollcall", "Count your squad before leaving. One too many is not a miner."); }
+  hintElevator() { this.hints.trigger("elevator", "Bank keeps your loot. Push goes deeper. Extract goes home."); this.tutorial.noteElevator(); }
+  hintFakeCrate() { this.hints.trigger("fake_crate", "That crate was not real. A Pocket Watch makes fakes jitter."); }
   spectBarHide() { this.spect.classList.add("hidden"); }
   resetRun() { this.seenTeammateDown.clear(); this.darkFor = 0; this.scareUntil = 0; document.body.classList.remove("scare-window"); journal.beginRun(); this.watchingWhileDown = false; this.sbToggle = false; this.feed.clear(); this.captions.clear(); this.voice.clear(); this.wheel.close(); this.hints.clear(); }
 

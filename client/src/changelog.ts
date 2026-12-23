@@ -3,6 +3,34 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.86",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "A radio companion when you play alone."
+        ]
+      },
+      {
+        "title": "Changed",
+        "items": [
+          "Loot and rewards are presented better.",
+          "Less on screen: one message at a time, shorter tips, a smaller Today card, bigger text and labelled touch buttons."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "On phones, a new monster shows only its name, small and near the top; marks earned show on the extract screen and long button labels fit.",
+          "Muster hall lamps and board sit on the walls, event props, boulders and beams have real grain, and the lift light no longer looks like a white cut-out.",
+          "The Two Rooms rockfall could bury you in rubble.",
+          "Solo advice and recaps no longer talk as if a second player were there."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.85",
     "date": "2026-12-22",
     "sections": [
@@ -10,6 +38,109 @@ export const CHANGELOG: ChangelogRelease[] = [
         "title": "Fixed",
         "items": [
           "**Moving around:** walking and sprinting are back to how they worked before today's netcode change, after reports of being barely able to move."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.84",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Smoother difficulty on early and middle floors, a softer floor 9 boss when solo, and the floor 2 fuse is no longer behind a locked door."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.83",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "The sighting on floors 1 and 2 stands close enough to read."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.82",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "Floors 1 and 2 build dread: something is heard every half minute, each time nearer, and once you may see someone down the tunnel."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.81",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Monsters lean into a chase, draw back and lunge; several pale ones are darker and the Tick Heap lurches."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.80",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Scares are spaced out so the quiet lands, and footsteps, hits and rockfall warnings are easier to hear."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.79",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Taking a hit reddens the edges of the screen and leaves the middle clear."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.78",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Hits and movement feel instant: the server now accounts for what you saw when you acted.",
+          "Playing alone no longer reads as co-op with friends missing."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.77",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "New kinds of monster arrive as your runs go by, each with a first sight, and now and then a floor is very quiet."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "A teammate in a black coat no longer disappears into the dark."
         ]
       }
     ]
@@ -36,6 +167,42 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.76",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Phones: walls, doors, loot and teammates near you now show up beside the lamp beam, and rock no longer breaks into square blocks up close."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.75",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Monsters stop against you instead of standing inside you, packs keep their own space, the Lamp Eater, shadow, Grinner, flat panel and ceiling thing behave better, and there is less spinning and moonwalking."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.74",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Signs, pipes, cables, chains and planks now sit against the walls, roof and floor instead of hanging in mid-air; less flickering around lift recesses and kerbs."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.73",
     "date": "2026-12-22",
     "sections": [
@@ -43,6 +210,54 @@ export const CHANGELOG: ChangelogRelease[] = [
         "title": "Fixed",
         "items": [
           "**Monster encounters:** monsters stop against you instead of standing inside you (and can now hit you when you hold still); packs keep their own space. The Lamp Eater waits at the edge of your light instead of flickering in and out of it. The shadow you stare at draws itself up before it lunges, and sprints instead of sliding. Walking right up to the Grinner no longer keeps it frozen. Shooting the flat panel or the thing on the ceiling wakes it. Less spinning on the spot and moonwalking; the Surveyor's thrust and the Tick Heap's rear now animate."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.73",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Today in the mine is on the title screen and hub, days worked replace the daily streak (your best carries over), and the daily has two twists."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.72",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "The mine remembers which scares you have met: new ones come first and seen ones rest for a few runs. Four new small scares, and four moments that each happen once in a career."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.71",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "A story and an ending, with a muster room on floor 12."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.70",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "Challenge a friend into today's mine with one link, invite from the lobby and results, and go again with the same crew in one tap."
         ]
       }
     ]
@@ -60,6 +275,36 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.69",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "Return-visit counts in the run stats, with no player id."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.68",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Ore rendering, the lift mirror hole, teammate pickaxe grip, wrapping objective text and the pack chip on phones; wall relief is shallower."
+        ]
+      },
+      {
+        "title": "Changed",
+        "items": [
+          "The Scanner ping is labelled, with a one-time tip."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.67",
     "date": "2026-12-22",
     "sections": [
@@ -72,6 +317,62 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.66",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "The first-shift lamp scare stops during pauses, votes and floor changes, and a returning grudge no longer appears on boss floors."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.65",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "A brand new player goes straight into a solo guest run with a first-floor lamp scare.",
+          "A FLOOR 1 CLEARED banner shows on the first card draft."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "The Descend button no longer wraps on phones."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.64",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "Anonymous run stats, shown on a private page."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.63",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "Squads get a side job from floor 1, and you hear footsteps follow a miner who strays.",
+          "On phones you can drag from the attack button to aim."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.62",
     "date": "2026-12-22",
     "sections": [
@@ -79,6 +380,37 @@ export const CHANGELOG: ChangelogRelease[] = [
         "title": "Changed",
         "items": [
           "**Boss fights on floors 5 and 10 last long enough to matter:** the boss has much more health, more again for each extra miner, and your hits can no longer hold it in place. Winch loads are a little wider, stun for longer and hurt miners less."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.61",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Chalk left by strangers now only shows account usernames, never a guest's typed name."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.60",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "Floor 5 and 10 bosses get winch traps and a second wind.",
+          "Chalk marks left by strangers."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "Withdrawing consent for voice borrowing applies at once."
         ]
       }
     ]
@@ -103,6 +435,43 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
+    "version": "0.13.59",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "The first load is smaller: settings, help, journal, camp wings and the locker load when you open them."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.58",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "A pause now holds the sledgehammer wind-up, jams and broken wind-ups show on your hands, and the last round no longer shows a phantom extra shot."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.57",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "The monster that kills you comes back on a later run at that depth, named and tougher, with a bounty for killing it.",
+          "Opt-in under Settings: the mine sometimes repeats a few seconds of a consenting voice from the wrong direction. Held in memory only; Scares Off stops it."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.56",
     "date": "2026-12-22",
     "sections": [
@@ -116,117 +485,605 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
-    "version": "0.13.0",
+    "version": "0.13.56",
     "date": "2026-12-21",
     "sections": [
-      {
-        "title": "Added",
-        "items": [
-          "**Five new weapons:** Nail Gun (four nails a squeeze, jams if spammed), Rebar Crossbow (silent, bolts can be picked back up), Dynamite (2.5 s fuse, hurts you too, cracks walls), Pipe Wrench (fast melee) and Arc Prod (short shocking channel). Each has its own held model, icon and sound, and turns up as floor loot or at the trader."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.1",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Fixed",
-        "items": [
-          "**Unfair deaths during votes**: the floor is frozen while the Dread Card or shaft vote covers the screen."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.2",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Added",
-        "items": [
-          "**Set-piece bosses** on floors 5 and 10, and the survey log in the journal."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.3",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Added",
-        "items": [
-          "Your hits now flash on the crosshair, light aim assist for touch and controller (switch in Settings), pings say danger/loot/door, and some loot is now heavy, loud, fragile or cursed."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.4",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Fixed",
-        "items": [
-          "Workbench mods now work on the nail gun, crossbow, dynamite, arc prod and shotgun.",
-          "Invite-link joiners get the mic noise meter; Ctrl+W while crouch-walking asks first; the shaft vote survives reloads and resumed runs."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.6",
-    "date": "2026-12-22",
-    "sections": [
-      {
-        "title": "Added",
-        "items": [
-          "**Four private scares** (server/systems/scares.ts, shared/scares.ts, client/src/fx/hands.ts), from floor 2, each seen only by its target: a copy of a teammate who waits and then leads you off (no name tag; Reality Check or standing by the real one ends it); hands that grab your ankles (1.2 s of scratching first; step away to escape); footsteps that follow a solo miner and take one step after you stop; and a passage behind you that looks caved in but can be walked through. Scares Off removes all four; Soft halves how often they come and never slows you."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.5",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Added",
-        "items": [
-          "Hand-made arenas for floors 5 and 10, with the set-piece name on the floor card."
-        ]
-      },
       {
         "title": "Changed",
         "items": [
-          "A leaner workbench list."
+          "A wiped team now salvages 25% of its unbanked loot.",
+          "Holding attack keeps swinging."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "The action button label on phones is no longer cut off."
         ]
       }
     ]
   },
   {
-    "version": "0.13.6",
+    "version": "0.13.55",
     "date": "2026-12-21",
     "sections": [
       {
-        "title": "Fixed",
+        "title": "Added",
         "items": [
-          "You could be unable to move after starting another run from the lobby, or after reloading mid-run."
+          "A screen pointer to downed teammates and off-screen pings, TAP: GUIDE on phones, touch wording on the card draft and a labelled lamp bar."
         ]
       }
     ]
   },
   {
-    "version": "0.13.7",
+    "version": "0.13.54",
     "date": "2026-12-21",
     "sections": [
       {
         "title": "Fixed",
         "items": [
-          "Solid red screen on phones: the biome colour tint is off on touch devices.",
-          "The lobby resets the collapse alarm, and two keyboard-only tips are reworded."
+          "On phones in landscape, your hands no longer float as pale blobs."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.53",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Phones: sharper picture at 30 fps, readable low-lucidity effects and HUD numbers, and no more flat grey shapes in the dark."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.52",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Monsters no longer clip into walls or props up close."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.51",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Character outfits now fit the rebuilt miner."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.50",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "The sledgehammer has a charged swing, traded against its quick hit."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.49",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Weapons feel heavier and distinct, with their own recoil, camera kick, reload and swing motions."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "Swings and shots are no longer dropped by the server."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.48",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Cracked ceilings and the altar statue sit properly in the dark."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.47",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Monsters no longer get stuck on tables, carts or vaults."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.46",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "A graphics memory leak: the lamp-beam dust added a new shader on every floor."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.45",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Each area of the mine now has its own floor shape."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.44",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Continue as guest is one tap."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "In the death moment the killer lunges into the camera again."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.43",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "First-time players get two tips on floor 1 for walking, swinging, picking up and the lamp.",
+          "Bosses have a named health bar."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.42",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Monster models now download compressed, about 5x smaller."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.41",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Every floor is better composed: something to see at the end of long views, lamps at turns, dead-end scenes, light shafts and framed loot rooms."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.40",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Monsters' feet no longer slide, and they can't get stuck on pillars any more."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.39",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Loads lighter and stutters less: monster models download about 6x smaller, and floors and new monsters no longer hitch as they appear."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.38",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "The miner and your teammates are rebuilt with shaped bodies, faces and mining gear; the shrine idol, lobby props and hiding places are less blocky."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.37",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Monsters no longer slide or snap round, take corners smoothly, rock back when hit, and search for you after losing you."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.36",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "A richer world sound pass: more sounds from the mine itself."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.35",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "On a portrait phone, pop-up messages no longer cover the PACK button."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.34",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Chalk marks and lanterns look right in the dark."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "The Foreman warning now shows at once."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.33",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "A resumed Dark Run stays dark and keeps its loot bonus.",
+          "On a controller, the button that closes a menu no longer also acts in the game."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.32",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "The Extracted screen shows what you earned and your stash at the top."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.31",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "The event room cart, safe and radio desk are now solid."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.30",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Event rooms now show a cart, vault or radio desk with a lantern; before, they were announced but invisible."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.29",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Smoother on slower phones and computers, and each biome has its own mood."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.28",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Join Room is now the main button when you arrive by invite code."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.27",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Softer edges on a friend's lamp beam, and the click-to-look hint no longer sits on the hotbar."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.26",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Melee now always hits an enemy standing right against you, whatever way you face."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.25",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Monsters in melee are no longer drawn inside the camera, lock notes hide while a monster is close, and the death screen says what you heard or felt, without repeated lines."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.24",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "A studio look for the title, menus, lobby, transitions, results and HUD, with new fonts and app icons."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "The pause menu no longer shifts under a click."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.23",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Every biome has new wall, floor and ceiling materials, broken rock relief, trimmed edges and corner shadows, and no more seams between tiles."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.22",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Props, supports, lifts, machines and pickups rebuilt with bevelled detail and contact shadows."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.21",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Better first-person gloved hands and held items, muzzle flash and smoke, impact effects with floor splats, and teammates that visibly swing and shoot."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.20",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Sharper picture: full-resolution rendering, cleaner shadows, and lamp light that no longer washes out close walls."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.19",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "The first-run tip no longer lingers over the lobby.",
+          "Memory leak: monster textures no longer pile up every floor."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.18",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Better sound and pacing: the dread builds and releases more deliberately."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.17",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Quieter screen: one message at a time, nothing but the floor name and objective as a floor opens, vitals and pack fade until they matter, no mark popups mid-run, and you start facing down the tunnel."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.16",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "The breaker panel and other flat-coloured props no longer render as blank white slabs under the headlamp."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.15",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Monsters show a faint rim light up close. A new death moment and a short death card."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "Opening the chalk wheel with K on desktop no longer pauses the whole room."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.14",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Balance: the nail gun and pipe wrench hit a little softer, dynamite hits harder on a shorter fuse, the Surveyor strikes less hard and less often, and a lone miner shakes off a Tick Heap sooner."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.13",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "The mine is much darker: your lamp is now the main light. New Brightness setting."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.12",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Teammates darken with distance and are found by their lamp; names show only up close."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.11",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "The Foreman still can't be killed, but heavy damage now knocks him down for a few seconds. One hit sends the Occupant away."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.10",
+    "date": "2026-12-21",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Benches, roots, ribs, landmarks and other big things are now solid: you walk around them, and so does everything else."
         ]
       }
     ]
@@ -266,946 +1123,117 @@ export const CHANGELOG: ChangelogRelease[] = [
     ]
   },
   {
-    "version": "0.13.10",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "Benches, roots, ribs, landmarks and other big things are now solid: you walk around them, and so does everything else."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.11",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "The Foreman still can't be killed, but heavy damage now knocks him down for a few seconds. One hit sends the Occupant away."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.12",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "Teammates darken with distance and are found by their lamp; names show only up close."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.13",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "The mine is much darker: your lamp is now the main light. New Brightness setting."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.14",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "Balance: the nail gun and pipe wrench hit a little softer, dynamite hits harder on a shorter fuse, the Surveyor strikes less hard and less often, and a lone miner shakes off a Tick Heap sooner."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.15",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "Monsters show a faint rim light up close. A new death moment and a short death card."
-        ]
-      },
-      {
-        "title": "Fixed",
-        "items": [
-          "Opening the chalk wheel with K on desktop no longer pauses the whole room."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.16",
+    "version": "0.13.7",
     "date": "2026-12-21",
     "sections": [
       {
         "title": "Fixed",
         "items": [
-          "The breaker panel and other flat-coloured props no longer render as blank white slabs under the headlamp."
+          "Solid red screen on phones: the biome colour tint is off on touch devices.",
+          "The lobby resets the collapse alarm, and two keyboard-only tips are reworded."
         ]
       }
     ]
   },
   {
-    "version": "0.13.17",
-    "date": "2026-12-21",
+    "version": "0.13.6",
+    "date": "2026-12-22",
     "sections": [
       {
-        "title": "Changed",
+        "title": "Added",
         "items": [
-          "Quieter screen: one message at a time, nothing but the floor name and objective as a floor opens, vitals and pack fade until they matter, no mark popups mid-run, and you start facing down the tunnel."
+          "**Four private scares** (server/systems/scares.ts, shared/scares.ts, client/src/fx/hands.ts), from floor 2, each seen only by its target: a copy of a teammate who waits and then leads you off (no name tag; Reality Check or standing by the real one ends it); hands that grab your ankles (1.2 s of scratching first; step away to escape); footsteps that follow a solo miner and take one step after you stop; and a passage behind you that looks caved in but can be walked through. Scares Off removes all four; Soft halves how often they come and never slows you."
         ]
       }
     ]
   },
   {
-    "version": "0.13.18",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "Better sound and pacing: the dread builds and releases more deliberately."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.19",
+    "version": "0.13.6",
     "date": "2026-12-21",
     "sections": [
       {
         "title": "Fixed",
         "items": [
-          "The first-run tip no longer lingers over the lobby.",
-          "Memory leak: monster textures no longer pile up every floor."
+          "You could be unable to move after starting another run from the lobby, or after reloading mid-run."
         ]
       }
     ]
   },
   {
-    "version": "0.13.20",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "Sharper picture: full-resolution rendering, cleaner shadows, and lamp light that no longer washes out close walls."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.21",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "Better first-person gloved hands and held items, muzzle flash and smoke, impact effects with floor splats, and teammates that visibly swing and shoot."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.22",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "Props, supports, lifts, machines and pickups rebuilt with bevelled detail and contact shadows."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.23",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "Every biome has new wall, floor and ceiling materials, broken rock relief, trimmed edges and corner shadows, and no more seams between tiles."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.24",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "A studio look for the title, menus, lobby, transitions, results and HUD, with new fonts and app icons."
-        ]
-      },
-      {
-        "title": "Fixed",
-        "items": [
-          "The pause menu no longer shifts under a click."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.25",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Fixed",
-        "items": [
-          "Monsters in melee are no longer drawn inside the camera, lock notes hide while a monster is close, and the death screen says what you heard or felt, without repeated lines."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.26",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Fixed",
-        "items": [
-          "Melee now always hits an enemy standing right against you, whatever way you face."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.27",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Fixed",
-        "items": [
-          "Softer edges on a friend's lamp beam, and the click-to-look hint no longer sits on the hotbar."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.28",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "Join Room is now the main button when you arrive by invite code."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.29",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "Smoother on slower phones and computers, and each biome has its own mood."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.30",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Fixed",
-        "items": [
-          "Event rooms now show a cart, vault or radio desk with a lantern; before, they were announced but invisible."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.31",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Fixed",
-        "items": [
-          "The event room cart, safe and radio desk are now solid."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.32",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Fixed",
-        "items": [
-          "The Extracted screen shows what you earned and your stash at the top."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.33",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Fixed",
-        "items": [
-          "A resumed Dark Run stays dark and keeps its loot bonus.",
-          "On a controller, the button that closes a menu no longer also acts in the game."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.34",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "Chalk marks and lanterns look right in the dark."
-        ]
-      },
-      {
-        "title": "Fixed",
-        "items": [
-          "The Foreman warning now shows at once."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.35",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Fixed",
-        "items": [
-          "On a portrait phone, pop-up messages no longer cover the PACK button."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.36",
+    "version": "0.13.5",
     "date": "2026-12-21",
     "sections": [
       {
         "title": "Added",
         "items": [
-          "A richer world sound pass: more sounds from the mine itself."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.37",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "Monsters no longer slide or snap round, take corners smoothly, rock back when hit, and search for you after losing you."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.38",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "The miner and your teammates are rebuilt with shaped bodies, faces and mining gear; the shrine idol, lobby props and hiding places are less blocky."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.39",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "Loads lighter and stutters less: monster models download about 6x smaller, and floors and new monsters no longer hitch as they appear."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.40",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Fixed",
-        "items": [
-          "Monsters' feet no longer slide, and they can't get stuck on pillars any more."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.41",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "Every floor is better composed: something to see at the end of long views, lamps at turns, dead-end scenes, light shafts and framed loot rooms."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.42",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Fixed",
-        "items": [
-          "Monster models now download compressed, about 5x smaller."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.43",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Added",
-        "items": [
-          "First-time players get two tips on floor 1 for walking, swinging, picking up and the lamp.",
-          "Bosses have a named health bar."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.44",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "Continue as guest is one tap."
-        ]
-      },
-      {
-        "title": "Fixed",
-        "items": [
-          "In the death moment the killer lunges into the camera again."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.45",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "Each area of the mine now has its own floor shape."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.46",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Fixed",
-        "items": [
-          "A graphics memory leak: the lamp-beam dust added a new shader on every floor."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.47",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Fixed",
-        "items": [
-          "Monsters no longer get stuck on tables, carts or vaults."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.48",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Fixed",
-        "items": [
-          "Cracked ceilings and the altar statue sit properly in the dark."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.49",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "Weapons feel heavier and distinct, with their own recoil, camera kick, reload and swing motions."
-        ]
-      },
-      {
-        "title": "Fixed",
-        "items": [
-          "Swings and shots are no longer dropped by the server."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.50",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "The sledgehammer has a charged swing, traded against its quick hit."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.51",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Fixed",
-        "items": [
-          "Character outfits now fit the rebuilt miner."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.52",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Fixed",
-        "items": [
-          "Monsters no longer clip into walls or props up close."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.53",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Fixed",
-        "items": [
-          "Phones: sharper picture at 30 fps, readable low-lucidity effects and HUD numbers, and no more flat grey shapes in the dark."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.54",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Fixed",
-        "items": [
-          "On phones in landscape, your hands no longer float as pale blobs."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.55",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Added",
-        "items": [
-          "A screen pointer to downed teammates and off-screen pings, TAP: GUIDE on phones, touch wording on the card draft and a labelled lamp bar."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.56",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "A wiped team now salvages 25% of its unbanked loot.",
-          "Holding attack keeps swinging."
-        ]
-      },
-      {
-        "title": "Fixed",
-        "items": [
-          "The action button label on phones is no longer cut off."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.57",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Added",
-        "items": [
-          "The monster that kills you comes back on a later run at that depth, named and tougher, with a bounty for killing it.",
-          "Opt-in under Settings: the mine sometimes repeats a few seconds of a consenting voice from the wrong direction. Held in memory only; Scares Off stops it."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.58",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Fixed",
-        "items": [
-          "A pause now holds the sledgehammer wind-up, jams and broken wind-ups show on your hands, and the last round no longer shows a phantom extra shot."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.59",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "The first load is smaller: settings, help, journal, camp wings and the locker load when you open them."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.60",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Added",
-        "items": [
-          "Floor 5 and 10 bosses get winch traps and a second wind.",
-          "Chalk marks left by strangers."
-        ]
-      },
-      {
-        "title": "Fixed",
-        "items": [
-          "Withdrawing consent for voice borrowing applies at once."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.61",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Fixed",
-        "items": [
-          "Chalk left by strangers now only shows account usernames, never a guest's typed name."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.63",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Added",
-        "items": [
-          "Squads get a side job from floor 1, and you hear footsteps follow a miner who strays.",
-          "On phones you can drag from the attack button to aim."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.64",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Added",
-        "items": [
-          "Anonymous run stats, shown on a private page."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.65",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "A brand new player goes straight into a solo guest run with a first-floor lamp scare.",
-          "A FLOOR 1 CLEARED banner shows on the first card draft."
-        ]
-      },
-      {
-        "title": "Fixed",
-        "items": [
-          "The Descend button no longer wraps on phones."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.66",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Fixed",
-        "items": [
-          "The first-shift lamp scare stops during pauses, votes and floor changes, and a returning grudge no longer appears on boss floors."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.68",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Fixed",
-        "items": [
-          "Ore rendering, the lift mirror hole, teammate pickaxe grip, wrapping objective text and the pack chip on phones; wall relief is shallower."
+          "Hand-made arenas for floors 5 and 10, with the set-piece name on the floor card."
         ]
       },
       {
         "title": "Changed",
         "items": [
-          "The Scanner ping is labelled, with a one-time tip."
+          "A leaner workbench list."
         ]
       }
     ]
   },
   {
-    "version": "0.13.69",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Added",
-        "items": [
-          "Return-visit counts in the run stats, with no player id."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.70",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Added",
-        "items": [
-          "Challenge a friend into today's mine with one link, invite from the lobby and results, and go again with the same crew in one tap."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.71",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Added",
-        "items": [
-          "A story and an ending, with a muster room on floor 12."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.72",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Added",
-        "items": [
-          "The mine remembers which scares you have met: new ones come first and seen ones rest for a few runs. Four new small scares, and four moments that each happen once in a career."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.73",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "Today in the mine is on the title screen and hub, days worked replace the daily streak (your best carries over), and the daily has two twists."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.74",
+    "version": "0.13.4",
     "date": "2026-12-21",
     "sections": [
       {
         "title": "Fixed",
         "items": [
-          "Signs, pipes, cables, chains and planks now sit against the walls, roof and floor instead of hanging in mid-air; less flickering around lift recesses and kerbs."
+          "Workbench mods now work on the nail gun, crossbow, dynamite, arc prod and shotgun.",
+          "Invite-link joiners get the mic noise meter; Ctrl+W while crouch-walking asks first; the shaft vote survives reloads and resumed runs."
         ]
       }
     ]
   },
   {
-    "version": "0.13.75",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Fixed",
-        "items": [
-          "Monsters stop against you instead of standing inside you, packs keep their own space, the Lamp Eater, shadow, Grinner, flat panel and ceiling thing behave better, and there is less spinning and moonwalking."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.76",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Fixed",
-        "items": [
-          "Phones: walls, doors, loot and teammates near you now show up beside the lamp beam, and rock no longer breaks into square blocks up close."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.77",
+    "version": "0.13.3",
     "date": "2026-12-21",
     "sections": [
       {
         "title": "Added",
         "items": [
-          "New kinds of monster arrive as your runs go by, each with a first sight, and now and then a floor is very quiet."
-        ]
-      },
-      {
-        "title": "Fixed",
-        "items": [
-          "A teammate in a black coat no longer disappears into the dark."
+          "Your hits now flash on the crosshair, light aim assist for touch and controller (switch in Settings), pings say danger/loot/door, and some loot is now heavy, loud, fragile or cursed."
         ]
       }
     ]
   },
   {
-    "version": "0.13.78",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "Hits and movement feel instant: the server now accounts for what you saw when you acted.",
-          "Playing alone no longer reads as co-op with friends missing."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.79",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "Taking a hit reddens the edges of the screen and leaves the middle clear."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.80",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "Scares are spaced out so the quiet lands, and footsteps, hits and rockfall warnings are easier to hear."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.81",
-    "date": "2026-12-21",
-    "sections": [
-      {
-        "title": "Changed",
-        "items": [
-          "Monsters lean into a chase, draw back and lunge; several pale ones are darker and the Tick Heap lurches."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.13.82",
+    "version": "0.13.2",
     "date": "2026-12-21",
     "sections": [
       {
         "title": "Added",
         "items": [
-          "Floors 1 and 2 build dread: something is heard every half minute, each time nearer, and once you may see someone down the tunnel."
+          "**Set-piece bosses** on floors 5 and 10, and the survey log in the journal."
         ]
       }
     ]
   },
   {
-    "version": "0.13.83",
+    "version": "0.13.1",
     "date": "2026-12-21",
     "sections": [
       {
         "title": "Fixed",
         "items": [
-          "The sighting on floors 1 and 2 stands close enough to read."
+          "**Unfair deaths during votes**: the floor is frozen while the Dread Card or shaft vote covers the screen."
         ]
       }
     ]
   },
   {
-    "version": "0.13.84",
+    "version": "0.13.0",
     "date": "2026-12-21",
     "sections": [
       {
-        "title": "Changed",
+        "title": "Added",
         "items": [
-          "Smoother difficulty on early and middle floors, a softer floor 9 boss when solo, and the floor 2 fuse is no longer behind a locked door."
+          "**Five new weapons:** Nail Gun (four nails a squeeze, jams if spammed), Rebar Crossbow (silent, bolts can be picked back up), Dynamite (2.5 s fuse, hurts you too, cracks walls), Pipe Wrench (fast melee) and Arc Prod (short shocking channel). Each has its own held model, icon and sound, and turns up as floor loot or at the trader."
         ]
       }
     ]

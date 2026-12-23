@@ -39,6 +39,7 @@ import { leaveMark, placeStrangerChalk } from "../systems/strangerChalk";
 import { bankCarried, dropCrate, dropItem, dropLootFracCrate, crackFragile, pickupLocked, extractPayout, populateFloor, promptForItem, tryPickup, PICKUP_RANGE } from "../systems/loot";
 import { runQueuedAction } from "../systems/combat";
 import { recordTrails, settleStrikes } from "../systems/lag";
+import { Companion } from "../systems/companion";
 import { cancelChannel, handleAction, noteNoise, startHandRevive, updateStatus } from "../systems/combat";
 import { LucidityManager } from "../systems/lucidity";
 import { SplitReality } from "../systems/splitReality";
@@ -110,6 +111,7 @@ export class GameRoom {
   readonly meta = new RunMeta(this);
   /** Soul hook: radio lines / Grounded / Verified (systems/soulHook.ts). */
   readonly soul = new SoulHook(this);
+  readonly companion = new Companion(this);
   /** P4: the Occupant jump-scare entity + dens. P17: trader / bench / altar runtime. */
   readonly occupant = new OccupantSystem(this);
   readonly midrun = new MidrunRuntime(this);
@@ -476,7 +478,7 @@ export class GameRoom {
     this.shaft = saved?.shaft ? shaftById(this.runSeed, this.floor, saved.shaft) : null;
     resetEvolution(this);
     this.phase = "run";
-    this.split.resetRun();
+    this.split.resetRun(); this.companion.reset();
     try { this.startFloor(); }
     catch (err) { this.phase = "hub"; this.items.clear(); this.enemies.clear(); this.broadcastLobby(); throw err; } // a failed floor build leaves the lobby usable (the ws handler tells the host), not a half-started run that fails every tick
     runStats.started(this.players.values(), this.mode, this.floor, resume, this.weekly);
@@ -488,7 +490,7 @@ export class GameRoom {
     if (this.phase !== "ended") return;
     this.phase = "hub";
     this.items.clear(); this.barricades.clear(); this.zones = []; this.noises = [];
-    this.enemies.clear(); this.split.resetRun(); this.lucidity.reset();
+    this.enemies.clear(); this.split.resetRun(); this.companion.reset(); this.lucidity.reset();
     this.occupant.reset(); this.midrun.reset(); resetEvolution(this);
     this.activeEventRoom = null; this.activeFloorRule = null;
     this.mutators = []; this.mutatorFlags = { ...DEFAULT_MUTATOR_FLAGS }; this.weekly = false;
@@ -512,6 +514,7 @@ export class GameRoom {
         return;
       }
       case "reality_check": this.handleRealityCheck(p, msg.dir); return;
+      case "radio": this.companion.ask(p, msg.dir); return;
       default: handleAction(this, p, msg);
     }
   }
@@ -822,7 +825,7 @@ export class GameRoom {
     endFloorEvolution(this);
     this.floor++;
     this.startFloor();
-    this.broadcastNotice(this.shaft ? `Floor ${this.floor} - ${this.shaft.id} shaft` : `Floor ${this.floor}`);
+    if (this.shaft) this.broadcastNotice(`The ${this.shaft.id} shaft`); // the floor card already names the floor
   }
 
   private endRun(reason: "extract" | "wipe") {
@@ -969,14 +972,14 @@ export class GameRoom {
       this.fx(p, "shock_tick", [p.x, 1, p.z], 1, "last_stand_lamp");
       this.notice(p, LAST_STAND_LINE);
       const lootCost = droppedVal > 0 ? `-$${droppedVal} dropped` : "loot spared";
-      this.notice(p, `LAST STAND: ${lootCost}, noise ${LAST_STAND_NOISE_RADIUS_M}m, lamp ${Math.round(LAST_STAND_LAMP_CAP * 100)}%, ${lastStandLabel(nextScars)}`);
+      this.notice(p, `LAST STAND: ${lootCost}, ${lastStandLabel(nextScars)}`);
       return;
     }
     p.hp = 0; p.state = "down"; p.bleedMs = BLEED_OUT_MS; p.channel = null; p.pillsMs = 0; p.bleedDotMs = 0;
     p.stats.downs++;
     p.inputQueue = [];
     this.fxAll("down", [p.x, 0.5, p.z]);
-    this.broadcastNotice(`${p.name} is down!`);
+    if (this.players.size > 1) this.broadcastNotice(`${p.name} is down!`); // alone, this would name you as a second miner
   }
 
   killPlayer(p: Player, cause = "the shaft") {
@@ -1126,7 +1129,7 @@ export class GameRoom {
         if (this.tick < this.world.powerReadyTick) { this.notice(p, "The power is still surging. Hold on."); return; }
         this.elevatorOpen = true;
         this.fxAll("flash", [p.x, 1.5, p.z], 0, "elevator_power");
-        this.broadcastNotice("Freight Elevator powered. Bank, push, or extract.");
+        this.broadcastNotice("Elevator powered.");
       }
       this.elevatorDirty = true;
     } else {
@@ -1253,7 +1256,7 @@ export class GameRoom {
       let greedLevel = 0;
       if (this.floor >= 6) for (const q of this.players.values()) if (q.state === "alive") greedLevel = Math.max(greedLevel, greedFor(carriedValue(q), this.floor).level);
       this.collapseMsLeft = Math.max(0, this.collapseMsLeft - TICK_MS * (1 + 0.5 * greedLevel));
-      if (greedLevel >= 0.5 && !this.greedWarned) { this.greedWarned = true; this.broadcastNotice("The timbers groan under the weight you carry. The mine is closing faster."); }
+      if (greedLevel >= 0.5 && !this.greedWarned) { this.greedWarned = true; this.broadcastNotice("Your haul is bringing the mine down faster."); }
     }
     if (!this.draft && !this.shaftDraft) {
       if (this.collapseMsLeft <= 0 && !this.enemies.hasForeman) this.enemies.spawnForeman(this);
@@ -1270,6 +1273,7 @@ export class GameRoom {
       sampleEvolution(this, TICK_S);
       this.lucidity.update(TICK_S);
       this.split.update();
+      this.companion.update();
       this.meta.update();
     }
     if (this.world.dirty) { this.world.dirty = false; this.sendFloorState(); }

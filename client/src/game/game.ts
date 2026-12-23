@@ -95,6 +95,7 @@ const ECHO_AFTER_SCARE_MS = 20_000;
 /** Messages that are a scare or its lead-in. */
 const isScareMsg = (m: ServerMsg): boolean => (m.t === "event" && ["hush", "blackout", "whisper_storm", "tremor", "ambush"].includes(m.kind)) || (m.t === "fx" && ["jolt", "first_scare", "once", "hands"].includes(m.kind));
 
+const LOOT_NAMES = new Set(Object.values(ITEMS).filter((i) => i.category === "loot").map((i) => i.name));
 const CLIENT_BLEED_OUT_MS = 45_000; // mirrors server GameRoom BLEED_OUT_MS (display only)
 const CLIENT_HAND_REVIVE_MS = 6000; // mirrors server HAND_REVIVE_MS (display only)
 const STEP = TICK_MS / 1000; // client sim/input step == server tick
@@ -813,6 +814,7 @@ export class Game {
         if (m.kind === "pickup" && this.tradeOpen) this.audio.world(this.tradeKind === "bench" ? "craft" : this.tradeKind === "altar" ? "offer" : /^Sold /.test(m.text ?? "") ? "sell" : "buy");
         break;
       case "hallucination_audio": this.onHallu(m); break;
+      case "companion": this.onRadio(m); break;
       case "reality_result": this.onReality(m); break;
       case "elevator_state":
         if (m.open && !this.elevData?.open) { this.shell.hintElevator(); soul.emit({ k: "lift_open" }); }
@@ -842,7 +844,7 @@ export class Game {
             break;
           }
         }
-        if (this.mode === "run" || this.mode === "ended") this.hud.notice(m.text, /down|died|dead|collapse|bleed|empty|spent|snaps|locked|gas|flood/i.test(m.text) ? "warn" : "info");
+        if (this.mode === "run" || this.mode === "ended") this.hud.notice(m.text, /\b(down|died|dead|collapse|bleeding|empty|spent|snaps|locked|gas|flood(ing)?)\b/i.test(m.text) ? "warn" : "info");
         else { this.lobby.setError(m.text); if (this.shell.screens.isActive && !this.autoStart) void this.shell.screens.reveal(300); }
         break;
       case "event":
@@ -868,7 +870,7 @@ export class Game {
         if (journal.noteFound(m.id)) this.audio.playFx("pickup");
         break;
       case "objective":
-        if (this.mode === "run") this.hud.notice(m.done ? `Side job done: ${m.text}` : `Side job: ${m.text}${m.target > 1 ? ` (${m.progress}/${m.target})` : ""}`, m.done ? "good" : "info");
+        if (this.mode === "run" && !m.done) this.hud.notice(`Side job: ${m.text}${m.target > 1 ? ` (${m.progress}/${m.target})` : ""}`, "info"); // done is announced by the server, with the pay
         break;
       case "lore_page": {
         const page = SURVEY_LOG.find((s) => s.id === m.id);
@@ -1121,6 +1123,7 @@ export class Game {
     }
     this.pred.setSpeedMult((/^(Applying|Stabilising)/.test(s.self.prompt ?? "") ? 0.35 : 1) * greedFor(s.self.carried ?? 0, this.floor).speedMult);
     this.tracker.onSnapshot(s, this.lastInput?.headlamp ?? true);
+    this.input.setRadio(this.lobbyPlayers.length <= 1);
     this.shell.onSnapshot(s, { headlamp: this.lastInput?.headlamp ?? true, dt: STEP, roster: Math.max(0, this.lobbyPlayers.length - 1), exhausted: this.exhausted });
     const at = this.clock.observe(s.tick, this.gameClock());
     this.interpP.delayMs = this.interpE.delayMs = this.clock.delayMs;
@@ -1340,7 +1343,7 @@ export class Game {
     const id = this.sightQueue.shift()!, def = BEAST_BY_ID.get(id);
     if (!def) return;
     this.sightWait = FIRST_SIGHT_MS / 1000 + 1;
-    this.sightCard = firstSightCard(def.name, def.hint);
+    this.sightCard = firstSightCard(def.name);
     const it = this.sampleEntities().find((e) => e.archetype === id);
     if (!it || prefs.data.scare === 2) return;
     // never dim the lamp on something already on top of you
@@ -1386,7 +1389,9 @@ export class Game {
     this.tracker.onFx(m, this.pred ? [this.pred.x, this.pred.z] : null);
     this.shell.captionFx(m, this.pred ? [this.pred.x, this.pred.z] : null);
     if (m.kind === "static_shriek") this.shell.hintFakeCrate();
-    if (m.kind === "pickup" && d < 3) { this.shell.tutorial.noteLoot(); this.shell.hintFirstPickup(); const v = m.value ?? 0; soul.emit({ k: "pickup", rarity: v >= 250 ? "rare" : v >= 100 ? "uncommon" : "common" }); }
+    if (m.kind === "pickup" && d < 3) { this.shell.tutorial.noteLoot(); this.shell.hintFirstPickup(); const v = m.value ?? 0; soul.emit({ k: "pickup", rarity: v >= 250 ? "rare" : v >= 100 ? "uncommon" : "common" });
+      // only loot carries a cash value here (tools send a count)
+      if (v > 0 && m.text && LOOT_NAMES.has(m.text)) this.hud.lootPop(v, m.text); }
     if (m.kind === "hurt") soul.noteDamage();
     else if (m.kind === "foreman_roar") soul.emit({ k: "foreman_roar" });
     else if (m.kind === "mon_death") soul.emit({ k: "kill" });
@@ -1431,7 +1436,7 @@ export class Game {
     if (extracted) { if (this.lobbyPlayers.length >= 3) journal.award("c_squad"); if (sm.collapsed) journal.award("c_late_exit"); }
     for (const id of m.achievements ?? []) journal.onServerMsg({ t: "achievement", id });
     for (const id of m.bestiary ?? []) journal.noteSeen(id, m.floor);
-    this.shell.tutorial.stop(); this.shell.hints.clear(); this.shell.wheel.close(); this.shell.scoreboard.show(false); this.shell.spectBarHide();
+    this.shell.tutorial.stop(); this.shell.hints.clear(); this.shell.voice.clear(); this.shell.captions.clear(); this.shell.wheel.close(); this.shell.scoreboard.show(false); this.shell.spectBarHide();
     this.runEnd.show({ kind: m.reason, floor: m.floor, earned: m.earned, banked: m.banked, carried: m.carried, salvaged: m.salvaged, mode: m.mode, dailyId: m.dailyId, stash: meta.data.cash, summary: sm, stats: m.stats, marks: (m.achievements ?? []).map((id) => SERVER_ACHS.find((a) => a.id === id)?.name ?? id), rewards: m.rewards, score: m.score, sightings: m.sightings, selfId: this.selfId, roomCode: this.roomCode }, true);
     this.updateBlocking();
   }
@@ -1793,7 +1798,7 @@ export class Game {
     this.entities.setWatchActive(performance.now() < this.watchUntil);
     if ((self?.edge === "edge") !== this.edged && this.mode === "run") this.showEdge(self?.edge === "edge");
     this.eventSite?.update(dt);
-    this.story?.update(px, pz, this.yaw, state === "alive" && this.speed < 2.5 && !this.tradeOpen && !this.modal.isOpen && !this.pause.visible);
+    this.story?.update(px, pz, this.yaw, !this.quiet && !this.talking && state === "alive" && this.speed < 2.5 && !this.tradeOpen && !this.modal.isOpen && !this.pause.visible);
     this.entities.setSight(this.renderer.lamp.sightScale, highVisOn());
 
     // ── world: remote players, entities, items ──
@@ -1920,6 +1925,20 @@ export class Game {
       if (/^(Take|Pick up|Recover) /.test(self?.prompt ?? "")) this.view3d.trigger("use"); // the hand reaches at once; the item goes when the server says
     }
     if (s.ping) this.sendPing(sel);
+    if (s.radio && this.lobbyPlayers.length <= 1 && performance.now() >= this.radioReadyAt) {
+      this.send({ t: "action", kind: "radio", slot: sel, dir });
+      this.radioReadyAt = performance.now() + 500; // the server's answer sets the real wait
+    }
+  }
+  private radioReadyAt = 0;
+
+  /** The solo radio speaks: squelch first (with or without the click), then the line. */
+  private onRadio(m: Extract<ServerMsg, { t: "companion" }>) {
+    if (this.mode !== "run") return;
+    if (m.cooldownMs > 0) { this.radioReadyAt = performance.now() + m.cooldownMs; this.input.radioCooldown(m.cooldownMs); }
+    else this.shell.hintRadio();
+    this.audio.radioSquelch(m.click);
+    window.setTimeout(() => { if (this.mode === "run") this.shell.voice.radio(m.text, m.click, 4200); }, 450);
   }
 
   /** At the moment the tool lands, sound the blow if it plainly connects here and the server has not answered yet. */
@@ -2331,7 +2350,7 @@ export class Game {
     };
     // one voice at a time: nothing chatty while a floor opens, and a tip, a beat and a toast never share the screen (warnings always pass)
     this.hud.setScareWindow(this.shell.scareActive);
-    this.hud.setHold(this.quiet || this.shell.hints.busy || !!this.obEl);
+    this.hud.setHold(this.quiet || this.floorT < 5 /* floor card */ || this.shell.hints.busy || !!this.obEl);
     this.shell.hints.hold = this.quiet || !!this.hud.currentToastText || !!this.obEl;
     this.hud.update(dt, hs);
     this.tickOpeningBeat(self, snap);
@@ -2364,10 +2383,7 @@ export class Game {
     if (this.quiet || this.talking) return;
     const beat = nextOpeningBeat({
       elapsedS: this.obElapsedS,
-      hasLoot: self.carried > 0 || self.banked > 0,
       heardThreat: snap.entities.some((e) => Math.hypot(e.pos[0] - self.pos[0], e.pos[2] - self.pos[2]) < 14),
-      lucidityDipped: self.lucidity < 85,
-      nearLift: this.elevatorOpen,
       seen: this.obSeen,
     });
     if (!beat) return;
@@ -2440,6 +2456,7 @@ export class Game {
     for (let i = 0; i < n; i++) {
       const f = floors ? floors[i % floors.length]! : this.floor;
       this.story?.dispose(); this.story = null; this.dropRigs(); this.fm?.dispose(); this.fm = null;
+      this.eventSite?.dispose(); this.eventSite = null; // belongs to the floor being left, so it is no part of a clean rebuild
       const lv = generateLevel(seed, f);
       const biome = biomeForFloor(f);
       this.renderer.applyBiome(this.scene, biome);

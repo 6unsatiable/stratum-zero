@@ -5,10 +5,69 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.13.86] - 2026-12-22
+
+### Added
+- A radio companion when you play alone.
+
+### Changed
+- Loot and rewards are presented better.
+- Less on screen: one message at a time, shorter tips, a smaller Today card, bigger text and labelled touch buttons.
+
+### Fixed
+- On phones, a new monster shows only its name, small and near the top; marks earned show on the extract screen and long button labels fit.
+- Muster hall lamps and board sit on the walls, event props, boulders and beams have real grain, and the lift light no longer looks like a white cut-out.
+- The Two Rooms rockfall could bury you in rubble.
+- Solo advice and recaps no longer talk as if a second player were there.
+
 ## [0.13.85] - 2026-12-22
 
 ### Fixed
 - **Moving around:** walking and sprinting are back to how they worked before today's netcode change, after reports of being barely able to move.
+
+## [0.13.84] - 2026-12-21
+
+### Changed
+- Smoother difficulty on early and middle floors, a softer floor 9 boss when solo, and the floor 2 fuse is no longer behind a locked door.
+
+## [0.13.83] - 2026-12-21
+
+### Fixed
+- The sighting on floors 1 and 2 stands close enough to read.
+
+## [0.13.82] - 2026-12-21
+
+### Added
+- Floors 1 and 2 build dread: something is heard every half minute, each time nearer, and once you may see someone down the tunnel.
+
+## [0.13.81] - 2026-12-21
+
+### Changed
+- Monsters lean into a chase, draw back and lunge; several pale ones are darker and the Tick Heap lurches.
+
+## [0.13.80] - 2026-12-21
+
+### Changed
+- Scares are spaced out so the quiet lands, and footsteps, hits and rockfall warnings are easier to hear.
+
+## [0.13.79] - 2026-12-21
+
+### Changed
+- Taking a hit reddens the edges of the screen and leaves the middle clear.
+
+## [0.13.78] - 2026-12-21
+
+### Changed
+- Hits and movement feel instant: the server now accounts for what you saw when you acted.
+- Playing alone no longer reads as co-op with friends missing.
+
+## [0.13.77] - 2026-12-21
+
+### Added
+- New kinds of monster arrive as your runs go by, each with a first sight, and now and then a floor is very quiet.
+
+### Fixed
+- A teammate in a black coat no longer disappears into the dark.
 
 ## [0.13.76] - 2026-12-22
 
@@ -21,25 +80,112 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Changed
 - **Slow connections get a fair fight:** hits count against what you saw and a dodge gets a little extra time (both capped, never through walls). Your blows thud when they land on screen, and your hand reaches for loot at once.
 
+## [0.13.76] - 2026-12-21
+
+### Fixed
+- Phones: walls, doors, loot and teammates near you now show up beside the lamp beam, and rock no longer breaks into square blocks up close.
+
+## [0.13.75] - 2026-12-21
+
+### Fixed
+- Monsters stop against you instead of standing inside you, packs keep their own space, the Lamp Eater, shadow, Grinner, flat panel and ceiling thing behave better, and there is less spinning and moonwalking.
+
+## [0.13.74] - 2026-12-21
+
+### Fixed
+- Signs, pipes, cables, chains and planks now sit against the walls, roof and floor instead of hanging in mid-air; less flickering around lift recesses and kerbs.
+
 ## [0.13.73] - 2026-12-22
 
 ### Fixed
 - **Monster encounters:** monsters stop against you instead of standing inside you (and can now hit you when you hold still); packs keep their own space. The Lamp Eater waits at the edge of your light instead of flickering in and out of it. The shadow you stare at draws itself up before it lunges, and sprints instead of sliding. Walking right up to the Grinner no longer keeps it frozen. Shooting the flat panel or the thing on the ceiling wakes it. Less spinning on the spot and moonwalking; the Surveyor's thrust and the Tick Heap's rear now animate.
+
+## [0.13.73] - 2026-12-21
+
+### Changed
+- Today in the mine is on the title screen and hub, days worked replace the daily streak (your best carries over), and the daily has two twists.
+
+## [0.13.72] - 2026-12-21
+
+### Added
+- The mine remembers which scares you have met: new ones come first and seen ones rest for a few runs. Four new small scares, and four moments that each happen once in a career.
+
+## [0.13.71] - 2026-12-21
+
+### Added
+- A story and an ending, with a muster room on floor 12.
+
+## [0.13.70] - 2026-12-21
+
+### Added
+- Challenge a friend into today's mine with one link, invite from the lobby and results, and go again with the same crew in one tap.
 
 ## [0.13.69] - 2026-12-22
 
 ### Added
 - **A reason to go down, and an ending:** the last shift never clocked out. Each floor you get past gives one of their lamp tags, kept between runs and listed in the journal. The lift on floor 12 now stands in the muster room, a timbered hall with a lamp for each of the last shift (lit for every tag you hold) and the board with their names. A voice from topside calls you up, and riding up from there is the ending (all twelve tags for the full one).
 
+## [0.13.69] - 2026-12-21
+
+### Added
+- Return-visit counts in the run stats, with no player id.
+
+## [0.13.68] - 2026-12-21
+
+### Fixed
+- Ore rendering, the lift mirror hole, teammate pickaxe grip, wrapping objective text and the pack chip on phones; wall relief is shallower.
+
+### Changed
+- The Scanner ping is labelled, with a one-time tip.
+
 ## [0.13.67] - 2026-12-22
 
 ### Added
 - **Your killer has your loot:** the monster that got you now carries off half of what you really lost (after wipe salvage, and only what no teammate got out), up to $1000. Kill it to get that back with the bounty. The death card and lobby say who has it and where.
 
+## [0.13.66] - 2026-12-21
+
+### Fixed
+- The first-shift lamp scare stops during pauses, votes and floor changes, and a returning grudge no longer appears on boss floors.
+
+## [0.13.65] - 2026-12-21
+
+### Changed
+- A brand new player goes straight into a solo guest run with a first-floor lamp scare.
+- A FLOOR 1 CLEARED banner shows on the first card draft.
+
+### Fixed
+- The Descend button no longer wraps on phones.
+
+## [0.13.64] - 2026-12-21
+
+### Added
+- Anonymous run stats, shown on a private page.
+
+## [0.13.63] - 2026-12-21
+
+### Added
+- Squads get a side job from floor 1, and you hear footsteps follow a miner who strays.
+- On phones you can drag from the attack button to aim.
+
 ## [0.13.62] - 2026-12-22
 
 ### Changed
 - **Boss fights on floors 5 and 10 last long enough to matter:** the boss has much more health, more again for each extra miner, and your hits can no longer hold it in place. Winch loads are a little wider, stun for longer and hurt miners less.
+
+## [0.13.61] - 2026-12-21
+
+### Fixed
+- Chalk left by strangers now only shows account usernames, never a guest's typed name.
+
+## [0.13.60] - 2026-12-21
+
+### Added
+- Floor 5 and 10 bosses get winch traps and a second wind.
+- Chalk marks left by strangers.
+
+### Fixed
+- Withdrawing consent for voice borrowing applies at once.
 
 ## [0.13.59] - 2026-12-22
 
@@ -50,62 +196,284 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - Borrowed voices: turning consent off now also takes effect in the lobby and cuts a voice that is playing.
 
+## [0.13.59] - 2026-12-21
+
+### Changed
+- The first load is smaller: settings, help, journal, camp wings and the locker load when you open them.
+
+## [0.13.58] - 2026-12-21
+
+### Fixed
+- A pause now holds the sledgehammer wind-up, jams and broken wind-ups show on your hands, and the last round no longer shows a phantom extra shot.
+
+## [0.13.57] - 2026-12-21
+
+### Added
+- The monster that kills you comes back on a later run at that depth, named and tougher, with a bounty for killing it.
+- Opt-in under Settings: the mine sometimes repeats a few seconds of a consenting voice from the wrong direction. Held in memory only; Scares Off stops it.
+
 ## [0.13.56] - 2026-12-22
 
 ### Added
 - **The one that got you:** the monster that kills you comes back on a later run at that depth, named, tougher and marked with a boss bar. Kill it for a bounty paid straight to your stash. Die to its kind again and it grows.
 - **The mine borrows your voice** (voice chat, opt-in under Settings): now and then something repeats a few seconds of what a consenting teammate (or you, alone) said, from the wrong direction. Held in memory only, never uploaded; Scares Off stops it.
 
-## [0.13.0] - 2026-12-21
-
-
-### Added
-- **Five new weapons:** Nail Gun (four nails a squeeze, jams if spammed), Rebar Crossbow (silent, bolts can be picked back up), Dynamite (2.5 s fuse, hurts you too, cracks walls), Pipe Wrench (fast melee) and Arc Prod (short shocking channel). Each has its own held model, icon and sound, and turns up as floor loot or at the trader.
-
-## [0.13.1] - 2026-12-21
-
-### Fixed
-- **Unfair deaths during votes**: the floor is frozen while the Dread Card or shaft vote covers the screen.
-
-## [0.13.2] - 2026-12-21
-
-### Added
-- **Set-piece bosses** on floors 5 and 10, and the survey log in the journal.
-
-## [0.13.3] - 2026-12-21
-
-### Added
-- Your hits now flash on the crosshair, light aim assist for touch and controller (switch in Settings), pings say danger/loot/door, and some loot is now heavy, loud, fragile or cursed.
-
-## [0.13.4] - 2026-12-21
-
-### Fixed
-- Workbench mods now work on the nail gun, crossbow, dynamite, arc prod and shotgun.
-- Invite-link joiners get the mic noise meter; Ctrl+W while crouch-walking asks first; the shaft vote survives reloads and resumed runs.
-
-## [0.13.6] - 2026-12-22
-
-### Added
-- **Four private scares** (`server/systems/scares.ts`, `shared/scares.ts`, `client/src/fx/hands.ts`), from floor 2, each seen only by its target: a copy of a teammate who waits and then leads you off (no name tag; Reality Check or standing by the real one ends it); hands that grab your ankles (1.2 s of scratching first; step away to escape); footsteps that follow a solo miner and take one step after you stop; and a passage behind you that looks caved in but can be walked through. Scares Off removes all four; Soft halves how often they come and never slows you.
-
-## [0.13.5] - 2026-12-21
-
-### Added
-- Hand-made arenas for floors 5 and 10, with the set-piece name on the floor card.
+## [0.13.56] - 2026-12-21
 
 ### Changed
-- A leaner workbench list.
-
-## [0.13.6] - 2026-12-21
-
-### Fixed
-- You could be unable to move after starting another run from the lobby, or after reloading mid-run.
-
-## [0.13.7] - 2026-12-21
+- A wiped team now salvages 25% of its unbanked loot.
+- Holding attack keeps swinging.
 
 ### Fixed
-- Solid red screen on phones: the biome colour tint is off on touch devices.
-- The lobby resets the collapse alarm, and two keyboard-only tips are reworded.
+- The action button label on phones is no longer cut off.
+
+## [0.13.55] - 2026-12-21
+
+### Added
+- A screen pointer to downed teammates and off-screen pings, TAP: GUIDE on phones, touch wording on the card draft and a labelled lamp bar.
+
+## [0.13.54] - 2026-12-21
+
+### Fixed
+- On phones in landscape, your hands no longer float as pale blobs.
+
+## [0.13.53] - 2026-12-21
+
+### Fixed
+- Phones: sharper picture at 30 fps, readable low-lucidity effects and HUD numbers, and no more flat grey shapes in the dark.
+
+## [0.13.52] - 2026-12-21
+
+### Fixed
+- Monsters no longer clip into walls or props up close.
+
+## [0.13.51] - 2026-12-21
+
+### Fixed
+- Character outfits now fit the rebuilt miner.
+
+## [0.13.50] - 2026-12-21
+
+### Changed
+- The sledgehammer has a charged swing, traded against its quick hit.
+
+## [0.13.49] - 2026-12-21
+
+### Changed
+- Weapons feel heavier and distinct, with their own recoil, camera kick, reload and swing motions.
+
+### Fixed
+- Swings and shots are no longer dropped by the server.
+
+## [0.13.48] - 2026-12-21
+
+### Fixed
+- Cracked ceilings and the altar statue sit properly in the dark.
+
+## [0.13.47] - 2026-12-21
+
+### Fixed
+- Monsters no longer get stuck on tables, carts or vaults.
+
+## [0.13.46] - 2026-12-21
+
+### Fixed
+- A graphics memory leak: the lamp-beam dust added a new shader on every floor.
+
+## [0.13.45] - 2026-12-21
+
+### Changed
+- Each area of the mine now has its own floor shape.
+
+## [0.13.44] - 2026-12-21
+
+### Changed
+- Continue as guest is one tap.
+
+### Fixed
+- In the death moment the killer lunges into the camera again.
+
+## [0.13.43] - 2026-12-21
+
+### Added
+- First-time players get two tips on floor 1 for walking, swinging, picking up and the lamp.
+- Bosses have a named health bar.
+
+## [0.13.42] - 2026-12-21
+
+### Fixed
+- Monster models now download compressed, about 5x smaller.
+
+## [0.13.41] - 2026-12-21
+
+### Changed
+- Every floor is better composed: something to see at the end of long views, lamps at turns, dead-end scenes, light shafts and framed loot rooms.
+
+## [0.13.40] - 2026-12-21
+
+### Fixed
+- Monsters' feet no longer slide, and they can't get stuck on pillars any more.
+
+## [0.13.39] - 2026-12-21
+
+### Changed
+- Loads lighter and stutters less: monster models download about 6x smaller, and floors and new monsters no longer hitch as they appear.
+
+## [0.13.38] - 2026-12-21
+
+### Changed
+- The miner and your teammates are rebuilt with shaped bodies, faces and mining gear; the shrine idol, lobby props and hiding places are less blocky.
+
+## [0.13.37] - 2026-12-21
+
+### Changed
+- Monsters no longer slide or snap round, take corners smoothly, rock back when hit, and search for you after losing you.
+
+## [0.13.36] - 2026-12-21
+
+### Added
+- A richer world sound pass: more sounds from the mine itself.
+
+## [0.13.35] - 2026-12-21
+
+### Fixed
+- On a portrait phone, pop-up messages no longer cover the PACK button.
+
+## [0.13.34] - 2026-12-21
+
+### Changed
+- Chalk marks and lanterns look right in the dark.
+
+### Fixed
+- The Foreman warning now shows at once.
+
+## [0.13.33] - 2026-12-21
+
+### Fixed
+- A resumed Dark Run stays dark and keeps its loot bonus.
+- On a controller, the button that closes a menu no longer also acts in the game.
+
+## [0.13.32] - 2026-12-21
+
+### Fixed
+- The Extracted screen shows what you earned and your stash at the top.
+
+## [0.13.31] - 2026-12-21
+
+### Fixed
+- The event room cart, safe and radio desk are now solid.
+
+## [0.13.30] - 2026-12-21
+
+### Fixed
+- Event rooms now show a cart, vault or radio desk with a lantern; before, they were announced but invisible.
+
+## [0.13.29] - 2026-12-21
+
+### Changed
+- Smoother on slower phones and computers, and each biome has its own mood.
+
+## [0.13.28] - 2026-12-21
+
+### Changed
+- Join Room is now the main button when you arrive by invite code.
+
+## [0.13.27] - 2026-12-21
+
+### Fixed
+- Softer edges on a friend's lamp beam, and the click-to-look hint no longer sits on the hotbar.
+
+## [0.13.26] - 2026-12-21
+
+### Fixed
+- Melee now always hits an enemy standing right against you, whatever way you face.
+
+## [0.13.25] - 2026-12-21
+
+### Fixed
+- Monsters in melee are no longer drawn inside the camera, lock notes hide while a monster is close, and the death screen says what you heard or felt, without repeated lines.
+
+## [0.13.24] - 2026-12-21
+
+### Changed
+- A studio look for the title, menus, lobby, transitions, results and HUD, with new fonts and app icons.
+
+### Fixed
+- The pause menu no longer shifts under a click.
+
+## [0.13.23] - 2026-12-21
+
+### Changed
+- Every biome has new wall, floor and ceiling materials, broken rock relief, trimmed edges and corner shadows, and no more seams between tiles.
+
+## [0.13.22] - 2026-12-21
+
+### Changed
+- Props, supports, lifts, machines and pickups rebuilt with bevelled detail and contact shadows.
+
+## [0.13.21] - 2026-12-21
+
+### Changed
+- Better first-person gloved hands and held items, muzzle flash and smoke, impact effects with floor splats, and teammates that visibly swing and shoot.
+
+## [0.13.20] - 2026-12-21
+
+### Changed
+- Sharper picture: full-resolution rendering, cleaner shadows, and lamp light that no longer washes out close walls.
+
+## [0.13.19] - 2026-12-21
+
+### Fixed
+- The first-run tip no longer lingers over the lobby.
+- Memory leak: monster textures no longer pile up every floor.
+
+## [0.13.18] - 2026-12-21
+
+### Changed
+- Better sound and pacing: the dread builds and releases more deliberately.
+
+## [0.13.17] - 2026-12-21
+
+### Changed
+- Quieter screen: one message at a time, nothing but the floor name and objective as a floor opens, vitals and pack fade until they matter, no mark popups mid-run, and you start facing down the tunnel.
+
+## [0.13.16] - 2026-12-21
+
+### Fixed
+- The breaker panel and other flat-coloured props no longer render as blank white slabs under the headlamp.
+
+## [0.13.15] - 2026-12-21
+
+### Changed
+- Monsters show a faint rim light up close. A new death moment and a short death card.
+
+### Fixed
+- Opening the chalk wheel with K on desktop no longer pauses the whole room.
+
+## [0.13.14] - 2026-12-21
+
+### Changed
+- Balance: the nail gun and pipe wrench hit a little softer, dynamite hits harder on a shorter fuse, the Surveyor strikes less hard and less often, and a lone miner shakes off a Tick Heap sooner.
+
+## [0.13.13] - 2026-12-21
+
+### Changed
+- The mine is much darker: your lamp is now the main light. New Brightness setting.
+
+## [0.13.12] - 2026-12-21
+
+### Changed
+- Teammates darken with distance and are found by their lamp; names show only up close.
+
+## [0.13.11] - 2026-12-21
+
+### Changed
+- The Foreman still can't be killed, but heavy damage now knocks him down for a few seconds. One hit sends the Occupant away.
+
+## [0.13.10] - 2026-12-21
+
+### Changed
+- Benches, roots, ribs, landmarks and other big things are now solid: you walk around them, and so does everything else.
 
 ## [0.13.9] - 2026-12-22
 
@@ -124,409 +492,56 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - The Weight no longer halves the breath meter on Scares Soft.
 
-## [0.13.10] - 2026-12-21
-
-### Changed
-- Benches, roots, ribs, landmarks and other big things are now solid: you walk around them, and so does everything else.
-
-## [0.13.11] - 2026-12-21
-
-### Changed
-- The Foreman still can't be killed, but heavy damage now knocks him down for a few seconds. One hit sends the Occupant away.
-
-## [0.13.12] - 2026-12-21
-
-### Changed
-- Teammates darken with distance and are found by their lamp; names show only up close.
-
-## [0.13.13] - 2026-12-21
-
-### Changed
-- The mine is much darker: your lamp is now the main light. New Brightness setting.
-
-## [0.13.14] - 2026-12-21
-
-### Changed
-- Balance: the nail gun and pipe wrench hit a little softer, dynamite hits harder on a shorter fuse, the Surveyor strikes less hard and less often, and a lone miner shakes off a Tick Heap sooner.
-
-## [0.13.15] - 2026-12-21
-
-### Changed
-- Monsters show a faint rim light up close. A new death moment and a short death card.
+## [0.13.7] - 2026-12-21
 
 ### Fixed
-- Opening the chalk wheel with K on desktop no longer pauses the whole room.
+- Solid red screen on phones: the biome colour tint is off on touch devices.
+- The lobby resets the collapse alarm, and two keyboard-only tips are reworded.
 
-## [0.13.16] - 2026-12-21
-
-### Fixed
-- The breaker panel and other flat-coloured props no longer render as blank white slabs under the headlamp.
-
-## [0.13.17] - 2026-12-21
-
-### Changed
-- Quieter screen: one message at a time, nothing but the floor name and objective as a floor opens, vitals and pack fade until they matter, no mark popups mid-run, and you start facing down the tunnel.
-
-## [0.13.18] - 2026-12-21
-
-### Changed
-- Better sound and pacing: the dread builds and releases more deliberately.
-
-## [0.13.19] - 2026-12-21
-
-### Fixed
-- The first-run tip no longer lingers over the lobby.
-- Memory leak: monster textures no longer pile up every floor.
-
-## [0.13.20] - 2026-12-21
-
-### Changed
-- Sharper picture: full-resolution rendering, cleaner shadows, and lamp light that no longer washes out close walls.
-
-## [0.13.21] - 2026-12-21
-
-### Changed
-- Better first-person gloved hands and held items, muzzle flash and smoke, impact effects with floor splats, and teammates that visibly swing and shoot.
-
-## [0.13.22] - 2026-12-21
-
-### Changed
-- Props, supports, lifts, machines and pickups rebuilt with bevelled detail and contact shadows.
-
-## [0.13.23] - 2026-12-21
-
-### Changed
-- Every biome has new wall, floor and ceiling materials, broken rock relief, trimmed edges and corner shadows, and no more seams between tiles.
-
-## [0.13.24] - 2026-12-21
-
-### Changed
-- A studio look for the title, menus, lobby, transitions, results and HUD, with new fonts and app icons.
-
-### Fixed
-- The pause menu no longer shifts under a click.
-
-## [0.13.25] - 2026-12-21
-
-### Fixed
-- Monsters in melee are no longer drawn inside the camera, lock notes hide while a monster is close, and the death screen says what you heard or felt, without repeated lines.
-
-## [0.13.26] - 2026-12-21
-
-### Fixed
-- Melee now always hits an enemy standing right against you, whatever way you face.
-
-## [0.13.27] - 2026-12-21
-
-### Fixed
-- Softer edges on a friend's lamp beam, and the click-to-look hint no longer sits on the hotbar.
-
-## [0.13.28] - 2026-12-21
-
-### Changed
-- Join Room is now the main button when you arrive by invite code.
-
-## [0.13.29] - 2026-12-21
-
-### Changed
-- Smoother on slower phones and computers, and each biome has its own mood.
-
-## [0.13.30] - 2026-12-21
-
-### Fixed
-- Event rooms now show a cart, vault or radio desk with a lantern; before, they were announced but invisible.
-
-## [0.13.31] - 2026-12-21
-
-### Fixed
-- The event room cart, safe and radio desk are now solid.
-
-## [0.13.32] - 2026-12-21
-
-### Fixed
-- The Extracted screen shows what you earned and your stash at the top.
-
-## [0.13.33] - 2026-12-21
-
-### Fixed
-- A resumed Dark Run stays dark and keeps its loot bonus.
-- On a controller, the button that closes a menu no longer also acts in the game.
-
-## [0.13.34] - 2026-12-21
-
-### Changed
-- Chalk marks and lanterns look right in the dark.
-
-### Fixed
-- The Foreman warning now shows at once.
-
-## [0.13.35] - 2026-12-21
-
-### Fixed
-- On a portrait phone, pop-up messages no longer cover the PACK button.
-
-## [0.13.36] - 2026-12-21
+## [0.13.6] - 2026-12-22
 
 ### Added
-- A richer world sound pass: more sounds from the mine itself.
+- **Four private scares** (`server/systems/scares.ts`, `shared/scares.ts`, `client/src/fx/hands.ts`), from floor 2, each seen only by its target: a copy of a teammate who waits and then leads you off (no name tag; Reality Check or standing by the real one ends it); hands that grab your ankles (1.2 s of scratching first; step away to escape); footsteps that follow a solo miner and take one step after you stop; and a passage behind you that looks caved in but can be walked through. Scares Off removes all four; Soft halves how often they come and never slows you.
 
-## [0.13.37] - 2026-12-21
-
-### Changed
-- Monsters no longer slide or snap round, take corners smoothly, rock back when hit, and search for you after losing you.
-
-## [0.13.38] - 2026-12-21
-
-### Changed
-- The miner and your teammates are rebuilt with shaped bodies, faces and mining gear; the shrine idol, lobby props and hiding places are less blocky.
-
-## [0.13.39] - 2026-12-21
-
-### Changed
-- Loads lighter and stutters less: monster models download about 6x smaller, and floors and new monsters no longer hitch as they appear.
-
-## [0.13.40] - 2026-12-21
+## [0.13.6] - 2026-12-21
 
 ### Fixed
-- Monsters' feet no longer slide, and they can't get stuck on pillars any more.
+- You could be unable to move after starting another run from the lobby, or after reloading mid-run.
 
-## [0.13.41] - 2026-12-21
-
-### Changed
-- Every floor is better composed: something to see at the end of long views, lamps at turns, dead-end scenes, light shafts and framed loot rooms.
-
-## [0.13.42] - 2026-12-21
-
-### Fixed
-- Monster models now download compressed, about 5x smaller.
-
-## [0.13.43] - 2026-12-21
+## [0.13.5] - 2026-12-21
 
 ### Added
-- First-time players get two tips on floor 1 for walking, swinging, picking up and the lamp.
-- Bosses have a named health bar.
-
-## [0.13.44] - 2026-12-21
+- Hand-made arenas for floors 5 and 10, with the set-piece name on the floor card.
 
 ### Changed
-- Continue as guest is one tap.
+- A leaner workbench list.
+
+## [0.13.4] - 2026-12-21
 
 ### Fixed
-- In the death moment the killer lunges into the camera again.
+- Workbench mods now work on the nail gun, crossbow, dynamite, arc prod and shotgun.
+- Invite-link joiners get the mic noise meter; Ctrl+W while crouch-walking asks first; the shaft vote survives reloads and resumed runs.
 
-## [0.13.45] - 2026-12-21
-
-### Changed
-- Each area of the mine now has its own floor shape.
-
-## [0.13.46] - 2026-12-21
-
-### Fixed
-- A graphics memory leak: the lamp-beam dust added a new shader on every floor.
-
-## [0.13.47] - 2026-12-21
-
-### Fixed
-- Monsters no longer get stuck on tables, carts or vaults.
-
-## [0.13.48] - 2026-12-21
-
-### Fixed
-- Cracked ceilings and the altar statue sit properly in the dark.
-
-## [0.13.49] - 2026-12-21
-
-### Changed
-- Weapons feel heavier and distinct, with their own recoil, camera kick, reload and swing motions.
-
-### Fixed
-- Swings and shots are no longer dropped by the server.
-
-## [0.13.50] - 2026-12-21
-
-### Changed
-- The sledgehammer has a charged swing, traded against its quick hit.
-
-## [0.13.51] - 2026-12-21
-
-### Fixed
-- Character outfits now fit the rebuilt miner.
-
-## [0.13.52] - 2026-12-21
-
-### Fixed
-- Monsters no longer clip into walls or props up close.
-
-## [0.13.53] - 2026-12-21
-
-### Fixed
-- Phones: sharper picture at 30 fps, readable low-lucidity effects and HUD numbers, and no more flat grey shapes in the dark.
-
-## [0.13.54] - 2026-12-21
-
-### Fixed
-- On phones in landscape, your hands no longer float as pale blobs.
-
-## [0.13.55] - 2026-12-21
+## [0.13.3] - 2026-12-21
 
 ### Added
-- A screen pointer to downed teammates and off-screen pings, TAP: GUIDE on phones, touch wording on the card draft and a labelled lamp bar.
+- Your hits now flash on the crosshair, light aim assist for touch and controller (switch in Settings), pings say danger/loot/door, and some loot is now heavy, loud, fragile or cursed.
 
-## [0.13.56] - 2026-12-21
-
-### Changed
-- A wiped team now salvages 25% of its unbanked loot.
-- Holding attack keeps swinging.
-
-### Fixed
-- The action button label on phones is no longer cut off.
-
-## [0.13.57] - 2026-12-21
+## [0.13.2] - 2026-12-21
 
 ### Added
-- The monster that kills you comes back on a later run at that depth, named and tougher, with a bounty for killing it.
-- Opt-in under Settings: the mine sometimes repeats a few seconds of a consenting voice from the wrong direction. Held in memory only; Scares Off stops it.
+- **Set-piece bosses** on floors 5 and 10, and the survey log in the journal.
 
-## [0.13.58] - 2026-12-21
+## [0.13.1] - 2026-12-21
 
 ### Fixed
-- A pause now holds the sledgehammer wind-up, jams and broken wind-ups show on your hands, and the last round no longer shows a phantom extra shot.
+- **Unfair deaths during votes**: the floor is frozen while the Dread Card or shaft vote covers the screen.
 
-## [0.13.59] - 2026-12-21
+## [0.13.0] - 2026-12-21
 
-### Changed
-- The first load is smaller: settings, help, journal, camp wings and the locker load when you open them.
-
-## [0.13.60] - 2026-12-21
 
 ### Added
-- Floor 5 and 10 bosses get winch traps and a second wind.
-- Chalk marks left by strangers.
-
-### Fixed
-- Withdrawing consent for voice borrowing applies at once.
-
-## [0.13.61] - 2026-12-21
-
-### Fixed
-- Chalk left by strangers now only shows account usernames, never a guest's typed name.
-
-## [0.13.63] - 2026-12-21
-
-### Added
-- Squads get a side job from floor 1, and you hear footsteps follow a miner who strays.
-- On phones you can drag from the attack button to aim.
-
-## [0.13.64] - 2026-12-21
-
-### Added
-- Anonymous run stats, shown on a private page.
-
-## [0.13.65] - 2026-12-21
-
-### Changed
-- A brand new player goes straight into a solo guest run with a first-floor lamp scare.
-- A FLOOR 1 CLEARED banner shows on the first card draft.
-
-### Fixed
-- The Descend button no longer wraps on phones.
-
-## [0.13.66] - 2026-12-21
-
-### Fixed
-- The first-shift lamp scare stops during pauses, votes and floor changes, and a returning grudge no longer appears on boss floors.
-
-## [0.13.68] - 2026-12-21
-
-### Fixed
-- Ore rendering, the lift mirror hole, teammate pickaxe grip, wrapping objective text and the pack chip on phones; wall relief is shallower.
-
-### Changed
-- The Scanner ping is labelled, with a one-time tip.
-
-## [0.13.69] - 2026-12-21
-
-### Added
-- Return-visit counts in the run stats, with no player id.
-
-## [0.13.70] - 2026-12-21
-
-### Added
-- Challenge a friend into today's mine with one link, invite from the lobby and results, and go again with the same crew in one tap.
-
-## [0.13.71] - 2026-12-21
-
-### Added
-- A story and an ending, with a muster room on floor 12.
-
-## [0.13.72] - 2026-12-21
-
-### Added
-- The mine remembers which scares you have met: new ones come first and seen ones rest for a few runs. Four new small scares, and four moments that each happen once in a career.
-
-## [0.13.73] - 2026-12-21
-
-### Changed
-- Today in the mine is on the title screen and hub, days worked replace the daily streak (your best carries over), and the daily has two twists.
-
-## [0.13.74] - 2026-12-21
-
-### Fixed
-- Signs, pipes, cables, chains and planks now sit against the walls, roof and floor instead of hanging in mid-air; less flickering around lift recesses and kerbs.
-
-## [0.13.75] - 2026-12-21
-
-### Fixed
-- Monsters stop against you instead of standing inside you, packs keep their own space, the Lamp Eater, shadow, Grinner, flat panel and ceiling thing behave better, and there is less spinning and moonwalking.
-
-## [0.13.76] - 2026-12-21
-
-### Fixed
-- Phones: walls, doors, loot and teammates near you now show up beside the lamp beam, and rock no longer breaks into square blocks up close.
-
-## [0.13.77] - 2026-12-21
-
-### Added
-- New kinds of monster arrive as your runs go by, each with a first sight, and now and then a floor is very quiet.
-
-### Fixed
-- A teammate in a black coat no longer disappears into the dark.
-
-## [0.13.78] - 2026-12-21
-
-### Changed
-- Hits and movement feel instant: the server now accounts for what you saw when you acted.
-- Playing alone no longer reads as co-op with friends missing.
-
-## [0.13.79] - 2026-12-21
-
-### Changed
-- Taking a hit reddens the edges of the screen and leaves the middle clear.
-
-## [0.13.80] - 2026-12-21
-
-### Changed
-- Scares are spaced out so the quiet lands, and footsteps, hits and rockfall warnings are easier to hear.
-
-## [0.13.81] - 2026-12-21
-
-### Changed
-- Monsters lean into a chase, draw back and lunge; several pale ones are darker and the Tick Heap lurches.
-
-## [0.13.82] - 2026-12-21
-
-### Added
-- Floors 1 and 2 build dread: something is heard every half minute, each time nearer, and once you may see someone down the tunnel.
-
-## [0.13.83] - 2026-12-21
-
-### Fixed
-- The sighting on floors 1 and 2 stands close enough to read.
-
-## [0.13.84] - 2026-12-21
-
-### Changed
-- Smoother difficulty on early and middle floors, a softer floor 9 boss when solo, and the floor 2 fuse is no longer behind a locked door.
+- **Five new weapons:** Nail Gun (four nails a squeeze, jams if spammed), Rebar Crossbow (silent, bolts can be picked back up), Dynamite (2.5 s fuse, hurts you too, cracks walls), Pipe Wrench (fast melee) and Arc Prod (short shocking channel). Each has its own held model, icon and sound, and turns up as floor loot or at the trader.
 
 ## [0.12.34] - 2026-12-21
 
@@ -980,6 +995,7 @@ Gemini authored the squad-hud-clasp, deep-biomes, monster-reveal-silhouette and 
 - **Build** (`shared/meta.test.ts`): the shotgun-name assertion failed `tsc` under strict indexing (0.12.13 build was red); optional-chained.
 - The "MARK EARNED" / journal toasts no longer draw over the inventory panel on desktop and phones: they are held (like other panels) while the bag is open and show after it closes.
 - Phone pack chip: the tap-halo overlay no longer sits above the BAG button; BAG now wins `elementFromPoint` at its centre and corners on 390x844 and 844x390 while the halo still belongs to the pack.
+
 ## [0.8.0] - 2026-12-19
 
 Gemini authored the rank-recap, impact-audio, blackout-foreman, loot-contracts and dread-card-art work (branches merged and reviewed by Claude).
@@ -1220,4 +1236,3 @@ Gemini authored the phone-bugs, hud-calm and combat-feedback work (branches merg
 - Monorepo skeleton with shared schemas, seeded deterministic level generation and shared movement sim.
 - Authoritative 20 Hz server with split-reality systems and all enemy archetypes.
 - Vite and Three.js client with a low-res dithered renderer, input and audio engines.
-

@@ -153,7 +153,9 @@ export class RecapPanel {
     const stash = h("b", null, money(r.stash - r.earned));
     const killer = sm.killedBy;
     const killId = killer?.id;
-    const beastTip = killId ? (BEAST_BY_ID.get(killId) ?? (killId === "occupant" ? OCCUPANT_BEAST : undefined))?.counter[killId === "mimic" && sm.players.length <= 1 ? 1 : 0] : undefined; // the Doppelganger's first tip needs a teammate
+    const beast = killId ? BEAST_BY_ID.get(killId) ?? (killId === "occupant" ? OCCUPANT_BEAST : undefined) : undefined;
+    const lone = sm.players.length <= 1;
+    const beastTip = (lone ? beast?.soloCounter : undefined) ?? beast?.counter[killId === "mimic" && lone ? 1 : 0]; // the Doppelganger's first tip needs a teammate
     const oneTip = ok
       ? (r.carried > 0 ? "Bank at the Freight Elevator on even floors before pushing deeper." : "Higher floors multiply banked loot — bring flares to steady Lucidity.")
       : beastTip ?? (killer?.kind === "phantom" ? sm.players.length <= 1 ? "Hold Reality Check on anything that looks wrong." : "Hold Reality Check with a clear-minded teammate to shatter hallucinations."
@@ -256,13 +258,18 @@ export class RecapPanel {
     ];
     const payout = died ? null : h("div", { class: "rmoney" }, h("div", { class: "rearn" }, h("span", { class: "k" }, "EARNED"), earned), h("div", { class: "rstash" }, h("span", { class: "k" }, "STASH"), stash));
     // Death card: what killed you, what you saw, one next goal. Everything else waits under Details.
+    // a lost run still says what it paid, on the card itself (the full haul stays under Details)
+    const lost = Math.max(0, r.carried - (r.salvaged ?? 0));
+    const kept = died ? null : h("div", { class: "recap-kept", id: "recap-kept" },
+      h("b", { class: r.earned > 0 ? "got" : "none" }, r.earned > 0 ? `+${money(r.earned)} came home` : "Nothing came home"),
+      h("span", null, [r.salvaged ? `${money(r.salvaged)} salvaged from your pack` : "", lost > 0 ? `the mine kept ${money(lost)}` : "", `stash ${money(r.stash)}`].filter(Boolean).join(" · ")));
     let body: Array<HTMLElement | null>;
-    if (ok) body = [titleEl, subEl, payout, haul, ...flavour, sights, chalkCard, cause, ...rest, details]; // you got out: the pay comes first, on screen without scrolling
+    if (ok) body = [titleEl, subEl, payout, haul, ...rest.slice(1, 2), cause, ...flavour, sights, chalkCard, rest[0]!, rest[2]!, details]; // you got out: the pay comes first, on screen without scrolling
     else {
       const firstStat = details.querySelector(".rstats");
       for (const n of [subEl, ...flavour, chalkCard, haul, ...rest, payout]) if (n) details.insertBefore(n, firstStat);
       details.querySelector("summary")!.textContent = `Details (${fmtTime(sm.durationMs)} · ${sm.lootCount} loot)`;
-      body = [titleEl, cause, sights, h("div", { class: "recap-goal", id: "recap-goal" }, nextGoal(r.floor, meta.runStats().deepest, meta.grudge)), details];
+      body = [titleEl, cause, kept, sights, h("div", { class: "recap-goal", id: "recap-goal" }, nextGoal(r.floor, meta.runStats().deepest, meta.grudge)), details];
     }
     const crew = sm.players.length > 1;
     this.el.append(h("div", { class: `px runbox split ${ok ? "good" : "bad death"}${died ? " died" : ""}` },
@@ -270,9 +277,9 @@ export class RecapPanel {
       h("div", { class: "rbtns" },
         died ? h("button", { class: "btn primary big", type: "button", id: "recap-spectate", "data-autofocus": "1", on: { click: () => this.onSpectate() } }, "Spectate squad") : null,
         !died && canLobby ? h("button", { class: "btn primary big", type: "button", id: "back-lobby", "data-autofocus": "1", on: { click: () => (crew ? this.onSameCrew() : this.onLobby(r.kind === "wipe")) } }, crew ? "SAME CREW AGAIN" : "DESCEND AGAIN") : null,
-        !died && canLobby && r.roomCode && sm.players.length < 4 ? h("button", { class: "btn", type: "button", id: "recap-invite", on: { click: () => { void Social.shareInvite(r.roomCode!); this.onLobby(false); } } }, "Invite a friend") : null,
-        this.canSaveProgress() ? h("button", { class: "btn primary", type: "button", id: "save-progress", on: { click: () => this.onSaveProgress() } }, "Save your progress") : null,
-        h("button", { class: "btn", type: "button", id: "leave-hub", on: { click: () => this.onLeave() } }, died ? "Leave run" : "Surface Hub (Shop)"),
+        !died && canLobby && r.roomCode && sm.players.length < 4 ? h("button", { class: "btn", type: "button", id: "recap-invite", on: { click: () => { void Social.shareInvite(r.roomCode!); this.onLobby(false); } } }, "Invite friend") : null,
+        this.canSaveProgress() ? h("button", { class: "btn primary", type: "button", id: "save-progress", on: { click: () => this.onSaveProgress() } }, "Save progress") : null,
+        h("button", { class: "btn", type: "button", id: "leave-hub", on: { click: () => this.onLeave() } }, died ? "Leave run" : "Shop"),
         shareBtn)));
     this.el.classList.remove("hidden");
     if (!died) {

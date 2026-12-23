@@ -159,7 +159,7 @@ export class PausePanel {
     this.el.classList.toggle("cd", !!v?.countdownAt);
     this.titleEl.textContent = v && !v.solo ? `PAUSED by ${v.byMe ? "you" : v.by}` : "PAUSED";
     this.subEl.textContent = v
-      ? (v.solo ? "The mine is frozen. Resume when you are ready." : v.byMe ? "The whole mine is frozen for everyone. Resume when you are ready." : "The whole mine is frozen. Anyone can resume.")
+      ? (v.solo ? "The mine is frozen." : v.byMe ? "The whole mine is frozen for everyone. Resume when you are ready." : "The whole mine is frozen. Anyone can resume.")
       : "The mine keeps going. Your squad is still down here.";
     this.resumeBtn.textContent = v && !v.solo ? "Resume for everyone" : "Resume";
     this.timerEl.classList.toggle("hidden", !v);

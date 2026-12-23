@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { propMaterial } from "./propTextures";
 import { capPropLight } from "../fx/closeLight";
 import { rockSkin } from "./surfaces";
 import { CELL_SIZE, CEILING_HEIGHT } from "@stratum/shared";
@@ -100,7 +101,8 @@ export class TwoRoomsVisual {
       g.add(b);
     }
     // Snapped mine timber cross-beam across the rubble so it reads unmistakably as a cave-in
-    const beamMat = capPropLight(new THREE.MeshLambertMaterial({ color: 0x5c462e, transparent: true, opacity: 0 }));
+    const beamMat = propMaterial(0xb89c7c, "timber"); // grain, or it reads as a smooth beige slab
+    beamMat.transparent = true; beamMat.opacity = 0;
     this.mats.push(beamMat);
     const beam = new THREE.Mesh(this.geo, beamMat);
     beam.scale.set(CELL_SIZE * 0.86, 0.24, 0.26);

@@ -4,6 +4,8 @@
  */
 import * as THREE from "three";
 import { chamferBox } from "./propKit";
+import { propMaterial } from "./propTextures";
+import type { TexKind } from "./textures";
 
 export interface EventSite { kind: string; x: number; z: number; done: boolean }
 
@@ -18,7 +20,7 @@ export class EventRoomVisual {
   private t = 0;
 
   constructor(readonly site: EventSite) {
-    const wood = this.lam(0x5a3d24), iron = this.lam(0x3a3d42), rust = this.lam(0x6b3a22), brass = this.lam(0xa8842f), ore = this.lam(0x8a7a55);
+    const wood = this.lam(0xffecd0, "timber"), iron = this.lam(0xdce4f4, "rust"), rust = this.lam(0xffd4bc, "rust"), brass = this.lam(0xffffd0, "copper"), ore = this.lam(0xfff0d0, "coal");
     const g = this.group;
     g.position.set(site.x, 0, site.z);
     g.rotation.y = ((site.x * 7 + site.z * 13) % 8) * (Math.PI / 4);
@@ -57,7 +59,7 @@ export class EventRoomVisual {
     this.apply(site.done);
   }
 
-  private lam(color: number) { const m = new THREE.MeshLambertMaterial({ color, flatShading: true, emissive: color, emissiveIntensity: 0.16 }); this.mats.push(m); return m; }
+  private lam(color: number, kind: TexKind) { const m = propMaterial(color, kind, 0.14); this.mats.push(m); return m; } // a little self-light: found from down the drift
   private glow(color: number, o: THREE.MeshBasicMaterialParameters = {}) { const m = new THREE.MeshBasicMaterial({ color, ...o }); this.mats.push(m); return m; }
 
   /** Once the choice is made the lantern is out, so a searched room reads as searched. */

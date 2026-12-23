@@ -267,6 +267,7 @@ export class AudioEngine {
   /** S18: hummed 4-note Wren motif detuned by lucidity band. */
   humMotif(lucidity = 100, gain = 0.08) { if (this.ready()) sfx.humMotif(this, lucidity, gain); }
   /** S07: Reality Check tuning-fork tone (owner local). */
+  radioSquelch(click: boolean) { if (this.ready()) sfx.radioSquelch(this, click); }
   tuningFork() { if (this.ready()) sfx.tuningFork(this); }
   /** S12: 6 s shared floor Settling groan. */
   settlingGroan() { if (this.ready()) sfx.settlingGroan(this); }

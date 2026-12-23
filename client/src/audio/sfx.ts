@@ -532,6 +532,13 @@ export function tuningFork(a: AudioEngine) {
   a.tone(1210, "sine", t, 0.55, 0.12, o);
   a.burst(t, 0.015, o, { type: "highpass", f0: 2800, gain: 0.16, attack: 0.001 });
 }
+/** The solo radio (shared/companion.ts). `click` is the two hard clicks before the real voice; without them only the hiss. */
+export function radioSquelch(a: AudioEngine, click: boolean) {
+  if (!a.ctx) return;
+  const t = a.ctx.currentTime, o = a.out({ gain: 0.22, rev: 0.05 });
+  if (click) for (const at of [0, 0.09]) a.burst(t + at, 0.012, o, { type: "highpass", f0: 1800, gain: 0.9, attack: 0.001 });
+  a.burst(t + 0.18, 0.5, o, { type: "bandpass", f0: 1700, f1: 1300, q: 1.4, gain: 0.2, attack: 0.02 });
+}
 /** S12: 6 s rock/timber Settling groan shared across a floor. */
 export function settlingGroan(a: AudioEngine) {
   if (!a.ctx) return;

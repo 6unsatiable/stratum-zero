@@ -32,7 +32,7 @@ const optItem = (v: unknown): string | undefined | null => (v === undefined ? un
 export const scarePref = (v: unknown): ScarePref => int(v, 0, 2, 0) as ScarePref;
 export const TRADE_OPS = ["buy", "sell", "craft", "repair", "close"] as const;
 
-export const ACTION_KINDS: readonly ActionKind[] = ["primary", "secondary", "interact", "ping", "reality_check", "use"];
+export const ACTION_KINDS: readonly ActionKind[] = ["primary", "secondary", "interact", "ping", "reality_check", "radio", "use"];
 
 export function sanitizeName(v: unknown): string {
   const s = typeof v === "string" ? v.replace(/[^\p{L}\p{N} _.\-]/gu, "").trim().slice(0, 16) : "";

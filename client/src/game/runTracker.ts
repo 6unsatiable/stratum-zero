@@ -157,7 +157,8 @@ export class RunTracker {
       { id: this.selfId, name: this.names.get(this.selfId) ?? "You", self: true, state: selfState, distance: this.selfDist, downs: this.selfDowns },
       ...[...this.players.values()].map(({ last: _l, lastState: _s, ...p }) => p),
     ];
-    if (!this.killedBy && (selfState === "dead" || (reason === "wipe" && selfState !== "alive"))) this.killedBy = this.blame(performance.now());
+    // a squad wipe can end the run while you are still down, bleeding: what downed you is what killed you
+    if (!this.killedBy && (selfState === "dead" || (reason === "wipe" && selfState !== "alive"))) this.killedBy = this.downCause && this.downCause.kind !== "unknown" ? this.downCause : this.blame(performance.now());
     if (!this.killedBy && reason === "wipe") this.killedBy = this.blame(performance.now());
     const lucidityLoss = [...this.lucLoss.entries()].map(([k, v]) => ({ cause: LUC_LABEL[k] ?? k, amount: v })).sort((a, b) => b.amount - a.amount);
     return {
