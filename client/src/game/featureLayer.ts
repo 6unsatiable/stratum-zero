@@ -114,7 +114,7 @@ export class FeatureLayer {
       case "bestiary": {
         const d = bestiaryDef(m.id);
         if (!d) break;
-        if (m.how === "seen" && journal.unsighted.has(m.id)) break; // the first-sight card says it (fx/firstSight)
+        if (m.how === "seen" && journal.unsighted.has(m.id)) break; // said after the floor (game.tellSights)
         this.host.notice(m.how === "seen" ? `Bestiary: ${d.name} discovered` : `Bestiary: ${d.name} slain`, "good");
         if (m.how === "seen") this.host.notice(d.tip, "info");
         break;

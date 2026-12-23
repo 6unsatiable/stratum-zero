@@ -1,5 +1,4 @@
 import { BEAST_BY_ID } from "./lore";
-import { firstSightCard, FIRST_SIGHT_MS } from "../fx/firstSight";
 import type { Emitter } from "../audio/worldSfx";
 import { FEEL, NAIL_JAM, NailHeat, repeatsWhileHeld, useCooldownMs } from "./weaponFeel";
 import { addSurveyPage } from "./surveyLog";
@@ -104,6 +103,8 @@ const MAX_MOVE_CATCHUP = 0.25;
 const ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // unambiguous room code alphabet
 const randCode = (n: number, prefix = "") => prefix + Array.from({ length: n }, () => ALPHA[Math.floor(Math.random() * ALPHA.length)]).join("");
 /** Compact interact label for the touch button so no prompt overflows the square button at 844x390 or 390x844. */
+/** seconds between two first-sighting beats */
+const FIRST_SIGHT_GAP_S = 5.6;
 const shortPrompt = (raw: string): string | null => {
   const s = raw.replace(/\s*\(.*?\)/g, "").trim();
   if (!s) return null;
@@ -987,7 +988,7 @@ export class Game {
     else if (m.floor > prevFloor) track("floor_reached", { floor: m.floor, party: this.lobbyPlayers.length || 1 });
     this.hud.setQuotaTarget(m.quotaTarget ?? 0);
     if (!first) { this.shell.tutorial.stop(); void this.shell.screens.blip({ title: `FLOOR ${m.floor}`, sub: biomeName(m.biome) }, 900); }
-    this.lampScare = null; this.endOnce(); this.endSights(); this.story?.dispose(); this.story = null; this.dropRigs(); this.fm?.dispose(); this.fm = null;
+    this.lampScare = null; this.endOnce(); this.tellSights(); this.endSights(); this.story?.dispose(); this.story = null; this.dropRigs(); this.fm?.dispose(); this.fm = null;
     this.entities.sync([], [], 0); this.entities.resetFloor(); // frees pose canvases, mark textures, death ghosts; clears the previous floor's den props
     juice.reset(); this.hud.setTarget(null); this.hud.setBoss(null); this.bossId = ""; this.tradeOpen = false; this.trade.hide();
     this.interpP.clear(); this.interpE.clear(); this.downSince.clear(); this.reviveSince = null;
@@ -1341,18 +1342,19 @@ export class Game {
     });
   }
 
-  /** First sights waiting their turn (fx/firstSight), one card at a time. */
+  /** First sights waiting their turn: the lamp dips and the thing is heard, one kind at a time. */
   private sightQueue: EnemyId[] = [];
   private sightWait = 0;
-  private sightCard: HTMLElement | null = null;
-  private endSights() { this.sightQueue = []; this.sightWait = 0; this.sightCard?.remove(); this.sightCard = null; }
+  private sightNames: string[] = [];
+  private endSights() { this.sightQueue = []; this.sightWait = 0; this.sightNames = []; }
+  private tellSights() { if (this.sightNames.length) this.hud.notice(`New in field guide: ${this.sightNames.join(", ")}`, "info"); this.sightNames = []; }
   private sightTick(dt: number) {
     this.sightWait -= dt;
     if (this.sightWait > 0 || !this.sightQueue.length || this.floorT < 4.8 || this.cardDraft.open || this.onceMoment || this.lampScare) return;
     const id = this.sightQueue.shift()!, def = BEAST_BY_ID.get(id);
     if (!def) return;
-    this.sightWait = FIRST_SIGHT_MS / 1000 + 1;
-    this.sightCard = firstSightCard(def.name);
+    this.sightWait = FIRST_SIGHT_GAP_S;
+    this.sightNames.push(def.name); // said once the floor is behind you: a name on screen spends the scare
     const it = this.sampleEntities().find((e) => e.archetype === id);
     if (!it || prefs.data.scare === 2) return;
     // never dim the lamp on something already on top of you
@@ -1433,6 +1435,7 @@ export class Game {
     this.audio.playFx(extracted ? "banked" : "down");
     // squad stands on the hub landing behind the summary
     this.lobby.setRoom(this.roomView());
+    const met = extracted ? this.sightNames.map((n) => `Field guide: ${n}`) : []; // got out: name what you met
     this.enterHubView(false); this.mode = "ended";
     this.dropStory();
     if (extracted) {
@@ -1446,7 +1449,7 @@ export class Game {
     for (const id of m.achievements ?? []) journal.onServerMsg({ t: "achievement", id });
     for (const id of m.bestiary ?? []) journal.noteSeen(id, m.floor);
     this.shell.tutorial.stop(); this.shell.hints.clear(); this.shell.voice.clear(); this.shell.captions.clear(); this.shell.wheel.close(); this.shell.scoreboard.show(false); this.shell.spectBarHide();
-    this.runEnd.show({ kind: m.reason, floor: m.floor, earned: m.earned, banked: m.banked, carried: m.carried, salvaged: m.salvaged, mode: m.mode, dailyId: m.dailyId, stash: meta.data.cash, summary: sm, stats: m.stats, marks: (m.achievements ?? []).map((id) => SERVER_ACHS.find((a) => a.id === id)?.name ?? id), rewards: m.rewards, score: m.score, sightings: m.sightings, selfId: this.selfId, roomCode: this.roomCode }, true);
+    this.runEnd.show({ kind: m.reason, floor: m.floor, earned: m.earned, banked: m.banked, carried: m.carried, salvaged: m.salvaged, mode: m.mode, dailyId: m.dailyId, stash: meta.data.cash, summary: sm, stats: m.stats, marks: [...(m.achievements ?? []).map((id) => SERVER_ACHS.find((a) => a.id === id)?.name ?? id), ...met], rewards: m.rewards, score: m.score, sightings: m.sightings, selfId: this.selfId, roomCode: this.roomCode }, true);
     this.updateBlocking();
   }
 

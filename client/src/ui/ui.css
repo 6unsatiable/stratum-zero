@@ -480,7 +480,9 @@ body.mobile .elev .ek { display: none; }
 /* phones: nothing you are meant to read is under 11-12px */
 body.mobile #ui .hud .objective, body.mobile .toast, body.mobile .captions .cap { font-size: max(12px, .9em); }
 body.mobile #ui .hud .objective .ob-key::after { font-size: max(10px, .8em); }
-/* the first-sighting card owns that spot: the "done" banner does not print through it */
-body:has(.sz-first) .ob-done { visibility: hidden; }
 /* phones: the creator's category strip fades at the edge, so it reads as scrollable rather than cut off */
 body.mobile .cr-tabs { -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }
+/* phones: dread card text stays readable */
+body.mobile .cd-card .cd-d { font-size: max(12px, .85em); opacity: 1; }
+body.mobile .cd-card .cd-v { font-size: max(11px, .8em); }
+@media (max-height: 430px) { body.mobile .cd-card .cd-f { display: none; } }
