@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.13.93] - 2026-12-22
+
+### Fixed
+- The light around you no longer turns too red during a floor collapse.
+
 ## [0.13.92] - 2026-12-22
 
 ### Changed
