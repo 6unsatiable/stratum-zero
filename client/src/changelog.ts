@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.91",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "A new monster's name now waits until you are past the floor, the pack stays bright on phones while it holds loot, and trader and dread card text is bigger."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.90",
     "date": "2026-12-22",
     "sections": [

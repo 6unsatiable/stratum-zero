@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.13.91] - 2026-12-22
+
+### Changed
+- A new monster's name now waits until you are past the floor, the pack stays bright on phones while it holds loot, and trader and dread card text is bigger.
+
 ## [0.13.90] - 2026-12-22
 
 ### Changed
