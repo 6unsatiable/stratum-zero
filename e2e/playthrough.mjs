@@ -238,8 +238,10 @@ async function scenarioLoop(S, browser) {
   const e1 = await S.T("enemies", { room }); const pl1 = (await srvPlayers(S, room))[0];
   check("enemy chases and damages the player", hurt && e1.length === 1, `hp=${pl1.hp} startDist=${d0 && num(d0)}`);
   await shot(page, "07-enemy-close");
-  // turn to face it and swing until dead
-  const tgt = e1[0];
+  // turn to face it and swing until dead (it slips away after a swing of its own, so bring a fresh one into reach)
+  await S.T("enemies", { room, clear: 1 });
+  const q0 = (await srvPlayers(S, room))[0];
+  await S.T("spawnshared", { room, arch: "static_husk", x: q0.x - Math.sin(yaw) * 1.6, z: q0.z - Math.cos(yaw) * 1.6 });
   let killed = false;
   for (let i = 0; i < 20 && !killed; i++) {
     const pl = (await srvPlayers(S, room))[0];
