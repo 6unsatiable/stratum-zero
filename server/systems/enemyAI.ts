@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { strike } from "./lag";
+import { RUSH_SPEED, StalkMind, ambushCells } from "./stalk";
 import { hasLineOfSight,
   CELL_SIZE, TICK_MS, SCARES, ENEMY_STATS, FLINCH, FOREMAN, STRIKE_CONE_DEG, WINDUP_MS, flinchMs, foremanSpeed, foremanKnockDamage, ITEMS, LOOT_WEIGHTS, MAX_SHARED_ENEMIES, bfs, isWalkable, mulberry32, resolveCollision, rngShuffle, scaledCount, squadHpMult, tuningFor, type FloorTuning,
   SPRINT_SPEED, LAMP_EATER, HOLLOW_MINER, lampShieldM, lampIsBright, APEX_DEFS, apexForFloor, worldToCell, type EnemyId, type Level, type SpawnArch, type Vec3,
@@ -173,6 +174,9 @@ abstract class Walker extends Enemy {
   protected atkCd = 0;
   /** extra cells this walker must route around (flanker packs); null = none */
   protected extraBlock: Blocked | null = null;
+  /** the shared hunting mind reads and steers the body through these (systems/stalk.ts) */
+  get cooling(): number { return this.atkCd; }
+  go(room: GameRoom, x: number, z: number, speed: number, dt: number): number { return this.walkTo(room, x, z, speed, dt); }
   /** true for walkers a Howler can wake */
   get canHear(): boolean { return false; }
   /** Wake toward a point (Howler call). Returns nothing; only huskies / hounds react. */
@@ -744,11 +748,12 @@ export class StaticHusk extends Walker {
   private pulseMs = 0;
   private pulseCd = MATRON.pulseCdMs * 0.4;
   private lampDetourOffMs = 0;
+  readonly mind = new StalkMind();
   constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "static_husk", hpScale); this.radius = 0.55; this.dmgScale = dmgScale; }
   override get canHear(): boolean { return true; }
   override summon(x: number, z: number): void {
     if (this.mode === "hunt" || this.mode === "recoil") return;
-    this.mode = "investigate"; this.lastSeen = [x, z]; this.modeMs = 7000; this.resetPath();
+    this.mode = "investigate"; this.lastSeen = [x, z]; this.modeMs = 7000; this.mind.reset(); this.resetPath();
   }
 
   override update(room: GameRoom, dt: number): void {
@@ -784,6 +789,19 @@ export class StaticHusk extends Walker {
       if (this.mode !== "hunt" && this.mode !== "recoil") { if (this.mode !== "investigate") room.fxAll("heard", [round2(this.x), 1.6, round2(this.z)], 0.5); this.mode = "investigate"; this.lastSeen = [n.x, n.z]; this.modeMs = 7000; this.resetPath(); }
     }
 
+    // bosses and the apex meet you head on; the rest stalk (a lamp recoil interrupts that)
+    let pace = 1;
+    if (this.mode === "recoil") this.mind.reset();
+    else if (!this.boss && !this.isApex) {
+      const s = this.mind.step(room, this, seen, dt);
+      if (s === "handled") { this.mode = "wander"; return; }
+      if (s === "rush") {
+        const t = this.mind.target!;
+        this.mode = "hunt"; this.target = t; this.modeMs = 5000; if (seen) this.lastSeen = [seen.x, seen.z];
+        pace = RUSH_SPEED / ENEMY_STATS.static_husk.speed;
+      }
+    }
+
     switch (this.mode) {
       case "recoil": {
         this.modeMs -= dtMs;
@@ -800,7 +818,7 @@ export class StaticHusk extends Walker {
         if (this.isApex && this.tickPulse(room, dtMs, seen ? t : null)) return;
         if (this.melee(room, t, dt, { reach: this.radius + 0.9, windMs: 450, cdMs: 1800, dmg: ENEMY_STATS.static_husk.dmg, knock: 1.8, lucidity: 3 })) return;
         this.anim = "walk";
-        this.walkTo(room, gx, gz, this.spd(room, ENEMY_STATS.static_husk.speed), dt);
+        this.walkTo(room, gx, gz, this.spd(room, ENEMY_STATS.static_husk.speed, pace), dt);
         return;
       }
       case "investigate": {
@@ -1075,6 +1093,7 @@ export class GrinningMan extends Walker {
   private statue = false;
   /** lampwise: times light has driven it off this floor */
   private litFlees = 0;
+  readonly mind = new StalkMind();
   constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "grinning_man", hpScale); this.radius = 0.5; this.dmgScale = dmgScale; }
 
   override update(room: GameRoom, dt: number): void {
@@ -1097,7 +1116,7 @@ export class GrinningMan extends Walker {
       this.resetPath();
     }
     if (this.fleeMs > 0) {
-      this.fleeMs -= dtMs;
+      this.mind.reset(); this.fleeMs -= dtMs;
       const dx = this.x - this.fleeFrom[0], dz = this.z - this.fleeFrom[1], l = Math.hypot(dx, dz) || 1;
       this.anim = "flee";
       this.walkTo(room, this.x + (dx / l) * 8, this.z + (dz / l) * 8, ENEMY_STATS.grinning_man.speed * 1.35, dt);
@@ -1129,6 +1148,10 @@ export class GrinningMan extends Walker {
       if (d < 16) { const dx = this.x - c.x, dz = this.z - c.z, l = Math.hypot(dx, dz) || 1; this.walkTo(room, this.x + (dx / l) * 6, this.z + (dz / l) * 6, this.spd(room, 2.4, hk), dt); this.anim = "walk"; }
       else this.wander(room, this.spd(room, 1.8, hk), dt, 8);
       return;
+    }
+    if (!this.boss && !hollow && (this.mind.state !== "off" || (pd >= 9 && pd < 18))) {
+      const s = this.mind.step(room, this, room.lineClear(this.x, this.z, prey.x, prey.z, false) ? prey : null, dt);
+      if (s === "handled") { this.anim = this.anim === "idle" ? "grin" : "stalk"; return; }
     }
     const watched = prey.headlamp && isLookingAt(room, prey, this.x, this.z, 30, 14);
     const turnedAway = gazeAngle(prey, this.x, this.z) > 70 * DEG || !prey.headlamp;
@@ -1166,6 +1189,8 @@ export class SpiralHound extends Walker {
   /** ashen: the 2 s growl before it commits; apex: id of the Alpha this pup follows */
   private ashenWait = false;
   packOf = "";
+  /** it bites, is gone, and comes back from somewhere else */
+  readonly mind = new StalkMind();
   constructor(id: string, hpScale = 1, dmgScale = 1) { super(id, "spiral_hound", hpScale); this.radius = 0.4; this.dmgScale = dmgScale; }
   override get canHear(): boolean { return true; }
   override summon(x: number, z: number): void {
@@ -1226,6 +1251,14 @@ export class SpiralHound extends Walker {
           this.softTellMs = 0; this.ashenWait = false;
         }
         this.huntMs += dtMs;
+        if (!this.boss && !this.isApex && !this.packOf) {
+          if (this.mind.state === "off") this.mind.commit(t);
+          if (this.mind.step(room, this, seen, dt) === "handled") {
+            this.modeMs = 4000; if (seen) this.lastSeen = [seen.x, seen.z];
+            this.anim = this.anim === "idle" ? "sniff" : "skitter";
+            return;
+          }
+        }
         const [gx, gz] = seen ? [t.x, t.z] : this.lastSeen;
         if (this.melee(room, t, dt, {
           reach: this.radius + 0.8, windMs: 160, cdMs: 1100, dmg: ENEMY_STATS.spiral_hound.dmg, knock: 0.6, lucidity: 2,
@@ -1238,12 +1271,12 @@ export class SpiralHound extends Walker {
         return;
       }
       case "investigate": {
-        this.modeMs -= dtMs; this.anim = "skitter";
+        this.modeMs -= dtMs; this.anim = "skitter"; this.mind.reset();
         if (this.walkTo(room, this.lastSeen[0], this.lastSeen[1], this.spd(room, ENEMY_STATS.spiral_hound.speed * 0.9), dt) < 1.4 || this.modeMs <= 0 || this.pathFailed) { this.mode = "search"; this.modeMs = SEARCH_MAX_MS; this.beginSearch(room, this.lastSeen); }
         return;
       }
       case "search": {
-        this.modeMs -= dtMs;
+        this.modeMs -= dtMs; this.mind.reset();
         const step = this.searchStep(room, this.spd(room, ENEMY_STATS.spiral_hound.speed * 0.55), dt);
         this.anim = step === "move" ? "skitter" : "sniff";
         // a sniffer follows up a lost trail by checking where the squad hid
@@ -2338,13 +2371,17 @@ export class EnemyManager {
     const w2 = wave2Counts(floor), w3 = wave3Picks(floor, level.seed).filter((a) => !withheld.has(a));
     for (const a of ["scrivener", "tessellate"] as const) if (withheld.has(a)) w2[a] = 0;
     const reserve = wave.length + w2.scrivener + w2.tessellate + w3.length + 1; // +1: the floor boss slot
+    const nooks = ambushCells(level, mulberry32(level.seed ^ 0x51a1)).filter(([x, y]) => !exclude?.(x, y) && dist[y * level.w + x]! >= opening && !hasLineOfSight(level, sx, sz, ...cellCenter(x, y)));
+    const apart = ([x, y]: [number, number]) => taken.every(([tx, ty]) => Math.abs(tx - x) + Math.abs(ty - y) >= 5);
     for (const { arch, count } of spawnPlan(floor, playerCount, t)) {
       for (let k = 0; k < count && this.enemies.length < MAX_SHARED_ENEMIES - reserve; k++) {
-        const c = cells.find(([x, y]) => taken.every(([tx, ty]) => Math.abs(tx - x) + Math.abs(ty - y) >= 5));
+        const nook = arch === "static_husk" && k % 2 === 0 ? nooks.find(apart) : undefined;
+        const c = nook ?? cells.find(apart);
         if (!c) break;
         taken.push(c);
         const e = this.make(arch, hpScale, dmgScale);
         [e.x, e.z] = cellCenter(c[0], c[1]);
+        if (nook && e instanceof StaticHusk) e.mind.lurk();
         if (ctx) applyEvolution(e, ctx, this.enemies.length);
         this.enemies.push(e);
       }
