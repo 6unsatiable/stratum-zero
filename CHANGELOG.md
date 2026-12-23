@@ -5,6 +5,21 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.13.96] - 2026-12-23
+
+### Changed
+- **Monsters hunt you now.** Some wait still and silent off your route. Others shadow you from the dark, slip away when your lamp finds them, get ahead of you, go quiet and rush. The rush is faster than your walk and slower than your sprint. After one swing they are often gone, to come again.
+
+## [0.13.95] - 2026-12-22
+
+### Added
+- Floors now have different jobs to restore power: fuses, a generator you stay beside, or a power core you carry.
+
+## [0.13.94] - 2026-12-22
+
+### Changed
+- Floors open slowly: nothing is in view when you step out of the lift, and you hear the mine before you meet anything.
+
 ## [0.13.93] - 2026-12-22
 
 ### Fixed

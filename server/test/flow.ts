@@ -85,6 +85,7 @@ async function clearObjective(room: string, bots: Bot[], note: (s: string) => vo
   if (w.panel) {
     await heal();
     for (let i = 0; i < w.fusesNeeded + 4; i++) { await tp(lead, w.panel.x, w.panel.z + 1.2); await sleep(120); await press(lead); }
+    if (w.job === "generator") { await api(room, "gen", { left: 10 }); await sleep(900); } // the hold itself is covered in jobs.ts
   }
   const w2 = await api(room, "world");
   if (!w2.powered) note(`NOT POWERED after objective: fuses held ${w2.fusesHeld} inserted ${w2.fusesInserted}/${w2.fusesNeeded}; quest left ${JSON.stringify(w2.quest)}`);

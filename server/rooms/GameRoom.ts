@@ -682,6 +682,7 @@ export class GameRoom {
     const w = this.world;
     const msg: ServerMsg = {
       t: "floor_state", keys: [...w.keys], fuses: w.fusesHeld, fusesInserted: w.fusesInserted, fusesNeeded: w.fusesNeeded, breaker: w.breaker, powered: w.powered,
+      job: w.job, genPct: w.genOn ? w.genPct : undefined, genStalled: w.genStalled || undefined, coreAt: w.coreAt ?? undefined,
       secretsFound: w.secretsFound, secretsTotal: this.level.features?.secrets.length ?? 0, oreLeft: w.oreLeft,
       site: this.activeEventRoom ? { kind: this.activeEventRoom.def.kind, x: this.activeEventRoom.x, z: this.activeEventRoom.z, done: this.activeEventRoom.resolved } : undefined,
     };
@@ -1102,11 +1103,11 @@ export class GameRoom {
     if (t.kind === "feature") return t.feat.prompt;
     if (hasFreightElevator(this.floor)) {
       if (this.elevatorOpen) return "Use the Freight Elevator panel";
-      if (!this.world.powered) return `Elevator dead: restore the breaker (${this.world.fusesInserted}/${this.world.fusesNeeded} fuses)`;
+      if (!this.world.powered) return `Elevator dead: ${this.world.lockedReason()}`;
       if (this.tick < this.world.powerReadyTick) return "Elevator power surging...";
       return "Power the Freight Elevator";
     }
-    if (!this.world.powered) return `Exit LOCKED: restore the breaker (${this.world.fusesInserted}/${this.world.fusesNeeded} fuses)`;
+    if (!this.world.powered) return `Exit LOCKED: ${this.world.lockedReason()}`;
     return `Descend to floor ${this.floor + 1}`;
   }
 
@@ -1128,7 +1129,7 @@ export class GameRoom {
     if (t.kind === "clasp") { this.clasp(p, t.target); return; }
     if (hasFreightElevator(this.floor)) {
       if (!this.elevatorOpen) {
-        if (!this.world.powered) { this.notice(p, "No power. Find the fuses and restore the breaker panel."); return; }
+        if (!this.world.powered) { this.notice(p, `No power: ${this.world.lockedReason()}.`); return; }
         if (this.tick < this.world.powerReadyTick) { this.notice(p, "The power is still surging. Hold on."); return; }
         this.elevatorOpen = true;
         this.fxAll("flash", [p.x, 1.5, p.z], 0, "elevator_power");
@@ -1136,7 +1137,7 @@ export class GameRoom {
       }
       this.elevatorDirty = true;
     } else {
-      if (!this.world.powered) { this.notice(p, `Exit LOCKED: restore the breaker (${this.world.fusesInserted}/${this.world.fusesNeeded} fuses).`); return; }
+      if (!this.world.powered) { this.notice(p, `Exit LOCKED: ${this.world.lockedReason()}.`); return; }
       this.requestLeave(p, "descend", () => this.advance());
     }
   }
