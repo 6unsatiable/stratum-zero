@@ -3,6 +3,30 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.95",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "Floors now have different jobs to restore power: fuses, a generator you stay beside, or a power core you carry."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.94",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Floors open slowly: nothing is in view when you step out of the lift, and you hear the mine before you meet anything."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.93",
     "date": "2026-12-22",
     "sections": [

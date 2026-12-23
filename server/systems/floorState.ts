@@ -1,8 +1,8 @@
 import {
-  CAVE_IN_DAMAGE, CAVE_IN_RADIUS, CAVE_IN_WARN_MS, CELL_SIZE, CRACK_HP, FLOOD_NOISE_MULT, GAS_DPS, GAS_LUCIDITY_DPS, GAS_RADIUS, ITEMS,
+  CAVE_IN_DAMAGE, CAVE_IN_RADIUS, CAVE_IN_WARN_MS, CELL_SIZE, CORE_NOISE, GENERATOR_NOISE, GENERATOR_REACH, floorJob, generatorSeconds, CRACK_HP, FLOOD_NOISE_MULT, GAS_DPS, GAS_LUCIDITY_DPS, GAS_RADIUS, ITEMS,
   LOCK_COLORS, ORE_HP, RUBBLE_HP, TICK_MS, TIMBER_NOISE, cellWorld, floorSeed, fusesNeeded, isFlooded, keyItemFor, mulberry32, needsBreaker,
   rngInt, rngPick, tuningFor, veinWorld, worldToCell,
-  type FloorFeatures, type Hazard, type ItemView, type Level, type LockColor, type OreVein, type StatusTag,
+  type FloorFeatures, type FloorJob, type Hazard, type ItemView, type Level, type LockColor, type OreVein, type StatusTag,
 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { round2, scannerRange, type Player, type WorldItem } from "../rooms/state";
@@ -40,6 +40,19 @@ export class FloorState {
   fusesNeeded = 0;
   breaker = false;
   powered = true;
+  /** how this floor's power is restored (shared/floorJobs.ts) */
+  job: FloorJob = "fuses";
+  /** test hook: pins the job of the floors loaded from now on */
+  jobOverride: FloorJob | null = null;
+  genTicks = 0;
+  genNeed = 0;
+  genOn = false;
+  /** the generator is running with nobody close enough to tend it */
+  genStalled = false;
+  /** who holds the power core, and where it was last carried to */
+  private carrier: { id: string; x: number; z: number } | null = null;
+  /** where the core lies (null while carried, or on other jobs): shared knowledge, the guide arrow points at it */
+  coreAt: [number, number] | null = null;
   /** elevator cannot be opened before this tick (power-flicker set piece) */
   powerReadyTick = 0;
   ambushDone = false;
@@ -75,7 +88,13 @@ export class FloorState {
     this.gas = f.hazards.filter((h) => h.kind === "gas");
     this.timber = f.hazards.filter((h) => h.kind === "timber").map((h) => ({ h, sprung: false }));
     this.breaker = needsBreaker(floor);
-    this.fusesNeeded = this.breaker ? f.fuses.length : 0;
+    this.job = this.breaker ? this.jobOverride ?? floorJob(runSeed, floor) : "fuses";
+    this.genTicks = 0; this.genOn = false; this.genStalled = false; this.genNeed = secToTicks(generatorSeconds(floor));
+    this.carrier = null;
+    // the core sits where the last fuse would: behind the locked door when the floor has one
+    const cs = this.job === "core" ? f.fuses[0] : undefined;
+    this.coreAt = cs ? cellWorld(cs.cx, cs.cy) : null;
+    this.fusesNeeded = !this.breaker || this.job === "generator" ? 0 : this.job === "core" ? 1 : f.fuses.length;
     this.powered = !this.breaker;
     this.powerReadyTick = 0;
     this.dirty = true;
@@ -127,7 +146,8 @@ export class FloorState {
     const toolAt = (cx: number, cy: number, id: string, count: number) =>
       this.spawnItem({ itemId: id, kind: "tool", count, x: (cx + jit()) * CELL_SIZE, y: 0.35, z: (cy + jit()) * CELL_SIZE });
     for (const k of f.keys) { const [x, z] = cellWorld(k.cx, k.cy); this.spawnItem({ itemId: keyItemFor(k.lock), kind: "key", x, y: 0.4, z }); }
-    for (const fu of f.fuses) { const [x, z] = cellWorld(fu.cx, fu.cy); this.spawnItem({ itemId: "fuse", kind: "fuse", x, y: 0.4, z }); }
+    if (this.job === "fuses") for (const fu of f.fuses) { const [x, z] = cellWorld(fu.cx, fu.cy); this.spawnItem({ itemId: "fuse", kind: "fuse", x, y: 0.4, z }); }
+    else if (this.coreAt) this.spawnItem({ itemId: "power_core", kind: "fuse", x: this.coreAt[0], y: 0.4, z: this.coreAt[1] });
     const gearPool: Array<[string, number, number]> = [
       ["noise_maker", 2, 1], ["smoke_flare", 1, 1], ["battery", 1, 1], ["chalk_ward", 1, 1], ["gas_mask", 45, 1],
       ["sledgehammer", 1, 1], ["blast_charge", 2, 1], ["med_kit", 1, 1], ["rx_pills", 1, 1],
@@ -197,7 +217,15 @@ export class FloorState {
     const [pnx, pnz] = pn ? cellWorld(pn.cx, pn.cy) : [0, 0];
     if (pn && this.breaker && Math.hypot(pnx - p.x, pnz - p.z) < 2.6) {
       const need = this.fusesNeeded - this.fusesInserted;
-      if (need <= 0) return { prompt: "Breaker restored", run: () => this.room.notice(p, "The breaker hums. The elevator has power.") };
+      if (this.powered) return { prompt: "Breaker restored", run: () => this.room.notice(p, "The breaker hums. The elevator has power.") };
+      if (this.job === "generator") {
+        if (!this.genOn) return { prompt: "Start the generator (loud)", run: () => this.startGenerator(p) };
+        return { prompt: `Generator running (${this.genPct}%)`, run: () => this.room.notice(p, "It is running. Stay close or it stalls.") };
+      }
+      if (this.job === "core") {
+        const mine = this.carrier?.id === p.id;
+        return { prompt: mine ? "Seat the power core" : "Breaker panel: needs the power core", run: () => (mine ? this.insertFuse(p) : this.room.notice(p, "The panel is empty. Bring it the power core.")) };
+      }
       return {
         prompt: this.fusesHeld > 0 ? `Insert fuse (${this.fusesInserted}/${this.fusesNeeded})` : `Breaker panel: ${need} fuse${need > 1 ? "s" : ""} missing`,
         run: () => this.insertFuse(p),
@@ -243,6 +271,12 @@ export class FloorState {
       this.keys.add(lock);
       this.room.fx(p, "pickup", [it.x, it.y, it.z], 0, `${LOCK_LABEL[lock]} Key`);
       this.room.broadcastNotice(`${p.name} found the ${LOCK_LABEL[lock]} key.`);
+    } else if (it.itemId === "power_core") {
+      this.carrier = { id: p.id, x: p.x, z: p.z };
+      this.coreAt = null;
+      this.fusesHeld = 1;
+      this.room.fx(p, "pickup", [it.x, it.y, it.z], 0, "Power Core");
+      this.room.broadcastNotice(this.room.players.size > 1 ? `${p.name} has the power core. It hums, and they can hear it.` : "The core hums in your arms. They can hear it.");
     } else {
       this.fusesHeld++;
       this.room.fx(p, "pickup", [it.x, it.y, it.z], 0, "Breaker Fuse");
@@ -254,6 +288,7 @@ export class FloorState {
 
   private insertFuse(p: Player): void {
     if (this.fusesHeld <= 0) { this.room.notice(p, "You need a fuse. Search the mine."); return; }
+    this.carrier = null;
     this.fusesHeld--; this.fusesInserted++;
     p.stats.fusesInserted++;
     const pn = this.features.panel!;
@@ -264,6 +299,63 @@ export class FloorState {
       this.powered = true;
       this.room.director.onBreakerRestored();
     } // the objective line counts seated fuses
+  }
+
+  /** Why the exit is dead, for prompts and notices. */
+  lockedReason(): string {
+    if (this.job === "generator") return this.genOn ? `the generator is at ${this.genPct}%` : "start the generator at the breaker";
+    if (this.job === "core") return "the breaker needs the power core";
+    return `restore the breaker (${this.fusesInserted}/${this.fusesNeeded} fuses)`;
+  }
+
+  get genPct(): number { return this.genNeed ? Math.min(100, Math.floor((this.genTicks / this.genNeed) * 100)) : 0; }
+
+  private startGenerator(p: Player): void {
+    if (this.genOn || this.powered) return;
+    this.genOn = true;
+    p.stats.fusesInserted++; // counts as restoring power for marks and contracts
+    this.dirty = true;
+    this.room.broadcastNotice("The generator catches. Stay close until it charges. Everything can hear it.");
+    this.room.director.onGeneratorStart();
+  }
+
+  private updateGenerator(alive: Player[]): void {
+    const pn = this.features.panel;
+    if (!this.genOn || this.powered || !pn) return;
+    const room = this.room, [x, z] = cellWorld(pn.cx, pn.cy);
+    const tended = alive.some((p) => Math.hypot(p.x - x, p.z - z) <= GENERATOR_REACH);
+    if (tended === this.genStalled) { this.genStalled = !tended; this.dirty = true; }
+    if (!tended) return;
+    const before = this.genPct;
+    this.genTicks++;
+    if (this.genPct !== before && this.genPct % 5 === 0) this.dirty = true;
+    if (room.tick % secToTicks(2) === 0) {
+      room.emitNoise(x, z, GENERATOR_NOISE, "", "generator");
+      room.fxAll("dust_pop", [x, 1.6, z], 0, "feat:generator");
+    }
+    if (this.genTicks >= this.genNeed) {
+      this.powered = true;
+      this.dirty = true;
+      room.director.onBreakerRestored();
+    }
+  }
+
+  /** The core gives its carrier away, and falls where they fall. */
+  private updateCore(): void {
+    const c = this.carrier;
+    if (!c) return;
+    const room = this.room, p = room.players.get(c.id);
+    if (p && p.state === "alive" && p.connected) {
+      c.x = p.x; c.z = p.z;
+      if (room.tick % secToTicks(2.5) === 0) room.emitNoise(p.x, p.z, CORE_NOISE, p.id, "core");
+      return;
+    }
+    this.carrier = null;
+    this.fusesHeld = 0;
+    this.coreAt = [c.x, c.z];
+    this.spawnItem({ itemId: "power_core", kind: "fuse", x: c.x, y: 0.4, z: c.z });
+    this.dirty = true;
+    room.broadcastNotice("The power core was dropped.");
   }
 
   // ───────────── Mining / smashing ─────────────
@@ -395,6 +487,8 @@ export class FloorState {
     this.updateTimber(alive);
     this.updateAmbush(alive);
     this.updateShrines(alive);
+    this.updateGenerator(alive);
+    this.updateCore();
     for (const p of room.players.values()) this.refreshStatus(p);
   }
 

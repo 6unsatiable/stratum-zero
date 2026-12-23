@@ -356,6 +356,16 @@ export class Director {
   }
 
   /** Elevator power flicker set piece: surge, lights stutter, something answers the noise. */
+  /** The generator's first cough: something far off turns towards it. */
+  onGeneratorStart(): void {
+    const room = this.room, pn = room.level.features?.panel;
+    if (!pn) return;
+    const [x, z] = cellCenter(pn.cx, pn.cy);
+    room.emitNoise(x, z, 60, "", "generator");
+    this.spawnFar("spiral_hound", 1 + Math.floor(room.floor / 6), x, z);
+    this.noteDread("power_flicker"); this.pacing.noteBig();
+  }
+
   onBreakerRestored(): void {
     const room = this.room, w = room.world;
     const ms = 7000;
