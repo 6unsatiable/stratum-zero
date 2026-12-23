@@ -296,13 +296,18 @@ function applyMutationPose(p: Pose, kind: AnimKind, mu: number, ctx: PoseCtx) {
 }
 
 /** Death ghost: 4 pose frames over `durMs` (900 normal / 2000 apex). */
-/** Hit reaction on top of any pose: 90 ms white flash (1 -> 0, hard reset) and a brief knock-back lean (180 ms). tSinceHit < 0 / NaN = no hit. */
-export const HIT_FLASH_MS = 90, HIT_LEAN_MS = 180;
+/** How long a hit monster visibly convulses, when it is not in the middle of an attack. Looks only: the server's AI never stops. */
+export const FLINCH_SHOW_MS = 260;
+const CANNOT_FLINCH = new Set<AnimKind>(["tell", "strike", "knocked", "banish", "emerge", "retreat", "jolt", "ceiling", "drop", "howl"]);
+export const showsFlinch = (kind: AnimKind, tSinceHitMs: number): boolean => tSinceHitMs >= 0 && tSinceHitMs < FLINCH_SHOW_MS && !CANNOT_FLINCH.has(kind);
+
+/** Hit reaction on top of any pose: 90 ms white flash (1 -> 0, hard reset) and a knock-back lean. tSinceHit < 0 / NaN = no hit. */
+export const HIT_FLASH_MS = 90, HIT_LEAN_MS = 300;
 export function hitFlash(tSinceHitMs: number): number { return tSinceHitMs >= 0 && tSinceHitMs < HIT_FLASH_MS ? 1 : 0; }
 export function hitLean(tSinceHitMs: number): { rz: number; ox: number; toCam: number } {
   if (!(tSinceHitMs >= 0) || tSinceHitMs >= HIT_LEAN_MS) return { rz: 0, ox: 0, toCam: 0 };
   const k = tSinceHitMs / HIT_LEAN_MS, e = Math.sin(Math.PI * Math.min(1, k * 1.6)) * (1 - k);
-  return { rz: 0.16 * e, ox: -0.05 * e, toCam: -0.07 * e };
+  return { rz: 0.26 * e, ox: -0.09 * e, toCam: -0.3 * e };
 }
 
 export function deathPose(tMs: number, durMs: number, dir: 1 | -1 = 1): Pose {

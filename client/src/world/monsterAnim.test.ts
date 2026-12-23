@@ -1,5 +1,5 @@
 // Pure-logic tests for the pose layer. Run: npx tsx client/src/world/monsterAnim.test.ts (no DOM needed).
-import { poseFor, deathPose, canonAnim, defaultDurMs, mutHas, mutationLook, MUT, poseCanvasPlan, isThreatAnim, hitFlash, hitLean } from "./monsterAnim";
+import { poseFor, deathPose, canonAnim, defaultDurMs, mutHas, mutationLook, MUT, poseCanvasPlan, isThreatAnim, hitFlash, hitLean, showsFlinch } from "./monsterAnim";
 import type { EnemyId } from "@stratum/shared";
 
 let n = 0;
@@ -74,4 +74,5 @@ ok(poseCanvasPlan(true).length <= 3 && poseCanvasPlan(false).length <= 5 && !pos
 // hit flash: 90 ms on, auto-reset, none without a hit (miss)
 ok(hitFlash(0) === 1 && hitFlash(89) === 1 && hitFlash(90) === 0 && hitFlash(500) === 0 && hitFlash(-1) === 0 && hitFlash(NaN) === 0, "hit flash 90 ms then reset; none on miss");
 ok(hitLean(-1).rz === 0 && hitLean(500).rz === 0 && hitLean(40).rz > 0 && hitLean(40).toCam < 0, "hit lean bounded");
+ok(showsFlinch("walk", 0) && !showsFlinch("strike", 0) && !showsFlinch("tell", 50) && !showsFlinch("walk", 400) && !showsFlinch("walk", -1), "a hit convulses a monster, never one mid-attack");
 console.log(`monsterAnim: ${n} assertions ok`);

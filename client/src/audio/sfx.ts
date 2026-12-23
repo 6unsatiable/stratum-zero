@@ -70,6 +70,11 @@ export function impact(a: AudioEngine, mat: ImpactMaterial = "stone", pos?: XYZ,
   if (spec.resType === "ring") ring(a, t, spec.resHz * p, spec.resDur, spec.resGain * wmod.ringGain, o);
   else if (spec.resType === "knock") a.tone(spec.resHz * p, "square", t, spec.resDur, spec.resGain, o, spec.resEndHz * p);
   else a.tone(spec.resHz * p, "triangle", t, spec.resDur, spec.resGain, o, spec.resEndHz * p);
+  if (mat === "flesh") { // wet crunch: something in there gives way
+    a.burst(t + 0.006, 0.11, o, { type: "lowpass", f0: 2400 * p, f1: 220, q: 0.8, gain: 0.55, attack: 0.002 });
+    for (let i = 0; i < 3; i++) a.burst(t + 0.012 + i * rr(0.012, 0.024), 0.012, o, { type: "highpass", f0: rr(1800, 3600) * p, gain: 0.3, attack: 0.001 });
+    a.tone(58 * p, "sine", t + 0.01, 0.2, 0.5, o, 30);
+  }
   // 4) debris scatter
   for (let i = 0; i < spec.debrisCount; i++) {
     a.burst(t + 0.03 + i * rr(0.02, 0.055), 0.038, o, { f0: rr(spec.debrisF0[0], spec.debrisF0[1]) * p, q: 2.8, gain: spec.debrisGain });

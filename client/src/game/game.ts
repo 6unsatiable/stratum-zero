@@ -279,7 +279,7 @@ export class Game {
   private earlyTap: { key: string; until: number } | null = null;
   private speed = 0; private lastRender: [number, number] = [0, 0];
   private shake = 0;
-  private punch = 0; private punchSm = 0; // camera kick from your own weapon (visual only)
+  private punch = 0; private punchSm = 0; private kickRoll = 0; // camera kick from your own weapon (visual only)
   private nailHeat = new NailHeat();
   private heldFeel = "";
   /** Rounds left by our own count, for the moment before the snapshot catches up: the last one must not be shown twice. */
@@ -290,7 +290,7 @@ export class Game {
     this.chargeTimer = window.setTimeout(() => {
       this.chargeTimer = 0; this.hud.charge(0);
       if (this.heldFeel !== item || this.snap?.self?.state !== "alive") return;
-      this.view3d.release(); this.audio.weapon(item, "swing"); this.shake = Math.max(this.shake, 0.4);
+      this.view3d.release(); this.audio.weapon(item, "swing"); this.shake = Math.max(this.shake, 0.4); this.landAt(220);
     }, ms);
   }
   /** The server's wind-up stands still while the room is paused, so the one you see does too. */
@@ -1288,6 +1288,11 @@ export class Game {
       hud: this.hud, audio: this.audio, renderer: this.renderer, entities: this.entities,
       trauma: (n: number) => { this.shake = Math.max(this.shake, clamp(n, 0, 1)); },
       roar: (sec: number) => { this.roarT = sec; },
+      jolt: (pitch: number, roll: number) => {
+        if (prefs.data.reducedShake) return;
+        const k = Math.min(1, prefs.data.fxIntensity);
+        this.punch += pitch * k; this.kickRoll += roll * k;
+      },
       project: (p: Vec3) => {
         const v = new THREE.Vector3(p[0], p[1], p[2]).project(this.camera);
         if (v.z > 1 || v.z < -1) return null;
@@ -1396,6 +1401,9 @@ export class Game {
     if (this.feat.onFx(m)) return;
     if (m.kind.startsWith("rig_")) { this.rigs?.onFx(m.kind, m.value ?? 0); if (m.kind === "rig_drop" && m.pos) this.audio.playAt(m.pos, "thud"); return; }
     const pos = m.pos; const d = this.dist2Self(pos);
+    // your own blow is felt when the tool arrives, not when the server's answer does: on a good link that is mid wind-up
+    const wait = this.contactAt - performance.now();
+    if ((m.kind === "hit" || m.kind === "shatter") && wait > 8 && d < 6) { window.setTimeout(() => this.onFx(m), wait); return; }
     if (m.kind === "hit" && d < 6) this.serverHitAt = performance.now();
     this.tracker.onFx(m, this.pred ? [this.pred.x, this.pred.z] : null);
     this.shell.captionFx(m, this.pred ? [this.pred.x, this.pred.z] : null);
@@ -1896,7 +1904,7 @@ export class Game {
         this.send({ t: "action", kind: "primary", slot: sel, dir }); this.lastActionAt = nowMs;
         const late = LATE_HITS[item];
         if (late) this.lateHits = [...this.lateHits.filter(([, to]) => to > nowMs), [nowMs + late[0], nowMs + late[1]]];
-        if (def?.category === "melee") { this.view3d.trigger("swing"); this.audio.weapon(item, "swing"); this.guessContact(item); }
+        if (def?.category === "melee") { this.view3d.trigger("swing"); this.audio.weapon(item, "swing"); this.landAt(contactMs(item) ?? 0); this.guessContact(item); }
         else if (ranged) {
           const f = FEEL[item];
           this.view3d.trigger("fire"); this.audio.weapon(item, "fire");
@@ -1921,6 +1929,7 @@ export class Game {
       } else if (item === "pickaxe") {
         this.send({ t: "action", kind: "secondary", slot: sel, dir }); this.lastActionAt = nowMs + 400;
         this.view3d.trigger("charge"); this.audio.weapon(item, "charge");
+        this.landAt(520);
         setTimeout(() => { this.view3d.release(); this.audio.weapon(item, "swing"); }, 380);
       } else if (item === "pocket_watch") {
         this.send({ t: "action", kind: "secondary", slot: sel, dir }); this.view3d.trigger("check"); this.watchUntil = nowMs + 2200; this.audio.weapon(item, "use");
@@ -1952,6 +1961,10 @@ export class Game {
     this.audio.radioSquelch(m.click);
     window.setTimeout(() => { if (this.mode === "run") this.shell.voice.radio(m.text, m.click, 4200); }, 450);
   }
+
+  private contactAt = 0;
+  /** A swing started now reaches its target in `ms`: hold the hit, and the monster's reaction to it, until then. */
+  private landAt(ms: number) { this.contactAt = performance.now() + ms; this.entities.hitsLandAt = this.contactAt; }
 
   /** At the moment the tool lands, sound the blow if it plainly connects here and the server has not answered yet. */
   private guessContact(item: string) {
@@ -2028,8 +2041,9 @@ export class Game {
     const fov = prefs.data.fov + this.fovSprint + juice.fov() + beat * 1.2 * fi;
     if (Math.abs(cam.fov - fov) > 0.02) { cam.fov = fov; cam.updateProjectionMatrix(); }
     cam.position.set(tx + sx, this.eyeY + sy + bob + dip - beat * 0.012 * fi, tz + n3 * amp * 0.5);
+    this.kickRoll *= Math.exp(-dt * 8);
     this.punch *= Math.exp(-dt * 9); this.punchSm += (this.punch - this.punchSm) * Math.min(1, dt * 30); // snaps up, settles back
-    cam.rotation.set(pitch + this.punchSm + sy * 0.6 - beat * 0.004 * fi, yaw + sx * 0.6, roll + n3 * amp * 0.9 + this.rollSm + this.renderer.lucidityRoll);
+    cam.rotation.set(pitch + this.punchSm + sy * 0.6 - beat * 0.004 * fi, yaw + sx * 0.6, roll + n3 * amp * 0.9 + this.rollSm + this.kickRoll + this.renderer.lucidityRoll);
     cam.updateMatrixWorld();
     void s;
   }

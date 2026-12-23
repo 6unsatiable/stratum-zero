@@ -31,7 +31,11 @@ export function installFeedback() {
 
   registerFx("hurt", ({ m, pos, env }) => {
     const dmg = m.value ?? 10; const phantom = m.text === "phantom";
-    env.hud.hurt(phantom ? 12 : Math.max(8, dmg)); if (m.text !== "bleed") env.viewTrigger("hurt"); env.trauma(clamp(dmg / 30, 0.25, 1));
+    env.hud.hurt(phantom ? 12 : Math.max(8, dmg)); if (m.text !== "bleed") env.viewTrigger("hurt"); env.trauma(clamp(dmg / 30, m.text === "bleed" ? 0.25 : 0.5, 1));
+    if (m.text !== "bleed") { // a blow snaps the head back and to one side, and the world catches for a beat
+      const k = clamp(dmg / 25, 0.5, 1.4);
+      env.jolt?.(0.07 * k, (Math.random() < 0.5 ? -0.09 : 0.09) * k); juice.hitstop(0.07);
+    }
     // B10: cap full-screen hurt wash at 0.35 opacity; pair with directional damage arc when attacker pos is present
     const wash = Math.min(0.35, phantom ? 0.25 : clamp(0.16 + dmg / 110, 0.16, 0.35));
     env.renderer.flashScreen(wash, phantom ? "#7cffc0" : "#ff2a1a");
@@ -41,7 +45,7 @@ export function installFeedback() {
   registerFx("hit", ({ m, pos, d, env }) => {
     const barricade = m.text === "barricade";
     const mine = env.recentOwnAction() ? env.ownWeapon?.() : undefined;
-    if (pos && !(!barricade && env.guessedHit?.(pos))) { env.audio.playFx("hit", pos, barricade ? "wood" : m.text === "ore" ? "stone" : "flesh", mine); env.entities.impact(pos, barricade ? "wood" : m.text === "ore" ? "stone" : "flesh", m.text === "crit" || m.text === "backstab" ? 34 : 18); }
+    if (pos && !(!barricade && env.guessedHit?.(pos))) { env.audio.playFx("hit", pos, barricade ? "wood" : m.text === "ore" ? "stone" : "flesh", mine); env.entities.impact(pos, barricade ? "wood" : m.text === "ore" ? "stone" : "flesh", m.text === "crit" || m.text === "backstab" ? 60 : 34); }
     const own = env.recentOwnAction(), crit = m.text === "crit" || m.text === "backstab", k = juice.intensity();
     if (d >= (own ? 45 : 14)) return; // your own long shots (crossbow, revolver) still confirm
     if (own && !barricade) env.hud.hitMarker(crit ? "crit" : "hit"); // a teammate's hit is not yours
@@ -54,8 +58,9 @@ export function installFeedback() {
       haptic("hit");
     } else if (own && !barricade) { // hit-confirm: only the player's own strikes
       const w = hitWeight(m.value ?? 30); // a shotgun at arm's length stops the world longer than a nail
-      juice.hitstop(0.035 + 0.04 * w + (crit ? 0.025 : 0)); juice.kick(env, 0.8 + 2 * w, 120);
-      env.trauma((0.09 + 0.14 * w) * k * (crit ? 1.4 : 1));
+      juice.hitstop(0.055 + 0.06 * w + (crit ? 0.03 : 0)); juice.kick(env, 1.5 + 3 * w, 160);
+      env.jolt?.(-0.028 * w * (crit ? 1.3 : 1), (Math.random() < 0.5 ? -0.02 : 0.02) * w); // the weight follows through
+      env.trauma((0.26 + 0.2 * w) * k * (crit ? 1.3 : 1));
       haptic(crit || w > 1.2 ? "crit" : "hit");
     }
   });
@@ -65,7 +70,11 @@ export function installFeedback() {
     // a shatter right after a hit at the same spot is a kill: red X
     if (pos && d < 14 && performance.now() - lastHit.at < 150 && Math.hypot(pos[0] - lastHit.x, pos[2] - lastHit.z) < 1.2) {
       floatText(env, "\u2715", [pos[0], pos[1] + 0.2, pos[2]], "kill", 0.9);
-      if (env.recentOwnAction()) { env.hud.hitMarker("kill"); juice.hitstop(0.09); juice.flash(env, 0.12, "#ffffff"); } // 40 ms white pulse: kill confirm
+      if (env.recentOwnAction()) {
+        env.hud.hitMarker("kill"); juice.hitstop(0.16); juice.flash(env, 0.12, "#ffffff");
+        juice.kick(env, 7, 260); env.trauma(0.6 * juice.intensity()); haptic("kill");
+        env.entities.impact(pos, "flesh", 70); env.audio.playFx("hit", pos, "flesh", "sledgehammer"); // it comes apart
+      } // 40 ms white pulse: kill confirm
     }
   });
   registerFx("dust_pop", ({ m, pos, env }) => {
