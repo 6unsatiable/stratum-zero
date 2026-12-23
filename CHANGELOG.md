@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.13.90] - 2026-12-22
+
+### Changed
+- Solo play: clearer trader, field guide, fuse and Foreman wording, and a 60 s card and shaft timer when alone.
+
 ## [0.13.89] - 2026-12-22
 
 ### Fixed
