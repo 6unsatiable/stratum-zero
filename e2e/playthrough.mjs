@@ -1120,6 +1120,7 @@ async function scenarioItems(S, browser) {
   check("med kit heals ~55 hp", (await self(page)).hp >= 90, `hp=${(await self(page)).hp}`);
   // guns: revolver consumes ammo and kills a husk at range
   await S.T("give", { room, player: id, item: "rusty_revolver", count: 3 }); await sleep(300);
+  await waitFor(page, "window.__game?.snap?.self?.hotbar?.some((x) => x.itemId === 'rusty_revolver')", 15000, "revolver in hotbar"); // a loaded machine draws the give late
   const gi = await select("rusty_revolver");
   const ammo0 = (await self(page)).hotbar[gi].count;
   // deterministic placement (no reliance on spawn luck): no other shared enemy, an open lane of >= 3 cells from a known-good spot, husk placed by id
