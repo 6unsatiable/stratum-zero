@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.92",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Deep floors are less flat and grey, loot on the floor sits in a small pool of light, and monsters show more shape without a white outline on pale ones."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.91",
     "date": "2026-12-22",
     "sections": [
