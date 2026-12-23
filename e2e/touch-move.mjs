@@ -1,4 +1,6 @@
 // Phone movement guard: a thumb on the stick must move the miner at full pace on a slow, uneven connection, without being pulled back.
+// Drawing is switched off so frames come at a phone's rate (software rendering manages ~15 fps, and 0.13.84's bug, an input step
+// restarted every frame so it never finished, only shows when frames are shorter than the 50 ms step).
 //   node e2e/touch-move.mjs
 import { chromium, BROWSER_ARGS, startStack, check, results, G, openGame, soloRun, sleep } from "./lib.mjs";
 const S = await startStack(); const browser = await chromium.launch({ args: BROWSER_ARGS });
@@ -13,6 +15,11 @@ await page.routeWebSocket(/\/ws/, (ws) => { // 150 ms round trip with jitter, or
 });
 await openGame(page, S.base); const room = await soloRun(page); await sleep(5000);
 await S.T("enemies", { room, clear: 1 });
+await G(page, "(g.renderer.render = () => {}, 1)");
+await sleep(1000);
+const f0 = await G(page, "g.frameCount"); await sleep(1000);
+const fps = (await G(page, "g.frameCount")) - f0;
+check("frames come at a phone's rate", fps >= 40, `${fps} fps`);
 const cdp = await ctx.newCDPSession(page);
 const touch = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }] });
 await G(page, "(g.__c=[], (()=>{const p=g.pred, r=p.reconcile.bind(p); p.reconcile=(a,s)=>{const x=p.x,z=p.z; r(a,s); g.__c.push(Math.hypot(p.x-x,p.z-z));}})(), 1)");
