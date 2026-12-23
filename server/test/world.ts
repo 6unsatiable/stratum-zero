@@ -89,7 +89,7 @@ async function main() {
   const tp = (x: number, z: number, yaw = 0) => api("teleport", { player: a.id, x, z, yaw });
   const me = async () => (await api("state")).players.find((p: Json) => p.id === a.id) as Json;
   const jump = async (floor: number) => {
-    await api("jump", { floor });
+    await api("jump", { floor, job: "fuses" });
     await waitFor(() => a.floorInit?.floor === floor && a.snap !== null && a.mirror !== null && a.snap.tick > 0, 3000, `floor ${floor} init`);
     await sleep(120);
     await api("enemies", { clear: 1 });

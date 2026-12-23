@@ -261,7 +261,7 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
         caveIns: w.caveIns.map((c) => ({ id: c.h.id, state: c.state, ...cc(c.h.cx, c.h.cy) })),
         gas: w.gas.map((g) => ({ id: g.id, ...cc(g.cx, g.cy) })),
         timber: w.timber.map((t) => ({ id: t.h.id, sprung: t.sprung, ...cc(t.h.cx, t.h.cy) })),
-        keys: [...w.keys], fusesHeld: w.fusesHeld, fusesInserted: w.fusesInserted, fusesNeeded: w.fusesNeeded, powered: w.powered, breaker: w.breaker,
+        job: w.job, keys: [...w.keys], fusesHeld: w.fusesHeld, fusesInserted: w.fusesInserted, fusesNeeded: w.fusesNeeded, powered: w.powered, breaker: w.breaker,
         panel: w.features.panel ? cc(w.features.panel.cx, w.features.panel.cy) : null,
         ambush: w.features.ambush, secretRooms: w.features.secrets.map((s) => room.level.rooms[s.room]),
         quest: [...room.items.values()].filter((i) => i.kind === "key" || i.kind === "fuse").map((i) => ({ id: i.id, itemId: i.itemId, kind: i.kind, x: i.x, z: i.z })),
@@ -271,7 +271,8 @@ export function handleTestRequest(rooms: Map<string, GameRoom>, req: IncomingMes
     case "advance": { room.testAdvance(); return out(200, { draft: !!room.draft, cards: room.cards }); }
     case "wipe": { room.testEnd(q("reason") === "extract" ? "extract" : "wipe"); return out(200, { phase: room.phase }); }
     case "progress": return out(200, { floor: room.floor, cards: room.cards, tier: room.tier, draft: room.draft ? { offers: room.draft.offers, votes: room.draft.votes.size } : null, contracts: room.meta.contracts.map((c) => ({ id: c.view.id, done: c.done })), log: room.meta.log.length });
-    case "jump": { room.testJumpToFloor(num("floor", 1)); return out(200, { floor: room.floor }); }
+    case "jump": { room.world.jobOverride = (q("job") || null) as typeof room.world.jobOverride; room.testJumpToFloor(num("floor", 1)); return out(200, { floor: room.floor }); }
+    case "gen": { const w = room.world; w.genTicks = Math.max(w.genTicks, w.genNeed - num("left", 10)); return out(200, { genTicks: w.genTicks, genNeed: w.genNeed }); }
     case "event": {
       const k = q("kind");
       if (k === "blackout") room.director.startBlackout();

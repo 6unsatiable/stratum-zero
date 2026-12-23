@@ -6,6 +6,7 @@ import { prefs } from "../game/prefs";
 export interface ObjFloorState {
   /** D's floor_state: `breaker` = this floor requires the breaker, `powered` = restored, `fuses` = fuses currently held, `fusesInserted` = seated in the panel. */
   keys?: string[]; fuses?: number; fusesInserted?: number; fusesNeeded?: number; breaker?: boolean; powered?: boolean;
+  job?: "fuses" | "generator" | "core"; genPct?: number; genStalled?: boolean; coreAt?: [number, number];
   objective?: { text?: string; progress?: string; locked?: boolean; target?: [number, number] };
 }
 export interface ObjCtx {
@@ -58,6 +59,15 @@ export class Objective {
     const feat = lv.features;
     const ovT: Array<[number, number]> | null = ov?.target ? [ov.target] : null;
     if (c.needsBreaker && fs && !fs.powered) {
+      const panelT: Array<[number, number]> = feat?.panel ? [cellPos(feat.panel.cx, feat.panel.cy)] : [];
+      if (fs.job === "generator") {
+        if (fs.genPct === undefined) return { id: "gen", text: "Start the generator", name: "Generator", locked: true, targets: panelT, override: false };
+        return { id: "genrun", text: fs.genStalled ? "Get back to the generator" : "Stay by the generator", name: "Generator", progress: `${fs.genPct}%`, locked: true, targets: panelT, override: false };
+      }
+      if (fs.job === "core") {
+        if (!fs.fuses) return { id: "core", text: "Find the power core", name: "Power core", locked: true, targets: fs.coreAt ? [fs.coreAt] : [], override: false };
+        return { id: "corecarry", text: "Carry the core to the breaker", name: "Breaker panel", locked: true, targets: panelT, override: false };
+      }
       const need = fs.fusesNeeded ?? feat?.fuses.length ?? 0, held = fs.fuses ?? 0, ins = fs.fusesInserted ?? 0, have = held + ins;
       if (have < need) {
         // every fuse spot not known to be taken; the guide routes to the nearest by walking distance (a nudge, not a wallhack)
@@ -107,7 +117,7 @@ export class Objective {
     const s = this.derive(c);
     this.el.classList.remove("hidden");
     if (s.id !== this.lastId) {
-      if (this.lastId) this.complete(s.id === "exit" && this.lastId !== "exit" ? (this.lastId === "panel" ? "Power restored" : "Fuses collected") : "Objective updated");
+      if (this.lastId) this.complete(s.id === "exit" && this.lastId !== "exit" ? (this.lastId === "panel" || this.lastId === "genrun" || this.lastId === "corecarry" ? "Power restored" : this.lastId === "fuses" ? "Fuses collected" : "Objective updated") : "Objective updated");
       this.lastId = s.id; this.stepStartedAt = c.floorTime; this.bestM = 1e9; this.lastProgressT = c.floorTime; this.routeSig = "";
     }
     if (this.title.textContent !== s.text) this.title.textContent = s.text;
