@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { strike } from "./lag";
-import {
+import { hasLineOfSight,
   CELL_SIZE, TICK_MS, SCARES, ENEMY_STATS, FLINCH, FOREMAN, STRIKE_CONE_DEG, WINDUP_MS, flinchMs, foremanSpeed, foremanKnockDamage, ITEMS, LOOT_WEIGHTS, MAX_SHARED_ENEMIES, bfs, isWalkable, mulberry32, resolveCollision, rngShuffle, scaledCount, squadHpMult, tuningFor, type FloorTuning,
   SPRINT_SPEED, LAMP_EATER, HOLLOW_MINER, lampShieldM, lampIsBright, APEX_DEFS, apexForFloor, worldToCell, type EnemyId, type Level, type SpawnArch, type Vec3,
   TESSELLATE, SCRIVENER, wave2Counts, TICK_HEAP, WEIGHT, SHADOWCASTER, SURVEYOR, wave3Picks, type Wave3Arch,
@@ -2287,6 +2287,9 @@ export function spawnPlan(floor: number, playerCount: number, tuning?: FloorTuni
 
 const newId = () => "e" + randomBytes(5).toString("hex");
 
+/** How far (in cells of path from the lift) monsters are placed when the floor has room: floors 1-2, then deeper. */
+export const OPENING_CELLS_EARLY = 14, OPENING_CELLS = 10;
+
 export class EnemyManager {
   readonly enemies: Enemy[] = [];
   /** Living players, refreshed each update; AI reads this instead of re-filtering. */
@@ -2316,6 +2319,14 @@ export class EnemyManager {
     const cells: Array<[number, number]> = [];
     for (let y = 0; y < level.h; y++) for (let x = 0; x < level.w; x++) if ((dist[y * level.w + x] ?? -1) >= 7 && !exclude?.(x, y)) cells.push([x, y]);
     rngShuffle(rng, cells);
+    // Slow opening: fill places well down the tunnels and out of sight of the lift first, so a floor is heard before anything is seen.
+    const [sx, sz] = cellCenter(level.spawn.x, level.spawn.y);
+    const opening = floor <= 2 ? OPENING_CELLS_EARLY : OPENING_CELLS;
+    const tier = new Map(cells.map((c) => {
+      const hidden = !hasLineOfSight(level, sx, sz, ...cellCenter(c[0], c[1]));
+      return [c, hidden && dist[c[1] * level.w + c[0]]! >= opening ? 0 : hidden ? 1 : 2] as const;
+    }));
+    cells.sort((a, b) => tier.get(a)! - tier.get(b)!);
     const taken: Array<[number, number]> = [];
     const t = tuning ?? tuningFor(floor);
     const hpScale = t.hpMult * squadHpMult(playerCount), dmgScale = t.dmgMult; // a bigger squad brings more guns: creatures soak a little more per extra miner
