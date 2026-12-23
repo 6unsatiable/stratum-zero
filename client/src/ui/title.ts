@@ -91,7 +91,7 @@ export class TitleScreen {
 
   private refreshFoot() {
     const s = meta.runStats();
-    const who = account.loggedIn ? `Signed in: ${account.username}` : "Guest (progress not saved)";
+    const who = account.loggedIn ? `Signed in: ${account.username}` : "Guest (saved on this device)";
     if (this.today) {
       const t = todaySummary();
       // a brand new player gets one choice: Play

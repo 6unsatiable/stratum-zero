@@ -1,4 +1,5 @@
 import { isMobileDevice } from "../engine/device";
+import { guestId } from "./account";
 import { visitFacts } from "../ops/visit";
 import { ItemMirror, KEEPALIVE_MS, RECONNECT_GRACE_MS, type CharacterConfig, type ClientMsg, type InvPos, type RunMode, type ScarePref, type ServerMsg } from "@stratum/shared";
 
@@ -138,7 +139,7 @@ export class WsClient {
       if (this.ws !== ws || !this.params) return;
       this.items.reset();
       const p = this.params;
-      ws.send(JSON.stringify({ t: "join", roomCode: p.roomCode, name: p.name, character: p.character, token: this.token || undefined, sessionToken: p.sessionToken, public: p.public || undefined, newbie: p.newbie || undefined, scare: p.scare, career: p.career, device: isMobileDevice ? "phone" : "desktop", auto: navigator.webdriver || undefined, ...visitFacts() } satisfies ClientMsg));
+      ws.send(JSON.stringify({ t: "join", roomCode: p.roomCode, name: p.name, character: p.character, token: this.token || undefined, sessionToken: p.sessionToken, guestId: p.sessionToken ? undefined : guestId(), public: p.public || undefined, newbie: p.newbie || undefined, scare: p.scare, career: p.career, device: isMobileDevice ? "phone" : "desktop", auto: navigator.webdriver || undefined, ...visitFacts() } satisfies ClientMsg));
       this.lastMsgAt = this.lastPongAt = Date.now();
       this.rtts.length = 0; this.rtt = 0; this.lastSnapAt = 0;
       this.startTimers();

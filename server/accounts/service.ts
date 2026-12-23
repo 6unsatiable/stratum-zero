@@ -26,6 +26,8 @@ export interface AuthResult { ok: true; sessionToken: string; accountKey?: strin
 export type AuthFail = { ok: false; status: number; error: string };
 
 const GENERIC = "Invalid credentials";
+/** The random id a guest's browser keeps; anything else is ignored. */
+const GUEST_ID_RE = /^[a-f0-9]{32,64}$/;
 
 export class AccountService {
   private readonly src: AccountStore | (() => AccountStore);
@@ -63,14 +65,17 @@ export class AccountService {
    * sanitize + trait gate `setCharacter` uses). A missing or unknown key simply creates a normal empty account. The key is
    * consumed on success, so it can never be reused.
    */
-  async registerFromGuest(username: unknown, password: unknown, guestKey: unknown): Promise<AuthResult | AuthFail> {
+  async registerFromGuest(username: unknown, password: unknown, guestKey: unknown, guestId?: unknown): Promise<AuthResult | AuthFail> {
     const r = await this.register(username, password);
     if (!r.ok) return r; // username taken / bad input: the guest key is left untouched
     const key = typeof guestKey === "string" ? guestKey.slice(0, 128) : "";
-    const g = key ? this.takeGuest(key) : undefined;
+    const saved = this.guestWallet(guestId);
+    const g = (key ? this.takeGuest(key) : undefined) ?? (saved && (saved.cash > 0 || Object.keys(saved.upgrades).length) ? saved : undefined);
     if (!g) return r; // bogus or missing key: normal empty account
     const a = this.store.findByName(r.username);
     if (!a) return r;
+    this.store.dropGuest(g); // one wallet: it now lives on the account only
+    if (saved) this.store.dropGuest(saved);
     const meta = a.meta;
     meta.cash = Math.min(GUEST_CASH_CAP, Math.max(0, Math.round(g.cash)));
     meta.upgrades = { ...g.upgrades };
@@ -117,6 +122,13 @@ export class AccountService {
     return m;
   }
 
+  /** The saved wallet for this browser's guest id (created empty on first sight). Undefined without a usable id or store. */
+  guestWallet(guestId: unknown): AccountMeta | undefined {
+    if (typeof guestId !== "string" || !GUEST_ID_RE.test(guestId)) return undefined;
+    try { return this.store.guest(sha256(guestId)); }
+    catch (err) { console.error("[accounts] guest wallet unavailable:", (err as Error).message); return undefined; }
+  }
+
   // ───── profile mutations (server-authoritative; used by HTTP and WS) ─────
   buyUpgrade(meta: AccountMeta, id: string, persist = true): "ok" | "unknown" | "maxed" | "poor" {
     const u = UPGRADES.find((x) => x.id === id);
@@ -139,12 +151,13 @@ export class AccountService {
 
   // ───── room integration ─────
   /** Bind an in-room player to an account (or a throwaway guest profile). `token` = the join token, used to remember the guest profile. */
-  bind(p: Player, a: Account | undefined, token?: string) {
+  bind(p: Player, a: Account | undefined, token?: string, wallet?: AccountMeta) {
     if (a && !a.meta.character) a.meta.character = p.character;
     if (a) { p.accountId = a.id; p.meta = a.meta; p.upgrades = a.meta.upgrades; if (a.meta.character) p.character = sanitizeCharacter(a.meta.character, a.meta.upgrades, a.meta.profile.achievements); }
     else {
       const prev = token ? this.guestMeta.get(token) : undefined; // a guest rejoining keeps their grudge
-      p.accountId = ""; p.meta = { ...emptyMeta(), grudge: prev?.grudge, settled: prev?.settled }; p.upgrades = p.meta.upgrades;
+      p.accountId = ""; p.meta = wallet ?? { ...emptyMeta(), grudge: prev?.grudge, settled: prev?.settled }; p.upgrades = p.meta.upgrades;
+      p.guestSaved = !!wallet;
     }
     for (const u of UPGRADES) p.meta.upgrades[u.id] ??= 0;
     // the character in a `join` is only shape-checked: apply the same server-side trait + cosmetic unlock gates `set_character` uses
@@ -152,7 +165,7 @@ export class AccountService {
     p.character = sanitizeCharacter(p.character, p.meta.upgrades, p.meta.profile.achievements);
     if (a && a.meta.character && JSON.stringify(a.meta.character) !== JSON.stringify(p.character)) { a.meta.character = p.character; this.store.touch(); }
     // guest: the sanitised character lives on p.character, so mirror it onto the remembered meta (register adopts it from there)
-    if (!a) { p.meta.character = p.character; if (token) this.rememberGuest(token, p.meta); }
+    if (!a) { p.meta.character = p.character; if (token) this.rememberGuest(token, p.meta); this.touch(p); }
   }
 
   runOf(p: Player): RunSave | undefined { return p.accountId ? this.store.get(p.accountId)?.run : undefined; }
@@ -205,12 +218,12 @@ export class AccountService {
         p.meta.cash = Math.min(1e9, p.meta.cash + applyProgression(p, stats, marks, earned)); // xp / rank / unlocks / streak; achievement cash
       }
       this.store.touch();
-    }
+    } else this.touch(p);
     return marks;
   }
 
-  /** A player's meta changed (guests keep it in memory only). */
-  touch(p: Player): void { if (p.accountId) this.store.touch(); }
+  /** A player's meta changed (a guest without a saved wallet keeps it in memory only). */
+  touch(p: Player): void { if (p.accountId || p.guestSaved) this.store.touch(); }
 
   /** Persist the client's journal blob (already shape-sanitised by the protocol validator). */
   setJournal(p: Player, journal: AccountMeta["journal"]) {

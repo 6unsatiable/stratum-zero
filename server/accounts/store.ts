@@ -77,7 +77,14 @@ export interface Account {
 }
 
 interface SessionRec { accountId: string; exp: number }
-interface FileShape { version: 1; accounts: Record<string, Account>; sessions: Record<string, SessionRec> }
+/** A guest's wallet, keyed by the hash of the random id their browser holds. */
+interface GuestRec { meta: AccountMeta; seen: number }
+interface FileShape { version: 1; accounts: Record<string, Account>; sessions: Record<string, SessionRec>; guests?: Record<string, GuestRec> }
+
+export const GUEST_TTL_MS = 180 * 24 * 3600_000;
+const GUESTS_MAX = 20_000;
+/** Only guests with something to lose are written to disk. */
+const worthKeeping = (m: AccountMeta) => m.cash > 0 || Object.values(m.upgrades).some((v) => v > 0);
 
 export const SESSION_TTL_MS = 30 * 24 * 3600_000;
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -162,6 +169,7 @@ export class AccountStore {
   private byName = new Map<string, string>();
   private byKey = new Map<string, string>();
   private sessions = new Map<string, SessionRec>();
+  private guests = new Map<string, GuestRec>();
   private timer: NodeJS.Timeout | null = null;
   private writing: Promise<void> = Promise.resolve();
   private dirty = false;
@@ -201,6 +209,29 @@ export class AccountStore {
     if (rejected.length) { try { writeFileSync(`${this.file}.rejected-${Date.now()}.json`, JSON.stringify(rejected)); } catch { /* best effort */ } }
     const now = Date.now();
     for (const [k, s] of Object.entries(raw.sessions ?? {})) if (s.exp > now && this.accounts.has(s.accountId)) this.sessions.set(k, s);
+    for (const [k, g] of Object.entries(raw.guests ?? {})) {
+      if (!g?.meta || !(now - g.seen < GUEST_TTL_MS)) continue;
+      try { this.guests.set(k, { seen: g.seen, meta: repairAccount({ id: "g", username: "g", keyHash: "", passHash: null, createdAt: 0, meta: g.meta }).meta }); }
+      catch (err) { console.error(`[accounts] skipped an unreadable guest record (${(err as Error).message})`); }
+    }
+  }
+
+  /** The one live wallet for this guest (every seat shares it, so nothing is overwritten); written once it holds something. */
+  guest(hash: string): AccountMeta {
+    let g = this.guests.get(hash);
+    if (g) this.guests.delete(hash); // re-insert: the map stays ordered by last use
+    else g = { meta: emptyMeta(), seen: 0 };
+    g.seen = Date.now();
+    this.guests.set(hash, g);
+    if (this.guests.size > GUESTS_MAX) {
+      const spare = [...this.guests].find(([, r]) => !worthKeeping(r.meta))?.[0] ?? this.guests.keys().next().value;
+      if (spare !== undefined) this.guests.delete(spare);
+    }
+    return g.meta;
+  }
+  /** A guest signed up and the account took the wallet over. */
+  dropGuest(meta: AccountMeta) {
+    for (const [k, g] of this.guests) if (g.meta === meta) { this.guests.delete(k); this.touch(); }
   }
 
   private index(a: Account) {
@@ -283,7 +314,9 @@ export class AccountStore {
     for (const [id, a] of this.accounts) accounts[id] = a;
     const sessions: Record<string, SessionRec> = {};
     for (const [k, s] of this.sessions) sessions[k] = s;
-    return JSON.stringify({ version: 1, accounts, sessions } satisfies FileShape);
+    const guests: Record<string, GuestRec> = {};
+    for (const [k, g] of this.guests) if (worthKeeping(g.meta)) guests[k] = g;
+    return JSON.stringify({ version: 1, accounts, sessions, guests } satisfies FileShape);
   }
 
   /** Async atomic write (tmp + rename); writes are serialized. */

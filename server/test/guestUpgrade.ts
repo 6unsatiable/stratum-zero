@@ -98,6 +98,31 @@ async function main() {
   const r6 = await api(base, "/api/register", { username: u6, password: "password123", guestKey: token3 });
   ok(r6.status === 200 && r6.json.profile.cash === 777, "guest key survives a failed register");
 
+  // 7. a returning guest (same browser id, new join token) keeps cash and purchases, across a server restart
+  const id = randomUUID().replace(/-/g, "");
+  const join = (s: AccountService) => { const q = guestPlayer(); s.bind(q, undefined, `guest-${randomUUID()}`, s.guestWallet(id)); return q; };
+  const a1 = join(svc);
+  a1.meta.cash = 4000;
+  ok(svc.buyUpgrade(a1.meta, UPGRADE_ID) === "ok", "guest buys");
+  const left = a1.meta.cash;
+  const a2 = join(svc);
+  ok(a2.meta.cash === left && a2.upgrades[UPGRADE_ID] === 1, "next room has the purchase and the cash");
+  await store.flush();
+  const reloaded = new AccountStore(dir);
+  const again = new AccountService(reloaded).guestWallet(id)!;
+  ok(again.cash === left && again.upgrades[UPGRADE_ID] === 1, "guest wallet survives a restart");
+  reloaded.close();
+  const got = await api(base, "/api/guest", { guestId: id });
+  ok(got.status === 200 && got.json.profile === undefined && got.json.cash === left, "hub can read the wallet");
+  const bought = await api(base, "/api/buy", { id: UPGRADE_ID, guestId: id });
+  ok(bought.status === 200 && bought.json.upgrades[UPGRADE_ID] === 2, "guest buys outside a room");
+  ok((await api(base, "/api/guest", { guestId: "x" })).status === 400, "junk guest id refused");
+
+  // 8. signing up moves the wallet to the account: the guest copy is gone
+  const r8 = await api(base, "/api/register", { username: uname("g"), password: "password123", guestId: id });
+  ok(r8.status === 200 && r8.json.profile.upgrades[UPGRADE_ID] === 2, "sign-up from the hub adopts the wallet");
+  ok(svc.guestWallet(id)!.cash === 0, "wallet cannot be adopted twice");
+
   srv.close();
   store.close();
   rmSync(dir, { recursive: true, force: true });

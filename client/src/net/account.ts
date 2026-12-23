@@ -5,6 +5,19 @@ import { meta } from "../game/meta";
 export type Profile = Extract<ServerMsg, { t: "profile" }>;
 const KEY = "stratum-zero/account/v1";
 
+const GUEST_KEY = "stratum-zero/guest/v1";
+let guest = "";
+/** Random secret this browser keeps so the server can hand a guest their cash and upgrades back. */
+export function guestId(): string {
+  if (guest) return guest;
+  try { guest = localStorage.getItem(GUEST_KEY) ?? ""; } catch { /* storage unavailable */ }
+  if (!/^[a-f0-9]{32,64}$/.test(guest)) {
+    guest = Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, "0")).join("");
+    try { localStorage.setItem(GUEST_KEY, guest); } catch { /* lasts until the page closes */ }
+  }
+  return guest;
+}
+
 export interface AuthOk { username: string; profile: Profile; accountKey?: string }
 
 class AccountClient {
@@ -49,6 +62,7 @@ class AccountClient {
     return this.auth("/api/register", {
       username,
       password: password || undefined,
+      guestId: guestId(),
       ...(typeof guestKey === "string" && guestKey ? { guestKey } : {}),
     });
   }
@@ -67,9 +81,13 @@ class AccountClient {
   async logout() { const had = this.token; if (had) await this.call("POST", "/api/logout", {}); this.drop(); }
 
   async buy(id: string): Promise<Profile | null> {
-    if (!this.token) return null;
-    const r = await this.call("POST", "/api/buy", { id });
+    const r = await this.call("POST", "/api/buy", this.token ? { id } : { id, guestId: guestId() });
     return r.status === 200 ? { ...(r.json as object), t: "profile" } as Profile : null;
+  }
+  /** A guest's saved cash and upgrades. The look stays whatever this device has. */
+  async guestProfile(): Promise<Profile | null> {
+    const r = await this.call("POST", "/api/guest", { guestId: guestId() });
+    return r.status === 200 ? { ...(r.json as object), character: null, t: "profile" } as Profile : null;
   }
   async setCharacter(character: CharacterConfig): Promise<void> { if (this.token) await this.call("POST", "/api/character", { character }); }
 }

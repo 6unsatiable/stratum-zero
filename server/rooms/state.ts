@@ -86,6 +86,8 @@ export interface Player {
   upgrades: Record<string, number>;
   /** Account id ("" = guest). `meta` is the account's persistent meta (or a throwaway guest profile); server-owned. */
   accountId: string;
+  /** guest whose wallet is saved under their browser id */
+  guestSaved?: boolean;
   meta: AccountMeta;
 
   x: number; z: number; yaw: number; pitch: number;

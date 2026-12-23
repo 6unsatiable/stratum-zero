@@ -89,7 +89,7 @@ export function createAccountsHandler(svc: () => AccountService, limits: Limits 
     switch (path) {
       case "/api/register": {
         if (!rl.allow(`reg:${ip}`, limits.registerMax, limits.registerWindowMs)) return send(res, 429, { error: "Too many attempts, try later" });
-        const r = typeof body.guestKey === "string" ? await s.registerFromGuest(body.username, body.password, body.guestKey) : await s.register(body.username, body.password);
+        const r = typeof body.guestKey === "string" || typeof body.guestId === "string" ? await s.registerFromGuest(body.username, body.password, body.guestKey, body.guestId) : await s.register(body.username, body.password);
         return r.ok ? send(res, 200, out(r)) : send(res, r.status, { error: r.error });
       }
       case "/api/login": case "/api/key-login": {
@@ -102,7 +102,16 @@ export function createAccountsHandler(svc: () => AccountService, limits: Limits 
         const t = bearer(); if (t) s.store.destroySession(t);
         return send(res, 200, { ok: true });
       }
+      case "/api/guest": {
+        const w = s.guestWallet(body.guestId);
+        return w ? send(res, 200, s.profileOf(w, undefined)) : send(res, 400, { error: "Bad request" });
+      }
       case "/api/buy": case "/api/character": {
+        const w = path === "/api/buy" && !bearer() ? s.guestWallet(body.guestId) : undefined;
+        if (w) {
+          const r = s.buyUpgrade(w, typeof body.id === "string" ? body.id.slice(0, 32) : "");
+          return r === "ok" ? send(res, 200, s.profileOf(w, undefined)) : send(res, 400, { error: r === "poor" ? "Not enough cash" : r === "maxed" ? "Already maxed" : "Unknown upgrade" });
+        }
         const a = s.accountFor(bearer());
         if (!a) return send(res, 401, { error: "Not signed in" });
         if (path === "/api/buy") {

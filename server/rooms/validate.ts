@@ -60,6 +60,7 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
         token: typeof o.token === "string" && o.token.length <= 64 ? o.token : undefined,
         sessionToken: typeof o.sessionToken === "string" && o.sessionToken.length <= 128 ? o.sessionToken : undefined,
         public: o.public === true ? true : undefined,
+        guestId: typeof o.guestId === "string" && /^[a-f0-9]{32,64}$/.test(o.guestId) ? o.guestId : undefined,
         newbie: o.newbie === true ? true : undefined,
         career: typeof o.career === "number" && o.career >= 0 ? Math.min(999, Math.floor(o.career)) : undefined,
         scare: o.scare === undefined ? undefined : scarePref(o.scare),

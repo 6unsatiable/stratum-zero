@@ -444,6 +444,7 @@ export class Game {
     const me = await account.me();
     if (me && me !== "offline") { this.authDecided = true; this.applyProfile(me); }
     this.lobby.refreshAccount(); this.shell.title.refresh();
+    if (!account.loggedIn) void this.loadGuestWallet();
     // resume a dropped session (page reload within the 30s slot grace)
     if (s) {
       this.authDecided = true;
@@ -477,9 +478,17 @@ export class Game {
   }
   /** Apply a server profile (HTTP or WS) to the client stores. null = guest/blank. */
   private applyProfile(p: Profile | null) {
-    if (!p) { meta.clearProfile(); journal.unbind(); return; }
+    if (!p) { meta.clearProfile(); journal.unbind(); void this.loadGuestWallet(); return; }
     meta.applyProfile(p);
     if (p.career) journal.bindServer(p.career, p.journal); else journal.unbind();
+  }
+
+  /** A returning guest's cash and upgrades, for the hub before any room is joined. */
+  private async loadGuestWallet() {
+    const p = await account.guestProfile();
+    if (!p || account.loggedIn || this.roomCode) return; // in a room the server's own profile message rules
+    meta.applyProfile(p);
+    this.lobby.refreshAccount();
   }
 
   /** Guest finished a run: create an account that adopts the guest's cash/upgrades/career (server keyed by join token), then reload as that account. */

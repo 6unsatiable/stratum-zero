@@ -11,7 +11,7 @@ import type { AccountMeta } from "./store";
 /** Glue between GameRoom and the account service. Kept out of GameRoom.ts to keep merges small. */
 
 /** Resolve a join's session token. Returns the account id bound (or "" for guest), or null if the account is already in this room. */
-export function bindJoin(room: GameRoom, p: Player, sessionToken: string | undefined): { ok: true } | { ok: false; reason: string } {
+export function bindJoin(room: GameRoom, p: Player, sessionToken: string | undefined, guestId?: string): { ok: true } | { ok: false; reason: string } {
   let a: ReturnType<ReturnType<typeof accounts>["accountFor"]>;
   try { a = sessionToken ? accounts().accountFor(sessionToken) : undefined; }
   catch (err) { console.error("[accounts] store unavailable at join:", (err as Error).message); return { ok: false, reason: "Accounts are unavailable right now. Sign out to play as a guest, or try again shortly." }; }
@@ -25,7 +25,10 @@ export function bindJoin(room: GameRoom, p: Player, sessionToken: string | undef
     }
     seats.set(a.id, { room, player: p });
   }
-  try { accounts().bind(p, a, p.token); }
+  // a second tab of one browser in the same room plays on a throwaway wallet
+  let wallet = a ? undefined : accounts().guestWallet(guestId);
+  if (wallet && [...room.players.values()].some((q) => q.meta === wallet)) wallet = undefined;
+  try { accounts().bind(p, a, p.token, wallet); }
   catch (err) {
     if (a && seats.get(a.id)?.player === p) seats.delete(a.id);
     console.error("[accounts] bind failed at join:", (err as Error).message);
@@ -44,14 +47,14 @@ export function sendProfile(room: GameRoom, p: Player) { room.send(p, accounts()
 export function handleProfileMsg(room: GameRoom, p: Player, msg: { t: string; id?: string; character?: unknown; journal?: AccountMeta["journal"] }): boolean {
   if (msg.t === "buy_upgrade") {
     if (room.phase !== "hub") { room.notice(p, "Shop is closed during a run"); return true; }
-    const r = accounts().buyUpgrade(p.meta, msg.id ?? "", !!p.accountId);
+    const r = accounts().buyUpgrade(p.meta, msg.id ?? "", !!p.accountId || !!p.guestSaved);
     if (r !== "ok") room.notice(p, r === "poor" ? "Not enough cash" : r === "maxed" ? "Already maxed" : "Unknown upgrade");
     sendProfile(room, p);
     return true;
   }
   if (msg.t === "set_character") {
     if (room.phase !== "hub") return true;
-    accounts().setCharacter(p.meta, msg.character, !!p.accountId);
+    accounts().setCharacter(p.meta, msg.character, !!p.accountId || !!p.guestSaved);
     p.character = p.meta.character!;
     sendProfile(room, p);
     room.broadcastLobby();

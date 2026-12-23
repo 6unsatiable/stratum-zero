@@ -73,7 +73,7 @@ export class AuthScreen {
     const guest = h("div", { class: "authguest" });
     guest.append(
       h("button", { class: "btn small", type: "button", on: { click: () => this.done({ guest: true }) } }, "Continue as guest"),
-      h("p", { class: "warn" }, this.guestKey ? "Create an account to keep what you earned as a guest." : "Guest progress is lost when you close the tab."));
+      h("p", { class: "warn" }, this.guestKey ? "Create an account to keep what you earned as a guest." : "Guests keep cash and upgrades on this device only."));
     box.append(guest);
     queueMicrotask(() => (this.tab === "key" ? key : user).focus({ preventScroll: true }));
   }

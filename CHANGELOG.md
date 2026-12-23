@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.13.87] - 2026-12-22
+
+### Changed
+- Guests keep their cash and purchases on their own device, even after closing the game.
+
 ## [0.13.86] - 2026-12-22
 
 ### Added

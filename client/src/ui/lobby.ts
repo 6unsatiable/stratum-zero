@@ -252,7 +252,7 @@ export class Lobby {
     clear(this.acctEl);
     this.acctEl.append(account.loggedIn
       ? h("span", null, h("b", null, account.username), " ", h("button", { class: "btn small ghost", type: "button", on: { click: () => this.cb.logout() } }, "Logout"))
-      : h("span", { class: "k" }, this.cb.canSaveProgress?.() ? "GUEST " : "GUEST - NOT SAVED ",
+      : h("span", { class: "k" }, "GUEST ",
         this.cb.canSaveProgress?.() ? h("button", { class: "btn small primary", type: "button", id: "hub-save-progress", on: { click: () => this.cb.saveProgress?.() } }, "Save progress") : null,
         h("button", { class: "btn small ghost", type: "button", on: { click: () => this.cb.logout() } }, "Sign in")));
     if (this.tab === "shop") this.renderBody();
@@ -367,7 +367,7 @@ export class Lobby {
   private renderShop() {
     return h("div", { class: "shop" },
       h("div", { class: "shop-h" }, h("span", { class: "k" }, "SURFACE SUPPLY"), h("span", { class: "cash" }, money(meta.data.cash))),
-      !account.loggedIn ? h("div", { class: "cnote" }, "Guest: purchases last only until you close the tab. Sign in to keep progress.") : null,
+      !account.loggedIn ? h("div", { class: "cnote" }, "Guest: cash and upgrades are saved on this device. Create an account to use them anywhere.") : null,
       ...UPGRADES.map((u) => {
         const lv = meta.upgradeLevel(u.id), max = u.costs.length;
         const cost = meta.nextCost(u.id);
