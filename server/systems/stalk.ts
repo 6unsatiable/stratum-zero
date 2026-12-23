@@ -24,7 +24,7 @@ export type StalkStep = "none" | "handled" | "rush";
 /** Faster than a walk, slower than a sprint: you cannot stroll away from it, you can run. */
 export const RUSH_SPEED = 4.3;
 export const SPRING_M = 5, HUSH_MS = 700;
-const SHADOW_M = 8.5, SEEN_MS = 550, VANISH_SPEED = 4.6, CUT_SPEED = 4.2, CUT_WAIT_MS = 12_000, LOST_MS = 3500, BREAKOFF_GAP_MS = 18_000;
+const SHADOW_M = 8.5, SEEN_MS = 550, VANISH_SPEED = 4.6, CUT_SPEED = 4.2, CUT_WAIT_MS = 12_000, LOST_MS = 3500, BREAKOFF_GAP_MS = 18_000, FOUGHT_MS = 4000;
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
 export class StalkMind {
@@ -37,6 +37,7 @@ export class StalkMind {
   private hp = NaN;
   private swung = false;
   private breakCd = 0;
+  private foughtMs = 0;
 
   /** Waiting out of the way until someone comes close. */
   lurk(): void { this.state = "lurk"; this.target = null; }
@@ -49,6 +50,7 @@ export class StalkMind {
     this.breakCd = Math.max(0, this.breakCd - dtMs);
     const hurt = me.hp < this.hp; this.hp = me.hp;
     if (this.target && (this.target.state !== "alive" || !alive.includes(this.target))) this.reset();
+    this.foughtMs = hurt ? FOUGHT_MS : Math.max(0, this.foughtMs - dtMs);
     if (hurt) { const t = seen ?? this.target ?? nearest(alive, me); if (t) this.commit(t); }
 
     if (this.state === "lurk") {
@@ -107,7 +109,7 @@ export class StalkMind {
         if (this.lostMs > LOST_MS) { this.cutOff(room, me, t); return "handled"; }
         // one swing, then gone, unless they are fighting it or it has done this recently
         if (me.cooling > 0) this.swung = true;
-        if (this.swung && this.breakCd <= 0 && !hurt && me.anim !== "attack" && me.anim !== "attack_tell") {
+        if (this.swung && this.breakCd <= 0 && this.foughtMs <= 0 && me.anim !== "attack" && me.anim !== "attack_tell") {
           this.breakCd = BREAKOFF_GAP_MS; this.swung = false; this.vanish(room, me, t); return "handled";
         }
         return "rush";

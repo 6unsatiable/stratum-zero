@@ -39,6 +39,6 @@ run(TICK_MS, p);
 assert.equal(mind.state, "vanish", "one swing and it is gone");
 
 mind.reset(); me.cooling = 0; mind.commit(p); me.hp = 90; run(TICK_MS, p); me.hp = 50; me.cooling = 500;
-assert.equal(run(TICK_MS, p), "rush", "fought, it stays and fights");
+assert.equal(run(1500, p), "rush", "fought, it stays and fights");
 console.log("stalk: ok");
 process.exit(0);
