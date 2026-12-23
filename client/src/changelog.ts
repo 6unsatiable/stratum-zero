@@ -3,13 +3,37 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
-    "version": "0.13.96",
+    "version": "0.13.98",
     "date": "2026-12-23",
     "sections": [
       {
         "title": "Changed",
         "items": [
           "**Monsters hunt you now.** Some wait still and silent off your route. Others shadow you from the dark, slip away when your lamp finds them, get ahead of you, go quiet and rush. The rush is faster than your walk and slower than your sprint. After one swing they are often gone, to come again."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.97",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "From floor 3, more hounds answer the floor generator when it starts."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.96",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Combat hits harder: your blow lands when the tool does, heavier impacts and kills, monsters convulse and get knocked back, and their strikes lunge at you and snap your view."
         ]
       }
     ]

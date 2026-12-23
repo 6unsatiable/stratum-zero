@@ -14,6 +14,8 @@ export interface FxEnv {
   trauma(n: number): void;
   /** foreman roar window (seconds) */
   roar(sec: number): void;
+  /** knock the view: pitch (radians, + is up) and roll; settles by itself, the aim does not move */
+  jolt?(pitch: number, roll: number): void;
   /** world point to CSS px inside the HUD box; null if behind camera */
   project(p: Vec3): [number, number] | null;
   /** true when the local player swung / fired within the last ~0.5s */

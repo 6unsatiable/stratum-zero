@@ -14,8 +14,9 @@ process.env.DATA_DIR ??= mkdtempSync(join(tmpdir(), "stratum-balance-"));
  * Default bots are deliberately simple (no revives, no cover use, no door/barricade logic, 12 rounds + 2 med kits for the squad's first fights):
  * read the numbers as RELATIVE between squad sizes and floors, not as an absolute difficulty claim.
  */
-import { TICK_MS, bfs, hasLineOfSight, isWalkable, worldToCell, CELL_SIZE, type CharacterConfig, type ServerMsg } from "@stratum/shared";
+import { Cell, TICK_MS, bfs, hasLineOfSight, isWalkable, worldToCell, CELL_SIZE, type CharacterConfig, type ServerMsg } from "@stratum/shared";
 import { GameRoom } from "../rooms/GameRoom";
+import { tryPickup } from "../systems/loot";
 import type { Player } from "../rooms/state";
 
 const arg = (k: string, d: string) => { const i = process.argv.indexOf(k); return i >= 0 ? process.argv[i + 1]! : d; };
@@ -24,6 +25,7 @@ const SEEDS = Number(arg("--seeds", "8"));
 const MAX_TICKS = Number(arg("--max-ticks", "0")); // 0 = floor collapse time + 90 s
 const QUIET = process.argv.includes("--quiet");
 const DODGE = process.argv.includes("--dodge");
+const JOB = arg("--job", ""); // "" = the job the floor rolls; fuses | generator | core pins it (set-piece floors and floor 1 included)
 const SQUADS = arg("--squads", "1,2,3,4").split(",").map(Number);
 const CHAR: CharacterConfig = { bodyBuild: 1, headStyle: 0, hairStyle: 0, skinTone: "#d9b99b", helmet: 0, lampTint: "#fff2cc", outerwear: 0, coatColor: "#6b4f2a", gloveStyle: 0, charm: 0, trait: "skeptic" };
 class FakeWs { readyState = 1; OPEN = 1; send(_s: string) { /* sink */ } close() { this.readyState = 3; } terminate() { this.readyState = 3; } }
@@ -45,6 +47,7 @@ function simulate(floor: number, squad: number, seed: number): Result {
   (room as any).runSeed = seed;
   room.handleMessage(bots[0]!, { t: "start", mode: "normal" });
   (room as any).runSeed = seed;
+  room.world.jobOverride = (JOB || null) as typeof room.world.jobOverride;
   room.testJumpToFloor(floor);
   // what a squad usually has by floor 6: a revolver with a few rounds each is optimistic, so 12 rounds split + 2 med kits for the squad
   const rounds = [6, 6, 0, 0];
@@ -59,7 +62,7 @@ function simulate(floor: number, squad: number, seed: number): Result {
   const route: Array<[number, number]> = [];
   let cur: [number, number] = [level.spawn.x, level.spawn.y];
   // a real floor asks for a fuse, the breaker panel and the lift, plus whatever loot is on the way: visit TOUR rooms (seeded sample), then the exit
-  const TOUR = Number(process.env.BAL_TOUR ?? 4);
+  const TOUR = Number(process.env.BAL_TOUR ?? 2); // loot rooms on top of the job itself
   const pick = [...rooms].sort((a, b) => ((a[0] * 73856093) ^ (a[1] * 19349663) ^ seed) % 1013 - ((b[0] * 73856093) ^ (b[1] * 19349663) ^ seed) % 1013).slice(0, TOUR);
   const left = pick;
   while (left.length) {
@@ -67,11 +70,68 @@ function simulate(floor: number, squad: number, seed: number): Result {
     for (const [i, r] of left.entries()) { const d = Math.abs(r[0] - cur[0]) + Math.abs(r[1] - cur[1]); if (d < bd) { bd = d; bi = i; } }
     cur = left.splice(bi, 1)[0]!; route.push(cur);
   }
-  route.push([ex, ey]);
+  // after the loot rooms: the floor's job (keys and doors first), then the lift
+  const world = room.world as any, feat = level.features!;
+  const panel = feat.panel ? [feat.panel.cx, feat.panel.cy] as [number, number] : null;
+  const [px, pz] = panel ? [(panel[0] + 0.5) * CELL_SIZE, (panel[1] + 0.5) * CELL_SIZE] : [0, 0];
+  const questItems = () => [...room.items.values()].filter((i) => i.kind === "fuse" || i.kind === "key");
+  const lockedDoorFor = (cx: number, cy: number) => [...world.doors.values()].find((d: any) => level.rooms.some((r) => cx >= r.x && cx < r.x + r.w && cy >= r.y && cy < r.y + r.h && d.cx >= r.x - 1 && d.cx <= r.x + r.w && d.cy >= r.y - 1 && d.cy <= r.y + r.h)) as { lock: string; cx: number; cy: number } | undefined;
+  /** where the squad is headed: the tour, then whatever the job still needs, then the lift */
+  let tour = 0;
+  const goal = (): { cell: [number, number]; act: "go" | "key" | "door" | "item" | "panel" | "exit" } => {
+    if (tour < route.length) return { cell: route[tour]!, act: "go" };
+    if (!world.powered && panel) {
+      if (room.world.job === "generator") return { cell: panel, act: "panel" };
+      const want = questItems().find((i) => i.kind === "fuse");
+      if (want) {
+        const cell = worldToCell(want.x, want.z);
+        const door = lockedDoorFor(cell[0], cell[1]);
+        if (door) {
+          if (world.keys.has(door.lock)) return { cell: [door.cx, door.cy], act: "door" };
+          const key = questItems().find((i) => i.kind === "key");
+          if (key) return { cell: worldToCell(key.x, key.z), act: "key" };
+        }
+        return { cell, act: "item" };
+      }
+      return { cell: panel, act: "panel" };
+    }
+    return { cell: [ex, ey], act: "exit" };
+  };
+  /** do what the goal asks if this miner is close enough */
+  const act = (p: Player) => {
+    const g = goal();
+    const gx = (g.cell[0] + 0.5) * CELL_SIZE, gz = (g.cell[1] + 0.5) * CELL_SIZE;
+    if (g.act === "go") { if (Math.hypot(gx - p.x, gz - p.z) < CELL_SIZE * 0.8) tour++; }
+    else if (g.act === "key" || g.act === "item") {
+      const it = questItems().find((i) => (g.act === "key" ? i.kind === "key" : i.kind === "fuse") && Math.hypot(i.x - p.x, i.z - p.z) < 2.2);
+      if (it) tryPickup(room, p, it);
+    } else if (g.act === "door") {
+      const d = lockedDoorFor(...worldToCell((questItems().find((i) => i.kind === "fuse")?.x ?? 0), (questItems().find((i) => i.kind === "fuse")?.z ?? 0)));
+      if (d && world.rectDist(p, d.cx, d.cy) <= 1.6) world.unlock(p, d.lock);
+    } else if (g.act === "panel" && Math.hypot(px - p.x, pz - p.z) < 2.4) {
+      if (room.world.job === "generator") { if (!world.genOn) world.startGenerator(p); }
+      else if (world.fusesHeld > 0 && (room.world.job !== "core" || world.carrier?.id === p.id)) world.insertFuse(p);
+    }
+  };
   const fields = new Map<number, Int32Array>();
-  const field = (t: [number, number]) => { const k = t[1] * level.w + t[0]; let f = fields.get(k); if (!f) { f = bfs(level, t[0], t[1]); fields.set(k, f); } return f; };
+  // path around whatever is shut right now (locked doors, cracked walls, rubble); redone when one of them opens
+  let shut = "";
+  const field = (t: [number, number]) => {
+    const now = `${world.doors.size},${world.cracks.size},${world.rubble.size}`;
+    if (now !== shut) { shut = now; fields.clear(); }
+    const k = t[1] * level.w + t[0];
+    let f = fields.get(k);
+    if (!f) {
+      const cells = level.cells.slice() as typeof level.cells;
+      for (let y = 0; y < level.h; y++) for (let x = 0; x < level.w; x++) if (world.blocks(x, y) && (x !== t[0] || y !== t[1])) cells[y * level.w + x] = Cell.Wall;
+      f = bfs({ w: level.w, h: level.h, cells }, t[0], t[1]);
+      if (f[level.spawn.y * level.w + level.spawn.x]! < 0) f = bfs(level, t[0], t[1]);
+      fields.set(k, f);
+    }
+    return f;
+  };
 
-  const st = bots.map(() => ({ wp: 0, seq: 0, stuck: 0, lx: 0, lz: 0, down: false, react: 0, healing: 0, threat: 0, bx: 0, bz: 0, strafe: 1 }));
+  const st = bots.map(() => ({ ignore: new Map<string, number>(), mark: "", stale: 0, unstick: 0, seq: 0, stuck: 0, lx: 0, lz: 0, down: false, react: 0, healing: 0, threat: 0, bx: 0, bz: 0, strafe: 1 }));
   const res: Result = { wipe: false, reached: false, downs: 0, hpLost: 0, deaths: 0, ticks: 0, kills: 0, foreman: false };
   const limit = MAX_TICKS || Math.ceil((room.collapseTotalMs + 90_000) / TICK_MS);
   const hp0 = bots.map((p) => p.maxHp);
@@ -82,10 +142,38 @@ function simulate(floor: number, squad: number, seed: number): Result {
       if (p.state === "down" && !s.down) { s.down = true; res.downs++; }
       if (p.state === "alive") s.down = false;
       let move: [number, number] = [0, 0], yaw = p.yaw, sprint = false;
+      if (p.state === "alive" && !p.channel) act(p);
+      const walk = () => {
+        const { cell: target, act: what } = goal();
+        const [cx, cy] = worldToCell(p.x, p.z);
+        const f = field(target);
+        const here = cx === target[0] && cy === target[1];
+        // standing by the running generator: hold the spot
+        if (what === "panel" && world.genOn && Math.hypot(px - p.x, pz - p.z) < 5) return;
+        let bx = cx, by = cy;
+        if (!here) {
+          let best = f[cy * level.w + cx]!;
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) { const v = f[(cy + dy) * level.w + cx + dx]; if (v !== undefined && v >= 0 && v < best) { best = v; bx = cx + dx; by = cy + dy; } }
+        }
+        const item = here && (what === "item" || what === "key") ? questItems().find((i) => { const c = worldToCell(i.x, i.z); return c[0] === cx && c[1] === cy; }) : undefined;
+        const tx = item ? item.x : (bx + 0.5) * CELL_SIZE, tz = item ? item.z : (by + 0.5) * CELL_SIZE;
+        yaw = Math.atan2(-(tx - p.x), -(tz - p.z));
+        move = [0, 1];
+        if (Math.hypot(p.x - s.lx, p.z - s.lz) < 0.02) {
+          if (++s.stuck > 40) { s.stuck = 0; if (what === "go") tour++; else s.unstick = 20; }
+        } else s.stuck = 0;
+        if (s.unstick > 0) { s.unstick--; yaw += 1.4 * s.strafe; if (s.unstick === 0) s.strafe = -s.strafe; }
+        s.lx = p.x; s.lz = p.z;
+      };
       if (p.state === "alive" && DODGE) {
-        const seen = room.enemies.getHittable().filter((e) => e.archetype !== "foreman" && Math.hypot(e.x - p.x, e.z - p.z) < 13 && hasLineOfSight(level, p.x, p.z, e.x, e.z))
+        const seen = room.enemies.getHittable().filter((e) => e.archetype !== "foreman" && !(room.tick < (s.ignore.get(e.id) ?? 0)) && Math.hypot(e.x - p.x, e.z - p.z) < 13 && hasLineOfSight(level, p.x, p.z, e.x, e.z))
           .sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));
         const foe = seen[0], d = foe ? Math.hypot(foe.x - p.x, foe.z - p.z) : Infinity;
+        // a stand-off (nothing hurt on either side for 6 s): a player walks on
+        if (foe && d < 9) {
+          const mark = `${foe.id}:${foe.hp}:${p.hp}`;
+          if (mark !== s.mark) { s.mark = mark; s.stale = 0; } else if (++s.stale > 120) { s.ignore.set(foe.id, room.tick + 200); s.stale = 0; }
+        }
         const tell = seen.some((e) => /attack_tell|lunge/.test(e.anim) && Math.hypot(e.x - p.x, e.z - p.z) < 4);
         s.threat = tell ? s.threat + 1 : 0;
         const mate = bots.find((q) => q !== p && q.state === "down" && Math.hypot(q.x - p.x, q.z - p.z) < 14 && hasLineOfSight(level, p.x, p.z, q.x, q.z));
@@ -113,20 +201,7 @@ function simulate(floor: number, squad: number, seed: number): Result {
             else room.handleMessage(p, { t: "action", kind: "interact", slot: p.sel, dir: [-Math.sin(yaw), 0, -Math.cos(yaw)] });
           }
         }
-        if (!p.channel && !(foe && d < 9) && !mate && move[1] === 0) {
-          const target = route[Math.min(s.wp, route.length - 1)]!;
-          const [cx, cy] = worldToCell(p.x, p.z);
-          const f = field(target);
-          if (cx === target[0] && cy === target[1]) { if (s.wp < route.length - 1) s.wp++; }
-          else {
-            let best = f[cy * level.w + cx]!, bx = cx, by = cy;
-            for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) { const v = f[(cy + dy) * level.w + cx + dx]; if (v !== undefined && v >= 0 && v < best) { best = v; bx = cx + dx; by = cy + dy; } }
-            yaw = face((bx + 0.5) * CELL_SIZE, (by + 0.5) * CELL_SIZE);
-            move = [0, 1];
-            if (Math.hypot(p.x - s.lx, p.z - s.lz) < 0.02) { if (++s.stuck > 60) { s.stuck = 0; if (s.wp < route.length - 1) s.wp++; } } else s.stuck = 0;
-            s.lx = p.x; s.lz = p.z;
-          }
-        }
+        if (!p.channel && !(foe && d < 9) && !mate && move[1] === 0) walk();
       } else if (p.state === "alive") {
         // nearest visible killable enemy
         let tgt: { e: ReturnType<typeof room.enemies.getHittable>[number]; d: number } | null = null;
@@ -151,41 +226,29 @@ function simulate(floor: number, squad: number, seed: number): Result {
           // heal when quiet and hurt
           const kit = p.hotbar.findIndex((h) => h.itemId === "med_kit" && h.count > 0);
           if (p.hp < p.maxHp * 0.55 && kit >= 0 && !tgt) { p.sel = kit; if (!p.channel) room.handleMessage(p, { t: "action", kind: "use", slot: kit, dir: [0, 0, -1] }); }
-          else if (!p.channel) {
-            const target = route[Math.min(s.wp, route.length - 1)]!;
-            const [cx, cy] = worldToCell(p.x, p.z);
-            const f = field(target);
-            if (cx === target[0] && cy === target[1]) { if (s.wp < route.length - 1) s.wp++; }
-            else {
-              let best = f[cy * level.w + cx]!, bx = cx, by = cy;
-              for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) { const v = f[(cy + dy) * level.w + cx + dx]; if (v !== undefined && v >= 0 && v < best) { best = v; bx = cx + dx; by = cy + dy; } }
-              const tx = (bx + 0.5) * CELL_SIZE, tz = (by + 0.5) * CELL_SIZE;
-              yaw = Math.atan2(-(tx - p.x), -(tz - p.z));
-              move = [0, 1];
-              if (Math.hypot(p.x - s.lx, p.z - s.lz) < 0.02) { if (++s.stuck > 60) { s.stuck = 0; if (s.wp < route.length - 1) s.wp++; } } else s.stuck = 0;
-              s.lx = p.x; s.lz = p.z;
-            }
-          }
+          else if (!p.channel) walk();
         }
       }
       room.handleMessage(p, { t: "input", seq: ++s.seq, dt: TICK_MS / 1000, move, yaw, pitch: 0, headlamp: true, crouch: false, sprint });
     }
     (room as any).step();
+    if (process.env.BAL_TRACE === String(seed) && t % 300 === 0) { const p = bots[0]!; const g = goal(); console.log("   t", t, "at", worldToCell(p.x, p.z).join(), p.x.toFixed(1), p.z.toFixed(1), g.act, g.cell.join(), "doors", world.doors.size, "rubble", world.rubble.size, "near", room.enemies.getHittable().filter((e) => Math.hypot(e.x - p.x, e.z - p.z) < 9).map((e) => e.archetype).join()); }
     res.ticks = t + 1;
-    if (bots.every((p) => p.state !== "alive" || (room.inExit(p) && st[bots.indexOf(p)]!.wp >= route.length - 1)) && bots.some((p) => p.state === "alive")) { res.reached = true; break; }
+    if (bots.every((p) => p.state !== "alive" || (room.inExit(p) && goal().act === "exit")) && bots.some((p) => p.state === "alive")) { res.reached = true; break; }
     if (room.enemies.hasForeman) { res.foreman = true; break; } // the chase is a separate pressure: this sim measures the floor's roaming threats
   }
   if (room.phase !== "run") { res.wipe = true; }
   res.hpLost = bots.reduce((a, p, i) => a + Math.max(0, hp0[i]! - Math.max(0, p.hp)) / hp0[i]!, 0) / squad;
   res.deaths = bots.filter((p) => p.state === "dead").length;
   res.kills = enemies0 - room.enemies.getHittable().length;
-  if (process.env.BAL_DEBUG) console.log(`   [dbg floor ${floor} squad ${squad} seed ${seed}] ticks ${res.ticks}/${limit} wp ${st.map((x) => x.wp).join(",")}/${route.length - 1} states ${bots.map((p) => p.state + ":" + Math.round(p.hp)).join(" ")} phase ${room.phase}`);
+  if (process.env.BAL_DEBUG) console.log(`   [dbg floor ${floor} squad ${squad} seed ${seed}] ticks ${res.ticks}/${limit} goal ${goal().act} tour ${tour}/${route.length} job ${room.world.job} powered ${world.powered} states ${bots.map((p) => p.state + ":" + Math.round(p.hp)).join(" ")} phase ${room.phase}`);
   room.dispose();
   return res;
 }
 
 const rows: string[] = [];
 let fail = 0;
+console.log(`job: ${JOB || "as rolled"}`);
 console.log(`squad balance sim: floors ${FLOORS.join(",")} x squad 1-4 x ${SEEDS} seeds (revolver 6+6 rounds, 2 med kits for the squad)`);
 console.log("floor squad  enemies  wipe%  downs/run  hp lost%  kills  foreman%  reached%");
 const summary = new Map<string, { wipe: number; hp: number; n: number }>();

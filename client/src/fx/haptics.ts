@@ -5,11 +5,12 @@ import { prefs } from "../game/prefs";
  * optional stronger visual-pulse fallback where `navigator.vibrate` is unavailable (e.g. iOS Safari).
  * Honours `prefs.data.haptics` (default on), `prefs.data.reducedShake`, and `prefs.data.reducedFlicker`.
  */
-export type HapticKind = "hit" | "crit" | "hurt" | "pickup" | "last_round" | "heartbeat";
+export type HapticKind = "hit" | "crit" | "kill" | "hurt" | "pickup" | "last_round" | "heartbeat";
 
 const PATTERNS: Record<HapticKind, number[]> = {
-  hit: [18],
-  crit: [24, 16, 28],
+  hit: [32],
+  crit: [40, 20, 45],
+  kill: [30, 30, 90],
   hurt: [42, 24, 34],
   pickup: [14],
   last_round: [12, 22, 12],

@@ -362,7 +362,7 @@ export class Director {
     if (!pn) return;
     const [x, z] = cellCenter(pn.cx, pn.cy);
     room.emitNoise(x, z, 60, "", "generator");
-    this.spawnFar("spiral_hound", 1 + Math.floor(room.floor / 6), x, z);
+    this.spawnFar("spiral_hound", room.floor < 3 ? 1 : 2 + Math.floor(room.floor / 4), x, z);
     this.noteDread("power_flicker"); this.pacing.noteBig();
   }
 

@@ -5,10 +5,20 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## [0.13.96] - 2026-12-23
+## [0.13.98] - 2026-12-23
 
 ### Changed
 - **Monsters hunt you now.** Some wait still and silent off your route. Others shadow you from the dark, slip away when your lamp finds them, get ahead of you, go quiet and rush. The rush is faster than your walk and slower than your sprint. After one swing they are often gone, to come again.
+
+## [0.13.97] - 2026-12-22
+
+### Changed
+- From floor 3, more hounds answer the floor generator when it starts.
+
+## [0.13.96] - 2026-12-22
+
+### Changed
+- Combat hits harder: your blow lands when the tool does, heavier impacts and kills, monsters convulse and get knocked back, and their strikes lunge at you and snap your view.
 
 ## [0.13.95] - 2026-12-22
 

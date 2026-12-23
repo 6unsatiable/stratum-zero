@@ -16,7 +16,7 @@ import { drawOccupant } from "./occupantVisual";
 import { visibility, rimVisibility } from "../fx/enemyVisibility";
 import { DenLayer, type DenLike } from "./denVisuals";
 import { newMotion, stepMotion, postureFor, type Motion } from "./monsterMotion";
-import { poseFor, deathPose, canonAnim, defaultDurMs, isThreatAnim, mutationLook, mutHas, MUT, poseCanvasPlan, buildPoseCanvas, type AnimKind, type MutationLook, type Pose, type PoseCanvasKind, hitFlash, hitLean } from "./monsterAnim";
+import { poseFor, deathPose, canonAnim, defaultDurMs, isThreatAnim, mutationLook, mutHas, MUT, poseCanvasPlan, buildPoseCanvas, type AnimKind, type MutationLook, type Pose, type PoseCanvasKind, hitFlash, hitLean, showsFlinch } from "./monsterAnim";
 
 /**
  * 2.5D charcoal/ink billboards (procedurally drawn on canvas, 4-8 FPS stepped animation with jagged jitter),
@@ -682,6 +682,14 @@ export class EntityRenderer {
     for (const t of this.particles.textures) s.add(t);
     return s;
   }
+  /** performance.now() at which the local player's swing arrives (game.ts). */
+  hitsLandAt = 0;
+  /** Seconds to hold a hit reaction at `pos` so it starts when your own tool gets there. */
+  private hitHold(pos: Vec3): number {
+    const c = this.camera?.position;
+    if (!c || Math.hypot(pos[0] - c.x, pos[2] - c.z) > 4.5) return 0;
+    return Math.max(0, Math.min(0.6, (this.hitsLandAt - performance.now()) / 1000));
+  }
   dissolve(pos: Vec3, kind: "chalk" | "graphite" | "spark" = "chalk", count = 46) { this.particles.puff(pos, kind, count); }
   /** Powder smoke at a teammate's gun. */
   muzzleSmoke(pos: Vec3) { this.particles.smoke(pos, 5); }
@@ -800,7 +808,8 @@ export class EntityRenderer {
     // placement: the server owns the position, yaw 0 = -Z (same as the model's front). Mimic ceiling / drop keep the sprite's anchor logic.
     let y = e.pos[1];
     if (kind === "ceiling") y = v.ceilY; else if (pose.fall >= 0) y = v.ceilY * (1 - pose.fall);
-    const lunge = v.arch === "occupant" ? Math.min(pose.toCam, Math.max(0, camD - 2.2)) : 0; // the jolt comes at the lens, never through it
+    // a strike throws itself at you and a blow throws it back; neither ever goes through the lens
+    const lunge = Math.min(pose.toCam, Math.max(0, camD - (v.arch === "occupant" ? 2.2 : 1.1)));
     rig.root.position.set(e.pos[0] + Math.sin(yawToCam) * lunge, y, e.pos[2] + Math.cos(yawToCam) * lunge);
     const floored = kind === "knocked" || kind === "banish"; // no clip for these: the mesh takes the sprite's squash and stretch
     const mo = (v.motion ??= newMotion(e.pos[0], e.pos[2], e.yaw));
@@ -838,7 +847,11 @@ export class EntityRenderer {
     rig.root.scale.set(slim * k * look.sx * (floored ? pose.sx : 1), narrowedY(slim, SPECS[v.arch].h * bossK) * k * look.sy * (floored ? pose.sy : 1) * post.squash, slim * short * k * look.sx * (floored ? pose.sx : 1));
     const fade = Math.min(pose.alpha, Math.min(1, age * 4));
     if (v.arch === "mimic" && age < 0.3 && rig.hasClip("break")) rig.poseClip(dt, "break", age * 1000, 300); // the disguise bursts open
-    else rig.pose(dt, kind, tMs, v.animDur, e.anim, mo.speed);
+    else {
+      const th = (this.t - v.hitAt) * 1000;
+      if (v.hitAt >= 0 && v.arch !== "foreman" && showsFlinch(kind, th) && rig.hasClip("stagger")) rig.poseClip(dt, "stagger", th, 420);
+      else rig.pose(dt, kind, tMs, v.animDur, e.anim, mo.speed);
+    }
     // material: same tint / ink-silhouette / emissive lift as the sprite so a mesh and a sprite of one monster read alike
     rig.mat.color.setRGB(look.tint[0] * df * litK * (halluc ? 0.9 : 1), look.tint[1] * df * litK * (1 - pose.tint * 0.5) * (halluc ? 0.9 : 1), look.tint[2] * df * litK * (1 - pose.tint * 0.55) * (halluc ? 0.9 : 1));
     if (e.unreal) rig.mat.color.multiply(UNREAL_TINT);
@@ -1088,7 +1101,7 @@ export class EntityRenderer {
     const s = this.takeSprite(arch);
     const rig = this.ghostRig(arch, el, pos) ?? undefined;
     if (rig) s.mesh.visible = false;
-    this.ghosts.push({ arch, rig, yaw, mesh: s.mesh, mat: s.mat, t: 0, dur, dir: yaw >= 0 ? 1 : -1, pos: [pos[0], pos[1], pos[2]], apex, dust: 0, seed: Math.floor(Math.abs(pos[0] * 31 + pos[2] * 17)) % 7 });
+    this.ghosts.push({ arch, rig, yaw, mesh: s.mesh, mat: s.mat, t: -this.hitHold(pos) * 1000, dur, dir: yaw >= 0 ? 1 : -1, pos: [pos[0], pos[1], pos[2]], apex, dust: 0, seed: Math.floor(Math.abs(pos[0] * 31 + pos[2] * 17)) % 7 });
     this.dissolve(pos, "graphite", this.lowTier ? 12 : 20); if (!this.lowTier) this.dissolve(pos, "chalk", 6);
     this.recentDeaths.push({ x: pos[0], z: pos[2], until: this.t + 1.5 });
     if (this.recentDeaths.length > 8) this.recentDeaths.shift();
@@ -1099,6 +1112,7 @@ export class EntityRenderer {
       const g = this.ghosts[i]!; g.t += dt * 1000;
       if (g.t >= g.dur) { if (g.rig) this.models.release(g.rig); this.releaseSprite(g.arch, g); this.ghosts.splice(i, 1); continue; }
       const spec = SPECS[g.arch], pose = deathPose(g.t, g.dur, g.dir), yawToCam = cam ? Math.atan2(cam.x - g.pos[0], cam.z - g.pos[2]) : 0;
+      if (g.t < 0) pose.flash = 0; // still standing: the killing blow has not arrived
       if (g.rig) { // the mesh plays its own `death` clip (900 ms, apex 2 s, ends collapsed) and stipple-fades with the sprite's curve
         const r = g.rig, k = g.apex && !isApexModel(r.id) ? 1.4 : 1;
         const f = footOf(r.id, "death");
@@ -1148,9 +1162,10 @@ export class EntityRenderer {
     const side: 1 | -1 = Math.sin(e.yaw - yawToCam) >= 0 ? 1 : -1;
     const pose = poseFor(e.anim, tMs, v.animDur, v.arch, mu, el, { time: this.t, watched, side }, !!e.staggered);
     const threat = isThreatAnim(kind);
-    if (e.hp != null) { if (v.lastHp != null && e.hp < v.lastHp - 1e-6) { v.hitAt = this.t; v.hitK = 0.7 + Math.min(1.3, ((v.lastHp - e.hp) / Math.max(1, e.maxHp ?? 100)) * 2.6); } v.lastHp = e.hp; }
+    if (e.hp != null) { if (v.lastHp != null && e.hp < v.lastHp - 1e-6) { v.hitAt = this.t + this.hitHold(e.pos); v.hitK = 0.7 + Math.min(1.3, ((v.lastHp - e.hp) / Math.max(1, e.maxHp ?? 100)) * 2.6); } v.lastHp = e.hp; }
     if (v.hitAt >= 0) {
       const th = (this.t - v.hitAt) * 1000, hl = hitLean(th);
+      if (th >= 0 && showsFlinch(kind, th) && v.arch !== "foreman") pose.jit = Math.max(pose.jit, 3);
       pose.flash = Math.max(pose.flash, hitFlash(th)); const hk = v.hitK ?? 1; pose.rz += hl.rz * side * hk; pose.ox += hl.ox * hk; pose.toCam += hl.toCam * hk;
     }
 
