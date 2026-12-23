@@ -142,6 +142,22 @@ const nearest = (ps: Player[], e: { x: number; z: number }): Player | null => ps
 /** A lamp is on it, or it stands in a flare: somebody can plainly see it. */
 const watching = (room: GameRoom, p: Player, x: number, z: number) => (p.headlamp && isLookingAt(room, p, x, z, 32, 18)) || (!!litBy(room, x, z, 0) && room.lineClear(p.x, p.z, x, z, false));
 
+/** Is any living player's lamp (or a flare they can see) on this spot? */
+export const seenByAny = (room: GameRoom, x: number, z: number): boolean => room.enemies.alive.some((p) => watching(room, p, x, z));
+
+/** Cells on the way from the lift to the exit, past the opening stretch: where something can wait that you cannot go round. */
+export function routeCells(level: Level, rng: () => number, minFromSpawn = 7): Array<[number, number]> {
+  const from = bfs(level, level.spawn.x, level.spawn.y), to = bfs(level, level.exit.x, level.exit.y);
+  const total = from[level.exit.y * level.w + level.exit.x]!;
+  const out: Array<[number, number]> = [];
+  for (let y = 0; y < level.h; y++) for (let x = 0; x < level.w; x++) {
+    const a = from[y * level.w + x]!, b = to[y * level.w + x]!;
+    if (a >= minFromSpawn && b >= 2 && a + b === total) out.push([x, y]);
+  }
+  rngShuffle(rng, out);
+  return out;
+}
+
 /** A walkable point between `near` and `far` metres of (x, z) that no living player has a line to. */
 export function hidingSpot(room: GameRoom, x: number, z: number, near: number, far: number, ok: (x: number, z: number) => boolean = () => true): [number, number] | null {
   for (let i = 0; i < 40; i++) {
