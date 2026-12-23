@@ -21,7 +21,7 @@ const FILL_SHADE = "irradiance *= 0.3 + 1.1 * pow( saturate( dot( geometryNormal
  */
 export const NEAR_FILL = { phone: 2.6, desktop: 0.7 };
 export const NEAR_FILL_FAR_M = 11;
-const nearFillGlsl = (k: number) => `irradiance += mix( vec3( 1.0 ), ambientLightColor / max( dot( ambientLightColor, vec3( 0.333 ) ), 0.0001 ), 0.6 ) * ${k.toFixed(3)} * ( 1.0 - smoothstep( 2.0, ${NEAR_FILL_FAR_M.toFixed(1)}, length( vViewPosition ) ) ) * ( 0.25 + 0.75 * pow( saturate( dot( geometryViewDir, geometryNormal ) ), 1.5 ) );`;
+const nearFillGlsl = (k: number) => `irradiance += mix( vec3( 1.0 ), min( ambientLightColor / max( dot( ambientLightColor, vec3( 0.333 ) ), 0.0001 ), vec3( 1.3 ) ), 0.6 ) * ${k.toFixed(3)} * ( 1.0 - smoothstep( 2.0, ${NEAR_FILL_FAR_M.toFixed(1)}, length( vViewPosition ) ) ) * ( 0.25 + 0.75 * pow( saturate( dot( geometryViewDir, geometryNormal ) ), 1.5 ) );`;
 const POINT = "getDistanceAttenuation( lightDistance, pointLight.distance, pointLight.decay )";
 
 const KNEE_GLSL = `
