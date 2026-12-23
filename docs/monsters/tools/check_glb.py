@@ -9,7 +9,7 @@ SPEC = {  # id: (w, h, hit_radius, tri_min, tri_max, required clips {name: ms or
     'matron_static': (1.96, 3.36, 0.77, 800, 4000, dict(idle=None, walk=None, tell=650, strike=200, stagger=450, death=2000, emerge=900, howl=1200), 30),
     'mimic': (1.5, 1.1, 0.45, 800, 2500, dict(idle=None, walk=None, tell=450, strike=200, stagger=450, death=900, spider_idle=None, ceiling=None, drop=350), 30),
     'grinning_man': (1.4, 2.1, 0.5, 800, 2500, dict(idle=None, walk=None, run=None, tell=750, strike=200, stagger=450, death=900, freeze=0, peek=1800), 30),
-    'spiral_hound': (1.8, 1.2, 0.4, 800, 1400, dict(idle=None, walk=None, run=None, tell=320, strike=200, stagger=450, death=900, emerge=900, howl=1200), 20),
+    'spiral_hound': (1.8, 1.2, 0.4, 800, 2500, dict(idle=None, walk=None, run=None, tell=320, strike=200, stagger=450, death=900, emerge=900, howl=1200), 20),
     'alpha_spiral': (2.52, 1.68, 0.56, 800, 4000, dict(idle=None, walk=None, run=None, tell=320, strike=200, stagger=450, death=2000, emerge=900, howl=1200), 30),
     'shadow_tall': (1.1, 2.7, 0.45, 800, 2500, dict(idle=None, walk=None, tell=550, strike=200, stagger=450, death=900, emerge=900, peek=1800), 30),
     'eye_cluster': (2.0, 2.0, 1.5, 300, 800, dict(idle=None), 6),

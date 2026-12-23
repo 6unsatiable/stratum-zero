@@ -67,7 +67,7 @@ export function postureFor(id: ModelId, kind: AnimKind, tMs: number, durMs: numb
  */
 const STRIDE: Partial<Record<ModelId, [number, number?]>> = {
   static_husk: [0.87], matron_static: [1.22], mimic: [0.86], grinning_man: [1.6, 4], spiral_hound: [0.9, 3.1], alpha_spiral: [1.23, 4.37],
-  shadow_tall: [0.98], foreman: [1, 2.27], lamp_eater: [0.89], hollow_miner: [2], tessellate: [1.07], scrivener: [0.53], tick_heap: [1],
+  shadow_tall: [0.98], foreman: [1, 2.27], lamp_eater: [0.89], hollow_miner: [1.87], tessellate: [1.07], scrivener: [0.6], tick_heap: [1],
   weight: [0.3], shadowcaster: [1.18, 4.7], surveyor: [1.17],
 };
 /** Short-legged cycles that could not keep up otherwise: the upper legs swing (or slide) this much wider, which lengthens the stride. */

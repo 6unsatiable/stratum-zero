@@ -48,6 +48,12 @@ Clips are baked at 30 fps. Durations that fall between frames use the nearest fr
 
 Tell lengths follow the live `WINDUP_MS` in `shared/horror.ts`, not the brief: the Spiral Hound and Alpha Spiral use 320 ms (the brief said 260), and the Shadow uses 550 ms.
 
+## Third versions
+
+Hollow Miner, Scrivener, Spiral Hound and Alpha Spiral were redrawn in `tools/monsters_v3.py` after they were seen in the live game: the miner read as toy blocks, the Scrivener as a robed box whose wind-up kept the same outline, and the hounds as thin wire head-on. Ids, clip names, clip lengths and the server's hit sizes are unchanged; the bones differ. `tools/build.py` and `tools/build_roster.py` build the newest version. The older code is still in `monsters_v2.py` (hounds) and `monsters_roster.py` (miner, Scrivener), and the older .glb files are in git at commit 051740c.
+
+If a clip changes, measure again: walking speed in `client/src/world/monsterMotion.ts` (`STRIDE`) and the footprint in `client/src/world/wallFit.ts`.
+
 ## Second versions
 
 The first 11 were redrawn in `tools/monsters_v2.py`. Ids, clip names, clip lengths and hit sizes stay the same; the bones differ. `tools/build.py` builds the second version of a monster when there is one, else the original from `tools/monsters.py`. The original .glb files are in git at commit 6145270.
@@ -60,8 +66,8 @@ The first 11 were redrawn in `tools/monsters_v2.py`. Ids, clip names, clip lengt
 | matron_static | 2184 | 25 | Husk set, but death is 2000 ms |
 | mimic | 1566 | 23 | idle, spider_idle, walk, tell 450, strike, stagger, death, ceiling, drop 350, retreat, break 300 |
 | grinning_man | 2140 | 22 | idle, walk, run, tell 750, strike, stagger, death, freeze (1 frame), peek 1800, retreat |
-| spiral_hound | 1198 | 19 | idle, walk, run, tell 320, strike, stagger, death, emerge, howl |
-| alpha_spiral | 1878 | 19 | Hound set, but death is 2000 ms |
+| spiral_hound | 1994 | 20 | idle, walk, run, tell 320, strike, stagger, death, emerge, howl |
+| alpha_spiral | 2762 | 20 | Hound set, but death is 2000 ms |
 | shadow_tall | 1152 | 23 | idle, walk, tell 550, strike, stagger, death, emerge, peek 1800, retreat 1400 |
 | eye_cluster | 760 | 6 | idle, stare (same as idle), emerge 900, death 900 |
 | whisperer | 46 | none | No clips. Three mesh nodes: `mark_tally`, `mark_x`, `mark_scatter`. |
@@ -115,9 +121,9 @@ blender -b --factory-startup -P tools/audit_clips.py -- out/models/monster_<id>.
 | id | tris | bones | w x h (m) | clips (ms) |
 |---|---|---|---|---|
 | lamp_eater | 1404 | 22 | 1.22 x 1.54 | idle 1800, walk 900, tell 1500, inhale 1500, snuff 400, recoil_light 600 |
-| hollow_miner | 876 | 19 | 0.72 x 1.85 | idle 1600, walk 900, walk_with 1000, tell 1200, unmask 1200 |
+| hollow_miner | 2450 | 27 | 0.64 x 1.80 closed, 1.00 x 2.07 open | idle 1600, walk 900, walk_with 1000, tell 1200, unmask 1200 |
 | tessellate | 1984 | 29 | 1.62 x 2.25 | idle 1800, walk 800, tell 1200, folded 1600, unfold 900, mirror_step_L 400, mirror_step_R 400 |
-| scrivener | 1746 | 17 | 0.93 x 1.46 | idle 1600, walk 1200, tell 2000, write_wall 1200, write_floor 2000, flinch_light 600 |
+| scrivener | 2282 | 25 | 0.92 x 1.68, 2.12 tall in the tell | idle 1600, walk 1200, tell 2000, write_wall 1200, write_floor 2000, flinch_light 600 |
 | surveyor | 1682 | 26 | 1.11 x 2.61 | idle 2000, walk 900, tell 1200, align 1000, thrust 600, plumb_swing 1600 |
 | tick_heap | 2064 | 22 | 1.04 x 0.71 | idle 1600, walk 800, tell 1200, seethe 1200, rear 1200, leap 500, latched 1000 |
 | weight | 2078 | 26 | 1.83 x 1.02 | idle 2000, walk 1200, tell 2000, ceiling_sag 2000, drop 350, pin 2000, roll_off 900, crawl 1200 |
@@ -129,10 +135,10 @@ All eight also have strike 200, stagger 450, death 900 and emerge 900. Lengths s
 
 ### What the code needs to know
 
-- **Same clip under two names:** `tell` equals `inhale` (Lamp Eater), `unmask` (Hollow Miner), `write_floor` (Scrivener), `rear` (Tick Heap) and `aim` (Shadowcaster). `walk` equals `crawl` on The Weight.
+- **Same clip under two names:** `tell` equals `inhale` (Lamp Eater), `write_floor` (Scrivener), `rear` (Tick Heap) and `aim` (Shadowcaster). `walk` equals `crawl` on The Weight.
 - **Strikes that continue the tell:** Hollow Miner, Tessellate, Surveyor and Tick Heap start `strike` in the pose where `tell` ends, so do not blend back to idle between them. The Surveyor's `thrust` starts there too.
 - **Lamp Eater:** the throat sac is `_GLOW` = 1 on bone `sac`. Dim it with a uniform when hungry; the clips only move it.
-- **Hollow Miner:** built to the box proportions of the player rig in `avatarParts.ts`, so it can replace the disguised avatar. `idle`, `walk_with` and the start of `unmask` are closed; `walk`, `strike`, `stagger` and `death` are open (chest doors and face plate). The head bone never turns. It is 0.72 m wide, not 0.8, because the player rig is.
+- **Hollow Miner, third version:** only `walk_with` and the start of `unmask` are closed (`tell` starts open and claps shut before it opens again); `idle`, `walk`, `strike`, `stagger` and `death` are open, because the game draws this model only once it is unmasked. Open, the ribs flare out as claws, the face hangs in two halves and the skull rises on a longer neck, so it stands 2.07 m. Hits are decided on the floor plan, so the height changes nothing for the player.
 - **Tessellate, second version:** six blade legs and a seven-blade claw over a black core. Ids, clip names and clip times are unchanged; the bones are different. `folded` is a flat star about 2.6 m tall facing -Z. The first version is in git at 5f68615.
 - **Scrivener:** `write_wall` writes on a wall about 1.1 m in front of the origin. The floor ring itself is not in the model.
 - **Lamp Eater and Surveyor, second version:** redrawn to be frightening. Ids, clip names and the tell, strike, stagger, death and special clip times are unchanged. The Surveyor's `idle` is now 2000 ms and its `walk` 900 ms, and its skeleton has different bones.

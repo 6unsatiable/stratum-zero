@@ -25,7 +25,7 @@ export function modelIdFor(arch: EnemyId, el = 0): ModelId {
  * cut-outs with their eyes, faces and lamps lit.
  */
 const BODY_LIGHT: Partial<Record<ModelId, number>> = {
-  shadow_tall: 0.14, grinning_man: 0.4, hollow_miner: 0.4, scrivener: 0.4, shadowcaster: 0.45, eye_cluster: 0.3, tick_heap: 0.6, weight: 0.6,
+  shadow_tall: 0.14, grinning_man: 0.4, hollow_miner: 0.4, scrivener: 0.4, shadowcaster: 0.45, eye_cluster: 0.3, tick_heap: 0.6, weight: 0.6, spiral_hound: 0.5, alpha_spiral: 0.5,
 };
 export const bodyLight = (id: ModelId) => BODY_LIGHT[id] ?? 1;
 export const isApexModel = (id: ModelId) => id === "matron_static" || id === "alpha_spiral";

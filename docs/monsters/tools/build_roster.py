@@ -1,12 +1,13 @@
-"""blender -b --factory-startup -P tools/build_roster.py -- <out_dir> [ids...]   (new roster, and second versions of the first 11)"""
+"""blender -b --factory-startup -P tools/build_roster.py -- <out_dir> [ids...]   (new roster, then the redrawn versions, newest wins)"""
 import sys, os, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 import sz_lib
 import monsters_roster
 import monsters_v2
+import monsters_v3
 
-REGISTRY = {**monsters_roster.REGISTRY, **monsters_v2.REGISTRY}
+REGISTRY = {**monsters_roster.REGISTRY, **monsters_v2.REGISTRY, **monsters_v3.REGISTRY}
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 out = os.path.abspath(argv[0] if argv else 'out/models')

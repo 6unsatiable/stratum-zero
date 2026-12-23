@@ -5,8 +5,9 @@ import bpy
 import sz_lib
 import monsters
 import monsters_v2
+import monsters_v3
 
-REGISTRY = {**monsters.REGISTRY, **monsters_v2.REGISTRY}  # the second version wins when there is one
+REGISTRY = {**monsters.REGISTRY, **monsters_v2.REGISTRY, **{k: v for k, v in monsters_v3.REGISTRY.items() if k in monsters.REGISTRY}}  # the newest version wins
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 out = os.path.abspath(argv[0] if argv else 'out/models')
