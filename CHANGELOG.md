@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.13.96] - 2026-12-22
+
+### Changed
+- Combat hits harder: your blow lands when the tool does, heavier impacts and kills, monsters convulse and get knocked back, and their strikes lunge at you and snap your view.
+
 ## [0.13.95] - 2026-12-22
 
 ### Added

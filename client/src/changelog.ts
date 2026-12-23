@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.96",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Combat hits harder: your blow lands when the tool does, heavier impacts and kills, monsters convulse and get knocked back, and their strikes lunge at you and snap your view."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.95",
     "date": "2026-12-22",
     "sections": [
