@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.90",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Solo play: clearer trader, field guide, fuse and Foreman wording, and a 60 s card and shaft timer when alone."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.89",
     "date": "2026-12-22",
     "sections": [

@@ -246,7 +246,7 @@ export class FloorState {
     } else {
       this.fusesHeld++;
       this.room.fx(p, "pickup", [it.x, it.y, it.z], 0, "Breaker Fuse");
-      this.room.broadcastNotice(`${p.name} found a breaker fuse (${this.fusesHeld + this.fusesInserted}/${this.fusesNeeded}).`);
+      if (this.room.players.size > 1) this.room.broadcastNotice(`${p.name} found a breaker fuse (${this.fusesHeld + this.fusesInserted}/${this.fusesNeeded}).`);
     }
     this.dirty = true;
     return true;

@@ -183,7 +183,7 @@ export const BESTIARY: BestiaryDef[] = [
   { id: "static_husk", name: "Static Husk", blurb: "Barbed wire and vertex spikes wearing the shape of a miner.", tip: "Slow. Flares stagger it. Hit it with the pickaxe heavy swing." },
   { id: "mimic", name: "Doppelganger", blurb: "It wears a squadmate's face and gets the neck wrong.", tip: "Verify, or strike: a hit breaks the disguise." },
   { id: "whisperer", name: "Tunnel Whisperer", blurb: "Chalk marks appear on the walls faster than anyone could draw them.", tip: "Keep moving. Standing still locks it on." },
-  { id: "grinning_man", name: "The Grinner", blurb: "A white chalk smile at waist height in a trench coat.", tip: "It flees from two or more lamps, or a burning flare." },
+  { id: "grinning_man", name: "The Grinner", blurb: "A white chalk smile at waist height in a trench coat.", tip: "A burning flare drives it off. A lamp held on it keeps it still." },
   { id: "spiral_hound", name: "Spiral Crawler", blurb: "Knotted wire on four legs that walks the ceiling.", tip: "Drawn by noise. Crouch-walk past it." },
   { id: "foreman", name: "The Foreman", blurb: "Giant. Chain. Amber searchlight for a face. Cannot be killed.", tip: "Reach the lift. Heavy fire drops him for a few seconds, then not again for a while." },
   { id: "occupant", name: "The Occupant", blurb: "Folded into somewhere too small. It never wants your blood. It wants your nerve.", tip: "Hear the scratching? Look away from the dead ends or hit it when it shows: one blow sends it away. It cannot kill you." },
