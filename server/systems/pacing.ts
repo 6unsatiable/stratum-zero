@@ -199,7 +199,7 @@ export class Pacing {
 
   private p(pl: Player): PP {
     let s = this.pp.get(pl.id);
-    if (!s) { s = { lastHp: pl.hp, lastDmgTick: -9999, lastShockTick: -9999, lastMicro: -9999, nextMicro: this.room.tick + ticks(FAST ? 1500 : this.rising(pl) ? rnd(20_000, 35_000) : rnd(40_000, 90_000)), micro: 0, lastPos: [pl.x, pl.z], foot: null, glimpses: 0, nextHit: 0, lastTickFx: -1e9, wait: new Map() }; this.pp.set(pl.id, s); }
+    if (!s) { s = { lastHp: pl.hp, lastDmgTick: -9999, lastShockTick: -9999, lastMicro: -9999, nextMicro: this.room.tick + ticks(FAST ? 1500 : this.rising(pl) ? rnd(8_000, 15_000) : rnd(40_000, 90_000)), micro: 0, lastPos: [pl.x, pl.z], foot: null, glimpses: 0, nextHit: 0, lastTickFx: -1e9, wait: new Map() }; this.pp.set(pl.id, s); }
     return s;
   }
 
