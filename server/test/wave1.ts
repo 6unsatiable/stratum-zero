@@ -1,3 +1,4 @@
+import { cellCenter } from "../systems/pathing";
 import "./seed.js";
 /**
  * Wave 1 enemy tests (plan v3): Lamp Eater and Hollow Miner, in-process with a stub room.
@@ -110,6 +111,14 @@ console.log("Hollow Miner");
 }
 {
   const { EnemyManager } = await import("../systems/enemyAI");
+  {
+    let seen = 0, total = 0;
+    for (let k = 1; k <= 20; k++) {
+      const l = generateLevel(k * 101, 2), m = new EnemyManager(); m.spawnForFloor(l, 2, 1);
+      for (const e of m.enemies) { total++; if (hasLineOfSight(l, ...cellCenter(l.spawn.x, l.spawn.y), e.x, e.z)) seen++; }
+    }
+    check(total > 0 && seen === 0, `floor 2 opens with nothing in view of the lift (${seen} of ${total})`);
+  }
   const count = (floor: number, players: number, arch: string) => { const m = new EnemyManager(); m.spawnForFloor(generateLevel(424242, floor), floor, players); return m.enemies.filter((e) => e.archetype === arch).length; };
   check(count(2, 4, "lamp_eater") === 0 && count(3, 1, "lamp_eater") === 1, "Lamp Eater spawns from floor 3, solo too");
   check(count(4, 1, "hollow_miner") === 0 && count(4, 2, "hollow_miner") === 1, "Hollow Miner spawns from floor 4 for squads of 2+");
