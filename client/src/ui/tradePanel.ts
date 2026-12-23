@@ -28,7 +28,7 @@ const CSS = `
 .notecard .nc-close:hover,.notecard .nc-close:focus-visible,#ui .notecard .nc-close:hover,#ui .notecard .nc-close:focus-visible{background:#5a1f16;color:#fff}
 @media (pointer:coarse){.tline .tl-k{display:none}}
 @media (max-width:620px) and (orientation:portrait){.trade{right:50%;top:calc(env(safe-area-inset-top,0px) + 60px);transform:translateX(50%);width:94vw;max-height:calc(100vh - 150px);font-size:13px}.trade-box{max-height:calc(100vh - 150px)}.notecard{bottom:34vh}}
-@media (max-height:520px) and (orientation:landscape){.trade{width:min(26em,52vw);top:calc(env(safe-area-inset-top,0px) + 58px);transform:none;max-height:calc(100vh - 66px);font-size:11px}.trade-box{max-height:calc(100vh - 66px);padding:.5em}.tline{min-height:44px}.trade-sub{display:none}}
+@media (max-height:520px) and (orientation:landscape){.trade{width:min(26em,52vw);top:calc(env(safe-area-inset-top,0px) + 58px);transform:none;max-height:calc(100vh - 66px);font-size:13px}.tline .tl-t i{font-size:.9em}.trade-box{max-height:calc(100vh - 66px);padding:.5em}.tline{min-height:44px}.trade-sub{display:none}}
 `;
 
 /** Lamplighter trader / repair bench / Idol Altar panel. Mounted on `el`, shown only while the server says it is open. */

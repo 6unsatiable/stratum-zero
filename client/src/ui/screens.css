@@ -256,7 +256,7 @@ body.mobile .netq { left: auto; right: calc(var(--u) * 2 + env(safe-area-inset-r
   body.mobile #ui .hud .objective { left: 50%; right: auto; transform: translateX(-50%); width: min(52vw, 360px); }
   body.mobile #ui .hud .collapse { left: 50%; right: auto; transform: translateX(-50%); width: min(52vw, 360px); }
   body.mobile #ui .hud .pack { top: calc(var(--u) * 2 + 50px); }
-  body.mobile #ui .hud .toasts { left: 50%; transform: translateX(-50%); top: calc(var(--rowB) + 52px); align-items: center; }
+  body.mobile #ui .hud .toasts { left: 50%; transform: translateX(-50%); top: calc(var(--rowB) + 52px); align-items: center; max-width: max(260px, calc(100vw - 480px)); /* clear of the pack chip */ }
   body.mobile #ui .hud .roster { top: calc(var(--u) * 2 + 100px); }
   body.mobile .fl-strip { left: 50%; right: auto; transform: translateX(-50%); top: calc(var(--rowB) + 31px); justify-content: center; max-width: min(52vw, 360px); }
   body.mobile .hintbar { top: calc(var(--rowB) + 94px); }
@@ -380,3 +380,5 @@ body.dying .sbbtn, body.dying .chatbtn, body.dying .pausebtn, body.dying .netq, 
 #ui .title .tmenu #menu-today.hidden { display: none; }
 /* short phones, extract recap: pay, marks and the lift card all fit above the buttons */
 @media (max-height: 520px) { .runbox.good .rsub { display: none; } .runbox.good .newmarks { display: flex; justify-content: center; align-items: baseline; gap: .6em; padding: .25em .5em; } }
+/* short phones, death card: Details stays above the fixed buttons */
+@media (max-height: 520px) { .runbox.death .recap-details { padding-block: 0; flex: none; } .runbox.death .recap-sights .sight:nth-of-type(n+3) { display: none; } }

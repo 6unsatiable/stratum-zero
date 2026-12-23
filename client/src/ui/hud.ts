@@ -30,7 +30,7 @@ body.mobile #ui .hud .bossbar{top:24%;width:44vw;font-size:.7em}
 .hud .vitals,.hud .pack,.hud .collapse,.hud .floorinfo{transition:opacity .35s linear}
 .hud .vitals.calm,.hud .pack.calm:not(.open),.hud .collapse.calm,.hud .floorinfo.calm{opacity:0}
 .hud .pack.calm:not(.open){pointer-events:none}
-.hud.mobile .pack.calm:not(.open){opacity:.3;pointer-events:auto}
+.hud.mobile .pack.calm:not(.open){opacity:.3;pointer-events:auto}.hud.mobile .pack.calm.loot:not(.open){opacity:.85}
 .hud .tgt.elite .tb i{background:#c9892b}.hud .tgt.apex .tb i{background:#d8cfb4}
 .hud.mobile .toasts .toast:nth-last-child(n+3){display:none}
 .hud.mobile .subs .sub:nth-last-child(n+3){display:none}
@@ -445,6 +445,7 @@ export class Hud {
     const matters = s.state !== "alive" || s.hp < s.maxHp * 0.5 || s.lucidity < 60 || s.stamina < 40;
     this.setClass("vq", this.vitals, "calm", !matters && this.vitT <= 0);
     this.setClass("pq", this.packEl, "calm", s.pack.length < s.packCap && this.packT <= 0);
+    this.setClass("pl", this.packEl, "loot", s.pack.length > 0);
   }
 
   private drawEye(luc: number) {
