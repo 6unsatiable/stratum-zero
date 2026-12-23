@@ -29,6 +29,7 @@ export const ITEMS: Record<string, ItemDef> = {
   gas_mask:       { id: "gas_mask", name: "Gas Mask", category: "utility", noise: 0, maxStack: 90, passive: true, desc: "Carry it in the hotbar. Filters toxic pockets. The count is filter seconds." },
   key_rust:       { id: "key_rust", name: "Rust Key", category: "quest", noise: 0, desc: "Opens rust-red locked doors." },
   key_brass:      { id: "key_brass", name: "Brass Key", category: "quest", noise: 0, desc: "Opens brass locked doors." },
+  power_core:     { id: "power_core", name: "Power Core", category: "quest", noise: 0, desc: "Still charged, and humming. Carry it to the breaker panel." },
   fuse:           { id: "fuse", name: "Breaker Fuse", category: "quest", noise: 0, desc: "Restores power to the freight elevator at the breaker panel." },
   // loot
   scrap_copper:   { id: "scrap_copper", name: "Scrap Copper", category: "loot", noise: 0, value: 25, maxStack: 10 },

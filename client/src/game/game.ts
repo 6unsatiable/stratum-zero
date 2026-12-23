@@ -109,6 +109,11 @@ const shortPrompt = (raw: string): string | null => {
   const s = raw.replace(/\s*\(.*?\)/g, "").trim();
   if (!s) return null;
   if (/^Trade with /i.test(s)) return "Trade";
+  if (/^Start the generator/i.test(s)) return "Start";
+  if (/^Generator running/i.test(s)) return "Running";
+  if (/^Take Power Core/i.test(s)) return "Take Core";
+  if (/^Seat the power core/i.test(s)) return "Seat Core";
+  if (/needs the power core/i.test(s)) return "No Core";
   if (/^Kneel at /i.test(s)) return "Altar";
   if (/^Read the note/i.test(s)) return "Read";
   if (/^Workbench.*dead/i.test(s)) return "No Power";
@@ -864,6 +869,8 @@ export class Game {
       case "floor_state":
         if (m.powered && this.powered === false) this.audio.world("power_up", this.panelPos);
         this.powered = m.powered;
+        if (m.genPct !== undefined && !this.genRunning) this.audio.world("power_up", this.panelPos);
+        this.genRunning = m.genPct !== undefined && !m.powered;
         this.feat.onMsg(m); this.syncEventSite(m.site); break;
       case "achievement": this.feat.onMsg(m); break;
       case "bestiary": this.feat.onMsg(m); if (m.how === "seen" && journal.unsighted.delete(m.id)) this.sightQueue.push(m.id); break; // journal.onServerMsg already ran via shell.onServerMsg above (seen/killed + mutation idx)
@@ -1001,7 +1008,7 @@ export class Game {
     this.themeId = THEMES.some((x) => x.id === m.theme) ? m.theme! : "";
     this.spawnXZ = [m.spawn[0], m.spawn[2]];
     this.audio.setBiome(biome); this.enemyAudio.reset();
-    this.audio.startFloorAmbience(m.seed, m.floor); this.powered = undefined; this.panelPos = undefined; this.deployIds = undefined;
+    this.audio.startFloorAmbience(m.seed, m.floor); this.powered = undefined; this.genRunning = false; this.panelPos = undefined; this.deployIds = undefined;
     // area music: palette from the floor theme, deep-floor drift from the floor number, next floor's tonic for the lift lullaby; per-area flags restart cleared
     this.audio.resetMusicArea();
     this.audio.setMusicState({ biome, theme: this.themeId as never, floor: m.floor, nextBiome: biomeForFloor(m.floor + 1), nextTheme: (m.final ? "" : themeFor(m.seed, m.floor + 1).id) as never });
@@ -1156,12 +1163,12 @@ export class Game {
   }
 
   // ───────────────────────── sounds of placed things and machines ─────────────────────────
-  private powered: boolean | undefined; private panelPos: Vec3 | undefined; private deployIds: Set<string> | undefined;
+  private genRunning = false; private powered: boolean | undefined; private panelPos: Vec3 | undefined; private deployIds: Set<string> | undefined;
   private worldAudio(s: Snap) {
     this.audio.setFlooded(!!s.self.status?.includes("flooded"));
     const loops: Emitter[] = [], placed = new Set<string>();
     for (const it of s.items) {
-      if (it.kind === "panel") { this.panelPos = it.pos; loops.push({ kind: this.powered ? "panel_live" : "panel_dead", pos: it.pos }); }
+      if (it.kind === "panel") { this.panelPos = it.pos; loops.push({ kind: this.powered || this.genRunning ? "panel_live" : "panel_dead", pos: it.pos }); }
       else if (it.kind === "hazard" && it.itemId === "gas") loops.push({ kind: "gas", pos: [it.pos[0], 0.4, it.pos[2]] });
       else if (it.kind === "smoke" || it.kind === "ward" || it.kind === "decoy") {
         placed.add(it.id);

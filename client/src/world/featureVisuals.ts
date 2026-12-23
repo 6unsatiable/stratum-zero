@@ -450,6 +450,7 @@ export class FeatureVisuals {
         group.position.y = 0.65;
         const gl = this.billboard(this.basic("fuseglint", { map: this.soft(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xff9a30, opacity: 0.55 }), 0.9); vis.billboards.push(gl); group.add(gl);
         vis.update = (t) => { group.rotation.y = t * 1.2; group.position.y = 0.65 + Math.sin(t * 2 + vis.seed) * 0.06; core.scale.y = 0.34 * (0.8 + 0.2 * Math.sin(t * 9)); };
+        if (iv.itemId === "power_core") group.scale.setScalar(1.8); // a two-handed thing, not a fuse
         break;
       }
       case "panel": {
