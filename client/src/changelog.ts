@@ -3,13 +3,25 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
-    "version": "0.13.98",
+    "version": "0.13.99",
     "date": "2026-12-23",
     "sections": [
       {
         "title": "Changed",
         "items": [
-          "**Monsters hunt you now.** Some wait still and silent off your route. Others shadow you from the dark, slip away when your lamp finds them, get ahead of you, go quiet and rush. The rush is faster than your walk and slower than your sprint. After one swing they are often gone, to come again."
+          "**The rest of the monsters hunt their own way.** Lamp Eaters run when your beam leaves them and slink off once fed, the Tessellate unfolds behind you, the Surveyor and Weight wait on your way, the Scrivener writes ahead of you, the Tick Heap sits dead still where it heard you. Only one comes at you at a time."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.13.98",
+    "date": "2026-12-22",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Monsters stalk and ambush."
         ]
       }
     ]
