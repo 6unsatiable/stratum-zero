@@ -11,7 +11,7 @@ import { randomUUID } from "node:crypto";
 import type { WebSocket } from "ws";
 import {
   CELL_SIZE, RECONNECT_GRACE_MS, WIPE_SALVAGE, greedFor, TICK_MS, biomeForFloor, collapseMsForFloor, dailyId, dailySeed, generateLevel, hasFreightElevator,
-  hasLineOfSight, isFinalFloor, needsBreaker, pushMultiplier, solidAt, spawnWorldPos, stepPlayer, tuningFor, worldToCell, CARD_BY_ID, CARD_DRAFT_MS, LOOT_MULT_CAP, offerCards, pickFloorRule, themeFor, MAX_TIER,
+  hasLineOfSight, isFinalFloor, needsBreaker, pushMultiplier, solidAt, spawnWorldPos, stepPlayer, tuningFor, worldToCell, CARD_BY_ID, CARD_DRAFT_MS, SOLO_DRAFT_MS, LOOT_MULT_CAP, offerCards, pickFloorRule, themeFor, MAX_TIER,
   type FloorRuleCard,
   DEFAULT_MUTATOR_FLAGS, epochFor, epochRules, mutatorFlagsFor, type EpochRules, type FloorTuning, mutatorScoreMult, profileRank,
   type ClientMsg, type MutatorFlags, type FxKind, type InventorySlot, type Level, type LobbyPlayer, type RunMode, type RunPhase, type ServerMsg, type Vec3,
@@ -738,9 +738,12 @@ export class GameRoom {
     const offers = offerCards(this.runSeed, this.floor, this.cards);
     if (offers.length === 0) { this.offerShaft(); return; }
     for (const q of this.players.values()) this.msgGate.get(q)?.delete("card_vote"); // a vote from the previous draft must not rate-limit the first vote of this one
-    this.draft = { offers, votes: new Map(), deadlineTick: this.tick + Math.ceil(CARD_DRAFT_MS / TICK_MS) };
+    this.draft = { offers, votes: new Map(), deadlineTick: this.tick + this.draftTicks() };
     this.sendOffer();
   }
+
+  /** A lone miner has nobody to keep waiting, so they get time to read. */
+  private draftTicks() { return Math.ceil((this.players.size > 1 ? CARD_DRAFT_MS : SOLO_DRAFT_MS) / TICK_MS); }
 
   private sendOffer(picked?: string, only?: Player) {
     const d = this.draft;
@@ -791,7 +794,7 @@ export class GameRoom {
   private offerShaft() {
     if (shaftViews(this.runSeed, this.floor).length < 2) { this.shaft = null; this.descend(); return; }
     for (const q of this.players.values()) this.msgGate.get(q)?.delete("shaft_vote");
-    this.shaftDraft = { votes: new Map(), deadlineTick: this.tick + Math.ceil(CARD_DRAFT_MS / TICK_MS) };
+    this.shaftDraft = { votes: new Map(), deadlineTick: this.tick + this.draftTicks() };
     this.sendShaftOffer();
   }
 

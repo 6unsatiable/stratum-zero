@@ -115,12 +115,12 @@ export const inSafeZone = (cells: ReadonlyArray<readonly [number, number]>, x: n
 
 // ───────────── prices / stock ─────────────
 export const floorPriceMult = (floor: number): number => 1 + 0.05 * Math.max(1, floor);
-export interface StockDef { id: string; itemId: string; count: number; base: number; qty: number; desc?: string; tier?: "lite" | "tier2"; minRank?: number; cursed?: boolean }
+export interface StockDef { id: string; itemId: string; count: number; base: number; qty: number; desc?: string; soloDesc?: string; tier?: "lite" | "tier2"; minRank?: number; cursed?: boolean }
 /** Always on the shelf */
 export const STOCK_CORE: readonly StockDef[] = [
-  { id: "med_kit", itemId: "med_kit", count: 1, base: 120, qty: 2, desc: "Heals you or a downed friend." },
+  { id: "med_kit", itemId: "med_kit", count: 1, base: 120, qty: 2, desc: "Heals you or a downed friend.", soloDesc: "Patches you up." },
   { id: "battery", itemId: "battery", count: 1, base: 90, qty: 2, desc: "Overcharge the lamp for 90 s." },
-  { id: "road_flare", itemId: "road_flare", count: 2, base: 60, qty: 3, desc: "Two flares. Light calms the squad." },
+  { id: "road_flare", itemId: "road_flare", count: 2, base: 60, qty: 3, desc: "Two flares. Light calms the squad.", soloDesc: "Two flares. Light steadies your nerve." },
 ];
 /** Seeded extras (2 per visit); `tier2` lines only on tier-2 floors for rank 10+ miners */
 export const STOCK_POOL: readonly StockDef[] = [

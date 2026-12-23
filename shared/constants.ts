@@ -281,6 +281,7 @@ export const CARD_BY_ID: ReadonlyMap<string, CardDef> = new Map(CARDS.map((c) =>
 export const CARD_SALT = 0x0dd5ca4d;
 export const CARD_OFFER_COUNT = 3;
 export const CARD_DRAFT_MS = 20_000;
+export const SOLO_DRAFT_MS = 60_000;
 export const LOOT_MULT_CAP = 4.5;
 export function applyCards(t: FloorTuning, cards: readonly string[]): FloorTuning {
   let out = t;
