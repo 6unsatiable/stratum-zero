@@ -111,7 +111,7 @@ const ALL_BEASTS: BeastEntry[] = [
       "When the structure gives, he wakes. He knows exactly where you are and exactly how long you have been late.",
       "Do not fight the Foreman. Do not hide from the Foreman. Be gone before he arrives, or do not be.",
     ],
-    counter: ["He cannot be killed. Do not try.", "He only appears once the floor's collapse meter reaches zero. Watch the meter and leave early.", "Sprint for the lift. Every second spent looting after the collapse is a second he gains."],
+    counter: ["He cannot be killed. Do not fight him: run for the lift.", "He only appears once the floor's collapse meter reaches zero. Watch the meter and leave early.", "Sprint for the lift. Every second spent looting after the collapse is a second he gains."],
     hint: "The Foreman cannot be killed. Run for the lift.", danger: 5,
     tell: "An amber searchlight where a face should be, and a chain dragging on stone. The ground shakes.",
   },

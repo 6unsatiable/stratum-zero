@@ -229,7 +229,7 @@ export class MidrunRuntime {
     if (kind === "trader") {
       for (const s of this.stock) {
         const price = traderPrice(s, room.floor);
-        out.push({ id: s.id, op: "buy", itemId: s.itemId, label: s.cursed ? "Chalk Idol (cursed)" : `${itemName(s.itemId)}${s.count > 1 && ITEMS[s.itemId]?.category !== "ranged" && s.itemId !== "gas_mask" ? ` x${s.count}` : ""}`, price, qty: s.left, soldOut: s.left <= 0, desc: s.desc ?? ITEMS[s.itemId]?.desc });
+        out.push({ id: s.id, op: "buy", itemId: s.itemId, label: s.cursed ? "Chalk Idol (cursed)" : `${itemName(s.itemId)}${s.count > 1 && ITEMS[s.itemId]?.category !== "ranged" && s.itemId !== "gas_mask" ? ` x${s.count}` : ""}`, price, qty: s.left, soldOut: s.left <= 0, desc: (room.players.size === 1 ? s.soloDesc : undefined) ?? s.desc ?? ITEMS[s.itemId]?.desc });
       }
       p.pack.forEach((s, i) => {
         const def = ITEMS[s.itemId];
