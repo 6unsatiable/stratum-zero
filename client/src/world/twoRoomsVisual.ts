@@ -131,5 +131,5 @@ export class TwoRoomsVisual {
     this.mats = []; this.mound = null; this.alpha = 0;
   }
 
-  dispose(): void { this.clear(); this.geo.dispose(); this.skin?.dispose(); this.skin = null; this.target = 0; this.activeFacade = null; this.centerPos = null; }
+  dispose(): void { this.clear(); this.group.removeFromParent(); this.geo.dispose(); this.skin?.dispose(); this.skin = null; this.target = 0; this.activeFacade = null; this.centerPos = null; }
 }

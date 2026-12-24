@@ -14,6 +14,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 - Marked `KI-002`, `KI-003`, and `KI-007` verified in `docs/KNOWN_ISSUES.md` per the `0.12.5` gate.
 
 ### Fixed
+- A small memory leak when a run ends on a floor with split rooms.
 - Bigger checkboxes in Settings on phones.
 - The spectate bar no longer runs off a portrait phone screen.
 
