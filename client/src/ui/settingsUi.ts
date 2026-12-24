@@ -22,7 +22,7 @@ export function settingsPanel(onChange: () => void, opts: { startTab?: TabId } =
   const s = meta.data.settings, p = prefs.data;
   const commitMeta = () => { meta.save(); onChange(); };
   const commitPrefs = () => { prefs.save(); onChange(); };
-  const body = h("div", { class: "set-body" });
+  const body = h("div", { class: "set-body", role: "tabpanel" });
   const tabs = h("div", { class: "set-tabs", role: "tablist" });
 
   const slider = (id: string, label: string, desc: string, min: number, max: number, step: number, get: () => number, set: (v: number) => void, fmt: (v: number) => string, commit: () => void) => {

@@ -301,7 +301,7 @@ body.mobile .cr-sb, body.mobile .cr-tab { min-width: 44px; min-height: 44px; }
 body.mobile .swatch, body.mobile .cr-sw .swatch { min-width: 44px; min-height: 44px; }
 body.mobile .cr-link { min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
 body.mobile input[type=range], body.mobile .srow input[type=range], body.mobile .cr-sl input[type=range] { min-height: 44px; }
-body.mobile .chk input, body.mobile input[type=checkbox] { width: 24px; height: 24px; }
+body.mobile .chk input, body.mobile input[type=checkbox] { min-width: 44px; min-height: 44px; width: 44px; height: 44px; padding: 10px; box-sizing: border-box; accent-color: var(--amber); }
 body.mobile #fs-btn { width: 44px !important; height: 44px !important; }
 /* the fullscreen button sits top-left: keep the hub logo clear of it */
 .hub-top { padding-left: 52px; }

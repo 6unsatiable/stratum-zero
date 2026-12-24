@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- **Mobile checkbox tap targets & Settings tabpanel role (NEXT_WORK H.4 / KI-007 leftover)** (`client/src/ui/screens.css`, `client/src/ui/settingsUi.ts`): enlarged `body.mobile input[type=checkbox]` hit area from `24x24` to `44x44` (with `10px` padding so it meets WCAG 2.5.5 / `ui-audit` on phones) and added `role="tabpanel"` to the Settings body.
+
 ## [0.13.99] - 2026-12-23
 
 ### Changed
