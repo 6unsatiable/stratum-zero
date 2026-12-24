@@ -18,6 +18,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Fixed",
         "items": [
+          "Bigger checkboxes in Settings on phones.",
           "The spectate bar no longer runs off a portrait phone screen."
         ]
       }
