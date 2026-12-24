@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- **TwoRoomsVisual scene-node leak + 10-floor-swap soak test (NEXT_WORK H.1)** (`client/src/world/twoRoomsVisual.ts`, `client/test/floorSwapSoak.ts`, `client/package.json`): `TwoRoomsVisual.dispose()` now removes its `THREE.Group` from the parent scene (preventing orphaned `"two-rooms"` groups after `clearRun()`), backed by a new 10-floor-swap resource leak soak test covering `EventRoomVisual`, `RigVisuals`, `TwoRoomsVisual`, and `GuideCrumbs`.
+
 ## [0.13.99] - 2026-12-23
 
 ### Changed
