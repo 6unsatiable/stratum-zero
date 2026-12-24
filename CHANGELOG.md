@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Improved
+- **Dead-miner spectate / ghost haunt polish (NEXT_WORK E)** (`client/src/ui/spectateBar.ts`, `client/src/game/shell.ts`, `client/test/spectateBar.ts`): `Flicker` and `Knock` now hide while merely downed (watching-while-down), display a live 20 s cooldown countdown and disabled state matching the server limit, and support `1` / `2` desktop keyboard shortcuts while spectating under pointer lock.
+
 ## [0.13.99] - 2026-12-23
 
 ### Changed
