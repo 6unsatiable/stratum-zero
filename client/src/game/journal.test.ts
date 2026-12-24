@@ -49,4 +49,22 @@ prefs.data.reducedFlicker = true; prefs.data.reducedShake = true; prefs.data.pho
 assert.equal(prefs.data.scare, 1);
 await Promise.resolve();
 assert.equal(seen.at(-1), 1);
+
+// Corrupt localStorage resilience (NEXT_WORK D): "null", "[]", "42", and malformed JSON must never crash boot
+const { DEFAULT_PREFS, loadPrefs } = await import("./prefs");
+const { loadMeta } = await import("./meta");
+const mem = new Map<string, string>();
+(globalThis as unknown as { localStorage: unknown }).localStorage = {
+  getItem: (k: string) => mem.get(k) ?? null,
+  setItem: (k: string, v: string) => mem.set(k, v),
+  removeItem: (k: string) => mem.delete(k),
+};
+for (const junk of ["null", "[]", "42", '"str"', "{broken"]) {
+  mem.set("stratum-zero/prefs/v1", junk);
+  mem.set("stratum-zero/meta/v1", junk);
+  const p = loadPrefs();
+  const m = loadMeta();
+  assert.equal(p.fov, DEFAULT_PREFS.fov, `loadPrefs survives ${junk}`);
+  assert.equal(m.settings.volume, 0.8, `loadMeta survives ${junk}`);
+}
 console.log("journal/prefs tests ok");

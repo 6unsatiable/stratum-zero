@@ -133,9 +133,12 @@ function sanitizeUpgrades(raw: unknown): Record<string, number> {
   return out;
 }
 
-function load(): Meta {
+export function loadMeta(): Meta {
   let raw: Record<string, unknown> = {};
-  try { raw = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Record<string, unknown>; } catch { /* corrupt -> defaults */ }
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(KEY) ?? "{}");
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) raw = parsed as Record<string, unknown>;
+  } catch { /* corrupt -> defaults */ }
   const upgrades = sanitizeUpgrades({}); // server-owned: never trust localStorage for upgrades
   const s = (raw.settings && typeof raw.settings === "object" ? raw.settings : {}) as Partial<Settings>;
   const st = (raw.stats && typeof raw.stats === "object" ? raw.stats : {}) as Partial<Meta["stats"]>;
@@ -155,7 +158,7 @@ function load(): Meta {
 }
 
 class MetaStore {
-  data: Meta = load();
+  data: Meta = loadMeta();
   private subs = new Set<() => void>();
   /** Resumable run advertised by the server profile (null = none). Not persisted. */
   resume: { floor: number; mode?: string } | null = null;

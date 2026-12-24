@@ -18,6 +18,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Fixed",
         "items": [
+          "A damaged saved setting no longer stops the game from starting.",
           "A small memory leak when a run ends on a floor with split rooms.",
           "Bigger checkboxes in Settings on phones.",
           "The spectate bar no longer runs off a portrait phone screen."

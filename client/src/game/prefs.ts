@@ -63,9 +63,12 @@ export const DEFAULT_PREFS: Prefs = {
 const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d);
 const bool = (v: unknown, d: boolean) => (typeof v === "boolean" ? v : d);
 
-function load(): Prefs {
+export function loadPrefs(): Prefs {
   let raw: Record<string, unknown> = {};
-  try { raw = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Record<string, unknown>; } catch { /* corrupt -> defaults */ }
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(KEY) ?? "{}");
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) raw = parsed as Record<string, unknown>;
+  } catch { /* corrupt -> defaults */ }
   const d = DEFAULT_PREFS;
   const b = (raw.bindings && typeof raw.bindings === "object" ? raw.bindings : {}) as Record<string, unknown>;
   const bindings = { ...DEFAULT_BINDINGS };
@@ -94,7 +97,7 @@ function load(): Prefs {
 }
 
 class PrefStore {
-  data: Prefs = load();
+  data: Prefs = loadPrefs();
   private subs = new Set<(p: Prefs) => void>();
   private prevAck = this.data.photoAck;
   private scareSubs = new Set<(s: ScareLevel) => void>();
