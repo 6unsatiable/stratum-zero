@@ -18,7 +18,7 @@ export function helpPanel(start?: Tab): HTMLElement {
   ensureStyle();
   let cur: Tab = start ?? (isMobileDevice ? "touch" : "desktop");
   const tabs = h("div", { class: "set-tabs", role: "tablist" });
-  const body = h("div", { class: "help-body" });
+  const body = h("div", { class: "help-body", role: "tabpanel" });
   const k = (a: Parameters<typeof keyLabel>[0]) => keyLabel(a);
   const b = prefs.data.bindings;
 
@@ -28,11 +28,11 @@ export function helpPanel(start?: Tab): HTMLElement {
   const desktop = () => h("div", null,
     table([
       ["Move", `${k(b.forward)} | ${k(b.left)} | ${k(b.back)} | ${k(b.right)}`], ["Look", "Mouse (click to capture)"], ["Sprint", k(b.sprint)], ["Crouch (stealth)", `${k(b.crouch)} | L-Ctrl`],
-      ["Headlamp", k(b.lamp)], ["Primary: swing or fire", "Left mouse"], ["Reality Check (hold)", "Right mouse"], ["Interact, loot, revive", k(b.interact)], ["Mark wall (chalk)", "K"], ["Ask the radio (solo)", k(b.radio)],
+      ["Headlamp", k(b.lamp)], ["Headlamp Low / Bright", k(b.lampLow)], ["Primary: swing or fire", "Left mouse"], ["Reality Check (hold)", "Right mouse"], ["Interact, loot, revive", k(b.interact)], ["Mark wall (chalk)", "K"], ["Ask the radio (solo)", k(b.radio)],
       ["Use item (flare, pills, kit)", k(b.use)], [`Drop held item (${k("ShiftLeft")}+${k(b.drop)}: newest pack item)`, k(b.drop)], ["Hotbar", `${k(b.slot1)} | ${k(b.slot2)} | ${k(b.slot3)} | ${k(b.slot4)} | Scroll`],
       ["Ping a location", k(b.ping)], ["Quick-chat wheel (hold)", k(b.chat)], ["Squad scoreboard (hold)", k(b.scoreboard)],
       ["Inventory (pack screen; the game keeps running)", "I"], ["Inventory: drop selected (Shift = whole stack)", k(b.drop)], ["Guide arrow to the objective (hold)", "T"], ["Close any panel", "E | I | Esc | X"],
-      ["Elevator: Bank, Push, Extract", "B | N | X"], ["Pause (freezes the whole squad)", "Esc | P"], ["Mute", "M"],
+      ["Elevator: Bank, Push, Extract", "B | N | X"], ["Spectate (dead): Flicker / Knock", "1 | 2"], ["Pause (freezes the whole squad)", "Esc | P"], ["Mute", "M"],
     ]),
     h("div", { class: "hint" }, "Rebind keys in Settings > Controls."));
 
@@ -73,7 +73,8 @@ export function helpPanel(start?: Tab): HTMLElement {
     h("p", null, h("b", null, "Reality Check. "), "Aim at something suspicious and hold the Eye. If a teammate with a clear mind (Lucidity 50+) checks the same spot within a few seconds, the hallucination shatters. A shaken teammate can make it spread."),
     h("p", null, h("b", null, "The radio. "), "On your own you carry one. Point at something and ask whether it is there. It costs lamp, makes noise and needs time between calls. The voice you can trust clicks before it talks."),
     h("p", null, h("b", null, "Loot and the lift. "), "Fill your pack and reach a Freight Elevator on even floors. Bank sends loot up safely, Push descends for a better multiplier, Extract ends the run and pays out. If the squad wipes, banked loot comes home and only a quarter of what you carried is salvaged."),
-    h("p", null, h("b", null, "Down and revived. "), "A downed miner has 45 seconds. A teammate with a Med Kit can stabilise them. Dead miners drop their unbanked pack as a crate; carry it to the next lift."),
+    h("p", null, h("b", null, "Down and revived. "), "A downed miner has 45 seconds. A teammate with a Med Kit can stabilise them. Dead miners drop their unbanked pack as a crate; carry it to the next lift. While dead and spectating, you can Flicker a teammate's lamp or Knock nearby (20 s cooldown) to warn them."),
+    h("p", null, h("b", null, "Clasp hands. "), "Stand beside a squadmate and press Interact to clasp hands, steady both of your nerves, and resolve rooms that look different between you."),
     h("p", null, h("b", null, "Solo Last Stand. "), "Alone, a lethal hit triggers a once-per-floor Last Stand at a real cost: half your unbanked loot spills into a recoverable crate (75% on a second stand), a loud 25 m noise pulse alerts nearby hostiles, your lamp drops to 25%, and you carry a stacking Scar (-15% max HP for the run). After two Scars, a third stand is impossible."),
     h("p", null, h("b", null, "The Foreman. "), "When the structure gives out, he comes. He cannot be killed. Run for the lift."),
     h("p", null, h("b", null, "Dropping things. "), `Press ${keyLabel(prefs.data.bindings.drop)} to drop the item in your hand (${keyLabel("ShiftLeft")}+${keyLabel(prefs.data.bindings.drop)} drops the newest pack item). Dropped items stay on the floor for the squad, and carried loot you drop is not banked.`),
@@ -84,7 +85,7 @@ export function helpPanel(start?: Tab): HTMLElement {
   const defs: Array<[Tab, string, () => HTMLElement]> = [["desktop", "Keyboard", desktop], ["touch", "Touch", touch], ["pad", "Gamepad", pad], ["rules", "Rules", rules]];
   function render() {
     clear(tabs); clear(body);
-    for (const [id, label] of defs) tabs.append(h("button", { class: `tab${cur === id ? " on" : ""}`, id: `help-tab-${id}`, type: "button", role: "tab", ...(cur === id ? { "data-autofocus": "1" } : {}), on: { click: () => { cur = id; render(); } } }, label));
+    for (const [id, label] of defs) tabs.append(h("button", { class: `tab${cur === id ? " on" : ""}`, id: `help-tab-${id}`, type: "button", role: "tab", "aria-selected": cur === id ? "true" : "false", ...(cur === id ? { "data-autofocus": "1" } : {}), on: { click: () => { cur = id; render(); } } }, label));
     body.append(defs.find((d) => d[0] === cur)![2]());
   }
   render();

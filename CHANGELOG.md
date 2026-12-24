@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Improved
+- **Help & tutorial polish (NEXT_WORK H.4 / G)** (`client/src/ui/helpUi.ts`, `client/src/game/tutorial.ts`): added `Headlamp Low / Bright` and dead-miner `Spectate: Flicker / Knock` controls plus `Clasp hands` and dead-miner ghost rules to the Help modal, added `aria-selected` / `role="tabpanel"` to Help tabs, and added live sub-step hints in the first-run training card (e.g. prompting to look around once walking is done, or to swing once hotbar slots are swapped).
+
 ## [0.13.99] - 2026-12-23
 
 ### Changed
