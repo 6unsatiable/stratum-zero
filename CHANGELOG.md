@@ -8,9 +8,13 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ## [0.13.100] - 2026-12-24
 
 ### Added
+- **Help and training**: the help screen covers Low/Bright lamp, spectating and clasping hands, and training hints follow what you have done.
 - **Spectating when dead**: Flicker and Knock show their cooldown, have 1 and 2 as keys, and are hidden while you are only downed.
 - **Lore threads across floors (NEXT_WORK E)** (`shared/notes.ts`, `client/src/ui/journalUi.ts`, `client/test/loreThreads.ts`): added 3 serialized 4-part crew stories spanning floors 1–12 (*Surveyor Alder's Drift*, *The Forty-First Man*, *Eng. Loom's Hoist Log*, 12 Tone Bible-safe wall notes), sequential continuation bias in `pickNotes()`, `LORE_THREADS` + `loreThreadProgress()`, and a grouped **Lore threads across floors** view inside Mine Logs.
 - Marked `KI-002`, `KI-003`, and `KI-007` verified in `docs/KNOWN_ISSUES.md` per the `0.12.5` gate.
+
+### Fixed
+- The spectate bar no longer runs off a portrait phone screen.
 
 ## [0.13.99] - 2026-12-23
 
