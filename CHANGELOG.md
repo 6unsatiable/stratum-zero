@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Changed
+- **Floor 8 balance lever (NEXT_WORK H.3 / #7897145740)** (`shared/constants.ts`): smoothed the Floor 8 difficulty spike without changing collapse timers or Foreman thresholds (`static_husk` `4 -> 3`, `hpMult` `1.32 -> 1.30`, `dmgMult` `1.22 -> 1.20`, `cave_in` `4 -> 3`, `flood` `3 -> 2`, `blackout` `0.65 -> 0.62`, keeping all columns monotonic `7 -> 8 -> 9`). Measured via `BAL_TOUR=6 tsx server/test/balance.ts --seeds 12 --floors 8`: solo wipe `58% -> 25%` (reached exit `0% -> 33%`, hp lost `78%`), duo wipe `25% -> 8%` (reached `17% -> 33%`, hp lost `46%`), trio wipe `25% -> 8%`, 4-player wipe `17% -> 0%` (hp lost `34%`); all balance bands and `meta`/`progression`/`pacingCurve`/`enemyBalance` tests pass.
+
 ## [0.13.99] - 2026-12-23
 
 ### Changed
