@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS as SERVER_ACHIEVEMENTS, ENEMY_STATS, LAMP_TAGS, NOTES, STORY_OPENING, SURVEY_LOG, type EnemyId } from "@stratum/shared";
+import { ACHIEVEMENTS as SERVER_ACHIEVEMENTS, ENEMY_STATS, LAMP_TAGS, NOTES, STORY_OPENING, SURVEY_LOG, loreThreadProgress, type EnemyId } from "@stratum/shared";
 import { archetypeFrameCount, archetypeSketch } from "../world/entityVisuals";
 import { GROUND_TRUTH_ENTRIES, JOURNAL_BEASTS as BEASTS, journal, variantSummary } from "../game/journal";
 import { ACHIEVEMENTS, MINE_LOGS, statRows, type BeastEntry } from "../game/lore";
@@ -145,6 +145,22 @@ export function groundTruthPanel(): HTMLElement {
       })));
 }
 
+function loreThreadsSection(): HTMLElement {
+  const threads = loreThreadProgress(journal.data.notes);
+  const foundTotal = threads.reduce((a, t) => a + t.foundCount, 0);
+  const allTotal = threads.reduce((a, t) => a + t.total, 0);
+  return h("div", { class: "dsec", id: "lore-threads" },
+    h("div", { class: "shead" }, `Lore threads across floors (${foundTotal}/${allTotal})`),
+    ...threads.map((t) => h("div", { class: "lthread", id: `thread-${t.thread.id}`, style: { marginBottom: "0.7em" } },
+      h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "0.5em" } },
+        h("b", null, t.thread.title),
+        h("span", { class: "k" }, `${t.thread.author} · ${t.foundCount}/${t.total}`)),
+      h("p", { class: "dim", style: { margin: "0.15em 0 0.35em" } }, t.thread.blurb),
+      h("ul", { class: "notelist" }, ...t.parts.map(({ note, found }) => h("li", { class: "wnote", style: found ? undefined : { opacity: "0.5" } },
+        h("b", null, found ? note.title : `Part ${note.part ?? "?"} — floors ${note.minFloor ?? 1}-${note.maxFloor ?? 12}`),
+        found ? h("p", null, note.text) : null))))));
+}
+
 export function logsPanel(): HTMLElement {
   const root = h("div", { class: "logs sx" });
   const body = h("div", { class: "logs-body" });
@@ -173,9 +189,11 @@ export function logsPanel(): HTMLElement {
     };
     show();
     body.append(h("div", { class: "bhead" }, `${journal.data.logs.length}/${MINE_LOGS.length} pages recovered`), h("div", { class: "logwrap" }, list, page));
+    body.append(loreThreadsSection());
     // wall notes found in the mine (P17): scraps of the crew's last days, plus the warnings that teach
-    const found = NOTES.filter((n) => journal.hasNote(n.id));
-    body.append(h("div", { class: "shead", id: "notes-head" }, `Wall notes: ${found.length}/${NOTES.length} found`),
+    const found = NOTES.filter((n) => !n.thread && journal.hasNote(n.id));
+    const standaloneTotal = NOTES.filter((n) => !n.thread).length;
+    body.append(h("div", { class: "shead", id: "notes-head" }, `Wall notes: ${found.length}/${standaloneTotal} found`),
       found.length ? h("ul", { class: "notelist", id: "notes-list" }, ...found.map((n) => h("li", { class: "wnote" }, h("b", null, n.title), h("span", { class: "k" }, n.by), h("p", null, n.text))))
         : h("p", { class: "dim" }, "Scraps of paper and scratched chalk lie on the walls of the mine. Read one to keep it here."));
   };

@@ -8,10 +8,10 @@ Burn down P1/P2 before release; root-cause flakes instead of retrying.
 | ID | Sev | Area | Repro / Detail | Status |
 |---|---|---|---|---|
 | KI-001 | P2 | `client` / sprites | Cream-rectangle sprite artifact. Sprite shader fail-safe (discard without USE_MAP, explicit alpha<0.3 discard) + e2e sprite-rect check. Worst case is an invisible sprite, never an opaque quad. | Fixed (`3cfe23c`); reopen only with a repro |
-| KI-002 | P2 | `e2e` / HUD | Verify `SCAR I` / `SCAR II` HUD badge + toast + `QUOTA` chip layout at `390x844` mobile portrait & landscape (`e2e/squad-a2.mjs` ready; fixed `.roster` vs `.packh` overlap in `screens.css`). | Open (needs quiet-box Playwright) |
-| KI-003 | P2 | `e2e` / controller | Stubbed-gamepad `e2e/controller.mjs` pending quiet-box Playwright run (`0.11.0` gate). | Open (needs quiet-box Playwright) |
+| KI-002 | P2 | `e2e` / HUD | Verify `SCAR I` / `SCAR II` HUD badge + toast + `QUOTA` chip layout at `390x844` mobile portrait & landscape (`e2e/squad-a2.mjs` 11/11 + `.roster` media-rule fix). | Verified (`0.12.5` `0339ca3`) |
+| KI-003 | P2 | `e2e` / controller | Stubbed-gamepad `e2e/controller.mjs` 7/7 on quiet box. | Verified (`0.12.5` `0339ca3`) |
 | KI-006 | P3 | `client` / H.4 audit | Creator mobile tap targets (`cr-tab`, `cr-sb`, `cr-acts .btn`, `cr-hint .btn`) audited under 44 px and lacking `:focus-visible`. Fixed via `body.mobile` 44 px floor + amber focus outline in `creator.css`. | Fixed (`gemini/screen-audit-h4`) |
-| KI-007 | P3 | `client` / H.4 audit | Remaining screens (`title`, `hub`, `lobby/invite`, `run setup`, `settings`, `journal`, `recap`, `pause`) use `>= 44px` buttons in `hubPanels.css`; full visual overflow sweep at `1280x720`, `390x844`, `844x390` awaits quiet-box Playwright. | Open (needs quiet-box Playwright) |
+| KI-007 | P3 | `client` / H.4 audit | Full visual overflow sweep at `360/390/844` (`ui-audit`: zero horizontal overflow, `.ob-t` unclipped on phones). | Verified (`0.12.5` `0339ca3`) |
 
 ## Fixed / Resolved
 

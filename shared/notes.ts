@@ -8,11 +8,24 @@ import { mulberry32, rngShuffle } from "./rng";
 export type NoteFact =
   | "flood" | "gas" | "cave_in" | "timber" | "ore" | "locked_door" | "breaker" | "trader" | "bench" | "altar" | "ambush"
   | "hound" | "husk" | "shadow" | "mimic" | "grinner" | "whisperer" | "dark";
+export type LoreThreadId = "alder_survey" | "marl_roster" | "loom_cable";
+
+export interface LoreThreadDef {
+  id: LoreThreadId;
+  title: string;
+  author: string;
+  blurb: string;
+  noteIds: readonly string[];
+}
+
 export interface NoteDef {
   id: string; title: string; by: string; text: string;
   /** only drawn when the floor has this fact */
   need?: NoteFact;
   minFloor?: number; maxFloor?: number;
+  /** optional multi-floor serialized lore thread id + 1-based part number */
+  thread?: LoreThreadId;
+  part?: number;
 }
 
 // prettier-ignore
@@ -55,21 +68,101 @@ export const NOTES: readonly NoteDef[] = [
   { id: "note_bank", title: "Cash and carry", by: "Eng. P. Loom", text: "What you carry is lost if you fall. What you bank is yours. The lift will not argue." },
   { id: "note_deep", title: "Deeper", by: "Shift boss Marl", text: "Every floor down the pay goes up and the faces in the cage go down. I used to count them. Now I count the ones that come back.", minFloor: 6 },
   { id: "note_foremans_rest", title: "Rest", by: "J. Garrick, Foreman", text: "At the bottom there is a room with a chair in it. I sat down. I have not been able to stand since.", minFloor: 9 },
+  // ── multi-floor lore threads (NEXT_WORK E) ──
+  { id: "thread_alder_1", title: "East Drift Tape (1/4)", by: "Surveyor M. Alder", text: "Chained the east drift twice with brass tape. Forty-two metres going in, fifty-six coming back. Check the plumb line next shift.", minFloor: 1, maxFloor: 3, thread: "alder_survey", part: 1 },
+  { id: "thread_alder_2", title: "Chalk Benchmark (2/4)", by: "Surveyor M. Alder", text: "Cut a clean arrow into the slate at station four. By midday it sat three paces further down the rib. The rock is not sliding.", minFloor: 3, maxFloor: 5, thread: "alder_survey", part: 2 },
+  { id: "thread_alder_3", title: "Fourth Shaft (3/4)", by: "Surveyor M. Alder", text: "Company blueprint shows three shafts below level five. My lamp found timbering for a fourth, older than the hoist house.", minFloor: 6, maxFloor: 8, thread: "alder_survey", part: 3 },
+  { id: "thread_alder_4", title: "Final Bearing (4/4)", by: "Surveyor M. Alder", text: "Stopped taping the walls and started timing my boots. Keep the needle north-east when the drift widens. The cage still answers.", minFloor: 9, maxFloor: 12, thread: "alder_survey", part: 4 },
+  { id: "thread_marl_1", title: "Extra Brass Check (1/4)", by: "Shift boss Marl", text: "Forty men on the board, forty-one brass tags on the hook. Checked the ink twice. Nobody signed for number forty-one.", minFloor: 1, maxFloor: 3, thread: "marl_roster", part: 1 },
+  { id: "thread_marl_2", title: "Crib Room Tin (2/4)", by: "Shift boss Marl", text: "Found an extra lunch tin on the bench, clean lid, dry bread inside. The crew swore it was not theirs. Nobody threw it out.", minFloor: 3, maxFloor: 5, thread: "marl_roster", part: 2 },
+  { id: "thread_marl_3", title: "Good Advice (3/4)", by: "Shift boss Marl", text: "Whoever hangs tag forty-one left chalk arrows around a bad roof on six. Polite, careful, never stands in two lamps at once.", minFloor: 6, maxFloor: 8, thread: "marl_roster", part: 3 },
+  { id: "thread_marl_4", title: "Cage Weight (4/4)", by: "Shift boss Marl", text: "Scale at the headframe reads one man heavier going down than coming up. Count your squad by voice before you pull the bell.", minFloor: 9, maxFloor: 12, thread: "marl_roster", part: 4 },
+  { id: "thread_loom_1", title: "Winding Drum (1/4)", by: "Eng. P. Loom", text: "Winding drum ticked twelve turns at 03:00 with the brake pinned. Grease on the sheave was still warm when I reached the landing.", minFloor: 1, maxFloor: 3, thread: "loom_cable", part: 1 },
+  { id: "thread_loom_2", title: "Warm Shoes (2/4)", by: "Eng. P. Loom", text: "Brake shoes smelled of scorched hemp after an empty night shift. Logged the gauge pressure. Garrick told me to oil the bell and forget it.", minFloor: 3, maxFloor: 5, thread: "loom_cable", part: 2 },
+  { id: "thread_loom_3", title: "Unbooked Stop (3/4)", by: "Eng. P. Loom", text: "Found a chalk mark on the cable thirty metres past level eight. The hoist has been stopping somewhere between the numbered landings.", minFloor: 6, maxFloor: 8, thread: "loom_cable", part: 3 },
+  { id: "thread_loom_4", title: "Manual Cutoff (4/4)", by: "Eng. P. Loom", text: "Wired a brass bypass beside the floor-nine breaker. If the cage tries to move without a bell, pull the handle once and hold your ground.", minFloor: 9, maxFloor: 12, thread: "loom_cable", part: 4 },
 ];
 export const NOTE_BY_ID: ReadonlyMap<string, NoteDef> = new Map(NOTES.map((n) => [n.id, n]));
 
+export const LORE_THREADS: readonly LoreThreadDef[] = [
+  {
+    id: "alder_survey",
+    title: "Surveyor Alder's Drift",
+    author: "Surveyor M. Alder",
+    blurb: "Four field measurements of a corridor that refused to stay the same length.",
+    noteIds: ["thread_alder_1", "thread_alder_2", "thread_alder_3", "thread_alder_4"],
+  },
+  {
+    id: "marl_roster",
+    title: "The Forty-First Man",
+    author: "Shift boss Marl",
+    blurb: "Four shift-board entries tracking an extra brass check nobody signed out.",
+    noteIds: ["thread_marl_1", "thread_marl_2", "thread_marl_3", "thread_marl_4"],
+  },
+  {
+    id: "loom_cable",
+    title: "Eng. Loom's Hoist Log",
+    author: "Eng. P. Loom",
+    blurb: "Four hoist-house notes on a cage that kept running after the bell stopped.",
+    noteIds: ["thread_loom_1", "thread_loom_2", "thread_loom_3", "thread_loom_4"],
+  },
+];
+
+export interface LoreThreadProgress {
+  thread: LoreThreadDef;
+  foundCount: number;
+  total: number;
+  parts: Array<{ note: NoteDef; found: boolean }>;
+}
+
+/** Group found wall note ids into multi-floor lore thread progress (pure). */
+export function loreThreadProgress(foundIds: ReadonlySet<string> | readonly string[]): LoreThreadProgress[] {
+  const has = Array.isArray(foundIds) ? (id: string) => foundIds.includes(id) : (id: string) => (foundIds as ReadonlySet<string>).has(id);
+  return LORE_THREADS.map((thread) => {
+    const parts = thread.noteIds
+      .map((id) => NOTE_BY_ID.get(id))
+      .filter((n): n is NoteDef => !!n)
+      .map((note) => ({ note, found: has(note.id) }));
+    return { thread, foundCount: parts.filter((p) => p.found).length, total: parts.length, parts };
+  });
+}
+
 /**
- * Choose `count` notes for a floor. Tied notes whose fact is present are preferred (at most two), the rest is seeded lore.
+ * Choose `count` notes for a floor. Tied notes whose fact is present are preferred (at most two), followed by at most one
+ * in-range serialized lore thread part (advancing threads in order across floors), then seeded standalone lore.
  * `facts` is what the server really put on the floor; `have` are the note ids already used this run so lore does not repeat.
  */
 export function pickNotes(seed: number, floor: number, count: number, facts: ReadonlySet<NoteFact>, have: ReadonlySet<string> = new Set()): NoteDef[] {
   const rng = mulberry32((seed ^ 0x6e07e5) >>> 0);
   const ok = (n: NoteDef) => (n.minFloor ?? 0) <= floor && (n.maxFloor ?? 999) >= floor && !have.has(n.id);
   const tied = rngShuffle(rng, NOTES.filter((n) => n.need && facts.has(n.need) && ok(n)));
-  const lore = rngShuffle(rng, NOTES.filter((n) => !n.need && ok(n)));
+  const threadCands = rngShuffle(
+    rng,
+    NOTES.filter((n) => {
+      if (!n.thread || !ok(n)) return false;
+      if ((n.part ?? 1) <= 1) return true;
+      const t = LORE_THREADS.find((x) => x.id === n.thread);
+      const prevId = t?.noteIds[(n.part ?? 1) - 2];
+      // prefer continuing a started thread, or allow deep-floor pickup even if earlier parts were missed
+      return !prevId || have.has(prevId) || floor >= (n.minFloor ?? 1);
+    })
+  );
+  // Put continuations (where previous part is already in `have`) ahead of fresh deep-floor pickups
+  threadCands.sort((a, b) => {
+    const cont = (n: NoteDef) => {
+      if ((n.part ?? 1) <= 1) return 1;
+      const t = LORE_THREADS.find((x) => x.id === n.thread);
+      const prevId = t?.noteIds[(n.part ?? 1) - 2];
+      return prevId && have.has(prevId) ? 2 : 0;
+    };
+    return cont(b) - cont(a);
+  });
+  const lore = rngShuffle(rng, NOTES.filter((n) => !n.need && !n.thread && ok(n)));
   const out: NoteDef[] = [];
   for (const n of tied) { if (out.length >= Math.min(2, count)) break; out.push(n); }
+  if (out.length < count && threadCands.length > 0) out.push(threadCands[0]!);
   for (const n of lore) { if (out.length >= count) break; out.push(n); }
+  for (const n of threadCands.slice(1)) { if (out.length >= count) break; out.push(n); }
   for (const n of tied) { if (out.length >= count) break; if (!out.includes(n)) out.push(n); }
   return out.slice(0, count);
 }
