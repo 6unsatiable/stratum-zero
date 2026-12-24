@@ -2,6 +2,7 @@ import type { ClientMsg, EnemyId, ServerMsg } from "@stratum/shared";
 import { Pad } from "./gamepad";
 import { Hints } from "./hints";
 import { Tutorial } from "./tutorial";
+import { HauntCooldown, type HauntKind } from "../ui/spectateBar";
 import { journal, type UnlockNotice } from "./journal";
 import { chat, PHRASES, type Phrase } from "./chat";
 import { BEAST_BY_ID, SUBTITLE_FX } from "./lore";
@@ -81,6 +82,10 @@ export class Shell {
   readonly nav: MenuNav;
   private spect = h("div", { class: "spectbar hidden" });
   private spectName = h("b", null, "");
+  private spectFlicker!: HTMLButtonElement;
+  private spectKnock!: HTMLButtonElement;
+  private hauntCd = new HauntCooldown();
+  private lastSpecActive = false;
   private chatBtn = h("button", { class: "chatbtn hidden", type: "button", id: "chat-btn", "aria-label": "Quick chat" }, "CHAT");
   private sbBtn = h("button", { class: "chatbtn sbbtn hidden", type: "button", id: "sb-btn", "aria-label": "Squad scoreboard", style: { right: "calc(var(--u) * 39)" } }, "SQD");
   private chatHeldKey = false; private sbHeldKey = false; private sbToggle = false;
@@ -103,10 +108,11 @@ export class Shell {
     this.reconnect.onLeave = () => { this.reconnect.hide(); host.leaveRoom(); };
     this.endScreen.onBack = () => { host.leaveRoom(); this.showTitle(); };
     this.endScreen.onRetry = () => host.retryJoin();
+    this.spectFlicker = h("button", { class: "btn small", id: "spec-flicker", type: "button", title: "Flicker their lamp (20s cooldown)", on: { click: () => this.tryHaunt("flicker") } }, "Flicker");
+    this.spectKnock = h("button", { class: "btn small", id: "spec-knock", type: "button", title: "A faint knock nearby (20s cooldown)", on: { click: () => this.tryHaunt("knock") } }, "Knock");
     this.spect.append(h("button", { class: "btn small", id: "spec-prev", type: "button", on: { click: () => host.cycleSpectate(-1) } }, "<"), this.spectName,
       h("button", { class: "btn small", id: "spec-next", type: "button", on: { click: () => host.cycleSpectate(1) } }, ">"),
-      h("button", { class: "btn small", id: "spec-flicker", type: "button", title: "Flicker their lamp", on: { click: () => host.haunt("flicker") } }, "Flicker"),
-      h("button", { class: "btn small", id: "spec-knock", type: "button", title: "A faint knock nearby", on: { click: () => host.haunt("knock") } }, "Knock"));
+      this.spectFlicker, this.spectKnock);
     this.chatBtn.addEventListener("click", () => { if (this.wheel.open) this.wheel.close(); else if (this.canChat()) this.wheel.show(); });
     this.chatBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
     this.sbBtn.addEventListener("click", () => { this.sbToggle = !this.sbToggle; });
@@ -176,6 +182,10 @@ export class Shell {
       if (e.code === "Backspace") { this.tutorial.skip(); e.preventDefault(); return; }
     }
     const b = prefs.data.bindings;
+    if (this.lastSpecActive && this.wasState === "dead" && !this.wheel.open && !this.recap.visible) {
+      if (e.code === "Digit1") { this.tryHaunt("flicker"); e.preventDefault(); return; }
+      if (e.code === "Digit2") { this.tryHaunt("knock"); e.preventDefault(); return; }
+    }
     if (e.code === b.chat && !this.wheel.open && !this.recap.visible) { this.chatHeldKey = true; this.wheel.show(); e.preventDefault(); }
     else if (e.code === b.scoreboard) { this.sbHeldKey = true; e.preventDefault(); }
   }
@@ -183,6 +193,12 @@ export class Shell {
     const b = prefs.data.bindings;
     if (e.code === b.chat && this.chatHeldKey) { this.chatHeldKey = false; this.wheel.commit(); }
     else if (e.code === b.scoreboard) this.sbHeldKey = false;
+  }
+
+  private tryHaunt(kind: HauntKind) {
+    const now = performance.now();
+    if (!this.hauntCd.trigger(this.wasState, now)) return;
+    this.host.haunt(kind);
   }
 
   sendPhrase(p: Phrase) { chat.send(p, this.host.selfName()); }
@@ -221,8 +237,24 @@ export class Shell {
     this.netq.update(c.rtt, c.status, c.stale, (run || this.host.mode() === "hub") && c.status !== "idle");
     // spectator bar
     const spec = run && (c.state === "dead" || (c.state === "down" && this.watchingWhileDown)) && !!c.spectatorName;
-    this.spect.classList.toggle("hidden", !spec || this.recap.visible);
-    if (spec) { this.spectName.textContent = c.spectatorName ?? ""; if (e.spectatePrev) this.host.cycleSpectate(-1); if (e.spectateNext) this.host.cycleSpectate(1); }
+    this.lastSpecActive = spec && !this.recap.visible;
+    this.spect.classList.toggle("hidden", !this.lastSpecActive);
+    if (spec) {
+      this.spectName.textContent = c.spectatorName ?? "";
+      const isDead = c.state === "dead";
+      const now = performance.now();
+      const can = this.hauntCd.canHaunt(c.state, now);
+      this.spectFlicker.classList.toggle("hidden", !isDead);
+      this.spectKnock.classList.toggle("hidden", !isDead);
+      if (isDead) {
+        this.spectFlicker.disabled = !can;
+        this.spectKnock.disabled = !can;
+        this.spectFlicker.textContent = this.hauntCd.label("flicker", now, isMobileDevice);
+        this.spectKnock.textContent = this.hauntCd.label("knock", now, isMobileDevice);
+      }
+      if (e.spectatePrev) this.host.cycleSpectate(-1);
+      if (e.spectateNext) this.host.cycleSpectate(1);
+    }
     if (c.state !== this.wasState) { this.wasState = c.state; if (c.state === "alive") this.watchingWhileDown = false; }
     // menu pad navigation (any screen where a menu owns focus)
     const mp = this.pad.menu();
@@ -280,8 +312,8 @@ export class Shell {
   hintRollCall() { this.hints.trigger("ob_rollcall", "Count your squad before leaving. One too many is not a miner."); }
   hintElevator() { this.hints.trigger("elevator", "Bank keeps your loot. Push goes deeper. Extract goes home."); this.tutorial.noteElevator(); }
   hintFakeCrate() { this.hints.trigger("fake_crate", "That crate was not real. A Pocket Watch makes fakes jitter."); }
-  spectBarHide() { this.spect.classList.add("hidden"); }
-  resetRun() { this.seenTeammateDown.clear(); this.darkFor = 0; this.scareUntil = 0; document.body.classList.remove("scare-window"); journal.beginRun(); this.watchingWhileDown = false; this.sbToggle = false; this.feed.clear(); this.captions.clear(); this.voice.clear(); this.wheel.close(); this.hints.clear(); }
+  spectBarHide() { this.lastSpecActive = false; this.spect.classList.add("hidden"); }
+  resetRun() { this.hauntCd.reset(); this.lastSpecActive = false; this.seenTeammateDown.clear(); this.darkFor = 0; this.scareUntil = 0; document.body.classList.remove("scare-window"); journal.beginRun(); this.watchingWhileDown = false; this.sbToggle = false; this.feed.clear(); this.captions.clear(); this.voice.clear(); this.wheel.close(); this.hints.clear(); }
 
   // ───────── captions ─────────
   private captionMode() { return meta.data.settings.subtitles ? prefs.data.captions : "off"; }
