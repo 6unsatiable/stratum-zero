@@ -73,3 +73,4 @@ export * from "./arenaRigs";
 export * from "./strangerChalk";
 export * from "./invite";
 export * from "./companion";
+export * from "./seasonalMutators";

@@ -1,5 +1,5 @@
 /** "Today in the mine": the front-screen entry to the daily, and the weekly contract beside it. */
-import { MUTATORS, dailyId, dailyMutators, dailyName, daysWorked, weeklyId, weeklyMutators } from "@stratum/shared";
+import { MUTATORS, dailyId, dailyMutators, dailyName, daysWorked, seasonalMutatorForDate, seasonalMutatorNames, seasonalScoreMult, weeklyId, weeklyMutators } from "@stratum/shared";
 import { meta } from "../game/meta";
 import { account } from "../net/account";
 import { h, money } from "./dom";
@@ -48,6 +48,8 @@ export function todayCard(play: (weekly: boolean) => void, busy: boolean): HTMLE
     }).catch(() => {});
   }
   const weekBest = meta.career?.weeklyBest?.[week] ?? 0;
+  const season = seasonalMutatorForDate();
+  const seasonMult = seasonalScoreMult();
   return h("div", { class: "today" },
     h("span", { class: "k" }, "TODAY IN THE MINE"),
     h("b", { class: "today-name" }, dailyName(id)),
@@ -56,5 +58,7 @@ export function todayCard(play: (weekly: boolean) => void, busy: boolean): HTMLE
     h("button", { class: "btn", id: "today-play", type: "button", disabled: busy, on: { click: () => play(false) } }, "Go down today's mine"),
     h("div", { class: "today-week" },
       h("span", null, h("b", null, "Weekly contract: "), names(meta.today?.weeklyMutators?.length ? meta.today.weeklyMutators : weeklyMutators(week)), weekBest ? ` - best ${money(weekBest)}` : ""),
-      h("button", { class: "btn small ghost", id: "weekly-play", type: "button", disabled: busy, on: { click: () => play(true) } }, "Take it")));
+      h("button", { class: "btn small ghost", id: "weekly-play", type: "button", disabled: busy, on: { click: () => play(true) } }, "Take it")),
+    h("div", { class: "today-season dim", id: "today-season", title: season.tagline, style: { marginTop: "0.45em", fontSize: "0.86em" } },
+      h("b", null, `Seasonal shift (${season.name}): `), `${seasonalMutatorNames(season)} (x${seasonMult.toFixed(2)})`));
 }

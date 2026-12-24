@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Added
+- **Seasonal mutators (NEXT_WORK E)** (`shared/seasonalMutators.ts`, `shared/index.ts`, `client/src/ui/today.ts`, `client/test/seasonalMutators.ts`): added 4 UTC-calendar seasonal mutator campaigns (*The Frost Shift*, *The Spring Thaw*, *The Red Seam*, *The Harvest Bell*) validated through `pickUniversalMutators()` with zero conflicts, plus a **Seasonal shift** spotlight in the title screen's Today card.
+
 ## [0.13.99] - 2026-12-23
 
 ### Changed
