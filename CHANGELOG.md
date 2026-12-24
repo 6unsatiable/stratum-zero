@@ -5,7 +5,7 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## Unreleased
+## [0.13.100] - 2026-12-24
 
 ### Added
 - **Lore threads across floors (NEXT_WORK E)** (`shared/notes.ts`, `client/src/ui/journalUi.ts`, `client/test/loreThreads.ts`): added 3 serialized 4-part crew stories spanning floors 1–12 (*Surveyor Alder's Drift*, *The Forty-First Man*, *Eng. Loom's Hoist Log*, 12 Tone Bible-safe wall notes), sequential continuation bias in `pickNotes()`, `LORE_THREADS` + `loreThreadProgress()`, and a grouped **Lore threads across floors** view inside Mine Logs.
