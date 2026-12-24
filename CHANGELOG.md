@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- **Corrupt localStorage boot resilience (NEXT_WORK D)** (`client/src/game/prefs.ts`, `client/src/game/meta.ts`, `client/src/game/journal.test.ts`): guarded `loadPrefs()` and `loadMeta()` against valid-JSON non-object values (`"null"`, `"[]"`, numbers, strings) that previously bypassed `try/catch` and threw `TypeError` at module import; added regression tests.
+
 ## [0.13.99] - 2026-12-23
 
 ### Changed
