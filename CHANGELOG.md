@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Improved
+- **Initial-load bundle budget (NEXT_WORK H.1)** (`client/src/game/game.ts`): lazy-loaded 6 non-initial UI modules (`cards` + `cardArt.css`, `auth`, `unlockReveal`, `ending`, `dailyInvite`, `gfxProbe`) on first use; measured via `npm run check:budget`: initial gzip load `530 KB -> 523 KB / 540 KB` (`main` `894 KB -> 876 KB`, +7 KB gzip headroom).
+
 ## [0.13.99] - 2026-12-23
 
 ### Changed
