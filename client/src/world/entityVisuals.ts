@@ -868,12 +868,16 @@ export class EntityRenderer {
     if (v.ember) v.ember.mat.opacity = 0;
   }
 
+  private seenEntIds = new Set<string>();
+  private seenItemIds = new Set<string>();
+
   // ───── main sync ─────
   /** Call every frame with interpolated entity states and the latest items list. dt in seconds. */
   sync(entities: readonly EntityView[], items: readonly ItemView[], dt: number) {
     this.t += dt;
     const cam = this.camera?.position;
-    const seen = new Set<string>();
+    const seen = this.seenEntIds;
+    seen.clear();
     this.lightCount = 0;
     this.shN = 0;
     const fwd = this.fwd;
@@ -887,7 +891,7 @@ export class EntityRenderer {
       const broken = disg && (e.archetype === "hollow_miner" ? !e.disguise : !!e.anim && (/spider|broken|reveal|unmask|ceiling|drop/.test(e.anim) || (!e.disguise && /attack|stagger/.test(e.anim))));
       if (v && ((v.kind === "avatar" && broken) || (v.kind === "sprite" && (v.arch === "mimic" || v.arch === "hollow_miner") && !broken) || (v.kind === "sprite" && v.arch !== e.archetype))) { this.removeEntity(e.id, false); v = undefined; }
       if (!v) v = this.spawn(e, broken);
-      v.lastPos = [e.pos[0], e.pos[1], e.pos[2]];
+      v.lastPos[0] = e.pos[0]; v.lastPos[1] = e.pos[1]; v.lastPos[2] = e.pos[2];
       const age = this.t - v.born;
       if (v.kind === "whisper") { this.updateWhisper(v, e, dt, cam); continue; }
       const yawToCam = cam ? Math.atan2(cam.x - e.pos[0], cam.z - e.pos[2]) : 0;
@@ -1471,7 +1475,8 @@ export class EntityRenderer {
     return vis;
   }
   private syncItems(items: readonly ItemView[], dt: number) {
-    const seen = new Set<string>();
+    const seen = this.seenItemIds;
+    seen.clear();
     const cam = this.camera?.position;
     for (const iv of items) {
       seen.add(iv.id);
@@ -1482,7 +1487,7 @@ export class EntityRenderer {
         const ti = this.tosses.findIndex((q) => Math.hypot(q.target[0] - iv.pos[0], q.target[2] - iv.pos[2]) < 0.3 && q.until > performance.now());
         if (ti >= 0) { v.toss = { from: this.tosses[ti]!.from, k: 0 }; this.tosses.splice(ti, 1); }
       }
-      v.base = [iv.pos[0], iv.pos[1], iv.pos[2]];
+      v.base[0] = iv.pos[0]; v.base[1] = iv.pos[1]; v.base[2] = iv.pos[2];
       const t = this.t + v.seed;
       let jx = 0, jz = 0, jy = 0;
       if (iv.fake) { const st = Math.floor(this.t * 14); const h = Math.sin(st * 12.9898 + v.seed) * 43758.5453; jx = ((h % 1) - 0.5) * 0.05; jz = (((h * 3.1) % 1) - 0.5) * 0.05; jy = (((h * 7.7) % 1) - 0.5) * 0.03; }

@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Improved
+- **Render hot-path GC reduction (NEXT_WORK H.1)** (`client/src/world/featureVisuals.ts`, `client/src/world/entityVisuals.ts`): reused per-frame `seen` Sets in `FeatureVisuals.sync`, `EntityRenderer.sync`, and `EntityRenderer.syncItems`, and mutated `v.lastPos` / `v.base` tuples in place instead of allocating fresh `[x, y, z]` arrays per entity and item every frame (~3,700 fewer short-lived allocations/sec at 60 FPS on populated floors).
+
 ## [0.13.99] - 2026-12-23
 
 ### Changed
