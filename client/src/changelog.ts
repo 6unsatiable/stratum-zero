@@ -3,6 +3,19 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.100",
+    "date": "2026-12-24",
+    "sections": [
+      {
+        "title": "Added",
+        "items": [
+          "**Lore threads across floors (NEXT_WORK E)** (shared/notes.ts, client/src/ui/journalUi.ts, client/test/loreThreads.ts): added 3 serialized 4-part crew stories spanning floors 1–12 (*Surveyor Alder's Drift*, *The Forty-First Man*, *Eng. Loom's Hoist Log*, 12 Tone Bible-safe wall notes), sequential continuation bias in pickNotes(), LORE_THREADS + loreThreadProgress(), and a grouped **Lore threads across floors** view inside Mine Logs.",
+          "Marked KI-002, KI-003, and KI-007 verified in docs/KNOWN_ISSUES.md per the 0.12.5 gate."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.99",
     "date": "2026-12-23",
     "sections": [
