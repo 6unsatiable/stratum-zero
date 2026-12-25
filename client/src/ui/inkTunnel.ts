@@ -41,7 +41,17 @@ export class InkTunnel {
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { this.dirX[y * W + x] = ((x + 0.5) / W - 0.5) * 2 * Math.min(aspect, 2.2) * 0.62; this.dirY[y * W + x] = ((y + 0.5) / H - 0.5) * 2 * 0.62; }
   }
 
-  start() { if (this.running) return; this.running = true; this.last = performance.now(); const loop = (n: number) => { if (!this.running) return; this.raf = requestAnimationFrame(loop); this.frame(Math.min(0.1, (n - this.last) / 1000)); this.last = n; }; this.raf = requestAnimationFrame(loop); }
+  start() {
+    if (this.running) return;
+    this.running = true;
+    this.last = performance.now();
+    if (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      this.frame(0);
+      return;
+    }
+    const loop = (n: number) => { if (!this.running) return; this.raf = requestAnimationFrame(loop); this.frame(Math.min(0.1, (n - this.last) / 1000)); this.last = n; };
+    this.raf = requestAnimationFrame(loop);
+  }
   stop() { this.running = false; cancelAnimationFrame(this.raf); }
 
   private frame(dt: number) {
