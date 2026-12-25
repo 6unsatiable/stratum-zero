@@ -13,11 +13,11 @@ body.cb-mono { --c-hp: #f2f2f2; --c-luc: #9a9a9a; --c-lucbad: #cfcfcf; --c-good:
 body[class*="cb-"] .segs.hp i.on { background-image: repeating-linear-gradient(135deg, transparent 0 2px, rgba(0, 0, 0, .35) 2px 3px); }
 body[class*="cb-"] .segs.luc i.on { background-image: repeating-linear-gradient(0deg, transparent 0 2px, rgba(0, 0, 0, .4) 2px 3px); }
 body.cb-mono #ui .hud .vig, body.cb-mono #ui .hud .lowvig { filter: grayscale(1); }
-body.hi-contrast #ui .toast, body.hi-contrast #ui .cap, body.hi-contrast #ui .sub, body.hi-contrast #ui .hintbar, body.hi-contrast #ui .tag, body.hi-contrast #ui .rm { background: #000; border-color: #fff; color: #fff; }
+body.hi-contrast #ui .toast, body.hi-contrast #ui .cap, body.hi-contrast #ui .sub, body.hi-contrast #ui .hintbar, body.hi-contrast #ui .tag, body.hi-contrast #ui .rm, body.hi-contrast #ui .ivoice .iv, body.hi-contrast #ui .sz-quota-chip { background: #000; border-color: #fff; color: #fff; }
 body.hi-contrast #ui .k { color: #cfc8b0; }
 body.reduce-flicker #ui *, body.reduce-flicker #ui *::before, body.reduce-flicker #ui *::after { animation-duration: 0s !important; animation-iteration-count: 1 !important; }
 body.reduce-flicker #ui .tlogo .t2 { opacity: 1; }
-@media (prefers-reduced-motion: reduce) { #ui .tlogo .t2, #ui .hud.glitch .vitals { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { #ui .tlogo .t2, #ui .hud.glitch, #ui .hud.glitch .vitals, #ui .hud.jitter, #ui .lamppip.low i, #ui .ob-arrow, #ui .dust, #ui .cr-slot.saving { animation: none !important; } }
 
 /* ───── warning ───── */
 .warn-screen { position: fixed; inset: 0; z-index: 95; background: #050403; display: flex; align-items: center; justify-content: center; pointer-events: auto; padding: 3vmin; }
