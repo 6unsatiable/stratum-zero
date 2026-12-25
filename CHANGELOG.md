@@ -5,6 +5,12 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.13.103] - 2026-12-25
+
+### Fixed
+- Keyboard and gamepad focus now works in more panels, and the title background holds still when your device asks for reduced motion.
+- Monster variant descriptions in the field guide now match how they behave (the Gaunt one said the opposite).
+
 ## [0.13.102] - 2026-12-25
 
 ### Changed

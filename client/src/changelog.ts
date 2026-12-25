@@ -3,6 +3,19 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.103",
+    "date": "2026-12-25",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Keyboard and gamepad focus now works in more panels, and the title background holds still when your device asks for reduced motion.",
+          "Monster variant descriptions in the field guide now match how they behave (the Gaunt one said the opposite)."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.102",
     "date": "2026-12-25",
     "sections": [
