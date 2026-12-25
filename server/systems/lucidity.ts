@@ -141,6 +141,7 @@ export class LucidityManager {
   /** Band-driven hallucination scheduling. */
   private bandEffects(p: Player, s: LState): void {
     const room = this.room, t = room.tick;
+    if (p.scarePref >= 2) { s.forming.length = 0; s.lead = null; return; }
     const band = bandOf(p.lucidity);
     const max = privateCap(maxPrivateFor(band), room.floor, room.mutatorFlags, room.epoch); // mutators (ghost_shift, ...) and epochs scale the private budget
     const mine = room.enemies.privateOf(p.id);
@@ -271,7 +272,7 @@ export class LucidityManager {
 
   /** Distortion (0-1) of `other` as seen only by `viewer`; undefined when none. */
   distortionFor(viewer: Player, other: Player): number | undefined {
-    if (other.state === "dead") return undefined;
+    if (other.state === "dead" || viewer.scarePref >= 2) return undefined;
     const s = this.state(viewer), t = this.room.tick;
     let v = viewer.lucidity < 15 ? ((15 - viewer.lucidity) / 15) * 0.2 : 0;
     if (s.distort && s.distort.id === other.id && t >= s.distort.start && t <= s.distort.end) {

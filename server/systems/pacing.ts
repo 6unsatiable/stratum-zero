@@ -363,7 +363,7 @@ export class Pacing {
     if (!this.newbie || room.floor !== 1) return;
     if (this.tutorialAt > 0 && t >= this.tutorialAt) {
       this.tutorialAt = -1;
-      for (const pl of alive) { room.fx(pl, "shock_tick", [round2(pl.x), 1, round2(pl.z)], 0.5, "flicker"); room.split.audio(pl, "footsteps", [-4, 0, -8], 0.9, 2400); }
+      for (const pl of alive) { if (pl.scarePref >= 2) continue; room.fx(pl, "shock_tick", [round2(pl.x), 1, round2(pl.z)], 0.5, "flicker"); room.split.audio(pl, "footsteps", [-4, 0, -8], 0.9, 2400); }
       room.director.spawnFar("static_husk", 1, alive[0]!.x, alive[0]!.z);
     }
     if (!this.houndDone) {
@@ -405,7 +405,7 @@ export class Pacing {
       const s = this.p(pl);
       const moved = Math.hypot(pl.x - s.lastPos[0], pl.z - s.lastPos[1]) > 0.05;
       s.lastPos = [pl.x, pl.z];
-      if (this.justHit(pl)) { s.foot = null; continue; }
+      if (pl.scarePref >= 2 || this.justHit(pl)) { s.foot = null; continue; }
       if (s.foot) { // a follower that stops when you stop
         if (!moved || t > s.foot.until) { s.foot = null; }
         else if (t % 10 === 0) room.split.audio(pl, "footsteps", [round2(-Math.sin(pl.yaw + Math.PI) * 4), 0, round2(-Math.cos(pl.yaw + Math.PI) * 4)], 1, 500);

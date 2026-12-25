@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- With jump scares off, low-lucidity hallucination scheduling, fake footsteps, whispers, fake crates, teammate distortion, and pacing micro-flickers/footsteps are now skipped.
+
 ## [0.13.112] - 2026-12-25
 
 ### Fixed

@@ -105,6 +105,40 @@ accounts().store.touch = save;
   const cloned = (r.split as any).clonePrivate(srcHall, p1);
   assert.equal(cloned, null, "clonePrivate returns null for Scares Off player");
   assert.equal(spawned.length, 0, "clonePrivate does not spawn private entity for Scares Off player");
+
+  // Scares Off: lucidity bandEffects and distortionFor must not schedule hallucinations/audio/crates/distortion
+  const audioHits: Array<{ id: string; kind: string }> = [];
+  const origAudio = r.split.audio.bind(r.split);
+  r.split.audio = (owner: any, kind: any, pos: any, vol?: any, ms?: any) => { audioHits.push({ id: owner.id, kind }); return origAudio(owner, kind, pos, vol, ms); };
+  const fxHits: Array<{ id: string; kind: string }> = [];
+  const origFx = r.fx.bind(r);
+  r.fx = (owner: any, kind: any, pos?: any, val?: any, text?: any) => { fxHits.push({ id: owner.id, kind }); return origFx(owner, kind, pos, val, text); };
+  p1.scarePref = 2; p1.lucidity = 10; p1.inWard = false;
+  const lst = (r.lucidity as any).state(p1);
+  lst.nextEntity = 0; lst.nextFoot = 0; lst.nextCrate = 0; lst.nextWhisper = 0; lst.nextLie = 0; lst.nextDistort = 0;
+  lst.forming.push({ at: r.tick, arch: "shadow_tall" });
+  (r.lucidity as any).bandEffects(p1, lst);
+  assert.equal(lst.forming.length, 0, "bandEffects clears pending forming hallucinations under Scares Off");
+  assert.equal(audioHits.filter((x) => x.id === p1.id).length, 0, "bandEffects emits no private audio under Scares Off");
+  assert.equal(r.lucidity.distortionFor(p1, p2), undefined, "distortionFor returns undefined under Scares Off");
+
+  // Scares Off: pacing microTick and tutorialTick must not emit phantom footsteps/knocks/flickers
+  p1.lucidity = 90;
+  (r.director.pacing as any).state = "build";
+  const pst = (r.director.pacing as any).p(p1);
+  pst.nextMicro = 0; pst.lastMicro = -1e9; pst.lastDmgTick = -1e9; pst.foot = { until: r.tick + 100 };
+  (r.director.pacing as any).microTick([p1], r.tick);
+  assert.equal(pst.foot, null, "microTick clears active phantom footsteps under Scares Off");
+  assert.equal(audioHits.filter((x) => x.id === p1.id).length, 0, "microTick emits no audio under Scares Off");
+  assert.equal(fxHits.filter((x) => x.id === p1.id && x.kind === "shock_tick").length, 0, "microTick emits no shock_tick under Scares Off");
+
+  (r.director.pacing as any).newbie = true;
+  (r.director.pacing as any).tutorialAt = r.tick;
+  r.floor = 1;
+  (r.director.pacing as any).tutorialTick([p1], r.tick);
+  assert.equal(audioHits.filter((x) => x.id === p1.id).length, 0, "tutorialTick emits no phantom footsteps under Scares Off");
+  assert.equal(fxHits.filter((x) => x.id === p1.id && x.kind === "shock_tick").length, 0, "tutorialTick emits no flicker under Scares Off");
+
   r.dispose();
 }
 console.log("PASS (private scares)");
