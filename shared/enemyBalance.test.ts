@@ -14,14 +14,34 @@ assert.ok(WINDUP_MS.spiral_hound! >= 320);
 assert.ok(WINDUP_MS.shadow_tall! >= 500);
 assert.ok(STRIKE_CONE_DEG >= 45 && STRIKE_CONE_DEG <= 90);
 
-// 2. Killable combat archetypes have finite, sane HP / DMG / speed
-for (const arch of ["static_husk", "grinning_man", "mimic", "spiral_hound", "shadow_tall"] as const) {
+// 2. All killable combat archetypes (Wave 1 + Wave 2/3) have finite, sane HP / DMG / speed and an explicit >= 300ms windup
+const KILLABLE_ARCHS = [
+  "static_husk",
+  "grinning_man",
+  "mimic",
+  "spiral_hound",
+  "shadow_tall",
+  "tessellate",
+  "scrivener",
+  "tick_heap",
+  "weight",
+  "shadowcaster",
+  "surveyor",
+  "lamp_eater",
+  "hollow_miner",
+] as const;
+
+const EVOLVABLE_NON_HOUND = new Set<string>(["static_husk", "grinning_man", "mimic", "shadow_tall"]);
+
+for (const arch of KILLABLE_ARCHS) {
   const s = ENEMY_STATS[arch];
   assert.ok(Number.isFinite(s.hp) && s.hp > 0 && s.hp <= 200, `${arch} hp`);
   assert.ok(Number.isFinite(s.dmg) && s.dmg > 0 && s.dmg <= 40, `${arch} dmg`);
-  assert.ok(Number.isFinite(s.speed) && s.speed > 0, `${arch} speed`);
-  if (arch !== "spiral_hound") {
-    assert.ok(capSpeed(arch, 99) <= SPRINT_SPEED - 0.3 + 1e-6, `${arch} speed cap`);
+  assert.ok(Number.isFinite(s.speed) && s.speed > 0 && s.speed <= SPRINT_SPEED, `${arch} speed`);
+  const windup = WINDUP_MS[arch];
+  assert.ok(typeof windup === "number" && windup >= MIN_WINDUP_MS, `${arch} must define WINDUP_MS >= ${MIN_WINDUP_MS}ms`);
+  if (EVOLVABLE_NON_HOUND.has(arch)) {
+    assert.ok(capSpeed(arch as "static_husk" | "grinning_man" | "mimic" | "shadow_tall", 99) <= SPRINT_SPEED - 0.3 + 1e-6, `${arch} speed cap`);
   }
 }
 

@@ -332,7 +332,11 @@ export class Lobby {
       try { await navigator.clipboard.writeText(txt); } catch {
         const t = h("textarea", { value: txt, style: { position: "fixed", opacity: "0" } }); document.body.append(t); t.select(); try { document.execCommand("copy"); } catch { /* ignore */ } t.remove();
       }
-      const old = btn.textContent; btn.textContent = "Copied"; setTimeout(() => (btn.textContent = old), 1200);
+      const orig = (btn.dataset.orig ??= btn.textContent || "Copy Code");
+      const prevTimer = Number(btn.dataset.copyTimer || 0);
+      if (prevTimer) clearTimeout(prevTimer);
+      btn.textContent = "Copied";
+      btn.dataset.copyTimer = String(window.setTimeout(() => { btn.textContent = orig; delete btn.dataset.copyTimer; }, 1200));
     };
     let cb1!: HTMLButtonElement, cb2!: HTMLButtonElement;
     return h("div", { class: "play room" },

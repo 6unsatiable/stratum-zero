@@ -163,7 +163,7 @@ function loreThreadsSection(): HTMLElement {
 
 export function logsPanel(): HTMLElement {
   const root = h("div", { class: "logs sx" });
-  const body = h("div", { class: "logs-body" });
+  const body = h("div", { class: "logs-body", role: "tabpanel" });
   let tab: "logs" | "truth" = "logs";
   let sel = MINE_LOGS.find((l) => journal.hasLog(l.id))?.id ?? MINE_LOGS[0]!.id;
 
@@ -171,6 +171,9 @@ export function logsPanel(): HTMLElement {
     clear(body);
     tabLogs.classList.toggle("on", tab === "logs");
     tabTruth.classList.toggle("on", tab === "truth");
+    tabLogs.setAttribute("aria-selected", String(tab === "logs"));
+    tabTruth.setAttribute("aria-selected", String(tab === "truth"));
+    body.setAttribute("aria-labelledby", tab === "logs" ? "tab-mine-logs" : "tab-ground-truth");
     if (tab === "truth") {
       body.append(groundTruthPanel());
       return;
@@ -198,9 +201,9 @@ export function logsPanel(): HTMLElement {
         : h("p", { class: "dim" }, "Scraps of paper and scratched chalk lie on the walls of the mine. Read one to keep it here."));
   };
 
-  const tabLogs = h("button", { class: "btn on", id: "tab-mine-logs", type: "button", on: { click: () => { tab = "logs"; renderTab(); } } }, `Mine Logs (${journal.data.logs.length}/${MINE_LOGS.length})`);
-  const tabTruth = h("button", { class: "btn", id: "tab-ground-truth", type: "button", on: { click: () => { tab = "truth"; renderTab(); } } }, `Ground Truth (${journal.groundTruthCount()}/${GROUND_TRUTH_ENTRIES.length})`);
-  root.append(h("div", { class: "log-tabs", style: { display: "flex", gap: "0.5em", marginBottom: "0.65em", flexWrap: "wrap" } }, tabLogs, tabTruth), body);
+  const tabLogs = h("button", { class: "btn on", id: "tab-mine-logs", type: "button", role: "tab", "aria-selected": "true", on: { click: () => { tab = "logs"; renderTab(); } } }, `Mine Logs (${journal.data.logs.length}/${MINE_LOGS.length})`);
+  const tabTruth = h("button", { class: "btn", id: "tab-ground-truth", type: "button", role: "tab", "aria-selected": "false", on: { click: () => { tab = "truth"; renderTab(); } } }, `Ground Truth (${journal.groundTruthCount()}/${GROUND_TRUTH_ENTRIES.length})`);
+  root.append(h("div", { class: "log-tabs", role: "tablist", "aria-label": "Mine log sections", style: { display: "flex", gap: "0.5em", marginBottom: "0.65em", flexWrap: "wrap" } }, tabLogs, tabTruth), body);
   renderTab();
   return root;
 }
