@@ -168,7 +168,7 @@ function shoot(room: GameRoom, p: Player, stack: { itemId: string; count: number
     best.lastHitBy = p.id;
     const struck = best.takeDamage(dealt, p.x, p.z, knock, room);
     const killed = struck || !!room.setPiece?.hit(id, best, p.x, p.z);
-    if (id === "rivet_gun") best.stagger(1200);
+    if (id === "rivet_gun" || id === "rivet_gun_plus") best.stagger(1200);
     if (id === "flare_gun") best.stagger(3000);
     room.fxAll("hit", [best.x, 1.2, best.z], Math.round(dealt), crit ? "crit" : undefined);
     if (killed) room.fxAll("shatter", [best.x, 1.2, best.z]);

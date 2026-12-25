@@ -5,10 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## Unreleased
+## [0.13.114] - 2026-12-25
 
 ### Fixed
-- With jump scares off, the whisperer warns and takes its toll quietly instead of shrieking.
+- With jump scares off, lamps no longer flicker for effect and the whisperer warns quietly instead of shrieking.
+- The upgraded rivet gun staggers like the original, a spare battery refills the lamp, and the lamp no longer drains during card picks.
 
 ## [0.13.113] - 2026-12-25
 

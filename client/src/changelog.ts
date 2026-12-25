@@ -3,6 +3,19 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.114",
+    "date": "2026-12-25",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "With jump scares off, lamps no longer flicker for effect and the whisperer warns quietly instead of shrieking.",
+          "The upgraded rivet gun staggers like the original, a spare battery refills the lamp, and the lamp no longer drains during card picks."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.113",
     "date": "2026-12-25",
     "sections": [

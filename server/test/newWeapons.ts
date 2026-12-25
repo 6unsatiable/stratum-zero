@@ -7,7 +7,7 @@ import { handleAction } from "../systems/combat";
 const ticks = (ms: number) => Math.ceil(ms / TICK_MS);
 function harness() {
   const p: any = { id: "p1", x: 0, z: 0, yaw: -Math.PI / 2, state: "alive", nextActionTick: 0 };
-  const enemy: any = { x: 1.5, z: 0, radius: 0.5, archetype: "shadow_tall", killable: true, taken: 0, alertLevel: () => 0, stagger() {}, takeDamage(n: number) { this.taken += n; return false; } };
+  const enemy: any = { x: 1.5, z: 0, radius: 0.5, archetype: "shadow_tall", killable: true, taken: 0, staggered: 0, alertLevel: () => 0, stagger(ms: number) { this.staggered = ms; }, takeDamage(n: number) { this.taken += n; return false; } };
   const log = { selfDmg: 0, blasts: 0, notices: [] as string[] };
   const room: any = {
     tick: 100, players: new Map([[p.id, p]]), enemies: { getHittable: () => [enemy] },
@@ -96,16 +96,18 @@ function harness() {
   assert.equal(causes.get("p1"), "own_dynamite");
   assert.equal(causes.get("p2"), "dynamite");
 }
-{ // regression: battery never lowers lampMs when already above 90s; blast_charge + revolver report affinity-scaled dealt damage in hit fx
+{ // regression: battery restores lamp charge + preserves higher lampMs; rivet_gun_plus staggers like rivet_gun; blast_charge + revolver report affinity-scaled dealt damage in hit fx
   const { p, enemy, room } = harness();
+  p.lamp = 0.25;
   p.lampMs = 120_000;
-  p.hotbar = [{ itemId: "battery", count: 1 }, { itemId: "blast_charge", count: 1 }, { itemId: "rusty_revolver", count: 2 }];
+  p.hotbar = [{ itemId: "battery", count: 1 }, { itemId: "blast_charge", count: 1 }, { itemId: "rusty_revolver", count: 2 }, { itemId: "rivet_gun_plus", count: 2 }];
   p.sel = 0;
   const hitValues: number[] = [];
   room.fxAll = (k: string, _pos: unknown, v: number) => { if (k === "hit") hitValues.push(v); };
   room.world.blastWorld = () => {};
   handleToolAction(room, p, p.hotbar[0], 0, "primary", [1, 0]);
   assert.equal(p.lampMs, 120_000, "battery preserves higher lampMs");
+  assert.equal(p.lamp, 1, "battery restores headlamp charge to full");
 
   enemy.archetype = "static_husk";
   enemy.taken = 0;
@@ -116,5 +118,10 @@ function harness() {
   enemy.taken = 0;
   handleAction(room, p, { kind: "primary", slot: 2, dir: [1, 0, 0] });
   assert.equal(hitValues[1], Math.round(enemy.taken), "ranged shoot hit fx matches affinity-scaled dealt damage");
+
+  room.tick += 100;
+  enemy.staggered = 0;
+  handleAction(room, p, { kind: "primary", slot: 3, dir: [1, 0, 0] });
+  assert.equal(enemy.staggered, 1200, "rivet_gun_plus staggers hit enemies like rivet_gun");
 }
 console.log("newWeapons: ok");
