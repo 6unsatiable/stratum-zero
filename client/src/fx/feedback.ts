@@ -22,10 +22,11 @@ export const resetLastStandScars = (): void => { lastStandScars = 0; };
  */
 export function installFeedback() {
   installJuiceFrame();
+  let crossEl: HTMLElement | null = null;
   setHapticFallback((kind) => {
     if (kind === "hurt" || kind === "crit") {
-      const el = document.querySelector(".hud .cross") as HTMLElement | null;
-      if (el) { el.classList.remove("hit"); void el.offsetWidth; el.classList.add("hit"); }
+      if (!crossEl?.isConnected) crossEl = document.querySelector(".hud .cross") as HTMLElement | null;
+      if (crossEl) { crossEl.classList.remove("hit"); void crossEl.offsetWidth; crossEl.classList.add("hit"); }
     }
   });
 
