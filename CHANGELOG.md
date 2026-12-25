@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- **Web Audio PannerNode/GainNode leak in world loops** (`client/src/audio/worldSfx.ts`, `client/src/audio/voiceEcho.ts`): `LoopBank.stop()` now disconnects `gain` and `panner` when the stopped sources finish (preventing zombie `PannerNode`s from accumulating on `AudioEngine.bus` across floors and emitter changes) and compares numeric `(x, y, z)` coordinates instead of allocating `p.join()` strings; `voiceEcho.play()` also disconnects `delay` and `pan` safely on playback end.
+
 ## [0.13.100] - 2026-12-24
 
 ### Added
