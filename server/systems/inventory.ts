@@ -12,7 +12,7 @@ type InvMsg = Extract<ClientMsg, { t: "inv_move" | "inv_split" | "inv_sort" }>;
  */
 export function handleInventoryMsg(room: GameRoom, p: Player, msg: InvMsg): void {
   if (p.state !== "alive") return;
-  const v = invView(p);
+  const v = invView(p, room.mutatorFlags?.packCapDelta ?? 0);
   const before = JSON.stringify(v.hotbar);
   let err: string | null;
   if (msg.t === "inv_move") err = invMove(v, msg.from, msg.to, msg.count, msg.item);

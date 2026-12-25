@@ -18,7 +18,7 @@ import {
 import type { GameRoom } from "../rooms/GameRoom";
 import type { Player, WorldItem } from "../rooms/state";
 import { carriedValue, packCapFor, slotValue } from "../rooms/state";
-import { addToHotbar, itemName } from "./loot";
+import { addToHotbar, hasMeleeWeapon, itemName } from "./loot";
 import { noteNoise } from "./combat";
 import type { FeatureInteract } from "./floorState";
 
@@ -321,11 +321,12 @@ export class MidrunRuntime {
     if (s.left <= 0) return "Sold out.";
     const price = traderPrice(s, room.floor);
     if (this.cash(p) < price) return `Not enough cash ($${price}).`;
+    if (!s.cursed && room.mutatorFlags?.singleMelee && ITEMS[s.itemId]?.category === "melee" && hasMeleeWeapon(p)) return "One melee weapon per run.";
     if (!s.cursed && !this.canTakeTool(p, s.itemId, s.count)) return `No room for ${itemName(s.itemId)}.`;
     const snap = { pack: p.pack.map((x) => ({ ...x })), banked: p.banked };
     if (!this.pay(p, price)) return `Not enough cash ($${price}).`;
     if (s.cursed) {
-      if (packAdd(p.pack, packCapFor(p), s.itemId, 1, ITEMS[s.itemId]!.value).added < 1) { p.pack = snap.pack; p.banked = snap.banked; return "Pack full."; }
+      if (packAdd(p.pack, packCapFor(p, room.mutatorFlags?.packCapDelta ?? 0), s.itemId, 1, ITEMS[s.itemId]!.value).added < 1) { p.pack = snap.pack; p.banked = snap.banked; return "Pack full."; }
       p.stats.cursedBuys++;
       if (this.stormAtTick < 0) this.stormAtTick = room.tick + secToTicks(CURSED_STORM_DELAY_S);
       room.broadcastNotice(`${p.name} took the Lamplighter's cursed idol. The walls are listening.`);
@@ -361,6 +362,7 @@ export class MidrunRuntime {
     }
     const r = RECIPES.find((x) => x.id === msg.id);
     if (!r) return undefined;
+    if (room.mutatorFlags?.singleMelee && ITEMS[r.out.itemId]?.category === "melee" && hasMeleeWeapon(p)) return "One melee weapon per run.";
     for (const i of r.inputs) if (this.count(p, i.itemId) < i.n) return `Missing ${itemName(i.itemId)}.`;
     // consume on a snapshot so a full hotbar can undo it
     const hot = p.hotbar.map((s) => ({ ...s })), pack = p.pack.map((s) => ({ ...s }));

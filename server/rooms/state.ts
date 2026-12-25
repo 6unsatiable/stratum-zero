@@ -190,8 +190,8 @@ export function maxHpFor(p: Pick<Player, "character">): number {
   return p.character.trait === "quiet_step" ? 90 : 100;
 }
 
-export function packCapFor(p: Pick<Player, "character" | "upgrades">): number {
-  return BASE_PACK + (p.upgrades.backpack ?? 0) * 2 + (p.upgrades.harness ?? 0) + (p.character.trait === "hauler" ? 2 : 0);
+export function packCapFor(p: Pick<Player, "character" | "upgrades">, delta = 0): number {
+  return Math.max(1, BASE_PACK + (p.upgrades.backpack ?? 0) * 2 + (p.upgrades.harness ?? 0) + (p.character.trait === "hauler" ? 2 : 0) + delta);
 }
 
 /** Upgrade-derived multipliers (all server-authoritative). */
@@ -227,7 +227,7 @@ export function startingHotbar(p: Pick<Player, "upgrades">): InventorySlot[] {
 export const slotValue = sharedSlotValue;
 
 /** Working view of a player's inventory for the shared pure rules (shared/inventory.ts). Write it back with `applyInv`. */
-export function invView(p: Pick<Player, "hotbar" | "pack" | "character" | "upgrades">): InvState { return { hotbar: p.hotbar, pack: p.pack, cap: packCapFor(p) }; }
+export function invView(p: Pick<Player, "hotbar" | "pack" | "character" | "upgrades">, capDelta = 0): InvState { return { hotbar: p.hotbar, pack: p.pack, cap: packCapFor(p, capDelta) }; }
 export function applyInv(p: Pick<Player, "hotbar" | "pack">, v: InvState): void { p.hotbar = v.hotbar; p.pack = v.pack; }
 
 export function carriedValue(p: Pick<Player, "pack">): number {

@@ -406,9 +406,10 @@ export class GameRoom {
       case "input": this.handleInput(p, msg); return;
       case "hotbar":
         if (this.phase === "run" && p.state === "alive") {
-          if (p.sel !== msg.slot) p.queuedAction = null;
-          if (p.sel !== msg.slot && (p.channel?.kind === "medkit" || p.channel?.kind === "charge")) cancelChannel(this, p, "Interrupted");
-          p.sel = msg.slot;
+          const slot = Math.max(0, Math.min(p.hotbar.length - 1, msg.slot));
+          if (p.sel !== slot) p.queuedAction = null;
+          if (p.sel !== slot && (p.channel?.kind === "medkit" || p.channel?.kind === "charge")) cancelChannel(this, p, "Interrupted");
+          p.sel = slot;
         }
         return;
       case "action": this.handleActionMsg(p, msg); return;
@@ -470,6 +471,12 @@ export class GameRoom {
     // run mutators: unknown / locked (host account rank) / conflicting ids are dropped; daily/weekly runs use the day's fixed set (P6 seam)
     this.mutators = resolveRunMutators(this, saved ? saved.mutators ?? [] : mutators, p.accountId ? profileRank(p.meta.profile) : 0);
     this.mutatorFlags = mutatorFlagsFor(this.mutators);
+    if (this.mutatorFlags.hotbarSlots > 0) {
+      for (const q of this.players.values()) {
+        if (q.hotbar.length > this.mutatorFlags.hotbarSlots) q.hotbar.length = this.mutatorFlags.hotbarSlots;
+        q.sel = Math.max(0, Math.min(q.hotbar.length - 1, q.sel));
+      }
+    }
     this.darkRun = this.mode === "daily" ? 0 : Math.max(0, Math.min(DARK_RUN_MAX_LEVEL, saved ? saved.darkRun ?? 0 : dark));
     // Depth C4: a campaign may start at an elevator stop the host has already reached
     const from = !saved && this.mode === "normal" && p.accountId && startFloors(STOPS.filter((f) => f <= p.meta.profile.bestFloor)).includes(stop) ? stop : 1;
@@ -950,7 +957,7 @@ export class GameRoom {
     // Solo rule: only connected, non-dead players count (a duo with one disconnected/dead is still deliberate).
     const activeCount = [...this.players.values()].filter((q) => q.connected && q.state !== "dead").length;
     const scarsBefore = p.lastStandScars ?? 0;
-    if (canTriggerSoloSecondWind({
+    if (!this.mutatorFlags.noRevives && canTriggerSoloSecondWind({
       isSolo: activeCount === 1,
       usedThisFloor: p.secondWindUsedFloor === this.floor,
       wasAlive: p.state === "alive",
@@ -963,7 +970,8 @@ export class GameRoom {
       const nextScars = Math.min(LAST_STAND_MAX_SCARS, scarsBefore + 1);
       p.secondWindUsedFloor = this.floor;
       p.lastStandScars = nextScars;
-      p.maxHp = Math.max(25, Math.round((maxHpFor(p) + this.tuning.playerHp) * lastStandMaxHpMult(nextScars)));
+      const scarredMax = Math.max(25, Math.round((maxHpFor(p) + this.tuning.playerHp) * lastStandMaxHpMult(nextScars)));
+      p.maxHp = this.mutatorFlags.startHpMult !== 1 ? Math.max(1, Math.round(scarredMax * this.mutatorFlags.startHpMult)) : scarredMax;
       p.hp = Math.max(1, Math.round(p.maxHp * SOLO_SECOND_WIND_HP_FRAC));
       p.lucidity = Math.max(p.lucidity, SOLO_SECOND_WIND_LUCIDITY_MIN);
       p.lamp = Math.min(p.lamp, LAST_STAND_LAMP_CAP);
@@ -1005,7 +1013,7 @@ export class GameRoom {
   }
 
   reviveDowned(target: Player, hp: number, by: Player | null) {
-    if (target.state !== "down") return;
+    if (target.state !== "down" || this.mutatorFlags.noRevives) return;
     target.state = "alive"; target.hp = Math.max(1, hp); target.bleedMs = 0;
     this.grudge?.revived(target);
     target.lucidity = Math.max(target.lucidity, 30);
@@ -1029,7 +1037,9 @@ export class GameRoom {
   private findInteract(p: Player, dir?: [number, number, number]):
     | { kind: "item"; item: WorldItem } | { kind: "revive"; target: Player } | { kind: "clasp"; target: Player } | { kind: "feature"; feat: FeatureInteract } | { kind: "exit" } | null {
     // a downed teammate beats the stall prompt (a hunter walking into the trader's room must not make a revive impossible)
-    for (const o of this.players.values()) if (o !== p && o.state === "down" && Math.hypot(o.x - p.x, o.z - p.z) < 2.4) return { kind: "revive", target: o };
+    if (!this.mutatorFlags.noRevives) {
+      for (const o of this.players.values()) if (o !== p && o.state === "down" && Math.hypot(o.x - p.x, o.z - p.z) < 2.4) return { kind: "revive", target: o };
+    }
     const atStall = this.midrun.interactFor(p, 2.0); // standing at the trader / bench / altar outranks loose pickups
     if (atStall) return { kind: "feature", feat: atStall };
     let best: WorldItem | null = null, bs = Infinity;
@@ -1053,8 +1063,10 @@ export class GameRoom {
       if (score < bs) { bs = score; best = it; }
     }
     if (best) return { kind: "item", item: best };
-    for (const o of this.players.values()) {
-      if (o !== p && o.state === "down" && Math.hypot(o.x - p.x, o.z - p.z) < 2.4) return { kind: "revive", target: o };
+    if (!this.mutatorFlags.noRevives) {
+      for (const o of this.players.values()) {
+        if (o !== p && o.state === "down" && Math.hypot(o.x - p.x, o.z - p.z) < 2.4) return { kind: "revive", target: o };
+      }
     }
     const feat = this.midrun.interactFor(p) ?? this.world.interactFor(p); // P17: trader / bench / altar prompts first
     if (feat) return { kind: "feature", feat };
@@ -1402,7 +1414,7 @@ export class GameRoom {
     const self: SnapshotMsg["self"] = {
       hp: Math.round(p.hp), maxHp: p.maxHp, stamina: Math.round(p.stamina), lucidity: round2(p.lucidity),
       pos: [round2(p.x), 0, round2(p.z)], state: p.state, sel: p.sel,
-      hotbar: this.slots(p.hotbar, 4).map((s) => { const cd = s.itemId ? modStats(p, s.itemId).cooldown : 1; return cd === 1 ? s : { ...s, cd }; }), pack: this.slots(p.pack), packCap: packCapFor(p),
+      hotbar: this.slots(p.hotbar, p.hotbar.length).map((s) => { const cd = s.itemId ? modStats(p, s.itemId).cooldown : 1; return cd === 1 ? s : { ...s, cd }; }), pack: this.slots(p.pack), packCap: packCapFor(p, this.mutatorFlags.packCapDelta),
       carried: carriedValue(p), banked: p.banked,
     };
     if (p.state === "down") self.bleedMs = Math.round(p.bleedMs);

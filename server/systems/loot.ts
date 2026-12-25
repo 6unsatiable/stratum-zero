@@ -1,5 +1,5 @@
 import {
-  CELL_SIZE, Cell, HOTBAR_SLOTS, ITEMS, invRemove, isLootId, packAdd, packAddSlot, packBankLoot, TICK_MS, LOOT_IDS, LOOT_WEIGHTS, CLATTER_RADIUS, FRAGILE_CHIP, hasVerb, lootVerbs, bfs, entranceCells, floorSeed, mulberry32, resolveCollision, rngInt, rngShuffle, stillConnected, tuningFor,
+  CELL_SIZE, Cell, ITEMS, invRemove, isLootId, packAdd, packAddSlot, packBankLoot, TICK_MS, LOOT_IDS, LOOT_WEIGHTS, CLATTER_RADIUS, FRAGILE_CHIP, hasVerb, lootVerbs, bfs, entranceCells, floorSeed, mulberry32, resolveCollision, rngInt, rngShuffle, stillConnected, tuningFor,
   type InventorySlot, type Level, type Rng,
 } from "@stratum/shared";
 import { isSpentBolt } from "./newWeapons";
@@ -176,12 +176,18 @@ export function addToHotbar(p: Player, itemId: string, count: number): number {
   return stack;
 }
 
+/** True when `p` already carries any melee weapon (hotbar or pack); used by the `one_pick` mutator. */
+export function hasMeleeWeapon(p: Pick<Player, "hotbar" | "pack">): boolean {
+  return p.hotbar.some((s) => !!s.itemId && ITEMS[s.itemId]?.category === "melee") || p.pack.some((s) => !!s.itemId && ITEMS[s.itemId]?.category === "melee");
+}
+
 /** Attempt to pick up a world item. Returns true if the item was fully taken (removed from the world). */
 export function tryPickup(room: GameRoom, p: Player, item: WorldItem): boolean {
+  const cap = packCapFor(p, room.mutatorFlags?.packCapDelta ?? 0);
   if (item.kind === "loot") {
     const want = Math.max(1, item.count ?? 1);
     const total = item.value ?? (ITEMS[item.itemId]?.value ?? 0) * want;
-    const r = packAdd(p.pack, packCapFor(p), item.itemId, want, total);
+    const r = packAdd(p.pack, cap, item.itemId, want, total);
     if (r.added <= 0) { room.notice(p, "Pack full"); return false; }
     room.fx(p, "pickup", [item.x, item.y, item.z], r.value, itemName(item.itemId));
     if (r.added >= want) { room.items.delete(item.id); return true; }
@@ -198,6 +204,7 @@ export function tryPickup(room: GameRoom, p: Player, item: WorldItem): boolean {
   }
   if (item.kind === "tool") {
     if (isSpentBolt(room, item.id) && !p.hotbar.some((sl) => sl.itemId === item.itemId)) { room.notice(p, "A crossbow bolt. You have no crossbow."); return false; }
+    if (room.mutatorFlags?.singleMelee && ITEMS[item.itemId]?.category === "melee" && hasMeleeWeapon(p)) { room.notice(p, "One melee weapon per run."); return false; }
     const want = item.count ?? 1;
     const had = p.hotbar.some((sl) => sl.itemId === item.itemId);
     const added = addToHotbar(p, item.itemId, want);
@@ -209,7 +216,7 @@ export function tryPickup(room: GameRoom, p: Player, item: WorldItem): boolean {
     }
     if (added <= 0 && (!had || !!ITEMS[item.itemId]?.maxStack)) {
       // no hotbar room: a tool can ride in the pack (move it onto the toolbar from the inventory screen), so a dropped tool is never stranded
-      const rest = packAddSlot(p.pack, packCapFor(p), { itemId: item.itemId, count: want });
+      const rest = packAddSlot(p.pack, cap, { itemId: item.itemId, count: want });
       if (!rest) { room.fx(p, "pickup", [item.x, item.y, item.z], want, itemName(item.itemId)); room.items.delete(item.id); return true; }
       if (rest.count < want) { item.count = rest.count; room.fx(p, "pickup", [item.x, item.y, item.z], want - rest.count, itemName(item.itemId)); room.notice(p, "Pack full, some left on the ground"); return false; }
     }
@@ -220,7 +227,6 @@ export function tryPickup(room: GameRoom, p: Player, item: WorldItem): boolean {
     return false;
   }
   if (item.kind === "crate") {
-    const cap = packCapFor(p);
     const left: InventorySlot[] = [];
     let taken = 0;
     for (const s of item.contents ?? []) {
@@ -365,7 +371,7 @@ export function dropItem(room: GameRoom, p: Player, slot: number, from: "hotbar"
   if (room.tick < p.nextDropTick) return false;
   if (!Number.isInteger(slot) || slot < 0) return false;
   const list = from === "pack" ? p.pack : p.hotbar;
-  if (slot >= (from === "pack" ? list.length : HOTBAR_SLOTS)) { room.notice(p, "Nothing to drop"); return false; }
+  if (slot >= (from === "pack" ? list.length : p.hotbar.length)) { room.notice(p, "Nothing to drop"); return false; }
   const s = list[slot];
   if (!s || !s.itemId || !ITEMS[s.itemId]) { room.notice(p, "Nothing to drop"); return false; }
   const view = invView(p);

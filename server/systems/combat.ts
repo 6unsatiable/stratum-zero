@@ -1,5 +1,5 @@
 import { critBonus, modStats } from "./mods";
-import { SLEDGE_CHARGE, CELL_SIZE, ITEMS, affinityMult, NOISE, TICK_MS, MAX_LUCIDITY, type ActionKind, type Vec3 } from "@stratum/shared";
+import { SLEDGE_CHARGE, CELL_SIZE, ITEMS, affinityMult, mutatorExtras, NOISE, TICK_MS, MAX_LUCIDITY, type ActionKind, type Vec3 } from "@stratum/shared";
 import type { GameRoom } from "../rooms/GameRoom";
 import { EMPTY_SLOT, medChannelMs, medHeal, type Player } from "../rooms/state";
 import { handleToolAction } from "./tools";
@@ -86,7 +86,7 @@ export function runQueuedAction(room: GameRoom, p: Player): void {
 function melee(room: GameRoom, p: Player, stackId: string, aim: [number, number], damage: number, knock: number, arcDeg: number, cdMs: number, heavy: boolean): void {
   const def = ITEMS[stackId]!;
   const mod = modStats(p, stackId);
-  damage *= mod.dmg;
+  damage *= mod.dmg * (room.mutatorFlags?.meleeDmgMult ?? 1);
   p.nextActionTick = room.tick + msToTicks(cdMs * mod.cooldown);
   const range = (def.range ?? 2.4) * mod.range;
   const cosLimit = Math.cos((arcDeg * Math.PI) / 180);
@@ -203,10 +203,12 @@ function takePills(room: GameRoom, p: Player, slot: number): void {
 function startMedKit(room: GameRoom, p: Player, slot: number): void {
   if (p.channel) return;
   let target: Player | null = null, bd = 2.6;
-  for (const o of room.players.values()) {
-    if (o === p || o.state !== "down") continue;
-    const d = Math.hypot(o.x - p.x, o.z - p.z);
-    if (d < bd) { bd = d; target = o; }
+  if (!room.mutatorFlags?.noRevives) {
+    for (const o of room.players.values()) {
+      if (o === p || o.state !== "down") continue;
+      const d = Math.hypot(o.x - p.x, o.z - p.z);
+      if (d < bd) { bd = d; target = o; }
+    }
   }
   if (!target && p.hp >= p.maxHp) { room.notice(p, "Already in good health"); return; }
   p.nextActionTick = room.tick + msToTicks(300);
@@ -227,7 +229,7 @@ function startCharge(room: GameRoom, p: Player, slot: number): void {
 
 /** Start a bare-handed stabilise of the nearest downed teammate (interact). Returns true if started. */
 export function startHandRevive(room: GameRoom, p: Player, target: Player): boolean {
-  if (p.channel || target.state !== "down") return false;
+  if (p.channel || target.state !== "down" || room.mutatorFlags?.noRevives) return false;
   p.channel = { kind: "revive", targetId: target.id, totalMs: HAND_REVIVE_MS, remainingMs: HAND_REVIVE_MS, itemSlot: -1 };
   return true;
 }
@@ -255,7 +257,7 @@ export function updateStatus(room: GameRoom, p: Player, dt: number): void {
   if (p.state === "alive" && p.pillsMs > 0) {
     const used = Math.min(p.pillsMs, dtMs);
     p.pillsMs -= used;
-    p.lucidity = Math.min(MAX_LUCIDITY, p.lucidity + 35 * (used / 10_000));
+    p.lucidity = Math.min(MAX_LUCIDITY, p.lucidity + 35 * mutatorExtras(room.mutators ?? []).pillsMult * (used / 10_000));
   }
   const c = p.channel;
   if (!c) return;

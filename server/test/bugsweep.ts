@@ -9,12 +9,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { WebSocket } from "ws";
-import { DEFAULT_CHARACTER, type ClientMsg, type ServerMsg } from "@stratum/shared";
+import { DEFAULT_CHARACTER, mutatorFlagsFor, type ClientMsg, type ServerMsg } from "@stratum/shared";
 import { GameRoom } from "../rooms/GameRoom";
 import { shaftById } from "../systems/shaft";
-import { createPlayer } from "../rooms/state";
+import { createPlayer, packCapFor } from "../rooms/state";
 import { accounts } from "../accounts/service";
 import { checkpointOne } from "../accounts/roomHooks";
+import { handleAction, startHandRevive, updateStatus } from "../systems/combat";
+import { tryPickup } from "../systems/loot";
+import { tickMutators } from "../systems/mutatorRuntime";
 
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "sz-sweep-"));
 
@@ -258,10 +261,100 @@ function gasAndDownedCauseChecks() {
   room.dispose();
 }
 
+function mutatorRuntimeEnforcementChecks() {
+  // 1. fragile + Solo Second Wind keeps startHpMult instead of jumping maxHp back up
+  {
+    const room = new GameRoom("TFRAG") as any;
+    const p = createPlayer({ name: "Frag", character: DEFAULT_CHARACTER, token: "f1", ws: null as never, upgrades: {} });
+    p.connected = true; p.accountId = "acct_f1"; p.meta.profile.xp = 1_000_000;
+    room.players.set(p.id, p); room.hostId = p.id;
+    room.handleMessage(p, { t: "start", mutators: ["fragile"] });
+    tickMutators(room, 0.05);
+    assert.equal(p.maxHp, 70, "fragile starts solo player at 70 maxHp");
+    p.invulnUntilTick = 0;
+    room.damagePlayer(p, 999, p.x, p.z);
+    assert.equal(p.state, "alive", "solo Second Wind still triggers under fragile");
+    assert.equal(p.maxHp, Math.round(85 * 0.7), "Second Wind under fragile keeps 0.7 startHpMult (not 85)");
+    room.dispose();
+  }
+
+  // 2. no_second_chances blocks Solo Second Wind, hand revive, medkit revive, and reviveDowned
+  {
+    const room = new GameRoom("TNOSC") as any;
+    const p = createPlayer({ name: "Solo", character: DEFAULT_CHARACTER, token: "ns1", ws: null as never, upgrades: {} });
+    p.connected = true; p.accountId = "acct_ns1"; p.meta.profile.xp = 1_000_000;
+    room.players.set(p.id, p); room.hostId = p.id;
+    room.handleMessage(p, { t: "start", mutators: ["no_second_chances"] });
+    p.invulnUntilTick = 0;
+    room.damagePlayer(p, 999, p.x, p.z);
+    assert.equal(p.state, "down", "no_second_chances disables Solo Second Wind");
+    const mate = createPlayer({ name: "Mate", character: DEFAULT_CHARACTER, token: "ns2", ws: null as never, upgrades: {} });
+    mate.connected = true; mate.state = "alive"; mate.x = p.x + 1; mate.z = p.z;
+    mate.hotbar[1] = { itemId: "med_kit", count: 1 }; mate.hp = 50;
+    room.players.set(mate.id, mate);
+    assert.equal(startHandRevive(room, mate, p), false, "no_second_chances blocks hand revive");
+    handleAction(room, mate, { kind: "use", slot: 1, dir: [0, 0, -1] });
+    assert.equal(mate.channel?.targetId, mate.id, "med kit under no_second_chances heals self instead of reviving downed mate");
+    room.reviveDowned(p, 30, mate);
+    assert.equal(p.state, "down", "reviveDowned is blocked under no_second_chances");
+    room.dispose();
+  }
+
+  // 3. one_pick enforces meleeDmgMult (1.3x) and refuses a second melee weapon
+  {
+    const room = new GameRoom("T1PCK") as any;
+    const p = createPlayer({ name: "Pick", character: DEFAULT_CHARACTER, token: "op1", ws: null as never, upgrades: {} });
+    p.connected = true; p.accountId = "acct_op1"; p.meta.profile.xp = 1_000_000;
+    room.players.set(p.id, p); room.hostId = p.id;
+    room.handleMessage(p, { t: "start", mutators: ["one_pick"] });
+    const sledge = { id: "t_sl", itemId: "sledgehammer", kind: "tool" as const, x: p.x, y: 0.35, z: p.z, count: 1 };
+    room.items.set(sledge.id, sledge);
+    assert.equal(tryPickup(room, p, sledge), false, "one_pick refuses picking up a second melee weapon");
+    assert.ok(room.items.has(sledge.id), "refused melee weapon stays on the floor");
+    const e = room.enemies.make("static_husk", 1, 1);
+    e.x = p.x; e.z = p.z - 1.2; e.hp = e.maxHp = 200;
+    room.enemies.add(e);
+    const hpBefore = e.hp;
+    p.nextActionTick = 0;
+    handleAction(room, p, { kind: "primary", slot: 0, dir: [0, 0, -1] });
+    const dealt = hpBefore - e.hp;
+    assert.ok(dealt > 34, `one_pick pickaxe hits 30% harder (expected > 34, got ${dealt})`);
+    room.dispose();
+  }
+
+  // 4. heavy_sleeper applies pillsMult (1.5x lucidity restore on rx_pills)
+  {
+    const room = new GameRoom("TSLP") as any;
+    const p = createPlayer({ name: "Slp", character: DEFAULT_CHARACTER, token: "hs1", ws: null as never, upgrades: {} });
+    p.connected = true; p.accountId = "acct_hs1"; p.meta.profile.xp = 1_000_000;
+    room.players.set(p.id, p); room.hostId = p.id;
+    room.handleMessage(p, { t: "start", mutators: ["heavy_sleeper"] });
+    p.lucidity = 20; p.pillsMs = 10_000;
+    updateStatus(room, p, 10);
+    assert.ok(Math.abs(p.lucidity - (20 + 35 * 1.5)) < 0.01, `heavy_sleeper pills restore 1.5x lucidity (got ${p.lucidity})`);
+    room.dispose();
+  }
+
+  // 5. cramped trims hotbar to 3 slots, clamps hotbar selection, and reduces packCap by 2
+  {
+    const room = new GameRoom("TCRMP") as any;
+    const p = createPlayer({ name: "Cramp", character: DEFAULT_CHARACTER, token: "cr1", ws: null as never, upgrades: {} });
+    p.connected = true; p.accountId = "acct_cr1"; p.meta.profile.xp = 1_000_000;
+    room.players.set(p.id, p); room.hostId = p.id;
+    room.handleMessage(p, { t: "start", mutators: ["cramped"] });
+    assert.equal(p.hotbar.length, 3, "cramped trims hotbar to 3 slots");
+    room.handleMessage(p, { t: "hotbar", slot: 3 });
+    assert.equal(p.sel, 2, "cramped clamps hotbar selection to slot 2");
+    assert.equal(packCapFor(p, room.mutatorFlags.packCapDelta), packCapFor(p) - 2, "cramped reduces pack capacity by 2");
+    room.dispose();
+  }
+}
+
 roomChecks();
 inputSeqChecks();
 rubbleAndCaveInChecks();
 gasAndDownedCauseChecks();
+mutatorRuntimeEnforcementChecks();
 await lootChecks();
 await serverChecks();
 console.log("bugsweep regressions ok");

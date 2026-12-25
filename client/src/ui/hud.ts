@@ -492,6 +492,7 @@ export class Hud {
       }
       e.root.classList.toggle("sel", i === s.sel);
       e.root.classList.toggle("empty", !id);
+      e.root.classList.toggle("hidden", i >= s.hotbar.length);
     }
     if (s.sel !== this.lastSel) {
       this.lastSel = s.sel; this.nameT = 1.6;

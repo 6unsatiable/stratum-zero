@@ -273,6 +273,7 @@ export class Input {
       // never reassign className/innerHTML of a slot mid-gesture: this runs every snapshot and used to wipe the "dn" press state
       // (so release never fired: no select, and the long-press timer dropped the item)
       el.classList.toggle("sel", i === selected);
+      el.style.display = i < slots.length ? "" : "none";
       const abbr = s?.itemId ? (itemIconResolver?.(s.itemId) ?? ITEM_ABBR[s.itemId] ?? s.itemId.slice(0, 4).toUpperCase()) : "";
       const html = `<i>${i + 1}</i>${abbr}${s?.count && s.count > 1 ? `<b>${s.count}</b>` : ""}<u></u>`;
       if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
