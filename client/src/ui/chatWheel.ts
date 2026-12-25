@@ -3,7 +3,7 @@ import { h, clear } from "./dom";
 
 /** Radial quick-chat wheel (hold the chat key, move the mouse / right stick, release) and a short fading chat feed. */
 export class ChatWheel {
-  readonly el = h("div", { class: "cwheel hidden", "aria-hidden": "true" });
+  readonly el = h("div", { class: "cwheel hidden", role: "dialog", "aria-label": "Quick chat", "aria-hidden": "true" });
   private ring = h("div", { class: "cring" });
   private label = h("button", { class: "cw-label", type: "button", "aria-label": "Close quick chat" }, "×");
   private btns: HTMLElement[] = [];
