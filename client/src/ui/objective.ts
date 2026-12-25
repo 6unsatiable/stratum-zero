@@ -139,7 +139,8 @@ export class Objective {
       const manual = this.holding || c.floorTime < this.peekUntil;
       {
         let tsum = 0; for (const t of s.targets) tsum += t[0] * 31 + t[1];
-        const sig = `${s.id}|${cx},${cy}|${s.targets.length}:${tsum}|${[...(c.keys ?? [])].join()}|${c.blockers?.size ?? 0}|${c.fuseGone?.size ?? 0}|${c.hasPickaxe ? 1 : 0}`;
+        const keysSig = c.keys && c.keys.size ? [...c.keys].join() : "";
+        const sig = `${s.id}|${cx},${cy}|${s.targets.length}:${tsum}|${keysSig}|${c.blockers?.size ?? 0}|${c.fuseGone?.size ?? 0}|${c.hasPickaxe ? 1 : 0}`;
         if (sig !== this.routeSig) this.computeRoute(c, s, sig);
         const tgt = this.routeTarget;
         if (tgt) {
