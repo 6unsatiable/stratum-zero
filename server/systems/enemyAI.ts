@@ -507,6 +507,8 @@ export class ShadowTall extends Hallucination {
       if (stared) this.anger = Math.min(1, this.anger + dt / 2.5);
       else this.anger = Math.max(0, this.anger - dt / (t.headlamp ? 6 : 1.8));
       if (this.anger >= 1) {
+        // Scares Off: a hallucination gives up instead of lunging (real shadows are monsters and behave as ever)
+        if (this.scope === "private" && t.scarePref >= 2) { this.fade(room); return; }
         this.mode = "lunge"; this.modeMs = 3200; this.resetPath();
         this.rearMs = this.softTellMs = WINDUP_MS.shadow_tall!;
         const at: Vec3 = [round2(this.x), 1.6, round2(this.z)];

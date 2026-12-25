@@ -430,6 +430,17 @@ function bleedDebuffForemanScareChecks() {
   later.update(room, 0.05);
   assert.equal(later.removed, false, "low lucidity can still form hallucinations for a player already on Scares Off");
 
+  // at the moment it would lunge, an Off player's shadow fades without striking; scares on still lunges
+  for (const [pref, gone] of [[2, true], [1, false], [0, false]] as const) {
+    p.scarePref = pref; p.headlamp = true; p.blurMs = 0;
+    const angry = new ShadowTall(`sh_angry${pref}`, "private", p.id);
+    angry.x = p.x + 4; angry.z = p.z; angry.anger = 1.2;
+    room.enemies.enemies.push(angry);
+    angry.update(room, 0.05);
+    assert.equal(angry.removed, gone, `scares ${pref}: fades instead of lunging only when Off`);
+    assert.equal(p.blurMs, 0, "no phantom strike");
+  }
+
   room.dispose();
 }
 

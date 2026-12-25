@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.13.113] - 2026-12-25
+
+### Fixed
+- With jump scares off, the tall shadow you imagine fades instead of lunging at you.
+
 ## [0.13.112] - 2026-12-25
 
 ### Fixed
