@@ -81,15 +81,20 @@ fireCrossbow(room, p, { count: 1 }, [1, 0]);
 assert.ok(boss2.hp <= hpBeforeBolt - boss2.maxHp * 0.2, "rebar_crossbow triggers named boss finisher (20% maxHp chunk)");
 assert.ok(fxEvents.some((e) => e.kind === "hit" && e.text === "crit" && e.val >= Math.round(boss2.maxHp * 0.2) - 1), "boss finisher emits crit hit fx");
 
-// a squad's finishers can never finish the boss on their own; a lone miner keeps all five
-for (const [squad, left] of [[1, 0], [2, 0.2]] as const) {
-  const r = new GameRoom(`CAP${squad}`);
+// squads: newer weapons' finishers bite less and leave the older ones theirs; all together they never finish the boss. Solo is unchanged.
+for (const [squad, weapons, left] of [
+  [1, ["shovel", "pickaxe", "road_flare", "dynamite", "arc_prod"], 0],
+  [2, ["nail_gun", "dynamite", "arc_prod"], 0.94],
+  [2, ["nail_gun", "pickaxe"], 0.78],
+  [2, ["shovel", "pickaxe", "road_flare", "blast_charge", "pipe_wrench", "nail_gun", "dynamite", "arc_prod"], 0.2],
+] as const) {
+  const r = new GameRoom("CAP");
   const ps = Array.from({ length: squad }, (_, i) => r.join({ ...ws } as never, { roomCode: r.code, name: `M${i}`, character: DEFAULT_CHARACTER })!);
   r.handleMessage(ps[0]!, { t: "start", mode: "normal" });
   r.testJumpToFloor(5);
   const b = r.enemies.enemies.find((e) => e.boss)!;
-  for (const w of ["shovel", "pickaxe", "road_flare", "dynamite", "arc_prod"]) r.setPiece.hit(w, b, 0, 0);
-  assert.ok(Math.abs(Math.max(0, b.hp) - b.maxHp * left) < 1, `squad ${squad}: ${Math.round((b.hp / b.maxHp) * 100)}% left after all five finishers`);
+  for (const w of weapons) r.setPiece.hit(w, b, 0, 0);
+  assert.ok(Math.abs(Math.max(0, b.hp) - b.maxHp * left) < 1, `squad ${squad} ${weapons.join()}: ${Math.round((b.hp / b.maxHp) * 100)}% left`);
   r.dispose();
 }
 console.log("setPiece: ok");

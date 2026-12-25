@@ -11,14 +11,19 @@ const BOSS_HP_PER_MATE = 0.7;
 const BOSS_FLINCH_IMMUNE_MS = 3000;
 /** share of the boss's max HP a finisher takes, and how long it reels */
 const FINISHER_HP = 0.2;
-/** a squad brings every class at once: only this many finishers hurt, so they can never finish the boss on their own */
-const SQUAD_FINISHERS = 4;
+/** a squad brings every class at once: its finishers together never take more than this, so they cannot finish the boss on their own */
+const SQUAD_FINISHER_CAP = 0.8;
+/** the newer weapons land their finisher for less in a squad, and do not use up the older weapons' finisher of the same class */
+const NEW_WEAPONS = new Set(["nail_gun", "rebar_crossbow", "dynamite", "arc_prod"]);
+const SQUAD_NEW_HP = 0.02;
 const REEL_MS = { fast: 600, normal: 1500, slow: 2500 } as const;
 
 export class SetPieceFight {
   private piece: SetPiece | null = null;
   private boss: Enemy | null = null;
   private used = new Set<SetPieceClass>();
+  private usedNew = new Set<SetPieceClass>();
+  private spent = 0;
   private rigs: Array<ArenaRig & { held: number; falling: number; reload: number }> = [];
   private enraged = false;
   private squad = 1;
@@ -29,7 +34,7 @@ export class SetPieceFight {
   startFloor(cells: ReadonlyArray<readonly [number, number]>) {
     const { room } = this;
     this.piece = setPieceForFloor(room.floor);
-    this.boss = null; this.used.clear(); this.enraged = false; this.rigs = [];
+    this.boss = null; this.used.clear(); this.usedNew.clear(); this.spent = 0; this.enraged = false; this.rigs = [];
     const piece = this.piece;
     if (!piece || (!cells.length && !room.level.rooms.some((r) => r.kind === "arena"))) return;
     const { spawn } = room.level;
@@ -92,13 +97,18 @@ export class SetPieceFight {
   hit(weaponId: string, e: Enemy, fromX: number, fromZ: number): boolean {
     if (!this.piece || e !== this.boss || e.hp <= 0) return false;
     const cls = weaponClassOf(weaponId);
-    if (!cls || this.used.has(cls)) return false;
-    this.used.add(cls);
+    const lesser = this.squad > 1 && NEW_WEAPONS.has(weaponId);
+    const used = lesser ? this.usedNew : this.used;
+    if (!cls || used.has(cls)) return false;
+    used.add(cls);
     const method = this.piece.killMethods[cls];
     this.room.broadcastNotice(`${method.name}!`);
     e.stagger(REEL_MS[method.timeClass]);
-    if (this.squad > 1 && this.used.size > SQUAD_FINISHERS) return false;
-    const dealt = e.maxHp * FINISHER_HP;
+    let share = lesser ? SQUAD_NEW_HP : FINISHER_HP;
+    if (this.squad > 1) share = Math.min(share, SQUAD_FINISHER_CAP - this.spent);
+    if (share <= 1e-9) return false;
+    this.spent += share;
+    const dealt = e.maxHp * share;
     const killed = e.takeDamage(dealt, fromX, fromZ, 0, this.room);
     this.room.fxAll("hit", [e.x, 1.2, e.z], Math.round(dealt), "crit");
     return killed;
