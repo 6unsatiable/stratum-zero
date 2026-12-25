@@ -96,6 +96,15 @@ accounts().store.touch = save;
   const altarRes = (r.midrun as any).altarOp(p1, { kind: "altar", x: p1.x, z: p1.z, cx: 0, cy: 0, id: "mr_altar" }, { t: "trade", op: "buy", id: "offer_mind" });
   assert.ok(typeof altarRes === "string" && !altarRes.includes("Something tall"), "altar mind offer omits shadow warning under Scares Off");
   assert.equal(spawned.length, 0, "altar mind offer does not spawn private shadow_tall under Scares Off");
+
+  // Scares Off: clonePrivate (proximity contagion & Reality Check spread) must not clone a hallucination onto p1
+  const srcHall = origSpawn(p2, "shadow_tall", { x: p1.x + 2, z: p1.z });
+  assert.ok(srcHall, "setup private hallucination on Full Scares player");
+  spawned.length = 0;
+  p1.scarePref = 2; p1.lucidity = 20;
+  const cloned = (r.split as any).clonePrivate(srcHall, p1);
+  assert.equal(cloned, null, "clonePrivate returns null for Scares Off player");
+  assert.equal(spawned.length, 0, "clonePrivate does not spawn private entity for Scares Off player");
   r.dispose();
 }
 console.log("PASS (private scares)");

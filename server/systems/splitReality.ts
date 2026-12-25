@@ -400,6 +400,7 @@ export class SplitReality {
 
   /** Copy a hallucination into another player's private stream (contagion). */
   private clonePrivate(src: Enemy, to: Player): Enemy | null {
+    if (to.scarePref >= 2) return null;
     src.infected.add(to.id);
     const arch = src.archetype as PrivateArchetype;
     // Wall-bound eyes keep their wall; roaming ones re-materialise at a fresh spot around the verifier.
@@ -534,11 +535,16 @@ export class SplitReality {
         if (owner !== p) room.notice(owner, `${p.name} confirms it: nothing is there.`);
       }
     } else {
-      // Verifier is too shaken: the delusion catches on and a copy appears in their private stream.
-      if (owner && verifier !== owner) this.clonePrivate(hit, verifier);
-      result(p, hitPos, "spread");
-      room.fx(verifier, "static_shriek", hitPos, 0, "spread");
-      room.notice(verifier, "Your grip slips. You see it too.");
+      // Verifier is too shaken: the delusion catches on and a copy appears in their private stream (unless Scares: Off).
+      if (verifier.scarePref >= 2) {
+        result(p, hitPos, "spread");
+        room.notice(verifier, "Too shaken to clear it.");
+      } else {
+        if (owner && verifier !== owner) this.clonePrivate(hit, verifier);
+        result(p, hitPos, "spread");
+        room.fx(verifier, "static_shriek", hitPos, 0, "spread");
+        room.notice(verifier, "Your grip slips. You see it too.");
+      }
     }
   }
 
