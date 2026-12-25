@@ -194,9 +194,8 @@ export class RecapPanel {
       clasps: r.stats?.clasps,
     });
     const scars = getLastStandScars();
-    resetLastStandScars();
     const chalkCard = chalkRecapCard(chalkSessionCounts);
-    resetChalkCounts();
+    if (!died) { resetLastStandScars(); resetChalkCounts(); }
     const shareText = formatShareRecapCard({
       kind: r.kind, floor: r.floor, earned: r.earned, banked: r.banked,
       kills: r.stats?.killsTotal, revives: r.stats?.revives, clasps: r.stats?.clasps,

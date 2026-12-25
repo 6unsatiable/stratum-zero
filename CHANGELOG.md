@@ -5,6 +5,12 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- Dying while your squad continues no longer clears your chalk marks or Last Stand scar count before the final run recap.
+- Closing the 60-rank track overlay restores focus to the button that opened it, and detached mutator pickers no longer leak meta listeners across lobby redraws.
+
 ## [0.13.117] - 2026-12-25
 
 ### Fixed

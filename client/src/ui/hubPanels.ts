@@ -48,7 +48,12 @@ let trackOverlay: HTMLElement | null = null;
 let closeTrack: (() => void) | null = null;
 export function openRankTrack(currentRank: number) {
   closeTrack?.();
-  const close = () => { trackOverlay?.remove(); trackOverlay = null; closeTrack = null; window.removeEventListener("keydown", onKey, true); };
+  const prevFocus = typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const close = () => {
+    trackOverlay?.remove(); trackOverlay = null; closeTrack = null;
+    window.removeEventListener("keydown", onKey, true);
+    if (prevFocus && prevFocus.isConnected) prevFocus.focus();
+  };
   const onKey = (e: KeyboardEvent) => { if (e.code === "Escape") { e.stopPropagation(); close(); } };
   const wrap = h("div", { class: "rt-overlay", id: "rank-track-modal" }, buildRankTrack(currentRank, close));
   wrap.addEventListener("pointerdown", (e) => { if (e.target === wrap) close(); });
@@ -56,6 +61,7 @@ export function openRankTrack(currentRank: number) {
   (document.getElementById("ui") ?? document.body).append(wrap);
   trackOverlay = wrap;
   closeTrack = close;
+  (wrap.querySelector("#rank-track-close") as HTMLElement | null)?.focus();
   const cur = wrap.querySelector(`.rt-row[data-rank="${Math.max(1, currentRank)}"]`) as HTMLElement | null;
   cur?.scrollIntoView?.({ block: "center" });
 }
@@ -125,6 +131,7 @@ export function mutatorPicker(onChange?: (ids: string[]) => void): HTMLElement {
   const cat0 = () => mutatorCatalog();
   paint();
   let seen = false;
+  queueMicrotask(() => { seen = true; });
   const unsub = meta.subscribe(() => { if (root.isConnected) { seen = true; paint(); } else if (seen) unsub(); }); // drop the listener once the lobby re-rendered it away
   return root;
 }
