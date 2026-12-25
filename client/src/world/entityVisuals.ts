@@ -564,6 +564,8 @@ export class EntityRenderer {
   private ents = new Map<string, EntVis>();
   private items = new Map<string, ItemVis>();
   private players = new Map<string, CharacterConfig>();
+  private playerCfgKeys = new Map<string, string>();
+  private readonly defaultCfgKey = JSON.stringify(DEFAULT_CFG);
   private t = 0;
   /** One InstancedMesh (1 draw call, no lights) of flat dark blobs under monsters and remote players; the dither blit stipples it. */
   private shMesh: THREE.InstancedMesh; private shN = 0; private shTex: THREE.CanvasTexture; private shMat: THREE.MeshBasicMaterial; private shGeo: THREE.PlaneGeometry;
@@ -662,7 +664,11 @@ export class EntityRenderer {
       if (m.life >= m.max) { m.mesh.removeFromParent(); m.mat.dispose(); this.notes.splice(i, 1); }
     }
   }
-  setPlayerConfigs(m: Map<string, CharacterConfig> | Record<string, CharacterConfig>) { this.players = m instanceof Map ? m : new Map(Object.entries(m)); }
+  setPlayerConfigs(m: Map<string, CharacterConfig> | Record<string, CharacterConfig>) {
+    this.players = m instanceof Map ? m : new Map(Object.entries(m));
+    this.playerCfgKeys.clear();
+    for (const [id, cfg] of this.players) this.playerCfgKeys.set(id, id + JSON.stringify(cfg));
+  }
   /** Pocket watch active: real items' glints freeze; fake items jitter. */
   setWatchActive(on: boolean) { this.watch = on; }
   /** Lamp-driven enemy sight range scale (see fx/enemyVisibility) and the accessibility restore of the old readable look. */
@@ -902,8 +908,8 @@ export class EntityRenderer {
       }
       if (v.kind === "avatar") {
         const cfgKey = e.disguise ?? "";
-        const cfg = this.players.get(cfgKey) ?? DEFAULT_CFG;
-        if (v.cfgKey !== cfgKey + JSON.stringify(cfg)) { v.avatar.dispose(); const a = new Avatar(cfg, { beam: true }); a.stepFps = 6; a.neckOffset = 0.24; this.group.add(a.group); v.avatar = a; v.cfgKey = cfgKey + JSON.stringify(cfg); }
+        const fullKey = this.playerCfgKeys.get(cfgKey) ?? (cfgKey + this.defaultCfgKey);
+        if (v.cfgKey !== fullKey) { const cfg = this.players.get(cfgKey) ?? DEFAULT_CFG; v.avatar.dispose(); const a = new Avatar(cfg, { beam: true }); a.stepFps = 6; a.neckOffset = 0.24; this.group.add(a.group); v.avatar = a; v.cfgKey = fullKey; }
         const step = Math.floor(this.t * 6);
         if (step !== v.jit) { v.jit = step; v.avatar.neckOffset = e.archetype === "hollow_miner" ? 0.24 : 0.16 + Math.random() * 0.2; } // the Hollow Miner never turns its head
         v.avatar.update(dt, { pos: e.pos, yaw: e.yaw, pitch: 0.05, headlamp: true, crouch: false, state: "alive", distortion: 0 });
@@ -941,7 +947,7 @@ export class EntityRenderer {
     } else if ((e.archetype === "mimic" || e.archetype === "hollow_miner") && !broken) {
       const cfg = this.players.get(e.disguise ?? "") ?? DEFAULT_CFG;
       const avatar = new Avatar(cfg, { beam: true }); avatar.stepFps = 6; avatar.neckOffset = 0.24; this.group.add(avatar.group);
-      v = { kind: "avatar", avatar, cfgKey: (e.disguise ?? "") + JSON.stringify(cfg), born: this.t, lastPos: pos, jit: 0, scope: e.scope ?? "shared" };
+      v = { kind: "avatar", avatar, cfgKey: this.playerCfgKeys.get(e.disguise ?? "") ?? ((e.disguise ?? "") + this.defaultCfgKey), born: this.t, lastPos: pos, jit: 0, scope: e.scope ?? "shared" };
     } else {
       const s = this.takeSprite(e.archetype);
       if ((e.scope ?? "shared") !== "private") { this.dissolve(pos, "graphite", 16); }
@@ -975,12 +981,14 @@ export class EntityRenderer {
   /** Floor swap: free pose canvases, mark textures and ghosts (frames stay cached) and clear the den props. Call before building the next floor. */
   // ───── Scrivener ink rings (floor decals; shared geometry/materials, one small group per ring) ─────
   private ink = new Map<string, THREE.Group[]>();
+  private liveInkIds = new Set<string>();
   private inkGeo: THREE.BufferGeometry | null = null;
   private inkFillGeo: THREE.BufferGeometry | null = null;
   private inkMat: THREE.MeshBasicMaterial | null = null;
   private inkFillMat: THREE.MeshBasicMaterial | null = null;
   private syncInk(entities: readonly EntityView[]) {
-    const live = new Set<string>();
+    const live = this.liveInkIds;
+    live.clear();
     for (const e of entities) {
       if (e.archetype !== "scrivener" || !e.rg || e.rg.length < RG_STRIDE) continue;
       live.add(e.id);
@@ -1017,13 +1025,15 @@ export class EntityRenderer {
 
   // ───── Shadowcaster: its beam, and the harmless shapes it throws on walls ─────
   private casts = new Map<string, { beam?: THREE.Mesh; shape?: THREE.Mesh; fade: number }>();
+  private liveCastIds = new Set<string>();
   private beamGeo: THREE.BufferGeometry | null = null;
   private beamMat: THREE.MeshBasicMaterial | null = null;
   private shapeTex: THREE.CanvasTexture[] = [];
   private lineGeo: THREE.BufferGeometry | null = null;
   private lineMat: THREE.MeshBasicMaterial | null = null;
   private syncCasts(entities: readonly EntityView[], dt: number) {
-    const live = new Set<string>();
+    const live = this.liveCastIds;
+    live.clear();
     for (const e of entities) {
       if (e.archetype === "surveyor" && e.bm) { // the chalk line snapping along the axis it is about to strike
         live.add(e.id);

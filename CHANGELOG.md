@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- **EntityRenderer per-frame GC cleanup** (`client/src/world/entityVisuals.ts`): reused persistent `Set` pools in `syncInk()` and `syncCasts()` (eliminating 120 `Set` allocations/sec at 60 FPS) and precomputed serialized player config keys in `setPlayerConfigs()` instead of calling `JSON.stringify()` every frame for Mimic and Hollow Miner avatars.
+
 ## [0.13.102] - 2026-12-25
 
 ### Changed
