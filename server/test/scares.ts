@@ -105,6 +105,35 @@ accounts().store.touch = save;
   const cloned = (r.split as any).clonePrivate(srcHall, p1);
   assert.equal(cloned, null, "clonePrivate returns null for Scares Off player");
   assert.equal(spawned.length, 0, "clonePrivate does not spawn private entity for Scares Off player");
+
+  // Scares Off: pacing tutorialTick and microTick omit lamp-flicker shock_tick while keeping footsteps and knocks
+  const fxLog: Array<{ id: string; kind: string; text?: string }> = [];
+  const audioLog: Array<{ id: string; sound: string }> = [];
+  const origFx = r.fx.bind(r);
+  const origAudio = r.split.audio.bind(r.split);
+  r.fx = (pl: any, kind: string, pos?: any, v?: number, text?: string) => { fxLog.push({ id: pl.id, kind, text }); return origFx(pl, kind, pos, v, text); };
+  r.split.audio = (pl: any, sound: string, pos: any, vol: number, ms: number) => { audioLog.push({ id: pl.id, sound }); return origAudio(pl, sound, pos, vol, ms); };
+
+  p1.scarePref = 2; p1.lucidity = 90; p1.inWard = false;
+  p2.scarePref = 0; p2.lucidity = 90; p2.inWard = false;
+  const pacing: any = r.director.pacing;
+  r.tick = Math.max(1, r.tick);
+  pacing.newbie = true;
+  pacing.tutorialAt = r.tick;
+  pacing.tutorialTick([p1, p2], r.tick);
+  assert.ok(!fxLog.some((f) => f.id === p1.id && f.kind === "shock_tick"), "tutorialTick skips shock_tick for Scares Off");
+  assert.ok(audioLog.some((a) => a.id === p1.id && a.sound === "footsteps"), "tutorialTick keeps footsteps audio for Scares Off");
+  assert.ok(fxLog.some((f) => f.id === p2.id && f.kind === "shock_tick"), "tutorialTick still sends shock_tick for Full Scares");
+
+  fxLog.length = 0; audioLog.length = 0;
+  pacing.state = "build";
+  const pp1 = pacing.p(p1);
+  pp1.nextMicro = 0; pp1.lastMicro = -99999; pp1.lastDmgTick = -99999; pp1.micro = 1;
+  pacing.microTick([p1], r.tick);
+  pp1.nextMicro = 0; pp1.lastMicro = -99999;
+  pacing.microTick([p1], r.tick + 1);
+  assert.ok(!fxLog.some((f) => f.id === p1.id && f.kind === "shock_tick"), "microTick skips shock_tick for Scares Off");
+  assert.equal(audioLog.filter((a) => a.id === p1.id && a.sound === "knock").length, 2, "microTick keeps ambient knocks for Scares Off");
   r.dispose();
 }
 console.log("PASS (private scares)");

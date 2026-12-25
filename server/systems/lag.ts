@@ -49,9 +49,11 @@ export function strike(room: GameRoom, e: Enemy, t: Player, reach: number, land:
 export function settleStrikes(room: GameRoom): void {
   const list = strikes.get(room);
   if (!list?.length) return;
+  if (room.phase !== "run") { strikes.delete(room); return; }
+  if (room.draft || room.shaftDraft) return;
   strikes.set(room, list.filter((s) => s.at > room.tick));
   for (const s of list) {
-    if (s.at > room.tick || s.floor !== room.floor || s.e.removed || s.t.state !== "alive") continue;
+    if (s.at > room.tick || s.floor !== room.floor || s.e.removed || (s.e.killable && s.e.hp <= 0) || s.t.state !== "alive") continue;
     if (Math.hypot(s.t.x - s.x, s.t.z - s.z) <= s.reach && room.lineClear(s.x, s.z, s.t.x, s.t.z, false)) s.land();
   }
 }

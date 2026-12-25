@@ -1257,9 +1257,10 @@ export class GameRoom {
 
   private step() {
     this.tick++;
+    const drainLamp = this.phase === "run" && !this.draft && !this.shaftDraft;
     for (const q of this.players.values()) {
       q.noiseNow *= 0.9; if (q.noiseNow < 0.05) q.noiseNow = 0;
-      if (q.headlamp && q.state === "alive" && this.tick >= q.groundedUntilTick) q.lamp = Math.max(0, q.lamp - TICK_MS / (7 * 60_000)); // Grounded (Truth Dividend): the lamp holds its charge
+      if (drainLamp && q.headlamp && q.state === "alive" && this.tick >= q.groundedUntilTick) q.lamp = Math.max(0, q.lamp - TICK_MS / (7 * 60_000)); // Grounded (Truth Dividend): the lamp holds its charge
     }
     if (!this.housekeep(Date.now())) return;
     if (this.phase !== "run") return;

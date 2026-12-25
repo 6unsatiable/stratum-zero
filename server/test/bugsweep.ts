@@ -19,6 +19,7 @@ import { checkpointOne } from "../accounts/roomHooks";
 import { handleAction, startHandRevive, updateStatus } from "../systems/combat";
 import { tryPickup } from "../systems/loot";
 import { tickMutators } from "../systems/mutatorRuntime";
+import { settleStrikes, strike } from "../systems/lag";
 
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), "sz-sweep-"));
 
@@ -444,12 +445,50 @@ function bleedDebuffForemanScareChecks() {
   room.dispose();
 }
 
+function lagAndLampDraftChecks() {
+  const room = new GameRoom("TLAG") as any;
+  room.send = () => {}; room.broadcast = () => {};
+  const p = createPlayer({ name: "M", character: DEFAULT_CHARACTER, token: "tl", ws: null as never, upgrades: {} });
+  p.connected = true;
+  p.viewLag = 7; // earns lag-comp grace ticks
+  room.players.set(p.id, p); room.hostId = p.id;
+  room.handleMessage(p, { t: "start" });
+
+  // 1) settleStrikes does not land a delayed hit from an enemy killed mid-tick (hp <= 0, not yet removed)
+  let landed = 0;
+  const deadEnemy: any = { x: p.x, z: p.z, removed: false, killable: true, hp: 10 };
+  strike(room, deadEnemy, p, 3, () => { landed++; });
+  deadEnemy.hp = 0;
+  room.tick += 5;
+  settleStrikes(room);
+  assert.equal(landed, 0, "settleStrikes skips enemy killed mid-tick before removal");
+
+  // 2) settleStrikes does not land during an active card draft
+  const liveEnemy: any = { x: p.x, z: p.z, removed: false, killable: true, hp: 50 };
+  strike(room, liveEnemy, p, 3, () => { landed++; });
+  room.draft = { offers: ["a"], votes: new Map(), deadlineTick: room.tick + 100 };
+  room.tick += 5;
+  settleStrikes(room);
+  assert.equal(landed, 0, "settleStrikes does not land while card draft is open");
+
+  // 3) Headlamp battery does not drain while frozen in a card draft
+  p.headlamp = true; p.lamp = 0.8; p.groundedUntilTick = 0;
+  room.step();
+  assert.equal(p.lamp, 0.8, "headlamp does not drain during card draft");
+  room.draft = null;
+  room.step();
+  assert.ok(p.lamp < 0.8, "headlamp drains normally during active run ticks");
+
+  room.dispose();
+}
+
 roomChecks();
 inputSeqChecks();
 rubbleAndCaveInChecks();
 gasAndDownedCauseChecks();
 mutatorRuntimeEnforcementChecks();
 bleedDebuffForemanScareChecks();
+lagAndLampDraftChecks();
 await lootChecks();
 await serverChecks();
 console.log("bugsweep regressions ok");

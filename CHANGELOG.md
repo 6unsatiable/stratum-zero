@@ -5,6 +5,14 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- With jump scares off, ambient lamp-flicker jolts are skipped in pacing beats while footsteps and knocks remain.
+- The Overbored Rivet Gun now staggers enemies on hit like the base Rivet Gun.
+- Using a Spare Battery now recharges headlamp battery to full in addition to the 90s overcharge.
+- Headlamp battery no longer drains during Dread Card or shaft votes, and delayed monster hits no longer land during drafts or from enemies killed mid-tick.
+
 ## [0.13.113] - 2026-12-25
 
 ### Fixed

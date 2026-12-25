@@ -61,6 +61,7 @@ export function handleToolAction(room: GameRoom, p: Player, stack: { itemId: str
       p.nextActionTick = room.tick + msToTicks(900);
       consume(p, slot);
       p.lampMs = Math.max(p.lampMs, 90_000);
+      p.lamp = 1;
       room.fx(p, "flash", [p.x, 1.5, p.z], 0, "feat:battery");
       room.notice(p, "Headlamp overcharged.");
       return true;

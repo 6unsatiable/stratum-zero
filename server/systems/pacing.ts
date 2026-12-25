@@ -363,7 +363,7 @@ export class Pacing {
     if (!this.newbie || room.floor !== 1) return;
     if (this.tutorialAt > 0 && t >= this.tutorialAt) {
       this.tutorialAt = -1;
-      for (const pl of alive) { room.fx(pl, "shock_tick", [round2(pl.x), 1, round2(pl.z)], 0.5, "flicker"); room.split.audio(pl, "footsteps", [-4, 0, -8], 0.9, 2400); }
+      for (const pl of alive) { if (pl.scarePref < 2) room.fx(pl, "shock_tick", [round2(pl.x), 1, round2(pl.z)], 0.5, "flicker"); room.split.audio(pl, "footsteps", [-4, 0, -8], 0.9, 2400); }
       room.director.spawnFar("static_husk", 1, alive[0]!.x, alive[0]!.z);
     }
     if (!this.houndDone) {
@@ -417,8 +417,8 @@ export class Pacing {
       s.lastMicro = t; this.lastCue = t;
       const k = s.micro++ % 3;
       if (k === 0) s.foot = { until: t + ticks(9000) };
-      else if (k === 1) { room.split.audio(pl, "knock", [round2(rnd(-8, 8)), 1, round2(rnd(-8, 8))], 1, 900); room.fx(pl, "shock_tick", [round2(pl.x), 1, round2(pl.z)], 0.2, "flicker"); }
-      else { room.fx(pl, "shock_tick", [round2(pl.x), 1, round2(pl.z)], 0.4, "flicker"); room.split.audio(pl, "knock", [round2(rnd(-10, 10)), 1, round2(rnd(-10, 10))], 0.8, 700); }
+      else if (k === 1) { room.split.audio(pl, "knock", [round2(rnd(-8, 8)), 1, round2(rnd(-8, 8))], 1, 900); if (pl.scarePref < 2) room.fx(pl, "shock_tick", [round2(pl.x), 1, round2(pl.z)], 0.2, "flicker"); }
+      else { if (pl.scarePref < 2) room.fx(pl, "shock_tick", [round2(pl.x), 1, round2(pl.z)], 0.4, "flicker"); room.split.audio(pl, "knock", [round2(rnd(-10, 10)), 1, round2(rnd(-10, 10))], 0.8, 700); }
     }
   }
 }
