@@ -31,17 +31,17 @@ export function installFeedback() {
   });
 
   registerFx("hurt", ({ m, pos, env }) => {
-    const dmg = m.value ?? 10; const phantom = m.text === "phantom";
-    env.hud.hurt(phantom ? 12 : Math.max(8, dmg)); if (m.text !== "bleed") env.viewTrigger("hurt"); env.trauma(clamp(dmg / 30, m.text === "bleed" ? 0.25 : 0.5, 1));
-    if (m.text !== "bleed") { // a blow snaps the head back and to one side, and the world catches for a beat
+    const dmg = m.value ?? 10; const phantom = m.text === "phantom"; const dot = m.text === "bleed" || m.text === "gas";
+    env.hud.hurt(phantom ? 12 : Math.max(8, dmg)); if (!dot) env.viewTrigger("hurt"); env.trauma(clamp(dmg / 30, dot ? 0.25 : 0.5, 1));
+    if (!dot) { // a blow snaps the head back and to one side, and the world catches for a beat
       const k = clamp(dmg / 25, 0.5, 1.4);
       env.jolt?.(0.07 * k, (Math.random() < 0.5 ? -0.09 : 0.09) * k); juice.hitstop(0.07);
     }
     // B10: cap full-screen hurt wash at 0.35 opacity; pair with directional damage arc when attacker pos is present
     const wash = Math.min(0.35, phantom ? 0.25 : clamp(0.16 + dmg / 110, 0.16, 0.35));
     env.renderer.flashScreen(wash, phantom ? "#7cffc0" : "#ff2a1a");
-    if (pos && m.text !== "bleed") triggerDamageArc(env, pos, { phantom, strength: clamp(0.45 + dmg / 40, 0.45, 0.85) });
-    if (m.text !== "bleed") { env.audio.hurt(phantom ? 8 : dmg); haptic("hurt"); }
+    if (pos && !dot) triggerDamageArc(env, pos, { phantom, strength: clamp(0.45 + dmg / 40, 0.45, 0.85) });
+    if (!dot) { env.audio.hurt(phantom ? 8 : dmg); haptic("hurt"); }
   });
   registerFx("hit", ({ m, pos, d, env }) => {
     const barricade = m.text === "barricade";

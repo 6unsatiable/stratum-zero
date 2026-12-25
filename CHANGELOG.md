@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- **Toxic gas double-hit feedback & downed death attribution** (`server/systems/floorState.ts`, `server/rooms/GameRoom.ts`, `client/src/fx/feedback.ts`): removed the duplicate `hurt` fx emitted on every toxic gas tick (which doubled screen flash, head jolt, hitstop, and hurt audio), treated `"gas"` hurt ticks as DoT alongside `"bleed"` so gas no longer head-jolts/hitstops every second, and preserved the damage `cause` when `damagePlayer()` finishes off a downed miner.
+
 ## [0.13.107] - 2026-12-25
 
 ### Changed

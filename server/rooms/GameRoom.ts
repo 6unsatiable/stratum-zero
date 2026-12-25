@@ -917,11 +917,11 @@ export class GameRoom {
     if (p.state === "dead" || this.phase !== "run" || this.draft || this.shaftDraft) return;
     if (p.invulnUntilTick !== undefined && this.tick < p.invulnUntilTick) return;
     if (p.channel) cancelChannel(this, p, "Interrupted");
-    if (p.state === "down") { this.killPlayer(p); return; }
+    if (p.state === "down") { this.killPlayer(p, cause); return; }
     p.hp -= dmg;
     if (dmg > 0) p.lastDamageTick = this.tick;
     p.stats.damageTaken += dmg;
-    this.fx(p, "hurt", [p.x, 1, p.z], dmg);
+    this.fx(p, "hurt", [p.x, 1, p.z], dmg, cause === "gas" ? "gas" : undefined);
     // a survived hit cracks fragile loot (a lethal one is already paid for by the dropped crate)
     if (p.hp > 0 && dmg >= FRAGILE_MIN_DAMAGE) {
       const cracked = crackFragile(p.pack);
