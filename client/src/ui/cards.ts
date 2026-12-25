@@ -10,7 +10,7 @@ type Offer = Extract<ServerMsg, { t: "cards_offer" }>;
 
 /** Dread Card draft: shown when the squad takes the exit; vote for one card (keys 1-3 or tap). The server resolves on majority / timeout. */
 export class CardDraft {
-  readonly el = h("div", { class: "cards hidden", role: "dialog", "aria-label": "Choose a Dread Card" });
+  readonly el = h("div", { class: "cards hidden", role: "dialog", "aria-modal": "true", "aria-label": "Choose a Dread Card" });
   onVote: (id: string) => void = () => {};
   /** Depth C1: the same overlay runs the safe-or-deep shaft vote. */
   kind: "card" | "shaft" = "card";
