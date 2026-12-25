@@ -3,6 +3,25 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.115",
+    "date": "2026-12-25",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "With jump scares off, a Reality Check no longer gives away a teammate's hallucination.",
+          "Overboring a rivet gun keeps its workbench mod."
+        ]
+      },
+      {
+        "title": "Changed",
+        "items": [
+          "The Overbored Rivet Gun no longer staggers monsters; its description says so."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.114",
     "date": "2026-12-25",
     "sections": [
