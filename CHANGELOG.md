@@ -5,6 +5,12 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Changed
+- **Hot-path GC & DOM churn cleanup (NEXT_WORK H.1).** Removed per-particle and per-frame spark array allocations in `Particles.spawn()` / `update()` (`client/src/world/particles.ts`), reused persistent `Set` pools in `Hud.updateTags()` / `updateMarkers()` (eliminating 4 per-frame Set/array allocations at 60 FPS), and guarded unchanged marker label `textContent` writes.
+- **Connection dialog accessibility (NEXT_WORK H.4).** Added `role="alertdialog"` and `aria-modal="true"` to `ReconnectScreen`, `EndScreen`, and `Confirm`, and auto-focused the primary action on `EndScreen.show()`.
+
 ## [0.13.99] - 2026-12-23
 
 ### Changed

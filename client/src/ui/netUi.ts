@@ -27,7 +27,7 @@ export class NetIndicator {
 
 /** Full-screen "your connection dropped" overlay with the reconnect countdown (the server holds your slot for 30 s). */
 export class ReconnectScreen {
-  readonly el = h("div", { class: "netscreen hidden", id: "reconnect-screen" });
+  readonly el = h("div", { class: "netscreen hidden", id: "reconnect-screen", role: "alertdialog", "aria-modal": "true", "aria-label": "Connection lost" });
   private title = h("div", { class: "rtitle" }, "CONNECTION LOST");
   private sub = h("div", { class: "rsub" });
   private bar = h("i");
@@ -53,12 +53,13 @@ export class ReconnectScreen {
 
 /** Terminal connection screen: banned / kicked / room closed / generic failure. */
 export class EndScreen {
-  readonly el = h("div", { class: "netscreen hidden", id: "end-screen" });
+  readonly el = h("div", { class: "netscreen hidden", id: "end-screen", role: "alertdialog", "aria-modal": "true", "aria-label": "Connection ended" });
   onBack: () => void = () => {};
   onRetry: (() => void) | null = null;
   show(kind: "ban" | "lost", reason: string, canRetry: boolean) {
     clear(this.el);
     const ban = kind === "ban";
+    this.el.setAttribute("aria-label", ban ? "Removed from the mine" : "Connection lost");
     this.el.append(h("div", { class: `px netbox ${ban ? "ban" : ""}` },
       h("div", { class: "rtitle" }, ban ? "REMOVED FROM THE MINE" : "CONNECTION LOST"),
       h("div", { class: "rsub" }, ban ? "The Foreman's office has revoked your pass for this room." : "The shaft above you has closed."),
@@ -67,6 +68,7 @@ export class EndScreen {
         canRetry && !ban ? h("button", { class: "btn primary", id: "retry-btn", type: "button", "data-autofocus": "1", on: { click: () => { this.hide(); this.onRetry?.(); } } }, "Try again") : null,
         h("button", { class: `btn${canRetry && !ban ? "" : " primary"}`, id: "end-back", type: "button", ...(canRetry && !ban ? {} : { "data-autofocus": "1" }), on: { click: () => { this.hide(); this.onBack(); } } }, "Back to menu"))));
     this.el.classList.remove("hidden");
+    requestAnimationFrame(() => (this.el.querySelector("[data-autofocus]") as HTMLElement | null)?.focus());
   }
   hide() { this.el.classList.add("hidden"); }
   get visible() { return !this.el.classList.contains("hidden"); }
@@ -85,7 +87,7 @@ export class Confirm {
     this.res?.(false);
     clear(this.el);
     const done = (v: boolean) => { this.el.classList.add("hidden"); const r = this.res; this.res = null; r?.(v); };
-    this.el.append(h("div", { class: "px confirmbox", role: "alertdialog", "aria-label": title },
+    this.el.append(h("div", { class: "px confirmbox", role: "alertdialog", "aria-modal": "true", "aria-label": title },
       h("button", { class: "xclose", type: "button", id: "confirm-close", "aria-label": "Close", on: { click: () => done(false) } }, "×"),
       h("div", { class: "rtitle small" }, title), h("p", null, body),
       h("div", { class: "rbtns" }, h("button", { class: "btn primary", id: "confirm-cancel", type: "button", "data-autofocus": "1", on: { click: () => done(false) } }, cancel), h("button", { class: "btn", id: "confirm-ok", type: "button", on: { click: () => done(true) } }, ok))));
