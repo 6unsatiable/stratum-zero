@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- **Beam/Pin overlay & Objective hot-path cleanup** (`client/src/ui/beamOverlay.ts`, `client/src/ui/objective.ts`): cached `calm`, `opacity`, and `pinned` in `showBeam()` to eliminate per-frame CSS radial-gradient reparsing and redundant style writes (plus `role="alert"` on the Weight pin prompt and `aria-hidden="true"` on the wash overlay); avoided spreading an empty `keys` Set every frame in `Objective.update()`.
+
 ## [0.13.102] - 2026-12-25
 
 ### Changed
