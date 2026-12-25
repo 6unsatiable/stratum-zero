@@ -5,6 +5,12 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- **Keyboard & gamepad focus layers** (`client/src/ui/menuNav.ts`): added `AuthScreen` (`.auth`), `RankTrack` (`.rt-overlay`), `CardDraft` (`.cards`), and `TradePanel` (`.trade`) to `MenuNav.LAYERS` so arrow/D-pad navigation targets the active modal instead of buttons behind it.
+- **Title backdrop reduced-motion** (`client/src/ui/inkTunnel.ts`): renders a single static tunnel frame instead of running the 60 FPS CPU raycast loop when OS `prefers-reduced-motion: reduce` is enabled.
+
 ## [0.13.101] - 2026-12-25
 
 ### Changed

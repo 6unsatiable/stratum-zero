@@ -7,7 +7,7 @@ import type { MenuPad } from "../game/gamepad";
  */
 const FOCUSABLE = "button:not(:disabled), input:not([type=hidden]):not(:disabled), select:not(:disabled), [tabindex='0']";
 /** top-most layer wins; the first selector whose element is visible owns the focus */
-const LAYERS = [".sz-confirm", ".modal:not(.hidden)", ".invpanel:not(.hidden)", ".elev:not(.hidden)", ".recap:not(.hidden)", ".runend:not(.hidden)", ".pause:not(.hidden)", ".warn-screen:not(.hidden)", ".netscreen:not(.hidden)", ".title:not(.hidden)", ".hub:not(.hidden)"];
+const LAYERS = [".sz-confirm:not(.hidden)", ".rt-overlay", ".modal:not(.hidden)", ".auth:not(.hidden)", ".cards:not(.hidden)", ".trade:not(.hidden)", ".invpanel:not(.hidden)", ".elev:not(.hidden)", ".recap:not(.hidden)", ".runend:not(.hidden)", ".pause:not(.hidden)", ".warn-screen:not(.hidden)", ".netscreen:not(.hidden)", ".title:not(.hidden)", ".hub:not(.hidden)"];
 
 const PAD_FOCUS_CSS = `
 #ui button:focus-visible, #ui input:focus-visible, #ui select:focus-visible, #ui [tabindex='0']:focus-visible {
