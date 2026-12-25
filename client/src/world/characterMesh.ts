@@ -202,6 +202,7 @@ export class Avatar {
   private eyes: THREE.Mesh[] = [];
   private lampBase = new THREE.Color();
   private glint: THREE.Sprite | null = null;
+  private lastFriendK = -1;
   private lampAt: Vec3 = [0, 0.3, -0.14];
   private lampOn = false;
   private down = false;
@@ -347,13 +348,16 @@ export class Avatar {
   setFriendLook(distM: number, o: Pick<FriendLook, "highVis"> = {}) {
     const look = { down: this.down, highVis: o.highVis };
     const k = bodyLight(distM, look);
-    this.body.traverse((obj) => {
-      const m = (obj as THREE.Mesh).material as (THREE.MeshLambertMaterial | THREE.MeshBasicMaterial) | undefined;
-      if (!(obj as THREE.Mesh).isMesh || !m || Array.isArray(m) || m === this.lampMat || m === this.beamMat || m === this.blinkMat) return;
-      const base = (m.userData.friendBase ??= { c: m.color.clone(), e: (m as THREE.MeshLambertMaterial).emissive?.clone() }) as { c: THREE.Color; e?: THREE.Color };
-      m.color.copy(base.c).multiplyScalar(k);
-      if (base.e) (m as THREE.MeshLambertMaterial).emissive.copy(base.e).multiplyScalar(k);
-    });
+    if (Math.abs(k - this.lastFriendK) >= 0.005) {
+      this.lastFriendK = k;
+      this.body.traverse((obj) => {
+        const m = (obj as THREE.Mesh).material as (THREE.MeshLambertMaterial | THREE.MeshBasicMaterial) | undefined;
+        if (!(obj as THREE.Mesh).isMesh || !m || Array.isArray(m) || m === this.lampMat || m === this.beamMat || m === this.blinkMat) return;
+        const base = (m.userData.friendBase ??= { c: m.color.clone(), e: (m as THREE.MeshLambertMaterial).emissive?.clone() }) as { c: THREE.Color; e?: THREE.Color };
+        m.color.copy(base.c).multiplyScalar(k);
+        if (base.e) (m as THREE.MeshLambertMaterial).emissive.copy(base.e).multiplyScalar(k);
+      });
+    }
     if (!this.glint) {
       this.glint = new THREE.Sprite(new THREE.SpriteMaterial({ map: glintTexture(), fog: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
       this.glint.name = "lampGlint"; this.glint.position.set(this.lampAt[0], this.lampAt[1], this.lampAt[2] - 0.08); this.head.add(this.glint);
@@ -381,6 +385,7 @@ export class Avatar {
       else { m.group.rotation.set(-1.05, 0, 0); m.group.position.set(0, -0.04, -0.04); m.group.scale.setScalar(1.1); }
       this.handAnchor.add(m.group);
     }
+    this.lastFriendK = -1;
     this.group.userData.mirrorVer = ((this.group.userData.mirrorVer as number | undefined) ?? 0) + 1;
   }
   get heldId(): string | null { return this.heldItemId; }
