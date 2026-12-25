@@ -426,8 +426,8 @@ async function scenarioMulti(S, browser) {
   // -- reconnect within grace: kill B's socket
   const idBefore = await G(b, "g.selfId");
   await b.evaluate(() => window.__game.net.ws.close(1006 === 1006 ? 3000 : 1000));
-  await waitFor(a, "g.lobbyPlayers.find(p=>p.id!==g.selfId) && g.lobbyPlayers.find(p=>p.id!==g.selfId).connected===false", 5000, "A sees B drop");
-  const sawDrop = await G(a, "g.lobbyPlayers.find(p=>p.id!==g.selfId).connected===false");
+  // the wait's own result: B can be back before a second read
+  const sawDrop = await waitFor(a, "g.lobbyPlayers.find(p=>p.id!==g.selfId) && g.lobbyPlayers.find(p=>p.id!==g.selfId).connected===false", 5000, "A sees B drop");
   await waitFor(b, "g.net.status==='open' && g.snap", 20000, "B reconnected");
   await sleep(1500);
   check("A notices B disconnect (slot held)", sawDrop);
