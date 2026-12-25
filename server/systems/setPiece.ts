@@ -11,6 +11,8 @@ const BOSS_HP_PER_MATE = 0.7;
 const BOSS_FLINCH_IMMUNE_MS = 3000;
 /** share of the boss's max HP a finisher takes, and how long it reels */
 const FINISHER_HP = 0.2;
+/** a squad brings every class at once: only this many finishers hurt, so they can never finish the boss on their own */
+const SQUAD_FINISHERS = 4;
 const REEL_MS = { fast: 600, normal: 1500, slow: 2500 } as const;
 
 export class SetPieceFight {
@@ -19,6 +21,7 @@ export class SetPieceFight {
   private used = new Set<SetPieceClass>();
   private rigs: Array<ArenaRig & { held: number; falling: number; reload: number }> = [];
   private enraged = false;
+  private squad = 1;
 
   constructor(private readonly room: GameRoom) {}
 
@@ -34,7 +37,7 @@ export class SetPieceFight {
     // the arena's centre; the farthest room is the fallback for a level without one
     const [cx, cy] = arena ? [arena.x + (arena.w >> 1), arena.y + (arena.h >> 1)]
       : [...cells].sort((a, b) => Math.hypot(b[0] - spawn.x, b[1] - spawn.y) - Math.hypot(a[0] - spawn.x, a[1] - spawn.y))[0]!;
-    const squad = [...room.players.values()].filter((p) => p.connected).length;
+    const squad = this.squad = [...room.players.values()].filter((p) => p.connected).length;
     const e = room.enemies.make(BODY[piece.id as keyof typeof BODY], room.tuning.hpMult * BOSS_HP[piece.id as keyof typeof BODY] * (1 + BOSS_HP_PER_MATE * Math.max(0, squad - 1)), room.tuning.dmgMult * 1.3);
     e.mods = { ...e.mods, flinchImmuneMs: BOSS_FLINCH_IMMUNE_MS }; // hits still land, but cannot hold it in place
     e.boss = true; e.radius *= 1.35;
@@ -94,6 +97,7 @@ export class SetPieceFight {
     const method = this.piece.killMethods[cls];
     this.room.broadcastNotice(`${method.name}!`);
     e.stagger(REEL_MS[method.timeClass]);
+    if (this.squad > 1 && this.used.size > SQUAD_FINISHERS) return false;
     const dealt = e.maxHp * FINISHER_HP;
     const killed = e.takeDamage(dealt, fromX, fromZ, 0, this.room);
     this.room.fxAll("hit", [e.x, 1.2, e.z], Math.round(dealt), "crit");

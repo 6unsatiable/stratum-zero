@@ -3,6 +3,24 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.107",
+    "date": "2026-12-25",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "In a squad, only the first four boss finishers do damage, so finishers alone can no longer kill a boss. Solo is unchanged."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "Creatures hurt by a cave-in now show the hit, and clearing its rubble updates the floor right away."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.106",
     "date": "2026-12-25",
     "sections": [

@@ -5,10 +5,13 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## Unreleased
+## [0.13.107] - 2026-12-25
+
+### Changed
+- In a squad, only the first four boss finishers do damage, so finishers alone can no longer kill a boss. Solo is unchanged.
 
 ### Fixed
-- **Cleared cave-in rubble sync & cave-in enemy feedback** (`server/systems/floorState.ts`): `clearRubble()` now marks `floor_state` dirty so cleared cave-in rubble disappears immediately on clients instead of staying rendered until another feature changes, and cave-in hits/kills on monsters now emit floating `hit` and `shatter` fx.
+- Creatures hurt by a cave-in now show the hit, and clearing its rubble updates the floor right away.
 
 ## [0.13.106] - 2026-12-25
 

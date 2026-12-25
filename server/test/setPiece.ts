@@ -80,5 +80,17 @@ const hpBeforeBolt = boss2.hp;
 fireCrossbow(room, p, { count: 1 }, [1, 0]);
 assert.ok(boss2.hp <= hpBeforeBolt - boss2.maxHp * 0.2, "rebar_crossbow triggers named boss finisher (20% maxHp chunk)");
 assert.ok(fxEvents.some((e) => e.kind === "hit" && e.text === "crit" && e.val >= Math.round(boss2.maxHp * 0.2) - 1), "boss finisher emits crit hit fx");
+
+// a squad's finishers can never finish the boss on their own; a lone miner keeps all five
+for (const [squad, left] of [[1, 0], [2, 0.2]] as const) {
+  const r = new GameRoom(`CAP${squad}`);
+  const ps = Array.from({ length: squad }, (_, i) => r.join({ ...ws } as never, { roomCode: r.code, name: `M${i}`, character: DEFAULT_CHARACTER })!);
+  r.handleMessage(ps[0]!, { t: "start", mode: "normal" });
+  r.testJumpToFloor(5);
+  const b = r.enemies.enemies.find((e) => e.boss)!;
+  for (const w of ["shovel", "pickaxe", "road_flare", "dynamite", "arc_prod"]) r.setPiece.hit(w, b, 0, 0);
+  assert.ok(Math.abs(Math.max(0, b.hp) - b.maxHp * left) < 1, `squad ${squad}: ${Math.round((b.hp / b.maxHp) * 100)}% left after all five finishers`);
+  r.dispose();
+}
 console.log("setPiece: ok");
 process.exit(0);
