@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- **Reduced-motion & high-contrast CSS coverage** (`client/src/ui/screens.css`): extended `@media (prefers-reduced-motion: reduce)` to suppress HUD glitch/jitter, low-lamp pulse, objective arrow pulse, dust drift, and creator slot pulse automatically for OS-level reduced-motion users, and included `.ivoice .iv` and `.sz-quota-chip` under `body.hi-contrast`.
+
 ## [0.13.100] - 2026-12-24
 
 ### Added
