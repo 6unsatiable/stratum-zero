@@ -16,7 +16,8 @@ export const CHANGELOG: ChangelogRelease[] = [
         "title": "Fixed",
         "items": [
           "An old sign-in error no longer shows when the sign-in screen is reopened.",
-          "The server now recovers from a damaged accounts file using its backup, instead of failing to start or starting empty."
+          "The server now recovers from a damaged accounts file using its backup, instead of failing to start or starting empty.",
+          "Copy, invite and share buttons keep their label when tapped twice, and Escape closes the unlock screen."
         ]
       }
     ]
