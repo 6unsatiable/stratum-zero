@@ -55,7 +55,8 @@ function hitscan(room: GameRoom, p: Player, aim: [number, number], range: number
 function hurt(room: GameRoom, owner: string, itemId: string, e: Enemy, dmg: number, fromX: number, fromZ: number, knock: number): void {
   e.lastHitBy = owner;
   const dealt = Math.round(dmg * affinityMult(itemId, e.archetype));
-  const killed = e.takeDamage(dealt, fromX, fromZ, knock, room);
+  const struck = e.takeDamage(dealt, fromX, fromZ, knock, room);
+  const killed = struck || !!room.setPiece?.hit(itemId, e, fromX, fromZ);
   room.fxAll("hit", [e.x, 1.2, e.z], dealt);
   if (killed) room.fxAll("shatter", [e.x, 1.2, e.z]);
 }

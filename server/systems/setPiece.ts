@@ -75,22 +75,28 @@ export class SetPieceFight {
     room.fxAll("rig_drop", [r.x, 0, r.z], i);
     room.fxAll("dust_pop", [r.x, 1, r.z]);
     for (const e of room.enemies.enemies) {
-      if (e.scope !== "shared" || !e.killable || Math.hypot(e.x - r.x, e.z - r.z) > RIG.radius) continue;
+      if (e.scope !== "shared" || !e.killable || e.hp <= 0 || Math.hypot(e.x - r.x, e.z - r.z) > RIG.radius) continue;
       e.stagger(RIG.stunMs);
-      e.takeDamage(e.maxHp * (e === this.boss ? RIG.bossFrac : RIG.mobFrac), r.x, r.z, 0, room);
+      const dealt = e.maxHp * (e === this.boss ? RIG.bossFrac : RIG.mobFrac);
+      const killed = e.takeDamage(dealt, r.x, r.z, 0, room);
+      room.fxAll("hit", [e.x, 1.2, e.z], Math.round(dealt), "crit");
+      if (killed) room.fxAll("shatter", [e.x, 1.2, e.z]);
     }
     for (const p of room.players.values()) if (p.state === "alive" && Math.hypot(p.x - r.x, p.z - r.z) <= RIG.radius) room.damagePlayer(p, RIG.minerDmg, r.x, r.z, 0.8, "boss_rig");
   }
 
   /** A weapon connected with `e`. Returns true if this hit finished it off with the class's named method. */
   hit(weaponId: string, e: Enemy, fromX: number, fromZ: number): boolean {
-    if (!this.piece || e !== this.boss) return false;
+    if (!this.piece || e !== this.boss || e.hp <= 0) return false;
     const cls = weaponClassOf(weaponId);
     if (!cls || this.used.has(cls)) return false;
     this.used.add(cls);
     const method = this.piece.killMethods[cls];
     this.room.broadcastNotice(`${method.name}!`);
     e.stagger(REEL_MS[method.timeClass]);
-    return e.takeDamage(e.maxHp * FINISHER_HP, fromX, fromZ, 0, this.room);
+    const dealt = e.maxHp * FINISHER_HP;
+    const killed = e.takeDamage(dealt, fromX, fromZ, 0, this.room);
+    this.room.fxAll("hit", [e.x, 1.2, e.z], Math.round(dealt), "crit");
+    return killed;
   }
 }
