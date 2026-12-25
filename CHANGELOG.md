@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Improved
+- **Overlay dialog accessibility & pause-timer DOM dedup (NEXT_WORK H.4)** (`client/src/ui/overlays.ts`): added `role="dialog"` / `aria-modal="true"` to `Modal`, `ElevatorPanel`, and `PausePanel`, restored previous focus when closing `Modal`, and deduplicated `PausePanel.tick()` countdown/timer `textContent` writes so DOM updates happen once per second instead of 60 times/sec.
+
 ## [0.13.99] - 2026-12-23
 
 ### Changed
