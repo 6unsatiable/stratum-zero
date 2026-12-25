@@ -81,9 +81,11 @@ export class Particles {
     const i = this.next; this.next = (this.next + 1) % MAX;
     if (this.life[i]! <= 0) this.live++;
     this.kind[i] = kind;
-    this.pos.set([x, y, z], i * 3); this.vel.set([vx, vy, vz], i * 3);
+    const i3 = i * 3, i4 = i * 4;
+    this.pos[i3] = x; this.pos[i3 + 1] = y; this.pos[i3 + 2] = z;
+    this.vel[i3] = vx; this.vel[i3 + 1] = vy; this.vel[i3 + 2] = vz;
     this.life[i] = this.life0[i] = life; this.size[i] = this.size0[i] = size;
-    this.col.set([c[0], c[1], c[2], a], i * 4);
+    this.col[i4] = c[0]; this.col[i4 + 1] = c[1]; this.col[i4 + 2] = c[2]; this.col[i4 + 3] = a;
   }
 
   /** A column of dust or embers where something came apart (pos is at its feet). */
@@ -153,8 +155,11 @@ export class Particles {
       else this.col[i * 4 + 3] = Math.min(1, life * 2.2);
       if (k === P.spark) {
         const o = streaks++ * 6, f = Math.min(1, life * 5);
-        this.streakPos.set([p[x]!, p[y]!, p[z]!, p[x]! - v[x]! * 0.035, p[y]! - v[y]! * 0.035, p[z]! - v[z]! * 0.035], o);
-        this.streakCol.set([f, f * 0.72, f * 0.3, f * 0.35, f * 0.1, 0], o);
+        const px = p[x]!, py = p[y]!, pz = p[z]!;
+        this.streakPos[o] = px; this.streakPos[o + 1] = py; this.streakPos[o + 2] = pz;
+        this.streakPos[o + 3] = px - v[x]! * 0.035; this.streakPos[o + 4] = py - v[y]! * 0.035; this.streakPos[o + 5] = pz - v[z]! * 0.035;
+        this.streakCol[o] = f; this.streakCol[o + 1] = f * 0.72; this.streakCol[o + 2] = f * 0.3;
+        this.streakCol[o + 3] = f * 0.35; this.streakCol[o + 4] = f * 0.1; this.streakCol[o + 5] = 0;
       }
     }
     this.streakGeo.setDrawRange(0, streaks * 2);

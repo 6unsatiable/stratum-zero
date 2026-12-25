@@ -137,6 +137,8 @@ export class Hud {
   private markersEl = h("div", { class: "markers" });
   private tagPool = new Map<string, HTMLElement>();
   private markPool = new Map<string, HTMLElement>();
+  private tagSeen = new Set<string>();
+  private markSeen = new Set<string>();
   private cache = new Map<string, unknown>();
   /** accessibility: scales the full-screen colour flashes (0 = off) */
   flashScale = 1;
@@ -625,7 +627,8 @@ export class Hud {
   }
 
   private updateTags(s: HudState) {
-    const seen = new Set<string>();
+    const seen = this.tagSeen;
+    seen.clear();
     for (const t of s.tags) {
       seen.add(t.id);
       let el = this.tagPool.get(t.id);
@@ -637,19 +640,21 @@ export class Hud {
       el.classList.toggle("down", t.state === "down");
       el.classList.toggle("lie", t.fakeHp !== undefined);
     }
-    for (const [id, el] of [...this.tagPool]) if (!seen.has(id)) { el.remove(); this.tagPool.delete(id); }
+    for (const [id, el] of this.tagPool) if (!seen.has(id)) { el.remove(); this.tagPool.delete(id); }
   }
 
   private updateMarkers(s: HudState) {
-    const seen = new Set<string>();
+    const seen = this.markSeen;
+    seen.clear();
     for (const m of s.markers) {
       seen.add(m.id);
       let el = this.markPool.get(m.id);
       if (!el) { el = h("div", { class: `marker ${m.kind}${m.tone ? ` ${m.tone}` : ""}` }, h("i"), h("span")); this.markersEl.append(el); this.markPool.set(m.id, el); }
-      (el.lastChild as HTMLElement).textContent = m.label;
+      const lbl = el.lastChild as HTMLElement;
+      if (lbl.textContent !== m.label) lbl.textContent = m.label;
       el.style.transform = `translate(${m.x.toFixed(0)}px,${m.y.toFixed(0)}px)`;
       el.style.display = m.onScreen ? "" : "none";
     }
-    for (const [id, el] of [...this.markPool]) if (!seen.has(id)) { el.remove(); this.markPool.delete(id); }
+    for (const [id, el] of this.markPool) if (!seen.has(id)) { el.remove(); this.markPool.delete(id); }
   }
 }
