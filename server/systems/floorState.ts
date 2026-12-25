@@ -428,6 +428,7 @@ export class FloorState {
     const cx = k % this.level.w, cy = (k / this.level.w) | 0;
     const [x, z] = cellWorld(cx, cy);
     this.room.fxAll("break_barricade", [x, 1, z], 0, "feat:rubble");
+    this.dirty = true;
   }
 
   /** Blast charge: smashes everything breakable in a cone, mines ore, cracks walls. */
@@ -512,7 +513,12 @@ export class FloorState {
           room.damagePlayer(p, CAVE_IN_DAMAGE, x, z, 1.2, "cave_in");
           room.lucidity.drain(p, 5);
         }
-        for (const e of room.enemies.getHittable()) if (Math.hypot(e.x - x, e.z - z) <= CAVE_IN_RADIUS) e.takeDamage(40, x, z, 0, room);
+        for (const e of room.enemies.getHittable()) {
+          if (Math.hypot(e.x - x, e.z - z) > CAVE_IN_RADIUS) continue;
+          const killed = e.takeDamage(40, x, z, 0, room);
+          room.fxAll("hit", [e.x, 1.2, e.z], 40);
+          if (killed) room.fxAll("shatter", [e.x, 1.2, e.z]);
+        }
         this.rubble.set(this.key(c.h.cx, c.h.cy), { id: this.nid("r"), hp: RUBBLE_HP });
         this.dirty = true;
       }

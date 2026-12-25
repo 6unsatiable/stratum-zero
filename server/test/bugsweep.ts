@@ -193,8 +193,40 @@ function inputSeqChecks() {
   room.dispose();
 }
 
+/** Clearing fallen cave-in rubble must mark floor_state dirty (so clients drop the mesh), and cave-ins must emit hit/shatter fx on monsters. */
+function rubbleAndCaveInChecks() {
+  const room = new GameRoom("TRUB") as any;
+  const fx: Array<{ kind: string; val?: number }> = [];
+  room.send = () => {};
+  room.broadcast = (m: any) => { if (m?.t === "fx") fx.push({ kind: m.kind, val: m.value }); };
+  const p = createPlayer({ name: "Ann", character: DEFAULT_CHARACTER, token: "rub", ws: null as never, upgrades: {} });
+  p.connected = true; room.players.set(p.id, p); room.hostId = p.id;
+  room.handleMessage(p, { t: "start" });
+  room.testJumpToFloor(3);
+  const c = room.world.caveIns[0];
+  assert.ok(c, "floor 3 has a cave-in hazard");
+  const cx = (c.h.cx + 0.5) * 4, cz = (c.h.cy + 0.5) * 4;
+  // Arm & drop the cave-in on a low-HP enemy
+  const mob = room.enemies.make("static_husk", 1, 1);
+  mob.x = cx; mob.z = cz; mob.hp = 30;
+  room.enemies.enemies.push(mob);
+  c.state = 1; c.fallTick = room.tick;
+  fx.length = 0;
+  room.world.update();
+  assert.ok(fx.some((e) => e.kind === "hit" && e.val === 40), "cave-in emits hit fx on enemy");
+  assert.ok(fx.some((e) => e.kind === "shatter"), "cave-in emits shatter fx when it kills an enemy");
+  assert.ok(room.world.rubble.size > 0, "cave-in leaves rubble");
+  // Reset dirty flag (as if floor_state was just sent), then blast the rubble clear
+  room.world.dirty = false;
+  room.world.blastAt(p, cx, cz, 4);
+  assert.equal(room.world.rubble.size, 0, "rubble cleared");
+  assert.equal(room.world.dirty, true, "clearRubble marks floor_state dirty so clients remove the rubble mesh");
+  room.dispose();
+}
+
 roomChecks();
 inputSeqChecks();
+rubbleAndCaveInChecks();
 await lootChecks();
 await serverChecks();
 console.log("bugsweep regressions ok");
