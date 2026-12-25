@@ -680,7 +680,8 @@ export class FeatureVisuals {
   // ───────────────────────── frame ─────────────────────────
   sync(items: readonly ItemView[], dt: number, cam: THREE.Vector3, scanLevel = 0) {
     this.t += dt;
-    const seen = new Set<string>();
+    const seen = this.seenIds;
+    seen.clear();
     for (const iv of items) {
       if (!FEATURE_KINDS.has(iv.kind)) continue;
       seen.add(iv.id);
@@ -709,6 +710,7 @@ export class FeatureVisuals {
     this.items.delete(id);
   }
   private deadIds: string[] = [];
+  private seenIds = new Set<string>();
 
   /** Brief dust/impact burst helper for the layer (positions in world space). */
   get counts() { return { items: this.items.size }; }
