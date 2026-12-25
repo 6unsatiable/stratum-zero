@@ -5,12 +5,12 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## Unreleased
+## [0.13.117] - 2026-12-25
 
 ### Fixed
-- The workbench panel now shows your spendable cash balance when buying weapon mods or refilling your headlamp.
-- Trade, workbench, altar, inventory, card draft, and freight elevator panels now keep your scroll position and keyboard/controller focus across live updates.
-- "Reset controller settings" now also resets controller look speed and stick deadzone, and radio buttons in Settings expose `aria-checked`.
+- The Workbench panel shows the cash you can spend.
+- Trade, card and elevator panels keep controller focus when they update; the trade list also keeps its place, and the inventory keeps focus.
+- "Reset controller settings" now resets look speed and stick deadzone too.
 
 ## [0.13.116] - 2026-12-25
 

@@ -3,6 +3,20 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.117",
+    "date": "2026-12-25",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "The Workbench panel shows the cash you can spend.",
+          "Trade, card and elevator panels keep controller focus when they update; the trade list also keeps its place, and the inventory keeps focus.",
+          "\"Reset controller settings\" now resets look speed and stick deadzone too."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.116",
     "date": "2026-12-25",
     "sections": [
