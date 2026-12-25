@@ -5,10 +5,10 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## Unreleased
+## [0.13.106] - 2026-12-25
 
 ### Fixed
-- **Floor 5/10 boss winch & finisher feedback** (`server/systems/setPiece.ts`, `server/systems/newWeapons.ts`): arena winch drops now skip already-dead enemies and emit floating crit damage numbers and shatter fx on kill; named boss finishers now emit crit hit numbers and can be triggered by Wave 3 weapons (`nail_gun`, `rebar_crossbow`, `dynamite`, `arc_prod`).
+- The nail gun, rebar crossbow, dynamite and arc prod now land their named finishers on the floor 5 and 10 bosses, winch drops and finishers show hit numbers, and a winch no longer hits creatures that are already dead.
 
 ## [0.13.105] - 2026-12-25
 

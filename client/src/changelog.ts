@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.106",
+    "date": "2026-12-25",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "The nail gun, rebar crossbow, dynamite and arc prod now land their named finishers on the floor 5 and 10 bosses, winch drops and finishers show hit numbers, and a winch no longer hits creatures that are already dead."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.105",
     "date": "2026-12-25",
     "sections": [
