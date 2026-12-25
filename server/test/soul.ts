@@ -209,6 +209,7 @@ const ids = (xs: Json[]) => JSON.stringify(xs);
   const base = regen(false), boosted = regen(true);
   check(base === 10 && boosted > 10 + 15 * 0.5 * 2, `Grounded: no regen delay and triple regen (${base} -> ${boosted.toFixed(1)} in 0.5 s)`);
   p.state = "alive"; p.headlamp = true; room.players.set(p.id, p);
+  (room as Json).phase = "run"; (room as Json).housekeep = () => false; // the lamp only drains in a run; skip the rest of the tick (no level loaded)
   p.lamp = 1; p.groundedUntilTick = room.tick + 1000; (room as Json).step(); const held = p.lamp;
   p.lamp = 1; p.groundedUntilTick = 0; (room as Json).step();
   check(held === 1 && p.lamp < 1, "Grounded: the lamp does not drain; normally it does");
