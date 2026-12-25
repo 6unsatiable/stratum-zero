@@ -13,7 +13,7 @@ import { DEFAULT_CHARACTER, mutatorFlagsFor, type ClientMsg, type ServerMsg } fr
 import { GameRoom } from "../rooms/GameRoom";
 import { shaftById } from "../systems/shaft";
 import { createPlayer, packCapFor, resetPlayerForRun, startingHotbar } from "../rooms/state";
-import { Foreman, ShadowTall } from "../systems/enemyAI";
+import { Whisperer, Foreman, ShadowTall } from "../systems/enemyAI";
 import { accounts } from "../accounts/service";
 import { checkpointOne } from "../accounts/roomHooks";
 import { handleAction, startHandRevive, updateStatus } from "../systems/combat";
@@ -440,6 +440,26 @@ function bleedDebuffForemanScareChecks() {
     assert.equal(angry.removed, gone, `scares ${pref}: fades instead of lunging only when Off`);
     assert.equal(p.blurMs, 0, "no phantom strike");
   }
+
+  // whisperer ambush: Off gets no shriek or blur, but the same drain
+  const drains: number[] = [];
+  const origFx2 = room.fx, origDrain = room.lucidity.drain;
+  for (const pref of [0, 2] as const) {
+    p.scarePref = pref; p.blurMs = 0; p.moving = false;
+    const shrieks: string[] = [];
+    let drained = 0;
+    room.fx = (_p: unknown, kind: string) => { if (kind === "static_shriek" || kind === "shatter") shrieks.push(kind); };
+    room.lucidity.drain = (_p: unknown, n: number) => { drained += n; };
+    const w = new Whisperer(`wh${pref}`, p.id, p.x + 2, p.z);
+    room.enemies.enemies.push(w);
+    for (let i = 0; i < 200 && !w.removed; i++) w.update(room, 0.05);
+    assert.equal(w.removed, true, "whisperer ambushes a player who stands still");
+    assert.equal(shrieks.length === 0, pref === 2, `scares ${pref}: shriek only with scares on`);
+    assert.equal(p.blurMs > 0, pref === 0, `scares ${pref}: blur only with scares on`);
+    drains.push(drained);
+  }
+  assert.deepEqual(drains, [14, 14], "standing still costs the same either way");
+  room.fx = origFx2; room.lucidity.drain = origDrain;
 
   room.dispose();
 }

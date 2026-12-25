@@ -721,17 +721,26 @@ export class Whisperer extends Hallucination {
         room.fx(o, "chalk_note", [round2(this.x + (o.x - this.x) * k), 1.1, round2(this.z + (o.z - this.z) * k)], stage);
       }
     }
-    if (this.strikeMs <= 0 && this.lock >= need) { this.strikeMs = 700; room.fx(o, "static_shriek", [round2(this.x), 1.4, round2(this.z)], 0, "tell"); room.split.audio(o, "static", [round2(this.x - o.x), 1.2, round2(this.z - o.z)], 0.8, 700); }
+    // Scares Off: same window and same price, told by a closing whisper instead of a shriek and blur
+    const quiet = o.scarePref >= 2;
+    if (this.strikeMs <= 0 && this.lock >= need) {
+      this.strikeMs = 700;
+      if (!quiet) room.fx(o, "static_shriek", [round2(this.x), 1.4, round2(this.z)], 0, "tell");
+      room.split.audio(o, quiet ? "whisper" : "static", [round2(this.x - o.x), 1.2, round2(this.z - o.z)], 0.8, 700);
+    }
     if (this.strikeMs > 0) {
       // telegraphed, avoidable ambush: any movement during the 700 ms window cancels it
       this.strikeMs -= dt * 1000; this.anim = "attack_tell";
       if (o.moving) { this.strikeMs = 0; this.lock = need * 0.4; this.anim = "lurk"; room.split.audio(o, "whisper", [round2(this.x - o.x), 0.6, round2(this.z - o.z)], 0.6, 900); }
       else if (this.strikeMs <= 0) {
         room.lucidity.drain(o, 14);
-        room.fx(o, "static_shriek", [round2(o.x), 1.4, round2(o.z)], 0, "ambush");
-        room.split.audio(o, "static", [0, 1.6, 0], 1, 1100);
-        o.blurMs = Math.max(o.blurMs, 1500);
-        this.fade(room, true);
+        if (quiet) room.split.audio(o, "breath", [0, 1.4, 0.8], 0.8, 1100);
+        else {
+          room.fx(o, "static_shriek", [round2(o.x), 1.4, round2(o.z)], 0, "ambush");
+          room.split.audio(o, "static", [0, 1.6, 0], 1, 1100);
+          o.blurMs = Math.max(o.blurMs, 1500);
+        }
+        this.fade(room, !quiet);
       }
     }
   }
