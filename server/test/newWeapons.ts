@@ -115,6 +115,6 @@ function harness() {
   room.tick += 100;
   enemy.taken = 0;
   handleAction(room, p, { kind: "primary", slot: 2, dir: [1, 0, 0] });
-  assert.equal(hitValues[1], enemy.taken, "ranged shoot hit fx matches affinity-scaled dealt damage");
+  assert.equal(hitValues[1], Math.round(enemy.taken), "ranged shoot hit fx matches affinity-scaled dealt damage");
 }
 console.log("newWeapons: ok");

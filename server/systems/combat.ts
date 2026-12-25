@@ -163,14 +163,14 @@ function shoot(room: GameRoom, p: Player, stack: { itemId: string; count: number
   room.fxAll("gunshot", [p.x, 1.4, p.z], def.noise, id);
   if (best) {
     const dmg = Math.round((id === "rusty_revolver" && crit ? (def.crit ?? def.damage ?? 0) : (def.damage ?? 0)) * mod.dmg);
-    const dealt = Math.round(dmg * affinityMult(id, best.archetype));
+    const dealt = dmg * affinityMult(id, best.archetype);
     const knock = (id === "rivet_gun" || id === "rivet_gun_plus") ? 1.4 : id === "rusty_revolver" ? 0.8 : 0.2;
     best.lastHitBy = p.id;
     const struck = best.takeDamage(dealt, p.x, p.z, knock, room);
     const killed = struck || !!room.setPiece?.hit(id, best, p.x, p.z);
     if (id === "rivet_gun") best.stagger(1200);
     if (id === "flare_gun") best.stagger(3000);
-    room.fxAll("hit", [best.x, 1.2, best.z], dealt, crit ? "crit" : undefined);
+    room.fxAll("hit", [best.x, 1.2, best.z], Math.round(dealt), crit ? "crit" : undefined);
     if (killed) room.fxAll("shatter", [best.x, 1.2, best.z]);
   }
   if (id === "flare_gun") {

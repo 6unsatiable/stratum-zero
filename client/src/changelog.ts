@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.105",
+    "date": "2026-12-25",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Hit numbers for guns and blast charges now show the damage actually done, a battery no longer shortens a longer lamp boost, and a teammate caught by your dynamite is no longer recorded as their own."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.104",
     "date": "2026-12-25",
     "sections": [
