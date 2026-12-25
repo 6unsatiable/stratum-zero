@@ -165,7 +165,7 @@ export class VoiceEcho {
     const fb = ctx.createGain(); fb.gain.value = 0.35;
     const out = ctx.createGain(); out.gain.value = 0.6;
     src.connect(low); low.connect(pan); low.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(pan); pan.connect(out); out.connect(this.dest() ?? ctx.destination);
-    src.onended = () => { setTimeout(() => { fb.disconnect(); out.disconnect(); }, 1500); };
+    src.onended = () => { setTimeout(() => { try { delay.disconnect(); fb.disconnect(); pan.disconnect(); out.disconnect(); } catch { /* already cut */ } }, 1500); };
     this.playing = { from: clip.from, src, out };
     src.start();
   }

@@ -107,7 +107,7 @@ export function nearestEmitters(list: readonly Emitter[], x: number, z: number):
   return out;
 }
 
-interface Voice { panner: PannerNode; gain: GainNode; srcs: AudioScheduledSourceNode[]; at: string }
+interface Voice { panner: PannerNode; gain: GainNode; srcs: AudioScheduledSourceNode[]; x: number; y: number; z: number }
 export class LoopBank {
   private live = new Map<LoopKind, Voice>();
   constructor(private a: AudioEngine) {}
@@ -117,8 +117,11 @@ export class LoopBank {
     for (const [kind, e] of want) {
       let v = this.live.get(kind);
       if (!v) { if (!this.a.ready()) continue; v = this.start(kind, e.pos); this.live.set(kind, v); continue; }
-      const p = e.pos as readonly number[], at = p.join();
-      if (at !== v.at) { v.at = at; v.panner.positionX?.setTargetAtTime(p[0]!, c.currentTime, 0.1); v.panner.positionY?.setTargetAtTime(p[1]!, c.currentTime, 0.1); v.panner.positionZ?.setTargetAtTime(p[2]!, c.currentTime, 0.1); }
+      const p = e.pos as readonly number[], x = p[0]!, y = p[1]!, z = p[2]!;
+      if (x !== v.x || y !== v.y || z !== v.z) {
+        v.x = x; v.y = y; v.z = z;
+        v.panner.positionX?.setTargetAtTime(x, c.currentTime, 0.1); v.panner.positionY?.setTargetAtTime(y, c.currentTime, 0.1); v.panner.positionZ?.setTargetAtTime(z, c.currentTime, 0.1);
+      }
     }
   }
   clear() { this.set(new Map()); }
@@ -126,7 +129,10 @@ export class LoopBank {
   private stop(v: Voice) {
     const t = this.a.ctx!.currentTime;
     v.gain.gain.cancelScheduledValues(t); v.gain.gain.setTargetAtTime(0, t, 0.15);
-    for (const s of v.srcs) s.stop(t + 0.8);
+    const cleanup = () => { try { v.gain.disconnect(); v.panner.disconnect(); } catch { /* ignore */ } };
+    if (v.srcs[0]) v.srcs[0].addEventListener("ended", cleanup, { once: true });
+    else cleanup();
+    for (const s of v.srcs) { try { s.stop(t + 0.8); } catch { /* already stopped */ } }
   }
   private start(kind: LoopKind, pos: XYZ): Voice {
     const a = this.a, c = a.ctx!, t = c.currentTime;
@@ -147,6 +153,6 @@ export class LoopBank {
     else if (kind === "ward") { const g = amp(0.6, gain); osc("sine", 196).connect(g); osc("sine", 197.4).connect(g); wob(g.gain, 0.2, 0.25); level = 0.05; }
     else { const g = amp(0.7, gain); const lp = filt("lowpass", 240, 2, g); osc("sawtooth", 46).connect(amp(0.7, lp)); osc("sine", 69).connect(amp(0.5, lp)); noise("bandpass", 900, 3, amp(0.12, g)); wob(g.gain, 5.5, 0.2); level = 0.18; }
     gain.gain.setTargetAtTime(level, t, 0.3);
-    return { panner, gain, srcs, at: p.join() };
+    return { panner, gain, srcs, x: p[0]!, y: p[1]!, z: p[2]! };
   }
 }
