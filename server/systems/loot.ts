@@ -230,6 +230,7 @@ export function tryPickup(room: GameRoom, p: Player, item: WorldItem): boolean {
     const left: InventorySlot[] = [];
     let taken = 0;
     for (const s of item.contents ?? []) {
+      if (room.mutatorFlags?.singleMelee && ITEMS[s.itemId]?.category === "melee" && hasMeleeWeapon(p)) { left.push(s); continue; }
       const rest = packAddSlot(p.pack, cap, s);
       if (!rest) taken += s.count; else { if (rest.count < s.count) taken += s.count - rest.count; left.push(rest); }
     }

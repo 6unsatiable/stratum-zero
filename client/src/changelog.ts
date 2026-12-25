@@ -3,6 +3,19 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.111",
+    "date": "2026-12-25",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "One Pick, Heavy Sleeper, Cramped, No Second Chances and Fragile now do what their descriptions say.",
+          "Cramped moves anything past the third hotbar slot into your pack."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.110",
     "date": "2026-12-25",
     "sections": [

@@ -5,10 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## Unreleased
+## [0.13.111] - 2026-12-25
 
 ### Fixed
-- Wired run mutators that were previously ignored at runtime: **No Second Chances** now blocks revives and solo Last Stand, **One Pick** now boosts melee damage by 30% and limits you to one melee weapon, **Heavy Sleeper** now boosts Rx pill lucidity recovery by 50%, **Cramped** now trims the hotbar to 3 slots and pack capacity by 2, and **Fragile** keeps its 0.7x max HP cap after solo Last Stand.
+- One Pick, Heavy Sleeper, Cramped, No Second Chances and Fragile now do what their descriptions say.
+- Cramped moves anything past the third hotbar slot into your pack.
 
 ## [0.13.110] - 2026-12-25
 

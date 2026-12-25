@@ -86,7 +86,7 @@ export function runQueuedAction(room: GameRoom, p: Player): void {
 function melee(room: GameRoom, p: Player, stackId: string, aim: [number, number], damage: number, knock: number, arcDeg: number, cdMs: number, heavy: boolean): void {
   const def = ITEMS[stackId]!;
   const mod = modStats(p, stackId);
-  damage *= mod.dmg * (room.mutatorFlags?.meleeDmgMult ?? 1);
+  damage *= mod.dmg * (stackId === "pickaxe" ? room.mutatorFlags?.meleeDmgMult ?? 1 : 1); // One Pick promises a harder pickaxe, not harder everything
   p.nextActionTick = room.tick + msToTicks(cdMs * mod.cooldown);
   const range = (def.range ?? 2.4) * mod.range;
   const cosLimit = Math.cos((arcDeg * Math.PI) / 180);

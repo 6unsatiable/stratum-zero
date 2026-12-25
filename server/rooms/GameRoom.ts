@@ -471,9 +471,14 @@ export class GameRoom {
     // run mutators: unknown / locked (host account rank) / conflicting ids are dropped; daily/weekly runs use the day's fixed set (P6 seam)
     this.mutators = resolveRunMutators(this, saved ? saved.mutators ?? [] : mutators, p.accountId ? profileRank(p.meta.profile) : 0);
     this.mutatorFlags = mutatorFlagsFor(this.mutators);
+    // One Pick: a loadout shovel would be a second melee weapon from the first second; the pickaxe stays
+    if (this.mutatorFlags.singleMelee && !saved) for (const q of this.players.values()) {
+      if (q.hotbar.some((s) => s.itemId === "pickaxe")) q.hotbar = q.hotbar.map((s) => (s.itemId !== "pickaxe" && ITEMS[s.itemId]?.category === "melee" ? EMPTY_SLOT() : s));
+    }
     if (this.mutatorFlags.hotbarSlots > 0) {
       for (const q of this.players.values()) {
-        if (q.hotbar.length > this.mutatorFlags.hotbarSlots) q.hotbar.length = this.mutatorFlags.hotbarSlots;
+        // anything past the last slot (Starting Kit, loadout item) rides in the pack instead of vanishing
+        for (const s of q.hotbar.splice(this.mutatorFlags.hotbarSlots)) if (s.itemId) q.pack.push(s);
         q.sel = Math.max(0, Math.min(q.hotbar.length - 1, q.sel));
       }
     }
@@ -957,7 +962,7 @@ export class GameRoom {
     // Solo rule: only connected, non-dead players count (a duo with one disconnected/dead is still deliberate).
     const activeCount = [...this.players.values()].filter((q) => q.connected && q.state !== "dead").length;
     const scarsBefore = p.lastStandScars ?? 0;
-    if (!this.mutatorFlags.noRevives && canTriggerSoloSecondWind({
+    if (!this.mutatorFlags?.noRevives && canTriggerSoloSecondWind({
       isSolo: activeCount === 1,
       usedThisFloor: p.secondWindUsedFloor === this.floor,
       wasAlive: p.state === "alive",
@@ -971,7 +976,7 @@ export class GameRoom {
       p.secondWindUsedFloor = this.floor;
       p.lastStandScars = nextScars;
       const scarredMax = Math.max(25, Math.round((maxHpFor(p) + this.tuning.playerHp) * lastStandMaxHpMult(nextScars)));
-      p.maxHp = this.mutatorFlags.startHpMult !== 1 ? Math.max(1, Math.round(scarredMax * this.mutatorFlags.startHpMult)) : scarredMax;
+      p.maxHp = Math.max(1, Math.round(scarredMax * (this.mutatorFlags?.startHpMult ?? 1)));
       p.hp = Math.max(1, Math.round(p.maxHp * SOLO_SECOND_WIND_HP_FRAC));
       p.lucidity = Math.max(p.lucidity, SOLO_SECOND_WIND_LUCIDITY_MIN);
       p.lamp = Math.min(p.lamp, LAST_STAND_LAMP_CAP);
