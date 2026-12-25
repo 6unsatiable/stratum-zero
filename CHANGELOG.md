@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- **Interactive panel dialog roles & stale Auth error reset (NEXT_WORK H.4)** (`client/src/ui/tradePanel.ts`, `client/src/ui/auth.ts`, `client/src/ui/cards.ts`, `client/src/ui/inventoryPanel.ts`): added `role="dialog"` / `aria-modal="true"` across Trade, Wall Note, Auth, Dread Card draft, and Inventory panels, and cleared stale `this.err` when re-opening `AuthScreen.show()`.
+
 ## [0.13.99] - 2026-12-23
 
 ### Changed

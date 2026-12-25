@@ -48,7 +48,7 @@ type Sel = InvPos | null;
  * is the only pointer-active area, so movement keys (and the touch thumbstick) keep working while it is open.
  */
 export class InventoryPanel {
-  readonly el = h("div", { class: "invp hidden", id: "inv-panel", role: "dialog", "aria-label": "Inventory" });
+  readonly el = h("div", { class: "invp hidden", id: "inv-panel", role: "dialog", "aria-modal": "true", "aria-label": "Inventory" });
   onMove: (from: InvPos, to: InvPos, count?: number, item?: string) => void = () => {};
   onSplit: (from: InvPos, count?: number, item?: string) => void = () => {};
   onSort: () => void = () => {};

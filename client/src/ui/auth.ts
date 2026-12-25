@@ -6,7 +6,7 @@ export type AuthOutcome = { guest: true } | { guest: false; profile: Profile };
 
 /** Full-screen sign-in gate shown before the hub: Login / Create account / Use key, plus guest play. */
 export class AuthScreen {
-  readonly el = h("div", { class: "auth hidden" });
+  readonly el = h("div", { class: "auth hidden", role: "dialog", "aria-modal": "true", "aria-label": "Account sign in" });
   private tab: Tab = "login";
   private busy = false;
   private err = "";
@@ -16,7 +16,7 @@ export class AuthScreen {
   private guestKey = "";
 
   show(guestKey = ""): Promise<AuthOutcome> {
-    this.tab = guestKey ? "create" : "login"; this.reveal = null; this.busy = false;
+    this.tab = guestKey ? "create" : "login"; this.reveal = null; this.busy = false; this.err = "";
     this.guestKey = guestKey;
     this.el.classList.remove("hidden");
     this.render();

@@ -33,8 +33,8 @@ const CSS = `
 
 /** Lamplighter trader / repair bench / Idol Altar panel. Mounted on `el`, shown only while the server says it is open. */
 export class TradePanel {
-  readonly el = h("div", { class: "trade hidden", id: "trade-panel" });
-  readonly noteEl = h("div", { class: "notecard hidden", id: "note-card" });
+  readonly el = h("div", { class: "trade hidden", id: "trade-panel", role: "dialog", "aria-modal": "true", "aria-label": "Trade" });
+  readonly noteEl = h("div", { class: "notecard hidden", id: "note-card", role: "dialog", "aria-label": "Wall note" });
   /** buy / sell / craft / repair / close -> ws */
   onOp: (op: TradeLine["op"] | "close", id: string) => void = () => {};
   private key = "";
