@@ -99,6 +99,11 @@ export class Lobby {
   private room: RoomView | null = null;
   private busy: string | null = null;
   private codeIn!: HTMLInputElement;
+  /** The code box and its button are built once and never taken out of the page by a re-render: detaching a focused input drops
+   *  what is being typed (and closes a phone keyboard), and a rebuilt button swallows the press in flight. */
+  private joinRow!: HTMLElement;
+  private joinBtn!: HTMLButtonElement;
+  private readonly playEl = h("div", { class: "play" });
   private invited = false; // arrived by invite link: joining is the main action
   /** the locker: loaded the first time its tab is opened */
   private creator: Creator | null = null;
@@ -113,6 +118,8 @@ export class Lobby {
     this.invited = this.codeIn.value.length >= 3;
     this.codeIn.addEventListener("input", () => { this.codeIn.value = this.codeIn.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); });
     this.codeIn.addEventListener("keydown", (e) => { if (e.key === "Enter") this.doJoin(); });
+    this.joinBtn = h("button", { class: "btn", id: "join-btn", type: "button", on: { click: () => this.doJoin() } }, "Join Room");
+    this.joinRow = h("div", { class: "joinrow" }, this.codeIn, this.joinBtn);
 
     const top = h("header", { class: "hub-top" },
       h("div", { class: "logo" }, h("span", { class: "l1" }, "STRATUM"), h("span", { class: "l2" }, "ZERO")),
@@ -260,8 +267,9 @@ export class Lobby {
 
   private renderBody() {
     const keepScroll = this.body.scrollTop;
+    if (this.tab === "play" && !this.room) { this.renderOffline(); this.body.scrollTop = keepScroll; return; }
     clear(this.body);
-    if (this.tab === "play") this.body.append(this.room ? this.renderRoom() : this.renderOffline());
+    if (this.tab === "play") this.body.append(this.renderRoom());
     else if (this.tab === "character") { if (this.creator) { this.creator.refresh(); this.body.append(this.creator.el); } else this.loadCreator(); }
     else this.body.append(this.renderShop());
     this.body.scrollTop = keepScroll;
@@ -283,13 +291,16 @@ export class Lobby {
       ...children.filter((c): c is HTMLElement => !!c));
   }
 
-  private renderOffline() {
+  private renderOffline(): void {
     const s = meta.runStats();
     const busy = this.busy;
     const invited = this.invited;
-    const join = h("div", { class: `joinrow${invited ? " invited" : ""}` }, this.codeIn,
-      h("button", { class: `btn${invited ? " big primary" : ""}`, id: "join-btn", type: "button", disabled: !!busy, ...(invited ? { "data-autofocus": "1" } : {}), on: { click: () => this.doJoin() } }, "Join Room"));
-    return h("div", { class: "play" },
+    const join = this.joinRow;
+    join.classList.toggle("invited", invited);
+    this.joinBtn.className = `btn${invited ? " big primary" : ""}`;
+    this.joinBtn.disabled = !!busy;
+    this.joinBtn.toggleAttribute("data-autofocus", invited);
+    const kids: Array<HTMLElement | null> = [
       busy ? h("div", { class: "busy" }, h("span", { class: "spin" }), busy) : null,
       invited ? join : null,
       meta.grudge ? h("p", { class: "grudge", role: "note" }, `${grudgeTitle(meta.grudge)} took you on floor ${meta.grudge.floor}. It is still down there${meta.grudge.pack ? ` with your $${meta.grudge.pack}` : ""}.`) : null,
@@ -314,7 +325,20 @@ export class Lobby {
         meta.settled.length ? h("p", { class: "grudge settled" }, `Scores settled: ${meta.settled.join(", ")}`) : null,
         h("div", { class: "kit" }, h("span", { class: "k" }, "STARTING KIT"), ...this.kitIcons()),
       ),
-    );
+    ];
+    this.placeAround(kids.filter((k): k is HTMLElement => !!k), join);
+  }
+
+  /** Swap the offline panel's contents for `kids`, leaving `keep` (one of them) attached where it is. */
+  private placeAround(kids: HTMLElement[], keep: HTMLElement): void {
+    if (keep.parentNode !== this.playEl) this.playEl.replaceChildren(...kids);
+    else {
+      for (const c of Array.from(this.playEl.children)) if (c !== keep) c.remove();
+      const at = kids.indexOf(keep);
+      keep.before(...kids.slice(0, at));
+      keep.after(...kids.slice(at + 1));
+    }
+    if (this.body.firstChild !== this.playEl || this.body.childNodes.length !== 1) { clear(this.body); this.body.append(this.playEl); }
   }
 
   private kitIcons() {

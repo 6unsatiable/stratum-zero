@@ -375,7 +375,11 @@ async function joinTwo(S, browser) {
   await waitFor(A.page, "g.roomCode && g.lobbyPlayers.length===1", 15000, "room created");
   const room = await G(A.page, "g.roomCode");
   await openGame(B.page, S.base);
-  await B.page.fill("#code-in", room);
+  // a redraw while typing must not take the box away (it used to drop focus, losing the rest of the code)
+  await B.page.click("#code-in"); await B.page.keyboard.type(room.slice(0, 2));
+  await B.page.evaluate(() => window.__game.lobby.refreshAccount());
+  await B.page.keyboard.type(room.slice(2));
+  check("a lobby redraw keeps the half-typed room code and focus", (await B.page.inputValue("#code-in")) === room && (await B.page.evaluate(() => document.activeElement?.id)) === "code-in", await B.page.inputValue("#code-in"));
   await B.page.click("text=Join Room");
   await waitFor(B.page, "g.roomCode && g.lobbyPlayers.length===2", 15000, "B joined");
   await waitFor(A.page, "g.lobbyPlayers.length===2", 15000, "A sees B");
