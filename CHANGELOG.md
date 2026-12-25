@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Changed
+- **Single source of truth for Journal mutations** (`client/src/game/journal.ts`): derived `MUTATION_INFO` directly from `MUTATIONS` in `shared/evolution.ts` instead of maintaining a duplicate hardcoded table (closes the remaining `TODO(P1)` and trims duplicate strings from the client bundle).
+
 ## [0.13.101] - 2026-12-25
 
 ### Changed
