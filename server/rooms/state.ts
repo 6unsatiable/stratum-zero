@@ -250,7 +250,7 @@ export function resetPlayerForRun(p: Player): void {
   p.lastQueuedSeq = 0; p.ackSeq = 0; // the client builds a new Prediction for a new run, numbering inputs from 1 again
   p.inElevator = false; p.prompt = "";
   p.lampMs = 0; p.inGas = p.inFlood = p.inWard = p.inSmoke = false; p.status = []; p.gasAcc = 0;
-  p.noiseNow = 0; p.verifiedUntil = 0; p.groundedUntilTick = 0; p.lamp = 1;
+  p.noiseNow = 0; p.verifiedUntil = 0; p.groundedUntilTick = 0; p.lamp = 1; p.lampDim = 0; p.snuffUntilTick = 0; p.pinnedUntilTick = 0; p.exposedUntilTick = 0; p.exposure = 0;
   p.seenArch = new Set(); p.killedArch = new Set(); p.achieved = new Set();
   p.joltsSeen = 0; p.lastJoltTick = -1e9; p.style = emptyStyleAccum(); p.slowUntilTick = 0; p.slowK = 0; p.lastDamageTick = -1e9; p.invulnUntilTick = 0; p.secondWindUsedFloor = 0; p.lastStandScars = 0;
 }

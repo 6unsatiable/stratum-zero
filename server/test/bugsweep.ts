@@ -12,7 +12,8 @@ import { WebSocket } from "ws";
 import { DEFAULT_CHARACTER, mutatorFlagsFor, type ClientMsg, type ServerMsg } from "@stratum/shared";
 import { GameRoom } from "../rooms/GameRoom";
 import { shaftById } from "../systems/shaft";
-import { createPlayer, packCapFor, startingHotbar } from "../rooms/state";
+import { createPlayer, packCapFor, resetPlayerForRun, startingHotbar } from "../rooms/state";
+import { Foreman, ShadowTall } from "../systems/enemyAI";
 import { accounts } from "../accounts/service";
 import { checkpointOne } from "../accounts/roomHooks";
 import { handleAction, startHandRevive, updateStatus } from "../systems/combat";
@@ -354,11 +355,85 @@ function mutatorRuntimeEnforcementChecks() {
   }
 }
 
+function bleedDebuffForemanScareChecks() {
+  const room = new GameRoom("TBDFS") as any;
+  const hurts: Array<{ value: number; text?: string }> = [];
+  const origFx = room.fx.bind(room);
+  room.fx = (p: any, kind: string, pos: any, value = 0, text?: string) => {
+    if (kind === "hurt") hurts.push({ value, text });
+    return origFx(p, kind, pos, value, text);
+  };
+  const p = createPlayer({ name: "Ann", character: DEFAULT_CHARACTER, token: "bdfs1", ws: null as never, upgrades: {} });
+  const mate = createPlayer({ name: "Bo", character: DEFAULT_CHARACTER, token: "bdfs2", ws: null as never, upgrades: {} });
+  p.connected = true; mate.connected = true;
+  room.players.set(p.id, p); room.players.set(mate.id, mate); room.hostId = p.id;
+  room.handleMessage(p, { t: "start" });
+
+  // 1. tickBleed skips during card draft and invuln, and emits a single tagged "bleed" hurt fx on lethal tick
+  p.bleedDotMs = 5000; p.bleedAcc = 0.99; p.hp = 2; p.invulnUntilTick = 0;
+  room.draft = { offers: ["a"], votes: new Map(), deadlineTick: room.tick + 100 };
+  hurts.length = 0;
+  room.enemies.update(room, 0.05);
+  assert.equal(p.hp, 2, "bleed does not tick during card draft");
+  assert.equal(hurts.length, 0, "no hurt fx during card draft");
+  room.draft = null;
+  p.invulnUntilTick = room.tick + 50;
+  room.enemies.update(room, 0.05);
+  assert.equal(p.hp, 2, "bleed does not tick during invulnerability");
+  p.invulnUntilTick = 0;
+  room.enemies.update(room, 0.05);
+  assert.equal(p.state, "down", "lethal bleed downs player");
+  assert.equal(hurts.length, 1, "lethal bleed emits exactly one hurt fx (no duplicate)");
+  assert.equal(hurts[0]!.text, "bleed", "lethal bleed hurt fx stays tagged 'bleed'");
+
+  // 2. Floor swap and run reset clear transient debuffs
+  p.state = "alive"; p.hp = 80;
+  p.bleedDotMs = 4000; p.bleedAcc = 0.5; p.snuffUntilTick = room.tick + 100; p.pinnedUntilTick = room.tick + 100;
+  p.exposedUntilTick = room.tick + 100; p.exposure = 0.8; p.slowUntilTick = room.tick + 100; p.slowK = 0.4; p.blurMs = 1500; p.lampDim = 0.6;
+  room.testJumpToFloor(2);
+  assert.equal(p.bleedDotMs, 0, "startFloor clears bleedDotMs");
+  assert.equal(p.snuffUntilTick, 0, "startFloor clears snuffUntilTick");
+  assert.equal(p.pinnedUntilTick, 0, "startFloor clears pinnedUntilTick");
+  assert.equal(p.exposedUntilTick, 0, "startFloor clears exposedUntilTick");
+  assert.equal(p.slowUntilTick, 0, "startFloor clears slowUntilTick");
+  assert.equal(p.blurMs, 0, "startFloor clears blurMs");
+  p.snuffUntilTick = 999; p.pinnedUntilTick = 999; p.exposedUntilTick = 999; p.exposure = 0.9; p.lampDim = 0.5;
+  resetPlayerForRun(p);
+  assert.equal(p.snuffUntilTick, 0, "resetPlayerForRun clears snuffUntilTick");
+  assert.equal(p.pinnedUntilTick, 0, "resetPlayerForRun clears pinnedUntilTick");
+  assert.equal(p.exposedUntilTick, 0, "resetPlayerForRun clears exposedUntilTick");
+
+  // 3. Foreman cannot swing through solid walls
+  const f = new Foreman("f_wall");
+  f.x = p.x + 1.0; f.z = p.z; (f as any).roarMs = 0; (f as any).hitCooldownMs = 0;
+  const origLineClear = room.lineClear.bind(room);
+  room.lineClear = () => false;
+  const hpBefore = p.hp;
+  f.update(room, 0.05);
+  assert.equal((f as any).windMs, 0, "Foreman does not start windup through a solid wall");
+  (f as any).windMs = 10;
+  f.update(room, 0.05);
+  assert.equal(p.hp, hpBefore, "Foreman does not land swing through a solid wall");
+  room.lineClear = origLineClear;
+
+  // 4. Mid-run Scares Off fades active private hallucinations immediately
+  p.scarePref = 0;
+  const sh = new ShadowTall("sh_priv", "private", p.id);
+  sh.x = p.x + 4; sh.z = p.z;
+  room.enemies.enemies.push(sh);
+  p.scarePref = 2;
+  sh.update(room, 0.05);
+  assert.equal(sh.removed, true, "active private hallucination fades immediately when owner switches Scares Off");
+
+  room.dispose();
+}
+
 roomChecks();
 inputSeqChecks();
 rubbleAndCaveInChecks();
 gasAndDownedCauseChecks();
 mutatorRuntimeEnforcementChecks();
+bleedDebuffForemanScareChecks();
 await lootChecks();
 await serverChecks();
 console.log("bugsweep regressions ok");

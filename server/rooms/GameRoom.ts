@@ -602,6 +602,8 @@ export class GameRoom {
       p.stamina = 100; p.exhausted = false; p.channel = null;
       p.inputQueue = []; p.inElevator = false; p.moveBudget = 0.1;
       p.lampMs = 0; p.gasAcc = 0; p.lamp = 1;
+      p.bleedDotMs = 0; p.bleedAcc = 0; p.blurMs = 0; p.lampDim = 0;
+      p.snuffUntilTick = 0; p.pinnedUntilTick = 0; p.exposedUntilTick = 0; p.exposure = 0; p.slowUntilTick = 0; p.slowK = 0;
       const bonus = this.tuning.playerHp;
       const baseMax = maxHpFor(p) + bonus;
       p.maxHp = Math.max(25, Math.round(baseMax * lastStandMaxHpMult(p.lastStandScars ?? 0)));
@@ -933,7 +935,7 @@ export class GameRoom {
     p.hp -= dmg;
     if (dmg > 0) p.lastDamageTick = this.tick;
     p.stats.damageTaken += dmg;
-    this.fx(p, "hurt", [p.x, 1, p.z], dmg, cause === "gas" ? "gas" : undefined);
+    this.fx(p, "hurt", [p.x, 1, p.z], dmg, cause === "gas" || cause === "bleed" ? cause : undefined);
     // a survived hit cracks fragile loot (a lethal one is already paid for by the dropped crate)
     if (p.hp > 0 && dmg >= FRAGILE_MIN_DAMAGE) {
       const cracked = crackFragile(p.pack);

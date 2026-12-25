@@ -5,6 +5,14 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- Bleeding no longer ticks during Dread Card / Shaft drafts or invulnerability windows, and lethal bleed ticks no longer emit a duplicate hurt flash.
+- Transient floor debuffs (bleeding, lamp snuff, Weight pin, Shadowcaster exposure, slow, blur) now clear cleanly when descending to a new floor or starting a new run.
+- The Foreman can no longer start or land melee swings through solid rock walls.
+- Switching Jump Scares to Off mid-run now immediately fades any active private hallucinations.
+
 ## [0.13.111] - 2026-12-25
 
 ### Fixed

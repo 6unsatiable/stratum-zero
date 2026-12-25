@@ -427,7 +427,7 @@ export abstract class Hallucination extends Walker {
   protected tickLife(room: GameRoom, dt: number): Player | null {
     const o = this.owner(room);
     this.lifeMs -= dt * 1000;
-    if (!o || this.lifeMs <= 0) { this.fade(room); return null; }
+    if (!o || o.scarePref >= 2 || this.lifeMs <= 0) { this.fade(room); return null; }
     return o;
   }
 }
@@ -1514,12 +1514,12 @@ export class Foreman extends Enemy {
     if (this.windMs > 0) {
       this.windMs -= dtMs; this.anim = "attack_tell"; this.softTellMs = Math.max(0, this.windMs); // tl drives the tell clip
       if (this.windMs <= 0) { this.anim = "attack"; this.holdAnim("attack", HOLD_STRIKE_MS); }
-      if (this.windMs <= 0 && nearest && Math.hypot(nearest.x - this.x, nearest.z - this.z) < this.radius + 1.3) {
+      if (this.windMs <= 0 && nearest && Math.hypot(nearest.x - this.x, nearest.z - this.z) < this.radius + 1.3 && room.lineClear(this.x, this.z, nearest.x, nearest.z, true)) {
         this.hitCooldownMs = 1500;
         const hit = nearest;
         strike(room, this, hit, this.radius + 1.3, () => { room.damagePlayer(hit, ENEMY_STATS.foreman.dmg, this.x, this.z, 2.2); room.lucidity.drain(hit, 8); });
       } else if (this.windMs <= 0) this.hitCooldownMs = 500;
-    } else if (nearest && this.hitCooldownMs <= 0 && this.staggerMs <= 0 && Math.hypot(nearest.x - this.x, nearest.z - this.z) < this.radius + 0.9) {
+    } else if (nearest && this.hitCooldownMs <= 0 && this.staggerMs <= 0 && Math.hypot(nearest.x - this.x, nearest.z - this.z) < this.radius + 0.9 && room.lineClear(this.x, this.z, nearest.x, nearest.z, true)) {
       this.windMs = 400; this.anim = "attack_tell"; this.softTellMs = 400;
     }
   }
@@ -2656,15 +2656,21 @@ export class EnemyManager {
   }
 
   private tickBleed(room: GameRoom, dt: number): void {
+    if (room.phase !== "run" || room.draft || room.shaftDraft) return;
     for (const p of this.alive) {
       if (p.state !== "alive" || p.bleedDotMs <= 0) continue; // `alive` was listed before this tick's hits
+      if (p.invulnUntilTick !== undefined && room.tick < p.invulnUntilTick) continue;
       p.bleedDotMs = Math.max(0, p.bleedDotMs - dt * 1000);
       p.bleedAcc += dt;
       if (p.bleedAcc < 1) continue;
       p.bleedAcc -= 1;
-      p.hp -= 2;
-      room.fx(p, "hurt", [round2(p.x), 1, round2(p.z)], 2, "bleed");
-      if (p.hp <= 0) room.damagePlayer(p, 0, p.x, p.z, 0, "bleed");
+      if (p.hp <= 2) {
+        room.damagePlayer(p, 2, p.x, p.z, 0, "bleed");
+      } else {
+        p.hp -= 2;
+        if (p.stats) p.stats.damageTaken += 2;
+        room.fx(p, "hurt", [round2(p.x), 1, round2(p.z)], 2, "bleed");
+      }
     }
   }
 
