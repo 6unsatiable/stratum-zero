@@ -167,7 +167,7 @@ export const RECIPES: readonly Recipe[] = [
   { id: "smoke_pair", name: "Smoke Flares x2", inputs: [{ itemId: "quartz_cluster", n: 1 }, { itemId: "road_flare", n: 1 }], out: { itemId: "smoke_flare", count: 2 }, desc: "A quartz cluster and a road flare." },
   { id: "battery_swap", name: "Spare Battery", inputs: [{ itemId: "ore_chunk", n: 2 }], out: { itemId: "battery", count: 1 }, desc: "Two rich ore chunks, smelted to a cell." },
   { id: "chalk_ward", name: "Chalk Ward", inputs: [{ itemId: "mine_log", n: 1 }, { itemId: "rx_pills", n: 1 }], out: { itemId: "chalk_ward", count: 1 }, desc: "A redacted mine log and pills, ground to chalk." },
-  { id: "overbore", name: "Overbored Rivet Gun", inputs: [{ itemId: "rivet_gun", n: 1 }, { itemId: "scrap_copper", n: 4 }], out: { itemId: "rivet_gun_plus", count: 6 }, desc: "Hits harder (48), louder (30 m)." },
+  { id: "overbore", name: "Overbored Rivet Gun", inputs: [{ itemId: "rivet_gun", n: 1 }, { itemId: "scrap_copper", n: 4 }], out: { itemId: "rivet_gun_plus", count: 6 }, desc: "Hits harder (48), louder (30 m), no stagger." },
 ];
 export const LAMP_REFILL_BASE = 40;
 export const lampRefillPrice = (floor: number): number => Math.round(LAMP_REFILL_BASE * (1 + 0.03 * Math.max(1, floor)));

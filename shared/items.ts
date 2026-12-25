@@ -41,7 +41,7 @@ export const ITEMS: Record<string, ItemDef> = {
   gem_geode:      { id: "gem_geode", name: "Gem Geode", category: "loot", noise: 0, value: 260, maxStack: 5 },
   shrine_idol:    { id: "shrine_idol", name: "Chalk Idol", category: "loot", noise: 0, value: 520, lucidityDrain: 0.5 },
   // depth batch (append-only; crafted / trader-only, never in the weighted loot tables)
-  rivet_gun_plus: { id: "rivet_gun_plus", name: "Overbored Rivet Gun", category: "ranged", damage: 48, noise: 30, lucidityCost: 2.5, range: 14, desc: "Bored out at the bench. Hits harder, shouts louder." },
+  rivet_gun_plus: { id: "rivet_gun_plus", name: "Overbored Rivet Gun", category: "ranged", damage: 48, noise: 30, lucidityCost: 2.5, range: 14, desc: "Bored out at the bench. Hits harder, shouts louder, no longer pins what it hits." },
   // new weapons (append-only)
   nail_gun:       { id: "nail_gun", name: "Nail Gun", category: "ranged", damage: 10, noise: 20, lucidityCost: 1.5, range: 10, desc: "Rapid nail burst. Jams if spammed." },
   rebar_crossbow: { id: "rebar_crossbow", name: "Rebar Crossbow", category: "ranged", damage: 70, noise: 3, lucidityCost: 0, range: 28, desc: "Silent, slow reload. Bolts can be picked back up." },

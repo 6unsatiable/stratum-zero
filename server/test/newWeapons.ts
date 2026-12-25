@@ -96,7 +96,7 @@ function harness() {
   assert.equal(causes.get("p1"), "own_dynamite");
   assert.equal(causes.get("p2"), "dynamite");
 }
-{ // regression: battery restores lamp charge + preserves higher lampMs; rivet_gun_plus staggers like rivet_gun; blast_charge + revolver report affinity-scaled dealt damage in hit fx
+{ // regression: battery restores lamp charge + preserves higher lampMs; rivet_gun_plus does not stagger; blast_charge + revolver report affinity-scaled dealt damage in hit fx
   const { p, enemy, room } = harness();
   p.lamp = 0.25;
   p.lampMs = 120_000;
@@ -122,6 +122,6 @@ function harness() {
   room.tick += 100;
   enemy.staggered = 0;
   handleAction(room, p, { kind: "primary", slot: 3, dir: [1, 0, 0] });
-  assert.equal(enemy.staggered, 1200, "rivet_gun_plus staggers hit enemies like rivet_gun");
+  assert.equal(enemy.staggered, 0, "rivet_gun_plus does not stagger (only the base rivet gun does)");
 }
 console.log("newWeapons: ok");
