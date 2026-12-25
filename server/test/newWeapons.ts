@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { ITEMS, TICK_MS, WEAPON_AFFINITY, affinityMult } from "@stratum/shared";
 import { ARC, CROSSBOW, DYNAMITE, NAIL, fireCrossbow, fireNailGun, isSpentBolt, startArc, throwDynamite, updateNewWeapons } from "../systems/newWeapons";
+import { handleToolAction } from "../systems/tools";
+import { handleAction } from "../systems/combat";
 
 const ticks = (ms: number) => Math.ceil(ms / TICK_MS);
 function harness() {
@@ -79,5 +81,40 @@ function harness() {
   assert.ok(nail <= ITEMS.rusty_revolver!.damage! / 0.9, "nail gun sustained dps <= revolver");
   const wrench = ITEMS.pipe_wrench!.damage! / 0.42, pick = ITEMS.pickaxe!.damage! / 0.6;
   assert.ok(wrench > pick && wrench <= pick * 1.2, "pipe wrench is the fastest melee, but only just");
+}
+{ // regression: dynamite tags teammate hits as "dynamite" (not "own_dynamite")
+  const { p, enemy, room } = harness();
+  const mate: any = { id: "p2", x: 0, z: ITEMS.dynamite!.range! - 1, yaw: 0, state: "alive", nextActionTick: 0 };
+  room.players.set(mate.id, mate);
+  const causes = new Map<string, string>();
+  room.damagePlayer = (q: any, _n: number, _x: number, _z: number, _k: number, cause: string) => { causes.set(q.id, cause); };
+  throwDynamite(room, p, { count: 1 }, [0, 1]);
+  p.z = ITEMS.dynamite!.range! - 1;
+  enemy.x = 0; enemy.z = ITEMS.dynamite!.range!;
+  room.tick += ticks(DYNAMITE.fuseMs);
+  updateNewWeapons(room);
+  assert.equal(causes.get("p1"), "own_dynamite");
+  assert.equal(causes.get("p2"), "dynamite");
+}
+{ // regression: battery never lowers lampMs when already above 90s; blast_charge + revolver report affinity-scaled dealt damage in hit fx
+  const { p, enemy, room } = harness();
+  p.lampMs = 120_000;
+  p.hotbar = [{ itemId: "battery", count: 1 }, { itemId: "blast_charge", count: 1 }, { itemId: "rusty_revolver", count: 2 }];
+  p.sel = 0;
+  const hitValues: number[] = [];
+  room.fxAll = (k: string, _pos: unknown, v: number) => { if (k === "hit") hitValues.push(v); };
+  room.world.blastWorld = () => {};
+  handleToolAction(room, p, p.hotbar[0], 0, "primary", [1, 0]);
+  assert.equal(p.lampMs, 120_000, "battery preserves higher lampMs");
+
+  enemy.archetype = "static_husk";
+  enemy.taken = 0;
+  handleToolAction(room, p, p.hotbar[1], 1, "primary", [1, 0]);
+  assert.equal(hitValues[0], enemy.taken, "blast_charge hit fx matches affinity-scaled dealt damage");
+
+  room.tick += 100;
+  enemy.taken = 0;
+  handleAction(room, p, { kind: "primary", slot: 2, dir: [1, 0, 0] });
+  assert.equal(hitValues[1], enemy.taken, "ranged shoot hit fx matches affinity-scaled dealt damage");
 }
 console.log("newWeapons: ok");

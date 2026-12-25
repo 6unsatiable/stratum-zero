@@ -60,7 +60,7 @@ export function handleToolAction(room: GameRoom, p: Player, stack: { itemId: str
       if (kind === "secondary") return true;
       p.nextActionTick = room.tick + msToTicks(900);
       consume(p, slot);
-      p.lampMs = 90_000;
+      p.lampMs = Math.max(p.lampMs, 90_000);
       room.fx(p, "flash", [p.x, 1.5, p.z], 0, "feat:battery");
       room.notice(p, "Headlamp overcharged.");
       return true;
@@ -105,11 +105,12 @@ function blast(room: GameRoom, p: Player, stack: { itemId: string; count: number
     if (d > 0.4 && (dx * aim[0] + dz * aim[1]) / d < cos) continue;
     if (!room.lineClear(p.x, p.z, e.x, e.z, false)) continue;
     const dmg = Math.round((def.damage ?? 100) * mod.dmg * Math.max(0.3, 1 - d / (range + 1)));
+    const dealt = Math.round(dmg * affinityMult("blast_charge", e.archetype));
     e.lastHitBy = p.id;
-    const struck = e.takeDamage(Math.round(dmg * affinityMult("blast_charge", e.archetype)), p.x, p.z, 2.5, room);
+    const struck = e.takeDamage(dealt, p.x, p.z, 2.5, room);
     const killed = struck || !!room.setPiece?.hit("blast_charge", e, p.x, p.z);
     e.stagger(1500);
-    room.fxAll("hit", [e.x, 1.2, e.z], dmg);
+    room.fxAll("hit", [e.x, 1.2, e.z], dealt);
     if (killed) room.fxAll("shatter", [e.x, 1.2, e.z]);
   }
   room.world.blastWorld(p, aim, 5, Math.cos((38 * Math.PI) / 180));

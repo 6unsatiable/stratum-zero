@@ -151,7 +151,7 @@ function explode(room: GameRoom, f: Pending["fuses"][number]): void {
   for (const q of room.players.values()) {
     const d = Math.hypot(q.x - f.x, q.z - f.z);
     if (q.state !== "alive" || d > DYNAMITE.selfRadius || !room.lineClear(f.x, f.z, q.x, q.z, false)) continue;
-    room.damagePlayer(q, Math.round(DYNAMITE.selfDmg * Math.max(0.3, 1 - d / (DYNAMITE.selfRadius + 1))), f.x, f.z, 1.5, "own_dynamite");
+    room.damagePlayer(q, Math.round(DYNAMITE.selfDmg * Math.max(0.3, 1 - d / (DYNAMITE.selfRadius + 1))), f.x, f.z, 1.5, q.id === f.owner ? "own_dynamite" : "dynamite");
   }
   if (owner) room.world.blastAt(owner, f.x, f.z, DYNAMITE.radius - 1);
 }

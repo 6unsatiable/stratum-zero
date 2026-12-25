@@ -5,6 +5,12 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- **Ranged & blast charge damage numbers** (`server/systems/combat.ts`, `server/systems/tools.ts`): floating hit numbers for ranged weapons (revolver, rivet gun, flare gun) and `blast_charge` now report the actual affinity-scaled damage dealt instead of the pre-affinity base value.
+- **Battery overcharge & dynamite attribution** (`server/systems/tools.ts`, `server/systems/newWeapons.ts`): using a battery no longer lowers `lampMs` if already above 90 s, and dynamite explosions now tag teammate hits as `"dynamite"` instead of `"own_dynamite"`.
+
 ## [0.13.104] - 2026-12-25
 
 ### Changed
