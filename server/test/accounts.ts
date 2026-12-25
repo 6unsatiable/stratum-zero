@@ -3,7 +3,7 @@ import "./seed.js"; // prints the seed + rerun command on failure
  * Accounts test (in-process): register / login / key-login / rate limit / persistence / server-validated purchases / run resume.
  * Run: npm run test:accounts -w server
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -209,7 +209,38 @@ async function main() {
   svc.recordDaily(A3.p!, "2026-12-22", 1);
   ok((A3.p!.meta.dailyBest as { id?: string } | undefined)?.id === "2026-12-22", "a new day replaces the old entry");
 
+  // store resilience: valid-JSON non-object main file falls back to .bak; corrupt sessions/guests/upgrades/checkpoints never crash startup
   store.close();
+  const bakDir = mkdtempSync(join(tmpdir(), "sz-bak-"));
+  const acctFile = join(bakDir, "accounts.json");
+  const goodStore = new AccountStore(bakDir, 20);
+  const saved = goodStore.create("Survivor", null, "khash1")!;
+  goodStore.flushSync();
+  goodStore.close();
+  copyFileSync(acctFile, `${acctFile}.bak`);
+  writeFileSync(acctFile, "null");
+  const recovered = new AccountStore(bakDir, 20);
+  ok(recovered.findByName("Survivor")?.id === saved.id, "non-object accounts.json ('null') recovers from accounts.json.bak");
+  recovered.close();
+  writeFileSync(acctFile, JSON.stringify({
+    version: 1,
+    accounts: {
+      [saved.id]: {
+        ...saved,
+        meta: { cash: 50, upgrades: [], profile: [], journal: null },
+        run: { runId: "bad", runSeed: "oops", floor: -1, hp: 50, lucidity: 50, hotbar: [], pack: [], banked: 0, carried: 0, savedAt: 0 },
+      },
+      broken: null,
+    },
+    sessions: { bad1: null, bad2: { exp: "never" } },
+    guests: { badg: null },
+  }));
+  const repaired = new AccountStore(bakDir, 20);
+  const surv = repaired.findByName("Survivor");
+  ok(!!surv && !Array.isArray(surv.meta.upgrades) && surv.run === undefined && surv.meta.cash === 50, "corrupt sessions/guests/upgrades/checkpoints repaired without crashing startup");
+  repaired.close();
+  rmSync(bakDir, { recursive: true, force: true });
+
   rmSync(dir, { recursive: true, force: true });
   if (failures) { console.error(`\n${failures} FAILED`); process.exit(1); }
   console.log("\nPASS accounts");
