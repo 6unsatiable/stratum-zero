@@ -5,6 +5,13 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- **Lobby Copy Code button double-click** (`client/src/ui/lobby.ts`): clicking "Copy Code" twice within 1.2 s no longer leaves the button label stuck on `"Copied"`.
+- **Journal tab accessibility** (`client/src/ui/journalUi.ts`): added `role="tablist"`, `role="tab"`, `aria-selected`, and `role="tabpanel"` to Mine Logs / Ground Truth tabs.
+- **Wave 2/3 enemy fairness test coverage** (`shared/enemyBalance.test.ts`, `docs/ENEMY_AUDIT.md`): extended automated windup (`>= 300 ms`), stat bounds, and `capSpeed` assertions to all 13 killable archetypes (including `tessellate`, `scrivener`, `tick_heap`, `weight`, `shadowcaster`, `surveyor`, `lamp_eater`, and `hollow_miner`).
+
 ## [0.13.100] - 2026-12-24
 
 ### Added
