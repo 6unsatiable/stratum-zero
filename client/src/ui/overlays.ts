@@ -114,9 +114,11 @@ export class ElevatorPanel {
     const bankNow = Math.round(d.carried * m), extractNow = d.banked + bankNow;
     const justBanked = performance.now() < this.ceremonyUntil && this.lastDelta > 0;
     const btn = (cls: string, key: string, title: string, sub: string, risk: string, choice: "bank" | "push" | "extract", disabled = false) =>
-      h("button", { class: `ebtn ${cls}${d.armed === choice ? " armed" : ""}${cls === "bank" && justBanked ? " just-banked" : ""}`, type: "button", disabled, on: { click: () => this.onChoice(choice) } },
+      h("button", { class: `ebtn ${cls}${d.armed === choice ? " armed" : ""}${cls === "bank" && justBanked ? " just-banked" : ""}`, type: "button", "data-choice": choice, disabled, on: { click: () => this.onChoice(choice) } },
         h("span", { class: "ek" }, key), h("span", { class: "et" }, h("b", null, title), h("span", { class: "es" }, sub), h("span", { class: "er" }, risk)));
     const bankedEl = h("b", { class: `banked${justBanked ? " rolling" : ""}` }, money(delta > 0 ? fromBanked : d.banked));
+    const active = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+    const focusChoice = active && this.el.contains(active) ? active.getAttribute("data-choice") : null;
     clear(this.el);
     this.el.append(
       h("div", { class: "px elev-box" },
@@ -130,6 +132,10 @@ export class ElevatorPanel {
           ? btn("push", "N", "THE BOTTOM", "The mine ends here. There is nothing deeper to push to.", "Extract to take your haul home.", "push", true)
           : btn("push", "N", "PUSH DEEPER", `Descend to floor ${d.floor + 1} keeping everything. Next lift pays x${nm.toFixed(1)}.`, "Takes the WHOLE squad down. Unbanked loot is lost if you die.", "push"),
         btn("extract", "X", "EXTRACT", `End the run and go home with ${money(extractNow)}.`, "Safe. Ends the run for the whole squad: everyone alive is paid out.", "extract")));
+    if (focusChoice) {
+      const target = this.el.querySelector(`[data-choice="${focusChoice}"]`) as HTMLButtonElement | null;
+      if (target && !target.disabled) target.focus();
+    }
     if (delta > 0) {
       if (this.rollRaf) cancelAnimationFrame(this.rollRaf);
       const t0 = performance.now();

@@ -66,6 +66,8 @@ export class CardDraft {
 
   private render() {
     const m = this.offer; if (!m) return;
+    const active = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+    const focusCard = active && this.el.contains(active) ? active.getAttribute("data-card") : null;
     clear(this.el);
     const tally = new Map<string, number>();
     for (const id of Object.values(m.votes ?? {})) tally.set(id, (tally.get(id) ?? 0) + 1);
@@ -73,7 +75,7 @@ export class CardDraft {
     this.timer = h("b", { class: "cd-time" }, "");
     const cards = m.offers.map((c, i) => h("button", {
       class: `cd-card${c.boon ? " boon" : " curse"}${this.mine === c.id ? " mine" : ""}${m.picked === c.id ? " picked" : ""}${m.picked && m.picked !== c.id ? " lost" : ""}`,
-      type: "button", disabled: !!m.picked, on: { click: () => this.vote(c.id) },
+      type: "button", "data-card": c.id, disabled: !!m.picked, on: { click: () => this.vote(c.id) },
     }, h("span", { class: "cd-k" }, String(i + 1)), this.kind === "card" ? renderCardArt(c.id, !!c.boon) : null, h("b", { class: "cd-n" }, c.name), this.kind === "card" ? h("i", { class: "cd-s" }, cardLine(c.id)) : null, h("span", { class: "cd-d" }, c.desc),
       h("span", { class: "cd-v" }, tally.get(c.id) ? `${tally.get(c.id)} vote${tally.get(c.id)! > 1 ? "s" : ""}` : "")));
     this.el.append(h("div", { class: "px cd-box" },
@@ -81,6 +83,11 @@ export class CardDraft {
       h("div", { class: "cd-h" }, h("span", { class: "k" }, this.kind === "card" ? "DREAD CARD" : "THE SHAFT"), h("b", null, m.picked ? (this.solo ? "Chosen" : "The squad has chosen") : this.kind === "card" ? "Choose what follows you down" : "Choose the way down"), this.timer),
       h("div", { class: "cd-row" }, ...cards),
       h("div", { class: "cd-f" }, m.picked ? "Descending..." : this.mine ? (this.solo ? "Descending..." : "Vote cast. Majority wins, the host breaks ties.") : this.kind === "card" ? `${touch() ? "Tap" : "Press 1-3 or tap"} a card. ${this.solo ? "Wait and the first is taken." : "No vote picks the first."}` : `${touch() ? "Tap" : "Press 1-2 or tap"} a shaft. ${this.solo ? "Wait and you take the safe one." : "No vote takes the safe one."}`)));
+    if (focusCard && !m.picked) {
+      const esc = typeof globalThis.CSS?.escape === "function" ? globalThis.CSS.escape(focusCard) : focusCard.replace(/"/g, '\\"');
+      const target = this.el.querySelector(`[data-card="${esc}"]`) as HTMLButtonElement | null;
+      if (target && !target.disabled) target.focus();
+    }
     this.tick();
   }
 }

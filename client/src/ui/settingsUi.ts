@@ -38,7 +38,7 @@ export function settingsPanel(onChange: () => void, opts: { startTab?: TabId } =
   };
   const choice = <T extends string>(id: string, label: string, desc: string, opts2: Array<[T, string]>, get: () => T, set: (v: T) => void, commit: () => void) => {
     const wrap = h("div", { class: "seg", role: "radiogroup", "aria-label": label });
-    const paint = () => { for (const c of Array.from(wrap.children)) c.classList.toggle("on", (c as HTMLElement).dataset.v === get()); };
+    const paint = () => { for (const c of Array.from(wrap.children)) { const on = (c as HTMLElement).dataset.v === get(); c.classList.toggle("on", on); c.setAttribute("aria-checked", String(on)); } };
     for (const [v, t] of opts2) wrap.append(h("button", { class: "segbtn", type: "button", role: "radio", "data-v": v, on: { click: () => { set(v); paint(); commit(); } } }, t));
     paint();
     return h("div", { class: "srow col", id }, h("span", { class: "sl" }, label, desc ? h("small", null, desc) : null), wrap);
@@ -106,7 +106,7 @@ export function settingsPanel(onChange: () => void, opts: { startTab?: TabId } =
         const label = active ? `Connected: ${detectPadKind(active.id).toUpperCase()} (${active.id.slice(0, 36)})` : "No controller detected — press any button on your pad";
         return h("div", { class: "hint", id: "pad-live-status" }, label);
       })(),
-      h("button", { class: "btn small", id: "reset-pad-binds", type: "button", on: { click: () => { p.gamepadMap = { ...DEFAULT_PAD_MAP }; p.gamepadPreset = "default"; p.gamepadSensX = 1; p.gamepadSensY = 1; p.gamepadVibStrength = 1; commitPrefs(); render(); } } }, "Reset controller settings"));
+      h("button", { class: "btn small", id: "reset-pad-binds", type: "button", on: { click: () => { p.gamepadMap = { ...DEFAULT_PAD_MAP }; p.gamepadPreset = DEFAULT_PREFS.gamepadPreset; p.gamepadSens = DEFAULT_PREFS.gamepadSens; p.gamepadSensX = DEFAULT_PREFS.gamepadSensX; p.gamepadSensY = DEFAULT_PREFS.gamepadSensY; p.gamepadDeadzone = DEFAULT_PREFS.gamepadDeadzone; p.gamepadVibStrength = DEFAULT_PREFS.gamepadVibStrength; commitPrefs(); render(); } } }, "Reset controller settings"));
     if (!isMobileDevice) out.push(head("Key bindings"), bindingsTable(), h("button", { class: "btn small", id: "reset-binds", type: "button", on: { click: () => { prefs.resetBindings(); onChange(); render(); } } }, "Reset to defaults"));
     return out;
   };

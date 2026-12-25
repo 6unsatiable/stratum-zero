@@ -10,6 +10,8 @@ class FakeEl {
   children: FakeEl[] = [];
   parent: FakeEl | null = null;
   attrs: Record<string, string> = {};
+  dataset: Record<string, string> = {};
+  listeners: Record<string, Array<(...args: any[]) => void>> = {};
   offsetWidth = 10;
   scrollTop = 0;
   disabled = false;
@@ -31,7 +33,7 @@ class FakeEl {
   removeChild(c: FakeEl) { this.children = this.children.filter((x) => x !== c); c.parent = null; return c; }
   get firstChild() { return this.children[0] ?? null; }
   get firstElementChild() { return this.children[0] ?? null; }
-  setAttribute(k: string, v: string) { this.attrs[k] = v; if (k === "id") this.id = v; if (k === "class") this.className = v; }
+  setAttribute(k: string, v: string) { this.attrs[k] = v; if (k === "id") this.id = v; if (k === "class") this.className = v; if (k.startsWith("data-")) this.dataset[k.slice(5)] = v; }
   getAttribute(k: string) { return this.attrs[k] ?? null; }
   contains(other: FakeEl | null): boolean {
     if (!other) return false;
@@ -39,7 +41,7 @@ class FakeEl {
     return this.children.some((c) => c.contains(other));
   }
   focus() { this.focused = true; (globalThis as any).document.activeElement = this; }
-  addEventListener() {}
+  addEventListener(ev: string, fn: (...args: any[]) => void) { (this.listeners[ev] ??= []).push(fn); }
   querySelector(sel: string): FakeEl | null {
     const cls = sel.startsWith(".") ? sel.slice(1).split(/\s+/)[0] : "";
     const idSel = sel.startsWith("#") ? sel.slice(1) : "";
@@ -222,3 +224,28 @@ hot0.focus();
 inv.update({ hotbar: [{ itemId: "pickaxe", count: 1 }, { itemId: "", count: 0 }], pack: [], packCap: 5, carried: 25, sel: 0 });
 assert.equal((document as any).activeElement?.getAttribute?.("data-z"), "hotbar", "inventory panel restores focus zone across redraws");
 assert.equal((document as any).activeElement?.getAttribute?.("data-i"), "0", "inventory panel restores focus index across redraws");
+
+// ElevatorPanel: live redraws preserve keyboard/controller focus on the active choice button
+const { ElevatorPanel } = await import("../src/ui/overlays.js");
+const ep = new ElevatorPanel();
+ep.update({ open: true, floor: 2, banked: 0, carried: 50, multiplier: 1.5 });
+const pushBtn = ep.el.querySelector('[data-choice="push"]') as any;
+assert.ok(pushBtn, "elevator push button rendered");
+pushBtn.focus();
+ep.update({ open: true, floor: 2, banked: 0, carried: 60, multiplier: 1.5 });
+assert.equal((document as any).activeElement?.getAttribute?.("data-choice"), "push", "elevator panel restores focus across redraws");
+
+// Settings: Reset controller settings resets gamepadSens & gamepadDeadzone, and radio choices set aria-checked
+const { settingsPanel } = await import("../src/ui/settingsUi.js");
+const { DEFAULT_PREFS } = await import("../src/game/prefs.js");
+prefs.data.gamepadSens = 2.4;
+prefs.data.gamepadDeadzone = 0.35;
+(document as any).getElementById = () => null;
+const sp = settingsPanel(() => {}, { startTab: "controls" });
+const presetRadios = (sp.querySelector('[role="radiogroup"]') as any)?.children ?? [];
+assert.ok(presetRadios.length === 3 && presetRadios[0].getAttribute("aria-checked") === "true" && presetRadios[1].getAttribute("aria-checked") === "false", "settings radio buttons set aria-checked");
+const resetBtn = sp.querySelector("#reset-pad-binds") as any;
+assert.ok(resetBtn, "reset controller settings button rendered");
+resetBtn.listeners?.click?.forEach((fn: () => void) => fn());
+assert.equal(prefs.data.gamepadSens, DEFAULT_PREFS.gamepadSens, "reset controller settings restores gamepadSens");
+assert.equal(prefs.data.gamepadDeadzone, DEFAULT_PREFS.gamepadDeadzone, "reset controller settings restores gamepadDeadzone");

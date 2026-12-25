@@ -9,7 +9,8 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
 ### Fixed
 - The workbench panel now shows your spendable cash balance when buying weapon mods or refilling your headlamp.
-- Trade, workbench, altar, and inventory panels now keep your scroll position and keyboard/controller focus across live updates.
+- Trade, workbench, altar, inventory, card draft, and freight elevator panels now keep your scroll position and keyboard/controller focus across live updates.
+- "Reset controller settings" now also resets controller look speed and stick deadzone, and radio buttons in Settings expose `aria-checked`.
 
 ## [0.13.116] - 2026-12-25
 
