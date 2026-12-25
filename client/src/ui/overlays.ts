@@ -53,9 +53,10 @@ const LEAVE_VERB = { push: "PUSH DEEPER", extract: "EXTRACT", descend: "DESCEND"
 export class LeaveWarn {
   readonly el = h("div", { class: "leavewarn hidden", role: "alert" });
   private cur: LeavePending | null = null;
+  private barEl: HTMLElement | null = null;
   set(p: LeavePending | null, selfId: string) {
     this.cur = p;
-    if (!p) { this.el.classList.add("hidden"); this.el.textContent = ""; return; }
+    if (!p) { this.barEl = null; this.el.classList.add("hidden"); this.el.textContent = ""; return; }
     const mine = p.byId === selfId, verb = LEAVE_VERB[p.kind];
     const away = p.away.length ? `Not aboard: ${p.away.join(", ")}. They are dragged along.` : "Everyone is aboard.";
     const how = mine ? `Press ${p.kind === "descend" ? "USE" : p.kind === "push" ? "PUSH" : "EXTRACT"} again to confirm.` : "Another press from the lift confirms it.";
@@ -64,7 +65,8 @@ export class LeaveWarn {
     if (p.rollCall) {
       kids.push(h("span", { class: p.rollCall.hasPhantom ? "lw-rollcall lw-rc-mismatch" : "lw-rollcall" }, formatRollCallCount(p.rollCall.expected, p.rollCall.counted)));
     }
-    kids.push(h("span", null, away), h("span", { class: "lw-how" }, how), h("i", { class: "lw-bar" }));
+    this.barEl = h("i", { class: "lw-bar" });
+    kids.push(h("span", null, away), h("span", { class: "lw-how" }, how), this.barEl);
     this.el.append(...kids);
     this.el.classList.remove("hidden");
     this.tick();
@@ -75,7 +77,7 @@ export class LeaveWarn {
     if (!p) return;
     const left = p.until - performance.now();
     if (left <= 0) { this.set(null, ""); return; }
-    (this.el.querySelector(".lw-bar") as HTMLElement | null)?.style.setProperty("--p", String(Math.max(0, Math.min(1, left / 6000))));
+    this.barEl?.style.setProperty("--p", String(Math.max(0, Math.min(1, left / 6000))));
   }
   get pending() { return this.cur; }
   /** A room pause froze the world for `ms`: the warning's own deadline is game time, so push it back. */

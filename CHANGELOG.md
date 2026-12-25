@@ -5,6 +5,14 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.13.102] - 2026-12-25
+
+### Changed
+- Less per-frame work in the hub and on hit feedback, and more motion is stilled for players whose device asks for reduced motion. High contrast now covers the voice and quota chips.
+
+### Fixed
+- Sound loops are released after floor changes, and the rank panel and title screen no longer leave listeners or timers behind.
+
 ## [0.13.101] - 2026-12-25
 
 ### Changed

@@ -3,6 +3,24 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.102",
+    "date": "2026-12-25",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Less per-frame work in the hub and on hit feedback, and more motion is stilled for players whose device asks for reduced motion. High contrast now covers the voice and quota chips."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "Sound loops are released after floor changes, and the rank panel and title screen no longer leave listeners or timers behind."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.101",
     "date": "2026-12-25",
     "sections": [
