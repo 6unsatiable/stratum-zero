@@ -96,7 +96,9 @@ const cleanMuts = (v: unknown): number[] | undefined => Array.isArray(v) ? [...n
 function load(): JournalData {
   const d: JournalData = { seen: {}, logs: [], notes: [], groundTruth: [], ach: {}, progress: {} };
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<JournalData>;
+    const parsed: unknown = JSON.parse(localStorage.getItem(KEY) ?? "{}");
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return d;
+    const raw = parsed as Partial<JournalData>;
     if (raw.seen && typeof raw.seen === "object") for (const [k, v] of Object.entries(raw.seen)) if (BEAST_IDS.has(k) && v && typeof v.count === "number") d.seen[k as EnemyId] = { count: v.count, first: Number(v.first) || 0, floor: Number(v.floor) || 1, kills: typeof v.kills === "number" ? v.kills : undefined, muts: cleanMuts(v.muts), apex: typeof v.apex === "number" && v.apex > 0 ? v.apex : undefined };
     if (Array.isArray(raw.logs)) d.logs = raw.logs.filter((x): x is string => typeof x === "string" && MINE_LOGS.some((l) => l.id === x));
     if (Array.isArray(raw.notes)) d.notes = raw.notes.filter((x): x is string => typeof x === "string" && NOTE_BY_ID.has(x));

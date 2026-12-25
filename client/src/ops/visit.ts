@@ -12,8 +12,10 @@ let via: Join["via"] = params.has("daily") ? "daily" : params.has("join") ? "inv
 
 const today = () => new Date().toLocaleDateString("en-CA");
 function saved(): { first: string; ran?: string } {
-  const s = JSON.parse(localStorage.getItem(KEY) ?? "null") as { first?: string; ran?: string } | null;
-  if (s?.first) return s as { first: string; ran?: string };
+  const s = JSON.parse(localStorage.getItem(KEY) ?? "null") as { first?: unknown; ran?: unknown } | null;
+  if (s && typeof s === "object" && typeof s.first === "string" && s.first) {
+    return typeof s.ran === "string" ? { first: s.first, ran: s.ran } : { first: s.first };
+  }
   const fresh = { first: today() };
   localStorage.setItem(KEY, JSON.stringify(fresh));
   return fresh;

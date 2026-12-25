@@ -5,6 +5,12 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- **WebSocket probe timer leak & payload guard** (`client/src/net/wsClient.ts`): `probe()` now tracks and clears `probeTimer` on `teardown()`/`stopTimers()` so a stale visibility/orientation probe from an earlier connection can no longer drop a freshly opened room socket; guarded `ws.onmessage` and `loadSession()` against non-object JSON and non-finite timestamps.
+- **Corrupt browser storage resilience** (`client/src/ops/visit.ts`, `client/src/game/journal.ts`): guarded `visit` and `journal` storage reads against non-object/non-string JSON payloads.
+
 ## [0.13.100] - 2026-12-24
 
 ### Added
