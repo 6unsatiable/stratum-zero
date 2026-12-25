@@ -224,9 +224,44 @@ function rubbleAndCaveInChecks() {
   room.dispose();
 }
 
+/** Gas ticks must emit exactly one hurt fx (tagged "gas", not double-emitted), and finishing off a downed miner preserves cause. */
+function gasAndDownedCauseChecks() {
+  const room = new GameRoom("TGAS") as any;
+  const hurts: Array<{ val?: number; text?: string }> = [];
+  const notices: string[] = [];
+  room.send = (_p: any, m: any) => { if (m?.t === "fx" && m.kind === "hurt") hurts.push({ val: m.value, text: m.text }); };
+  room.broadcast = (m: any) => { if (m?.t === "notice") notices.push(m.text); };
+  const p = createPlayer({ name: "Ann", character: DEFAULT_CHARACTER, token: "gas", ws: null as never, upgrades: {} });
+  const mate = createPlayer({ name: "Bo", character: DEFAULT_CHARACTER, token: "gas2", ws: null as never, upgrades: {} });
+  p.connected = true; mate.connected = true;
+  room.players.set(p.id, p); room.players.set(mate.id, mate); room.hostId = p.id;
+  room.handleMessage(p, { t: "start" });
+  room.testJumpToFloor(3);
+  const g = room.world.gas[0];
+  assert.ok(g, "floor 3 has a gas hazard");
+  p.x = (g.cx + 0.5) * 4; p.z = (g.cy + 0.5) * 4;
+  p.gasAcc = 1.49; p.invulnUntilTick = 0;
+  room.enemies.alive = [p, mate];
+  hurts.length = 0;
+  room.world.update();
+  assert.equal(hurts.length, 1, "gas tick emits exactly one hurt fx (no duplicate)");
+  assert.equal(hurts[0]!.text, "gas", "gas hurt fx is tagged 'gas' for DoT client feedback");
+
+  // finishing off a downed player preserves the real cause on killPlayer instead of falling back to "the shaft"
+  let killedCause: string | undefined;
+  const origKill = room.killPlayer.bind(room);
+  room.killPlayer = (q: any, cause?: string) => { killedCause = cause; origKill(q, cause); };
+  p.state = "down"; p.invulnUntilTick = 0;
+  room.damagePlayer(p, 20, p.x, p.z, 0, "cave_in");
+  assert.equal(p.state, "dead");
+  assert.equal(killedCause, "cave_in", "downed killPlayer preserves damage cause");
+  room.dispose();
+}
+
 roomChecks();
 inputSeqChecks();
 rubbleAndCaveInChecks();
+gasAndDownedCauseChecks();
 await lootChecks();
 await serverChecks();
 console.log("bugsweep regressions ok");

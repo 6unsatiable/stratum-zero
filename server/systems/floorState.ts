@@ -545,7 +545,6 @@ export class FloorState {
         const dmg = Math.floor(p.gasAcc); p.gasAcc -= dmg;
         p.stats.hazardHits++;
         this.room.damagePlayer(p, dmg, p.x, p.z, 0, "gas");
-        this.room.fx(p, "hurt", [round2(p.x), 1, round2(p.z)], dmg, "gas");
       }
     }
   }
