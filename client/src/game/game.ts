@@ -71,10 +71,10 @@ import { account, type Profile } from "../net/account";
 import { AuthScreen, type AuthOutcome } from "../ui/auth";
 import { prefs, applyPrefsToDom } from "./prefs";
 import { dispatchFx, runFrameHooks, type FxEnv } from "../fx/registry";
-import { installFeedback, juice, noteHp } from "../fx/feedback";
+import { installFeedback, juice, noteHp, resetLastStandScars } from "../fx/feedback";
 import { haptic } from "../fx/haptics";
 import { mountGfxProbe } from "../ui/gfxProbe";
-import { installAtmosphere, isLastLampActive, type AtmoFrame } from "../fx/atmosphere";
+import { installAtmosphere, isLastLampActive, resetAtmosphere, type AtmoFrame } from "../fx/atmosphere";
 import { ChalkVisuals } from "../world/chalkVisuals";
 import { ChalkWheel } from "../ui/chalkWheel";
 import { noteChalkPlaced, resetChalkCounts } from "../ui/recap";
@@ -770,8 +770,10 @@ export class Game {
 
   private clearRun() {
     showBeam(0, false, false);
+    resetAtmosphere(); resetLastStandScars();
+    this.audio.setMusicState({ powerless: false });
     document.body.classList.remove("panel-open"); soul.reset(); this.dropCharge(); this.shots.key = "";
-    this.lampScare = null; this.endOnce(); this.endSights(); this.syncEventSite(); this.story?.dispose(); this.story = null; this.edgeEl?.remove(); this.edged = false; this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null; this.twoRooms?.dispose(); this.twoRooms = null;
+    this.lampScare = null; this.endOnce(); this.endSights(); this.syncEventSite(); this.story?.dispose(); this.story = null; this.dropRigs(); if (this.muster) { disposeRoom(this.muster); this.muster = null; } this.edgeEl?.remove(); this.edged = false; this.fm?.dispose(); this.fm = null; this.level = null; this.pred = null; this.twoRooms?.dispose(); this.twoRooms = null;
     this.chalkVisuals?.dispose(); this.chalkVisuals = null; this.chalkWheel.close(); this.chalkCounts = {}; resetChalkCounts();
     this.entities.sync([], [], 0); this.entities.resetFloor(); this.feat.clear(); setDenList([]);
     juice.reset(); this.hud.setTarget(null); this.hud.setBoss(null); this.bossId = ""; this.tradeOpen = false; this.trade.hide(); this.themeId = "";
@@ -997,7 +999,7 @@ export class Game {
     if (!first) { this.shell.tutorial.stop(); void this.shell.screens.blip({ title: `FLOOR ${m.floor}`, sub: biomeName(m.biome) }, 900); }
     this.lampScare = null; this.endOnce(); this.tellSights(); this.endSights(); this.story?.dispose(); this.story = null; this.dropRigs(); this.fm?.dispose(); this.fm = null;
     this.entities.sync([], [], 0); this.entities.resetFloor(); // frees pose canvases, mark textures, death ghosts; clears the previous floor's den props
-    juice.reset(); this.hud.setTarget(null); this.hud.setBoss(null); this.bossId = ""; this.tradeOpen = false; this.trade.hide();
+    juice.reset(); resetAtmosphere(); this.hud.setTarget(null); this.hud.setBoss(null); this.bossId = ""; this.tradeOpen = false; this.trade.hide();
     this.interpP.clear(); this.interpE.clear(); this.downSince.clear(); this.reviveSince = null;
     this.snap = null; this.barricades.clear(); this.pings = []; this.elevData = null;
     const level = generateLevel(m.seed, m.floor);

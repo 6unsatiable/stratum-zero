@@ -3,6 +3,19 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.116",
+    "date": "2026-12-25",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "A room code you are typing is no longer dropped when the menu redraws.",
+          "Blackout effects, Last Stand scars, boss rigs and the bottom floor's room no longer carry into the next floor or run."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.115",
     "date": "2026-12-25",
     "sections": [
