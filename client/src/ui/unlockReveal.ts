@@ -39,6 +39,7 @@ export function revealUnlocks(ids: readonly string[], o: UnlockRevealOpts = {}):
   let finished = false;
   const finish = () => { if (finished) return; finished = true; clearTimeout(t); root.remove(); document.removeEventListener("keydown", onKey, true); o.onDone?.(); };
   const root = document.createElement("div"); root.className = "urv";
+  root.setAttribute("role", "dialog"); root.setAttribute("aria-modal", "true"); root.setAttribute("aria-label", "Unlocked");
   let t = 0;
   const hnd: UnlockRevealHandle = { skip: () => advance(), close: finish, get done() { return finished; } };
   if (!list.length) { finished = true; queueMicrotask(() => o.onDone?.()); return hnd; }
@@ -63,7 +64,10 @@ export function revealUnlocks(ids: readonly string[], o: UnlockRevealOpts = {}):
     try { o.sound?.(u); } catch { /* optional */ }
     t = window.setTimeout(advance, stampMs + 600);
   }
-  const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" || e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); advance(); } };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(); }
+    else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); advance(); }
+  };
   root.addEventListener("pointerdown", (e) => { e.preventDefault(); advance(); });
   document.addEventListener("keydown", onKey, true);
   advance();

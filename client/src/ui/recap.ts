@@ -210,11 +210,16 @@ export class RecapPanel {
     const bestLine = best ? sightingLine(best, r.selfId ?? "", Math.max(1, sm.players.length)) : null;
     const fullShare = bestLine ? formatMismatchShare(bestLine, r.floor, joinUrl) + `\n${shareText.split("\n").slice(1, 2).join("")}` : `${shareText}\n${joinUrl}`;
     const shareLabel = daily ? "Challenge a friend" : "Share Recap";
+    let shareTimer = 0;
     const shareBtn = h("button", {
       class: "btn", type: "button", id: "recap-share",
       on: {
         click: () => {
-          const say = (t: string) => { shareBtn.textContent = t; setTimeout(() => { shareBtn.textContent = shareLabel; }, 1800); };
+          const say = (t: string) => {
+            if (shareTimer) clearTimeout(shareTimer);
+            shareBtn.textContent = t;
+            shareTimer = window.setTimeout(() => { shareBtn.textContent = shareLabel; shareTimer = 0; }, 1800);
+          };
           const card = daily ? { headline: challengeLine(r.floor), sub: `"${epitaph}"`, floor: r.floor, joinUrl, ask: "Can you get deeper?" }
             : { headline: bestLine ?? `"${epitaph}"`, sub: bestLine ? `"${epitaph}"` : shareText.split("\n")[1] ?? "", floor: r.floor, joinUrl };
           void shareCard(card, daily ? `${challengeLine(r.floor)}\n${joinUrl}` : fullShare)

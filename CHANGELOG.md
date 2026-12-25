@@ -5,6 +5,12 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- **Invite & Share button timers** (`client/src/ui/social.ts`, `client/src/ui/recap.ts`): clicking "Invite Friends" twice within 1.2 s no longer leaves the label stuck on `"Copied"`, and rapid recap Share clicks reset the feedback timer cleanly instead of reverting early.
+- **Modal overlay accessibility & Escape** (`client/src/ui/unlockReveal.ts`, `client/src/ui/dailyInvite.ts`, `client/src/ui/ending.ts`): pressing `Escape` during a multi-item unlock reveal now closes the reveal immediately, and all three modal overlays carry `role="dialog"` and `aria-modal="true"`.
+
 ## [0.13.100] - 2026-12-24
 
 ### Added
