@@ -75,7 +75,7 @@ export class ChalkWheel {
       "aria-label": "Close chalk wheel",
       on: { click: () => this.close() },
     }, "Cancel");
-    this.el = h("div", { class: "chalk-wheel", role: "dialog", "aria-label": "Chalk marks" },
+    this.el = h("div", { class: "chalk-wheel", role: "dialog", "aria-modal": "true", "aria-label": "Chalk marks" },
       h("div", { class: "chalk-wheel-h" }, "MARK WALL"),
       h("div", { class: "chalk-grid" }, ...buttons),
       h("div", { class: "chalk-wheel-foot" }, closeBtn));

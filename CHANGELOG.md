@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- **Overlay per-frame DOM churn & dialog accessibility** (`client/src/ui/overlays.ts`, `client/src/ui/chatWheel.ts`, `client/src/ui/chalkWheel.ts`): guarded `PausePanel.tick()` countdown (`aria-live="assertive"`) and auto-resume timer writes so `textContent` only updates when the displayed second changes, cached `.lw-bar` in `LeaveWarn` instead of querying the DOM every frame, and added `role="dialog"` / `aria-modal="true"` to `Modal`, `ElevatorPanel`, `PausePanel`, `ChatWheel`, and `ChalkWheel`.
+
 ## [0.13.100] - 2026-12-24
 
 ### Added

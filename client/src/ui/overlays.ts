@@ -4,7 +4,7 @@ import { bankDeltaCeremony, ensureBankCeremonyCss } from "./bankCeremony";
 
 /** Generic modal (settings / help / confirm). Closes on Escape or backdrop click. */
 export class Modal {
-  readonly el = h("div", { class: "modal hidden" });
+  readonly el = h("div", { class: "modal hidden", role: "dialog", "aria-modal": "true", "aria-label": "Dialog" });
   private box = h("div", { class: "modal-box px" });
   private titleEl = h("div", { class: "modal-title" });
   private bodyEl = h("div", { class: "modal-body" });
@@ -17,7 +17,7 @@ export class Modal {
     window.addEventListener("keydown", (e) => { if (e.code === "Escape" && this.isOpen) { this.close(); e.stopPropagation(); } }, true);
   }
   get isOpen() { return !this.el.classList.contains("hidden"); }
-  open(title: string, content: HTMLElement) { this.titleEl.textContent = title; clear(this.bodyEl); this.bodyEl.append(content); this.el.classList.remove("hidden"); }
+  open(title: string, content: HTMLElement) { this.el.setAttribute("aria-label", title); this.titleEl.textContent = title; clear(this.bodyEl); this.bodyEl.append(content); this.el.classList.remove("hidden"); }
   close() { if (!this.isOpen) return; this.el.classList.add("hidden"); this.onClose?.(); }
 }
 
@@ -38,9 +38,10 @@ const LEAVE_VERB = { push: "PUSH DEEPER", extract: "EXTRACT", descend: "DESCEND"
 export class LeaveWarn {
   readonly el = h("div", { class: "leavewarn hidden", role: "alert" });
   private cur: LeavePending | null = null;
+  private barEl: HTMLElement | null = null;
   set(p: LeavePending | null, selfId: string) {
     this.cur = p;
-    if (!p) { this.el.classList.add("hidden"); this.el.textContent = ""; return; }
+    if (!p) { this.barEl = null; this.el.classList.add("hidden"); this.el.textContent = ""; return; }
     const mine = p.byId === selfId, verb = LEAVE_VERB[p.kind];
     const away = p.away.length ? `Not aboard: ${p.away.join(", ")}. They are dragged along.` : "Everyone is aboard.";
     const how = mine ? `Press ${p.kind === "descend" ? "USE" : p.kind === "push" ? "PUSH" : "EXTRACT"} again to confirm.` : "Another press from the lift confirms it.";
@@ -49,7 +50,8 @@ export class LeaveWarn {
     if (p.rollCall) {
       kids.push(h("span", { class: p.rollCall.hasPhantom ? "lw-rollcall lw-rc-mismatch" : "lw-rollcall" }, formatRollCallCount(p.rollCall.expected, p.rollCall.counted)));
     }
-    kids.push(h("span", null, away), h("span", { class: "lw-how" }, how), h("i", { class: "lw-bar" }));
+    this.barEl = h("i", { class: "lw-bar" });
+    kids.push(h("span", null, away), h("span", { class: "lw-how" }, how), this.barEl);
     this.el.append(...kids);
     this.el.classList.remove("hidden");
     this.tick();
@@ -60,7 +62,7 @@ export class LeaveWarn {
     if (!p) return;
     const left = p.until - performance.now();
     if (left <= 0) { this.set(null, ""); return; }
-    (this.el.querySelector(".lw-bar") as HTMLElement | null)?.style.setProperty("--p", String(Math.max(0, Math.min(1, left / 6000))));
+    this.barEl?.style.setProperty("--p", String(Math.max(0, Math.min(1, left / 6000))));
   }
   get pending() { return this.cur; }
   /** A room pause froze the world for `ms`: the warning's own deadline is game time, so push it back. */
@@ -71,7 +73,7 @@ export interface ElevatorData { open: boolean; floor: number; banked: number; ca
 
 /** Freight Elevator Bank / Push / Extract panel. */
 export class ElevatorPanel {
-  readonly el = h("div", { class: "elev hidden" });
+  readonly el = h("div", { class: "elev hidden", role: "dialog", "aria-modal": "true", "aria-label": "Freight elevator" });
   onChoice: (c: "bank" | "push" | "extract") => void = () => {};
   private key = "";
   private prevBanked: number | null = null;
@@ -131,7 +133,7 @@ export interface RoomPauseView { by: string; byMe: boolean; autoAt: number; left
 
 /** Pause menu (desktop: Esc; touch: pause button). Doubles as the co-op room-pause overlay: "PAUSED by NAME", auto-resume timer, Resume button, 3-2-1 countdown. */
 export class PausePanel {
-  readonly el = h("div", { class: "pause hidden" });
+  readonly el = h("div", { class: "pause hidden", role: "dialog", "aria-modal": "true", "aria-label": "Pause menu" });
   onResume: () => void = () => {};
   onSettings: () => void = () => {};
   onHelp: () => void = () => {};
@@ -170,12 +172,18 @@ export class PausePanel {
     const v = this.room;
     if (!v) return;
     const now = performance.now();
-    if (v.countdownAt) { this.cdEl.textContent = String(Math.max(1, Math.ceil((v.countdownAt - now) / 1000))); this.cdEl.classList.remove("hidden"); return; }
+    if (v.countdownAt) {
+      const cd = String(Math.max(1, Math.ceil((v.countdownAt - now) / 1000)));
+      if (this.cdEl.textContent !== cd) this.cdEl.textContent = cd;
+      this.cdEl.classList.remove("hidden");
+      return;
+    }
     this.cdEl.classList.add("hidden");
     const parts: string[] = [];
     if (v.autoAt) { const s = Math.max(0, Math.ceil((v.autoAt - now) / 1000)); parts.push(`Auto-resume in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`); }
     if (v.byMe && v.autoAt) parts.push(`${v.left} pause${v.left === 1 ? "" : "s"} left this floor`);
-    this.timerEl.textContent = parts.join(" · ");
+    const txt = parts.join(" · ");
+    if (this.timerEl.textContent !== txt) this.timerEl.textContent = txt;
   }
   /** A refusal reason (pause limit etc.) while no room pause is active: shown in the menu because it covers the HUD toasts. */
   note(text: string) { if (!this.room) this.subEl.textContent = text; }
