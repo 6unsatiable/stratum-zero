@@ -48,7 +48,7 @@ export class TitleScreen {
   private menu = h("nav", { class: "tmenu", "aria-label": "Main menu" });
   private tag = h("div", { class: "ttag" });
   private foot = h("div", { class: "tfoot" });
-  private tagI = 0; private tagTimer = 0;
+  private tagI = 0; private tagTimer = 0; private swapTimer = 0;
   private moreOpen = false;
   private today: HTMLButtonElement | null = null;
 
@@ -105,15 +105,17 @@ export class TitleScreen {
   get visible() { return !this.el.classList.contains("hidden"); }
   show() {
     this.el.classList.remove("hidden"); this.tunnel.start();
+    this.tag.classList.remove("swap");
     this.tag.textContent = TAGLINES[this.tagI % TAGLINES.length]!;
-    clearInterval(this.tagTimer);
+    clearInterval(this.tagTimer); clearTimeout(this.swapTimer);
     this.tagTimer = window.setInterval(() => {
       this.tagI++; this.tag.classList.add("swap");
-      setTimeout(() => { this.tag.textContent = TAGLINES[this.tagI % TAGLINES.length]!; this.tag.classList.remove("swap"); }, 420);
+      clearTimeout(this.swapTimer);
+      this.swapTimer = window.setTimeout(() => { this.tag.textContent = TAGLINES[this.tagI % TAGLINES.length]!; this.tag.classList.remove("swap"); }, 420);
     }, 6500);
     this.refreshFoot();
   }
-  hide() { this.el.classList.add("hidden"); this.tunnel.stop(); clearInterval(this.tagTimer); }
+  hide() { this.el.classList.add("hidden"); this.tunnel.stop(); clearInterval(this.tagTimer); clearTimeout(this.swapTimer); this.tag.classList.remove("swap"); }
 }
 
 export function creditsPanel(): HTMLElement {

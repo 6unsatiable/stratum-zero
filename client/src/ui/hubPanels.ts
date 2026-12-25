@@ -39,21 +39,23 @@ export function buildRankTrack(currentRank: number, onClose?: () => void): HTMLE
   }
   const list = h("div", { class: "rt-list" }, ...rows);
   const closeBtn = h("button", { class: "btn small rt-close", id: "rank-track-close", type: "button", "aria-label": "Close rank track", on: { click: () => onClose?.() } }, "× Close");
-  return h("div", { class: "px rt-box", role: "dialog", "aria-label": "Rank unlock track" },
+  return h("div", { class: "px rt-box", role: "dialog", "aria-modal": "true", "aria-label": "Rank unlock track" },
     h("div", { class: "rt-head" }, h("div", null, h("span", { class: "k" }, `PROGRESSION (1-${MAX_RANK})`), h("b", null, `RANK ${currentRank} · ${rankTitle(currentRank)}`)), closeBtn),
     list);
 }
 
 let trackOverlay: HTMLElement | null = null;
+let closeTrack: (() => void) | null = null;
 export function openRankTrack(currentRank: number) {
-  trackOverlay?.remove();
-  const close = () => { trackOverlay?.remove(); trackOverlay = null; window.removeEventListener("keydown", onKey, true); };
+  closeTrack?.();
+  const close = () => { trackOverlay?.remove(); trackOverlay = null; closeTrack = null; window.removeEventListener("keydown", onKey, true); };
   const onKey = (e: KeyboardEvent) => { if (e.code === "Escape") { e.stopPropagation(); close(); } };
   const wrap = h("div", { class: "rt-overlay", id: "rank-track-modal" }, buildRankTrack(currentRank, close));
   wrap.addEventListener("pointerdown", (e) => { if (e.target === wrap) close(); });
   window.addEventListener("keydown", onKey, true);
   (document.getElementById("ui") ?? document.body).append(wrap);
   trackOverlay = wrap;
+  closeTrack = close;
   const cur = wrap.querySelector(`.rt-row[data-rank="${Math.max(1, currentRank)}"]`) as HTMLElement | null;
   cur?.scrollIntoView?.({ block: "center" });
 }
