@@ -18,7 +18,7 @@ const SESSION_KEY = "stratum-zero/session";
 export function loadSession(): Session | null {
   try {
     const s = JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "null") as Session | null;
-    if (s && typeof s.roomCode === "string" && typeof s.token === "string" && Date.now() - s.lastSeen < RECONNECT_GRACE_MS - 2000) return s;
+    if (s && typeof s === "object" && typeof s.roomCode === "string" && typeof s.token === "string" && typeof s.lastSeen === "number" && Number.isFinite(s.lastSeen) && Date.now() - s.lastSeen < RECONNECT_GRACE_MS - 2000) return s;
   } catch { /* ignore */ }
   return null;
 }
@@ -49,6 +49,7 @@ export class WsClient {
   private keepTimer = 0;
   private rttTimer = 0;
   private watchTimer = 0;
+  private probeTimer = 0;
   private wantOpen = false;
   private lostSince = 0;
   private lastMsgAt = 0;
@@ -149,6 +150,7 @@ export class WsClient {
       this.lastMsgAt = Date.now();
       let m: ServerMsg;
       try { m = JSON.parse(e.data as string) as ServerMsg; } catch { return; }
+      if (!m || typeof m !== "object" || typeof m.t !== "string") return;
       if (m.t === "floor_init") this.items.reset();
       else if (m.t === "snapshot") { m.items = this.items.apply(m); this.lastSnapAt = Date.now(); }
       if (m.t === "floor_init" || m.t === "lobby" || m.t === "run_end" || m.t === "paused") this.lastSnapAt = 0;
@@ -210,7 +212,7 @@ export class WsClient {
       if (this.status === "open" && Date.now() - this.lastMsgAt > 12_000) this.forceReconnect();
     }, 3000);
   }
-  private stopTimers() { clearInterval(this.keepTimer); clearInterval(this.rttTimer); clearTimeout(this.firstProbe); clearInterval(this.watchTimer); }
+  private stopTimers() { clearInterval(this.keepTimer); clearInterval(this.rttTimer); clearTimeout(this.firstProbe); clearInterval(this.watchTimer); clearTimeout(this.probeTimer); this.probeTimer = 0; }
 
   private teardown(code?: number) {
     clearTimeout(this.retryTimer); this.stopTimers();
@@ -236,7 +238,8 @@ export class WsClient {
     if (this.status !== "open") { this.forceReconnect(); return; }
     const before = this.lastPongAt;
     this.send({ t: "ping_keepalive", ts: Date.now() });
-    window.setTimeout(() => { if (this.wantOpen && this.lastPongAt === before) this.forceReconnect(); }, ms);
+    clearTimeout(this.probeTimer);
+    this.probeTimer = window.setTimeout(() => { this.probeTimer = 0; if (this.wantOpen && this.lastPongAt === before) this.forceReconnect(); }, ms);
   }
 
   private checkHealth(force: boolean) {
