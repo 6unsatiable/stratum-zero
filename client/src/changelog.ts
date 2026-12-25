@@ -3,6 +3,20 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.112",
+    "date": "2026-12-25",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Bleeding and lamp effects no longer carry over to the next floor, and bleeding pauses during card picks.",
+          "The Foreman can no longer hit through walls.",
+          "Switching jump scares off clears hallucinations already around you."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.111",
     "date": "2026-12-25",
     "sections": [

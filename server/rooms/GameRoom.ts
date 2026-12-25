@@ -31,7 +31,7 @@ import {
 import { accounts } from "../accounts/service";
 import { allowedTier, beginRun, bindJoin, checkpointAll, checkpointOne, handleProfileMsg, releaseSeat, sendProfile, settleRun } from "../accounts/roomHooks";
 import { maxHpFor } from "./state";
-import { EnemyManager } from "../systems/enemyAI";
+import { Hallucination, EnemyManager } from "../systems/enemyAI";
 import { handleInventoryMsg } from "../systems/inventory";
 import { placeMemorialEchoes } from "../systems/echoes";
 import { GrudgeSystem } from "../systems/grudge";
@@ -253,7 +253,7 @@ export class GameRoom {
         existing.ws = ws; existing.connected = true; existing.disconnectedAt = 0; existing.lastMsgAt = Date.now();
         runStats.reconnected(existing);
         existing.lastQueuedSeq = 0; existing.inputQueue = []; // a reloaded page counts its inputs from 1 again; a kept one counts on, which passes too
-        if (req.scare !== undefined) existing.scarePref = req.scare;
+        if (req.scare !== undefined) this.setScare(existing, req.scare);
         this.send(existing, { t: "joined", id: existing.id, token: existing.token, roomCode: this.code, hostId: this.hostId });
         sendProfile(this, existing);
         this.broadcastLobby();
@@ -282,6 +282,12 @@ export class GameRoom {
     sendProfile(this, p);
     this.broadcastLobby();
     return p;
+  }
+
+  /** Switching to Scares Off clears what is already haunting you. Low lucidity can still form new ones, as before. */
+  private setScare(p: Player, scare: Player["scarePref"]) {
+    if (scare >= 2 && p.scarePref < 2) for (const e of this.enemies.privateOf(p.id)) if (e instanceof Hallucination) e.fade(this);
+    p.scarePref = scare;
   }
 
   private reject(ws: WebSocket, text: string) {
@@ -419,7 +425,7 @@ export class GameRoom {
       case "drop": if (this.phase === "run") dropItem(this, p, msg.slot, msg.from ?? "hotbar", msg.count); return;
       case "inv_move": case "inv_split": case "inv_sort": if (this.phase === "run") handleInventoryMsg(this, p, msg); return;
       case "prefs":
-        if (this.pause.on || this.tick >= p.nextPrefsTick) { p.nextPrefsTick = this.tick + 10; p.scarePref = msg.scare; } // 2/s (the tick is frozen while the room is paused, so the limit is off then: the pause menu is where the Scares setting is changed); affects the Occupant gate + jolt intensity (enemies.md 6.2)
+        if (this.pause.on || this.tick >= p.nextPrefsTick) { p.nextPrefsTick = this.tick + 10; this.setScare(p, msg.scare); } // 2/s (the tick is frozen while the room is paused, so the limit is off then: the pause menu is where the Scares setting is changed); affects the Occupant gate + jolt intensity (enemies.md 6.2)
         return;
       case "trade":
         if (this.phase === "run" && p.state === "alive" && this.tick >= p.nextTradeTick) { p.nextTradeTick = this.tick + 3; this.midrun.handleTrade(p, msg); } // 6/s

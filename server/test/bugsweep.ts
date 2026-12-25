@@ -421,9 +421,14 @@ function bleedDebuffForemanScareChecks() {
   const sh = new ShadowTall("sh_priv", "private", p.id);
   sh.x = p.x + 4; sh.z = p.z;
   room.enemies.enemies.push(sh);
-  p.scarePref = 2;
-  sh.update(room, 0.05);
+  p.nextPrefsTick = 0;
+  room.handleMessage(p, { t: "prefs", scare: 2 });
   assert.equal(sh.removed, true, "active private hallucination fades immediately when owner switches Scares Off");
+  const later = new ShadowTall("sh_later", "private", p.id);
+  later.x = p.x + 4; later.z = p.z;
+  room.enemies.enemies.push(later);
+  later.update(room, 0.05);
+  assert.equal(later.removed, false, "low lucidity can still form hallucinations for a player already on Scares Off");
 
   room.dispose();
 }

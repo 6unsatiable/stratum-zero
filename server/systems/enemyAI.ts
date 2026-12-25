@@ -427,7 +427,7 @@ export abstract class Hallucination extends Walker {
   protected tickLife(room: GameRoom, dt: number): Player | null {
     const o = this.owner(room);
     this.lifeMs -= dt * 1000;
-    if (!o || o.scarePref >= 2 || this.lifeMs <= 0) { this.fade(room); return null; }
+    if (!o || this.lifeMs <= 0) { this.fade(room); return null; }
     return o;
   }
 }
