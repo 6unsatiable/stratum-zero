@@ -34,6 +34,7 @@ if (typeof globalThis.document === "undefined") {
       return { style: {}, classList: { add: noop, remove: noop, toggle: noop }, remove: noop, replaceChildren: noop };
     },
     body: { appendChild: noop },
+    querySelector: () => null,
   };
 }
 
@@ -41,6 +42,9 @@ import { EventRoomVisual } from "../src/world/eventRoomVisual";
 import { RigVisuals } from "../src/world/rigVisuals";
 import { TwoRoomsVisual } from "../src/world/twoRoomsVisual";
 import { GuideCrumbs } from "../src/world/guideCrumbs";
+import { installAtmosphere, isLastLampActive, resetAtmosphere } from "../src/fx/atmosphere";
+import { getLastStandScars, installFeedback, resetLastStandScars } from "../src/fx/feedback";
+import { dispatchFx } from "../src/fx/registry";
 
 // Spy on BufferGeometry.prototype.dispose and Material.prototype.dispose
 let geoDisposes = 0;
@@ -80,6 +84,27 @@ try {
 
   assert.ok(geoDisposes >= 10 * 10, `expected >= 100 geometry disposes over 10 floor swaps, got ${geoDisposes}`);
   assert.ok(matDisposes >= 10 * 10, `expected >= 100 material disposes over 10 floor swaps, got ${matDisposes}`);
+
+  // Regression: resetAtmosphere clears last_lamp state and resetLastStandScars clears HUD scar count
+  installAtmosphere();
+  installFeedback();
+  const noop = () => {};
+  const env: any = {
+    renderer: { lamp: { blackout: noop, flicker: noop }, flashScreen: noop },
+    audio: { setMusicState: noop, setMuffle: noop, heartbeat: noop, playFx: noop },
+    hud: { flash: noop, notice: noop },
+    trauma: noop,
+  };
+  dispatchFx({ t: "fx", kind: "last_lamp", value: 15_000 } as any, env, 0);
+  assert.equal(isLastLampActive(), true, "last_lamp sets active state");
+  resetAtmosphere();
+  assert.equal(isLastLampActive(), false, "resetAtmosphere clears active last_lamp state");
+
+  dispatchFx({ t: "fx", kind: "revive", text: "last_stand", pos: [0, 1, 0] } as any, env, 0);
+  assert.equal(getLastStandScars(), 1, "last_stand increments scar count");
+  resetLastStandScars();
+  assert.equal(getLastStandScars(), 0, "resetLastStandScars clears scar count");
+
   console.log(`floorSwapSoak ok (10 swaps: ${geoDisposes} geos, ${matDisposes} mats disposed, 0 scene nodes leaked)`);
 } finally {
   THREE.BufferGeometry.prototype.dispose = origGeoDispose;

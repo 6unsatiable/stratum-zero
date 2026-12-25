@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- Leaving a run mid-floor or moving to the next floor now clears active blackout/last-lamp timers, Last Stand scar badges, boss arena rigs, and the floor-12 muster room so none carry over into the next run.
+
 ## [0.13.115] - 2026-12-25
 
 ### Fixed
