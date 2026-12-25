@@ -1,7 +1,6 @@
 import { ITEMS, bestMismatch, formatMismatchShare, formatShareRecapCard, formatWhatYouNoticed, pickEpitaph, sightingLine, type RunStats, type RunRewards, type PrivateSighting } from "@stratum/shared";
 import { challengeLine, dailyLinkQuery } from "@stratum/shared";
 import { playerName } from "../net/account";
-import { shareCard } from "./shareCard";
 import { nextGoal } from "./deathBeat";
 import { meta } from "../game/meta";
 import { Social } from "./social";
@@ -222,7 +221,8 @@ export class RecapPanel {
           };
           const card = daily ? { headline: challengeLine(r.floor), sub: `"${epitaph}"`, floor: r.floor, joinUrl, ask: "Can you get deeper?" }
             : { headline: bestLine ?? `"${epitaph}"`, sub: bestLine ? `"${epitaph}"` : shareText.split("\n")[1] ?? "", floor: r.floor, joinUrl };
-          void shareCard(card, daily ? `${challengeLine(r.floor)}\n${joinUrl}` : fullShare)
+          void import("./shareCard")
+            .then(({ shareCard }) => shareCard(card, daily ? `${challengeLine(r.floor)}\n${joinUrl}` : fullShare))
             .then((how) => say(how === "shared" ? "Shared!" : how === "downloaded" ? "Saved + copied!" : how === "copied" ? "Copied!" : "Share unavailable"));
         },
       },

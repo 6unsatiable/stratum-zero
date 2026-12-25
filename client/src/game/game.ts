@@ -3,7 +3,6 @@ import type { Emitter } from "../audio/worldSfx";
 import { FEEL, NAIL_JAM, NailHeat, repeatsWhileHeld, useCooldownMs } from "./weaponFeel";
 import { addSurveyPage } from "./surveyLog";
 import { tagsHeld, takeTag } from "./story";
-import { showEnding } from "../ui/ending";
 import { buildMusterRoom, disposeRoom } from "../world/musterBoard";
 import { type EnemyId, BOTTOM_CALLS, STORY_OPENING } from "@stratum/shared";
 import { privateVoiceReaction } from "../ui/twoRoomsNote";
@@ -46,8 +45,7 @@ import { openingBeatElement } from "../ui/openingBeat";
 import { WsClient, clearSession, loadSession, type NetStatus } from "../net/wsClient";
 import { Hud, biomeName, subtitleFor, type RosterEntry, type HudState, type MarkerView, type TagView, type TargetView } from "../ui/hud";
 import { Lobby, rememberCrew, type RoomView } from "../ui/lobby";
-import { showDailyInvite } from "../ui/dailyInvite";
-import { CardDraft } from "../ui/cards";
+import type { CardDraft } from "../ui/cards";
 import { TradePanel } from "../ui/tradePanel";
 import { InventoryPanel } from "../ui/inventoryPanel";
 import { ElevatorPanel, LeaveWarn, Modal, PausePanel, type ElevatorData, type RoomPauseView } from "../ui/overlays";
@@ -60,7 +58,6 @@ import { FeatureLayer, setDenList } from "./featureLayer";
 import { recordTodayBest } from "../ui/today";
 import { selectedDarkRun, selectedStartFloor, selectedMode, selectedMutators, selectedTier } from "../ui/modeSelect";
 import { rankToast, rankUpToast, clearRankToasts } from "../ui/rankToast";
-import { revealUnlocks } from "../ui/unlockReveal";
 import { quality } from "../fx/quality";
 import { isBlockerKind, isRadioId, type ItemView } from "@stratum/shared";
 import { Shell } from "./shell";
@@ -68,12 +65,11 @@ import { soul, type SoulBase, type SoulQuietBase } from "./soul";
 import { RunTracker } from "./runTracker";
 import { journal } from "./journal";
 import { account, type Profile } from "../net/account";
-import { AuthScreen, type AuthOutcome } from "../ui/auth";
+import type { AuthOutcome, AuthScreen } from "../ui/auth";
 import { prefs, applyPrefsToDom } from "./prefs";
 import { dispatchFx, runFrameHooks, type FxEnv } from "../fx/registry";
 import { installFeedback, juice, noteHp } from "../fx/feedback";
 import { haptic } from "../fx/haptics";
-import { mountGfxProbe } from "../ui/gfxProbe";
 import { installAtmosphere, isLastLampActive, type AtmoFrame } from "../fx/atmosphere";
 import { ChalkVisuals } from "../world/chalkVisuals";
 import { ChalkWheel } from "../ui/chalkWheel";
@@ -169,7 +165,9 @@ export class Game {
   private tradeKind: "trader" | "bench" | "altar" = "trader"; private trade = new TradePanel(); // P17: Lamplighter / bench / altar panel + wall note card
   private inv = new InventoryPanel(); // I key: hotbar + pack screen (the game keeps running; movement is never blocked)
   private leaveWarn = new LeaveWarn();
-  private cardDraft = new CardDraft();
+  private cardDraft: CardDraft | null = null;
+  private cardDraftP: Promise<CardDraft> | null = null;
+  private uiRoot: HTMLElement;
   private pause = new PausePanel();
   /** Server room pause (co-op: the whole mine is frozen). Local deadlines in performance.now() terms. */
   private roomPause: RoomPauseView | null = null;
@@ -254,7 +252,8 @@ export class Game {
   private autoResume = false;
   /** exposed for tests / devtools: the journal mirrors the server profile while signed in */
   readonly journal = journal;
-  private auth = new AuthScreen();
+  private auth: AuthScreen | null = null;
+  private authP: Promise<AuthScreen> | null = null;
   private myCfg: CharacterConfig = meta.data.character;
   private cashApplied = false;
   /** set while the current solo descent is today's mine or the weekly, so "again" repeats it */
@@ -350,7 +349,8 @@ export class Game {
     soul.on((ev, ctx) => this.soulAudio(ev, ctx.lucidity));
     document.body.classList.toggle("mobile", isMobileDevice);
     this.renderer = new Renderer(canvas);
-    if (new URLSearchParams(location.search).has("gfx")) mountGfxProbe(this.renderer);
+    this.uiRoot = root;
+    if (new URLSearchParams(location.search).has("gfx")) void import("../ui/gfxProbe").then((m) => m.mountGfxProbe(this.renderer));
     this.camera = this.renderer.createCamera();
     this.input = new Input({ element: canvas });
     this.plock = new PointerLock(canvas, this.input, () => this.wantsLock(), (show) => this.lockHint.classList.toggle("hidden", !show), !isMobileDevice);
@@ -413,7 +413,7 @@ export class Game {
     this.objective.onComplete = () => { this.audio.playFx("banked"); this.hud.flash("#ffe08a", 320); this.shake = Math.max(this.shake, 0.15); };
     window.addEventListener("keydown", () => this.hud.dismissFloorCard()); canvas.addEventListener("pointerdown", () => this.hud.dismissFloorCard());
     this.feat = new FeatureLayer(this.featureHost(), root);
-    root.append(this.dust, this.elevator.el, this.leaveWarn.el, this.trade.el, this.trade.noteEl, this.inv.el, this.cardDraft.el, this.pause.el, this.modal.el, this.lockHint, this.connBanner, this.pauseBtn, this.boot);
+    root.append(this.dust, this.elevator.el, this.leaveWarn.el, this.trade.el, this.trade.noteEl, this.inv.el, this.pause.el, this.modal.el, this.lockHint, this.connBanner, this.pauseBtn, this.boot);
     root.append(...this.shell.elements);
     this.boot.classList.add("hidden");
 
@@ -437,7 +437,6 @@ export class Game {
     journal.persist = (j) => (this.net.connected ? (this.net.send({ t: "journal_sync", journal: j }), true) : false);
     meta.buyHandler = (id) => this.buyUpgrade(id);
     meta.characterHandler = (c) => { if (this.net.connected && this.roomCode) this.net.send({ t: "set_character", character: c }); else void account.setCharacter(c); };
-    root.append(this.auth.el);
     // drop the static boot splash from index.html once the first frame is up
     requestAnimationFrame(() => { const sp = document.getElementById("splash"); sp?.classList.add("out"); setTimeout(() => sp?.remove(), 500); });
     (window as unknown as { __game: Game }).__game = this;
@@ -462,7 +461,7 @@ export class Game {
     // invite link: ?join=CODE joins that room (after the sign-in / guest choice)
     const invite = this.social.consumeDeepLink();
     const daily = this.social.consumeDailyLink();
-    if (daily && !invite) showDailyInvite(daily, () => this.startDaily());
+    if (daily && !invite) void import("../ui/dailyInvite").then((m) => m.showDailyInvite(daily, () => this.startDaily()));
     // Friction budget: a friend on a link goes straight in as a guest (no sign-in gate); they can sign in from the lobby or the recap.
     if (invite) { this.inviteArrived = true; this.expectCrew = true; this.lobby.setInvite(invite); if (!account.loggedIn && !this.authDecided) { this.authDecided = true; this.applyProfile(null); } this.startRoom(invite, false); }
   }
@@ -474,9 +473,25 @@ export class Game {
   /** host tapped "Same crew again": start as soon as everyone else is ready */
   private crewGo = false;
   private expectCrew = false;
+  private getAuth(): Promise<AuthScreen> {
+    if (this.auth) return Promise.resolve(this.auth);
+    if (!this.authP) this.authP = import("../ui/auth").then(({ AuthScreen }) => { const a = new AuthScreen(); this.auth = a; this.uiRoot.append(a.el); return a; });
+    return this.authP;
+  }
+  private getCardDraft(): Promise<CardDraft> {
+    if (this.cardDraft) return Promise.resolve(this.cardDraft);
+    if (!this.cardDraftP) this.cardDraftP = import("../ui/cards").then(({ CardDraft }) => {
+      const d = new CardDraft();
+      d.onVote = (id) => this.net.send(d.kind === "shaft" ? { t: "shaft_vote", id } : { t: "card_vote", id });
+      this.cardDraft = d;
+      this.uiRoot.insertBefore(d.el, this.pause.el);
+      return d;
+    });
+    return this.cardDraftP;
+  }
   private ensureAuth(): Promise<void> {
     if (this.authDecided || account.loggedIn) { this.authDecided = true; return Promise.resolve(); }
-    return this.auth.show().then((o) => { this.authDecided = true; this.applyAuth(o); });
+    return this.getAuth().then((a) => a.show()).then((o) => { this.authDecided = true; this.applyAuth(o); });
   }
   private applyAuth(o: AuthOutcome) {
     if (o.guest) this.applyProfile(null); else this.applyProfile(o.profile);
@@ -499,7 +514,7 @@ export class Game {
 
   /** Guest finished a run: create an account that adopts the guest's cash/upgrades/career (server keyed by join token), then reload as that account. */
   private async saveGuestProgress() {
-    const o = await this.auth.show(this.net.guestKey);
+    const o = await (await this.getAuth()).show(this.net.guestKey);
     if (o.guest) return;
     this.applyAuth(o);
     location.reload();
@@ -510,7 +525,7 @@ export class Game {
     await account.logout();
     this.applyProfile(null);
     this.authDecided = false;
-    const o = await this.auth.show();
+    const o = await (await this.getAuth()).show();
     this.authDecided = true;
     this.applyAuth(o);
   }
@@ -533,7 +548,7 @@ export class Game {
     this.inv.onDrop = (pos, count) => { this.net.drop(pos.i, pos.z, count); };
     this.inv.onClose = () => this.closeInventory();
     this.hud.onOpenInventory = () => this.toggleInventory(true);
-    this.cardDraft.onVote = (id) => this.net.send(this.cardDraft.kind === "shaft" ? { t: "shaft_vote", id } : { t: "card_vote", id });
+    // cardDraft.onVote is wired lazily in getCardDraft()
     this.runEnd.onLobby = (again) => {
       this.net.send({ t: "return_hub" }); this.runEnd.hide(); this.clearRun(); this.enterHubView(); this.lobby.setRoom(this.roomView()); this.shell.resetRun(); this.celebrateRewards();
       if (again && this.lobbyPlayers.length <= 1 && this.hostId === this.selfId) this.autoStart = true; // solo: one tap to the next descent
@@ -565,7 +580,7 @@ export class Game {
     if (!r) return;
     const up = r.rankTo > r.rankFrom;
     const toast = () => { if (up) rankUpToast(r.rankTo, rankTitle(r.rankTo), () => this.audio.playFx("banked")); };
-    if (r.unlocks.length) revealUnlocks(r.unlocks, { sound: () => this.audio.playFx("banked"), onDone: toast }); else toast();
+    if (r.unlocks.length) void import("../ui/unlockReveal").then((m) => m.revealUnlocks(r.unlocks, { sound: () => this.audio.playFx("banked"), onDone: toast })); else toast();
   }
 
   private openSettings() { this.shell.openSettings(); }
@@ -839,12 +854,17 @@ export class Game {
       case "leave_pending": if (m.ms > 0 && m.rollCall) this.shell.hintRollCall(); this.leaveWarn.set(m.ms > 0 ? { kind: m.kind, by: m.by, byId: m.byId, away: m.away, until: performance.now() + m.ms, rollCall: m.rollCall } : null, this.selfId); break;
       case "cards_offer": if (this.mode === "run") {
         const carried = this.snap?.self.carried ?? 0;
-        if (m.floor === 1 && !this.cardDraft.open) { this.audio.playFx("banked"); this.hud.flash("#7cd68a", 420); }
-        this.cardDraft.win = carried > 0 ? `You got out with ${money(Math.round(carried))} in your pack.` : "You found the power and got out alive.";
-        this.cardDraft.show(m, this.selfId, new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string])));
+        if (m.floor === 1 && !this.cardDraft?.open) { this.audio.playFx("banked"); this.hud.flash("#7cd68a", 420); }
+        const win = carried > 0 ? `You got out with ${money(Math.round(carried))} in your pack.` : "You found the power and got out alive.";
+        const names = new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string]));
+        void this.getCardDraft().then((d) => { if (this.mode !== "run") return; d.win = win; d.show(m, this.selfId, names); });
       } break;
-      case "shaft_offer": if (this.mode === "run") this.cardDraft.show({ t: "cards_offer", floor: m.floor, deadlineMs: m.deadlineMs, votes: m.votes, picked: m.picked, offers: m.options.map((o) => ({ id: o.id, name: o.name, desc: o.desc, boon: o.id === "safe" })) }, this.selfId, new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string])), "shaft"); break;
-      case "run_end": this.cardDraft.hide(); this.onRunEnd(m); break;
+      case "shaft_offer": if (this.mode === "run") {
+        const names = new Map(this.lobbyPlayers.map((p) => [p.id, p.name] as [string, string]));
+        const offer = { t: "cards_offer" as const, floor: m.floor, deadlineMs: m.deadlineMs, votes: m.votes, picked: m.picked, offers: m.options.map((o) => ({ id: o.id, name: o.name, desc: o.desc, boon: o.id === "safe" })) };
+        void this.getCardDraft().then((d) => { if (this.mode !== "run") return; d.show(offer, this.selfId, names, "shaft"); });
+      } break;
+      case "run_end": this.cardDraft?.hide(); this.onRunEnd(m); break;
       case "notice":
         if (this.pause.visible && /^(Pause limit|You can pause again|You can't pause)/.test(m.text)) this.pause.note(m.text); // the menu covers the HUD toasts
         if (this.inv.isOpen && /pack|toolbar|slot|stack|split|count|already|nothing|changed/i.test(m.text)) this.inv.setNote(m.text);
@@ -920,7 +940,7 @@ export class Game {
     if (!this.roomPause) return;
     const d = Math.max(0, performance.now() - this.pausedSince);
     this.pausedClock += d; this.pausedSince = 0;
-    this.leaveWarn.shift(d); this.cardDraft.shift(d); this.elevAt += d; this.cooldownUntil += d; for (const p of this.pings) p.until += d;
+    this.leaveWarn.shift(d); this.cardDraft?.shift(d); this.elevAt += d; this.cooldownUntil += d; for (const p of this.pings) p.until += d;
     this.roomPause = null; this.pause.setRoom(null); this.pause.show(false); this.updateBlocking();
     if (this.chargeTimer < 0) { this.hud.holdCharge(false); this.armCharge("sledgehammer", this.chargeLeft); }
     soul.emit({ k: "resumed" });
@@ -972,7 +992,7 @@ export class Game {
 
   private onFloorInit(m: Extract<ServerMsg, { t: "floor_init" }>) {
     this.endRoomPause(); this.dropCharge();
-    this.cardDraft.hide(); this.leaveWarn.set(null, "");
+    this.cardDraft?.hide(); this.leaveWarn.set(null, "");
     this.shell.toasts.holdFor(5000); // the floor card owns the centre of the screen for ~4.6 s; mark/journal toasts wait their turn
     const first = this.mode !== "run"; const prevFloor = this.floor;
     if (first) {
@@ -1362,7 +1382,7 @@ export class Game {
   private tellSights() { if (this.sightNames.length) this.hud.notice(`New in field guide: ${this.sightNames.join(", ")}`, "info"); this.sightNames = []; }
   private sightTick(dt: number) {
     this.sightWait -= dt;
-    if (this.sightWait > 0 || !this.sightQueue.length || this.floorT < 4.8 || this.cardDraft.open || this.onceMoment || this.lampScare) return;
+    if (this.sightWait > 0 || !this.sightQueue.length || this.floorT < 4.8 || this.cardDraft?.open || this.onceMoment || this.lampScare) return;
     const id = this.sightQueue.shift()!, def = BEAST_BY_ID.get(id);
     if (!def) return;
     this.sightWait = FIRST_SIGHT_GAP_S;
@@ -1455,7 +1475,7 @@ export class Game {
     this.dropStory();
     if (extracted) {
       const tag = takeTag(m.floor);
-      if (this.floorFinal) { showEnding(tagsHeld()); this.audio.playLiftDescent(1); }
+      if (this.floorFinal) { void import("../ui/ending").then((m) => m.showEnding(tagsHeld())); this.audio.playLiftDescent(1); }
       else if (tag) this.hud.notice(`Lamp tag: ${tag.name}. ${tag.memory}`, "good");
     }
     this.audio.musicSting(extracted ? "extract" : "wipe"); // after the hub state reset so the sting owns the run-end moment
@@ -1830,9 +1850,9 @@ export class Game {
 
     // ── world: remote players, entities, items ──
     this.updateRemote(dt, px, pz);
-    if (this.lampScare) { if (this.beat.active || state !== "alive" || this.cardDraft.open) this.lampScare = null; else if (!this.roomPause) { this.lampScare.update(dt); if (this.lampScare.done) this.lampScare = null; } }
+    if (this.lampScare) { if (this.beat.active || state !== "alive" || this.cardDraft?.open) this.lampScare = null; else if (!this.roomPause) { this.lampScare.update(dt); if (this.lampScare.done) this.lampScare = null; } }
     if (!this.roomPause && !this.beat.active && state === "alive") this.sightTick(dt);
-    if (this.onceMoment) { if (this.beat.active || state !== "alive" || this.cardDraft.open) this.endOnce(); else if (!this.roomPause) { this.onceMoment.update(dt); if (this.onceMoment.done) this.onceMoment = null; } }
+    if (this.onceMoment) { if (this.beat.active || state !== "alive" || this.cardDraft?.open) this.endOnce(); else if (!this.roomPause) { this.onceMoment.update(dt); if (this.onceMoment.done) this.onceMoment = null; } }
     const ents = this.beat.active ? this.beatEntities() : this.lampScare ? this.lampScare.entities(this.sampleEntities()) : this.sampleEntities();
     this.entities.holdOff = !this.beatScene;
     this.entities.sync(ents, this.vanillaItems(snap?.items), dt);
@@ -2221,7 +2241,7 @@ export class Game {
   private startDeathBeat() {
     const self = this.snap?.self;
     this.deathCard = true;
-    this.closeInventory(false); this.shell.wheel.close(); this.chalkWheel.close(); this.cardDraft.hide(); this.trade.hide(); this.tradeOpen = false; this.elevator.update(null);
+    this.closeInventory(false); this.shell.wheel.close(); this.chalkWheel.close(); this.cardDraft?.hide(); this.trade.hide(); this.tradeOpen = false; this.elevator.update(null);
     const mode = beatMode(prefs.data.scare);
     this.beat.start(mode, () => this.afterDeathBeat());
     this.input.exitPointerLock(); this.updateBlocking();
@@ -2430,7 +2450,7 @@ export class Game {
   private updateElevatorPanel() {
     const lp = this.leaveWarn.pending, armed = lp && (lp.kind === "push" || lp.kind === "extract") ? lp.kind : undefined;
     this.elevator.update(this.elevatorOpen && this.elevData ? { ...this.elevData, armed } : null);
-    this.cardDraft.tick();
+    this.cardDraft?.tick();
     if (this.elevatorOpen && this.elevData) { /* panel keeps pointer lock; B/N/X keys or click after Esc */ }
   }
 
