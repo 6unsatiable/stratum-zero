@@ -400,7 +400,7 @@ export class MidrunRuntime {
     } else {
       if (p.lucidity < ALTAR_MIN_LUCIDITY) return "Too shaken. Steady yourself first.";
       room.lucidity.drain(p, Math.max(ALTAR_LUCIDITY, p.lucidity - ALTAR_FRACTURE_AT));
-      room.split.spawnPrivate(p, "shadow_tall"); // private to the offerer: never in anyone else's frames
+      if (p.scarePref < 2) room.split.spawnPrivate(p, "shadow_tall"); // private to the offerer: never in anyone else's frames; Scares Off skips hallucinations
     }
     // seeded pick from the run so the boon is the same for a replayed seed
     const pick = boons[Math.floor(((room.runSeed ^ (room.floor * 2654435761)) >>> 0) % boons.length)]!;
@@ -411,7 +411,7 @@ export class MidrunRuntime {
     room.fxAll("flash", [st.x, 1.4, st.z], 0, "feat:altar");
     room.broadcastNotice(`${p.name} knelt at the altar. Boon taken: ${pick.name}. ${pick.desc}`);
     room.meta.note("card", `${p.name} made an offering at the altar and took "${pick.name}".`, 6);
-    return cash ? `The idol accepts. ${pick.name}.` : `The idol takes your nerve. ${pick.name}. Something tall is coming.`;
+    return cash ? `The idol accepts. ${pick.name}.` : p.scarePref < 2 ? `The idol takes your nerve. ${pick.name}. Something tall is coming.` : `The idol takes your nerve. ${pick.name}.`;
   }
 
   // ───────────── notes ─────────────

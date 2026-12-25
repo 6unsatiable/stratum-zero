@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { DEFAULT_CHARACTER, SCARES, emptyScareMemory, scareDeck, TICK_MS, generateLevel, pickChangedCell, isWalkable } from "@stratum/shared";
 import { createPlayer } from "../rooms/state";
+import { GameRoom } from "../rooms/GameRoom";
 import { Scares } from "../systems/scares";
 import { accounts } from "../accounts/service";
 
@@ -68,4 +69,33 @@ assert.deepEqual(sent.map((s) => [s.to, s.what]), [[a.id, "once:double"]]);
 s2.nextOnce = room.tick; a.meta.profile.runs = 40; (scares as any).once(a, s2);
 assert.equal(sent.length, 1, "one a run");
 accounts().store.touch = save;
+// Scares Off (scarePref === 2): whisper storm end and Idol Altar "offer your nerve" must not spawn private hallucinations
+{
+  const r = new GameRoom("TSCARES") as any;
+  r.send = () => {}; r.broadcast = () => {};
+  const p1 = createPlayer({ name: "Off", character: DEFAULT_CHARACTER, token: "s1", ws: null as never, upgrades: {} });
+  const p2 = createPlayer({ name: "Full", character: DEFAULT_CHARACTER, token: "s2", ws: null as never, upgrades: {} });
+  p1.connected = true; p2.connected = true;
+  r.players.set(p1.id, p1); r.players.set(p2.id, p2); r.hostId = p1.id;
+  r.handleMessage(p1, { t: "start" });
+  const origSpawn = r.split.spawnPrivate.bind(r.split);
+  const spawned: Array<{ id: string; arch: string }> = [];
+  r.split.spawnPrivate = (owner: any, arch: any, at?: any) => { spawned.push({ id: owner.id, arch }); return origSpawn(owner, arch, at); };
+  p1.scarePref = 2; p1.lucidity = 50; p1.inWard = false;
+  p2.scarePref = 0; p2.lucidity = 50; p2.inWard = false;
+  r.enemies.alive = [p1, p2];
+  (r.director as any).stormLive = true;
+  (r.director as any).stormUntil = r.tick;
+  r.director.update(0.05);
+  assert.ok(!spawned.some((x) => x.id === p1.id), "whisper storm end skips private whisperer for Scares Off player");
+  assert.ok(spawned.some((x) => x.id === p2.id && x.arch === "whisperer"), "whisper storm end still spawns for Full Scares player");
+
+  spawned.length = 0;
+  p1.scarePref = 2; p1.lucidity = 90;
+  (r.midrun as any).altarSpent = false;
+  const altarRes = (r.midrun as any).altarOp(p1, { kind: "altar", x: p1.x, z: p1.z, cx: 0, cy: 0, id: "mr_altar" }, { t: "trade", op: "buy", id: "offer_mind" });
+  assert.ok(typeof altarRes === "string" && !altarRes.includes("Something tall"), "altar mind offer omits shadow warning under Scares Off");
+  assert.equal(spawned.length, 0, "altar mind offer does not spawn private shadow_tall under Scares Off");
+  r.dispose();
+}
 console.log("PASS (private scares)");
