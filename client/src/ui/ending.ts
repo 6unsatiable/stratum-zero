@@ -18,7 +18,7 @@ export function showEnding(held: readonly number[]): void {
     h("div", { class: "ride-shaft" }), h("div", { class: "ride-sky" }),
     ...found.map((t, i) => h("span", { class: "ride-name", style: { animationDelay: `${0.6 + (i * 6) / found.length}s` } }, t.name)),
     h("div", { class: "ride-skip" }, "Tap to skip"));
-  const el = h("div", { id: "ending", class: "ending riding", role: "dialog", "aria-label": title }, ride, card);
+  const el = h("div", { id: "ending", class: "ending riding", role: "dialog", "aria-modal": "true", "aria-label": title }, ride, card);
   const arrive = () => {
     if (!el.classList.contains("riding")) return;
     el.classList.remove("riding"); ride.remove(); clearTimeout(timer); close.focus();
