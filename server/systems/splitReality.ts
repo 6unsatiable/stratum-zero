@@ -537,7 +537,7 @@ export class SplitReality {
     } else {
       // Verifier is too shaken: the delusion catches on and a copy appears in their private stream (unless Scares: Off).
       if (verifier.scarePref >= 2) {
-        result(p, hitPos, "spread");
+        result(p, isOwner ? hitPos : rayEnd, "real");
         room.notice(verifier, "Too shaken to clear it.");
       } else {
         if (owner && verifier !== owner) this.clonePrivate(hit, verifier);

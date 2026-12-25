@@ -134,6 +134,22 @@ accounts().store.touch = save;
   pacing.microTick([p1], r.tick + 1);
   assert.ok(!fxLog.some((f) => f.id === p1.id && f.kind === "shock_tick"), "microTick skips shock_tick for Scares Off");
   assert.equal(audioLog.filter((a) => a.id === p1.id && a.sound === "knock").length, 2, "microTick keeps ambient knocks for Scares Off");
+
+  // Scares Off: shaken non-owner Reality Check on another player's hallucination does not report "spread" or leak hitPos
+  const results: Array<{ id: string; outcome: string; pos: [number, number, number] }> = [];
+  r.send = (pl: any, msg: any) => { if (msg?.t === "reality_result") results.push({ id: pl.id, outcome: msg.outcome, pos: msg.targetPos }); };
+  const h = origSpawn(p2, "shadow_tall", { x: p2.x + 2, z: p2.z });
+  assert.ok(h, "spawn private hallucination for p2");
+  p1.x = p2.x; p1.z = p2.z; p1.scarePref = 2; p1.lucidity = 20; p1.nextActionTick = 0;
+  p2.lucidity = 20; p2.nextActionTick = 0;
+  r.split.realityCheck(p2, [1, 0, 0]);
+  results.length = 0;
+  r.split.realityCheck(p1, [1, 0, 0]);
+  const res = results.find((x) => x.id === p1.id);
+  assert.ok(res, "p1 receives reality_result");
+  assert.equal(res!.outcome, "real", "Scares Off shaken verifier does not receive false 'spread' outcome");
+  const [hx, hz] = h!.markPos();
+  assert.ok(Math.hypot(res!.pos[0] - hx, res!.pos[2] - hz) > 0.5, "Scares Off non-owner does not receive private hallucination position");
   r.dispose();
 }
 console.log("PASS (private scares)");

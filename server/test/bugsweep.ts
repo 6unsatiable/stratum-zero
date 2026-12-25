@@ -499,6 +499,15 @@ function lagAndLampDraftChecks() {
   room.step();
   assert.ok(p.lamp < 0.8, "headlamp drains normally during active run ticks");
 
+  // 4) Crafting overbore (rivet_gun -> rivet_gun_plus) preserves fitted workbench mod
+  room.world.powered = true;
+  p.hotbar = [{ itemId: "rivet_gun", count: 5 }, { itemId: "", count: 0 }, { itemId: "", count: 0 }, { itemId: "", count: 0 }];
+  p.pack = [{ itemId: "scrap_copper", count: 4 }];
+  p.mods = { rivet_gun: "muffled" };
+  const craftRes = (room.midrun as any).benchOp(p, { kind: "bench", x: p.x, z: p.z, cx: 0, cy: 0, id: "b" }, { t: "trade", op: "craft", id: "overbore" });
+  assert.ok(typeof craftRes === "string" && craftRes.includes("Overbored Rivet Gun"), `overbore crafted (${craftRes})`);
+  assert.equal(p.mods.rivet_gun_plus, "muffled", "overbore carries fitted mod from rivet_gun to rivet_gun_plus");
+
   room.dispose();
 }
 

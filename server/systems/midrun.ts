@@ -382,6 +382,11 @@ export class MidrunRuntime {
     const outCount = ITEMS[r.out.itemId]?.category === "ranged" ? Math.max(rounds, 3) : r.out.count;
     const added = addToHotbar(p, r.out.itemId, outCount);
     if (added < outCount) { p.hotbar = hot; p.pack = pack; return `No hotbar room for ${itemName(r.out.itemId)}.`; }
+    // Upgrading a ranged weapon (e.g. rivet_gun -> rivet_gun_plus) carries its fitted workbench mod over.
+    if (ITEMS[r.out.itemId]?.category === "ranged" && !p.mods[r.out.itemId]) {
+      const src = r.inputs.find((i) => ITEMS[i.itemId]?.category === "ranged" && p.mods[i.itemId]);
+      if (src) p.mods[r.out.itemId] = p.mods[src.itemId]!;
+    }
     p.stats.crafted++;
     noteNoise(room, p, 8, "craft"); // hunters hear the hammering from 8 m
     room.fx(p, "pickup", [st.x, 1.1, st.z], outCount, itemName(r.out.itemId));

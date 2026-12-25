@@ -5,6 +5,12 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- Overboring a Rivet Gun at the bench now keeps any weapon mod already fitted to it.
+- With jump scares off, a shaken Reality Check on a teammate's hallucination no longer reports a false spread or reveals its hidden position.
+
 ## [0.13.114] - 2026-12-25
 
 ### Fixed
