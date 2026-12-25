@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- **Server account store startup resilience (NEXT_WORK D).** `AccountStore.load()` now falls back to `accounts.json.bak` when the primary file contains valid JSON that is not a plain object (e.g. `null` or `[]`), ignores null/malformed session and guest records instead of throwing `TypeError`, and repairs array-typed `upgrades`/`profile`/`journal` fields or invalid `run` checkpoints.
+
 ## [0.13.99] - 2026-12-23
 
 ### Changed

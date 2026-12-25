@@ -145,12 +145,12 @@ function repairAccount(a: Account | null | undefined): Account {
   if (!a.meta || typeof a.meta !== "object") a.meta = emptyMeta();
   const m = a.meta;
   if (typeof m.cash !== "number" || !Number.isFinite(m.cash)) m.cash = 0;
-  if (!m.upgrades || typeof m.upgrades !== "object") m.upgrades = {};
+  if (!m.upgrades || typeof m.upgrades !== "object" || Array.isArray(m.upgrades)) m.upgrades = {};
   if (!Array.isArray(m.stash)) m.stash = [];
   if (m.character === undefined) m.character = null;
-  if (!m.profile || typeof m.profile !== "object") m.profile = emptyProfile();
+  if (!m.profile || typeof m.profile !== "object" || Array.isArray(m.profile)) m.profile = emptyProfile();
   else m.profile = { ...emptyProfile(), ...m.profile, ...(typeof m.profile.xp === "number" && Number.isFinite(m.profile.xp) ? {} : { xp: undefined }) }; // pre-0.4 careers lack the newer counters; NaN/null xp falls back to the runs-based migration
-  if (!m.journal || typeof m.journal !== "object") m.journal = emptyJournal();
+  if (!m.journal || typeof m.journal !== "object" || Array.isArray(m.journal)) m.journal = emptyJournal();
   else m.journal = { ...emptyJournal(), ...m.journal };
   m.echoes = sanitizeEchoes(m.echoes);
   m.grudge = sanitizeGrudge(m.grudge);
@@ -160,7 +160,7 @@ function repairAccount(a: Account | null | undefined): Account {
   if (db && typeof db === "object" && typeof (db as { id?: unknown }).id === "string" && /^[\w-]{1,20}$/.test((db as { id: string }).id) && Number.isFinite((db as { floor?: unknown }).floor)) {
     m.dailyBest = { id: (db as { id: string }).id, floor: Math.max(1, Math.min(99, Math.round((db as { floor: number }).floor))) };
   } else delete m.dailyBest;
-  if (a.run && (typeof a.run !== "object" || !Array.isArray(a.run.hotbar) || !Array.isArray(a.run.pack))) delete a.run; // an unreadable checkpoint is dropped, never allowed to break join/resume
+  if (a.run && (typeof a.run !== "object" || Array.isArray(a.run) || !Array.isArray(a.run.hotbar) || !Array.isArray(a.run.pack) || typeof a.run.floor !== "number" || !Number.isFinite(a.run.floor) || a.run.floor < 1 || typeof a.run.runSeed !== "number" || !Number.isFinite(a.run.runSeed))) delete a.run; // an unreadable checkpoint is dropped, never allowed to break join/resume
   return a;
 }
 
@@ -188,29 +188,39 @@ export class AccountStore {
 
   private load() {
     if (!existsSync(this.file)) return;
+    const parseObj = (path: string): FileShape => {
+      const parsed = JSON.parse(readFileSync(path, "utf8")) as unknown;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("root is not an object");
+      return parsed as FileShape;
+    };
     let raw: FileShape;
-    try { raw = JSON.parse(readFileSync(this.file, "utf8")) as FileShape; }
+    try { raw = parseObj(this.file); }
     catch (err) {
-      // A torn / corrupt main file: fall back to the last good rotation copy (kept by writeFile below) instead of taking every account offline.
+      // A torn / corrupt / non-object main file: fall back to the last good rotation copy (kept by writeFile below) instead of taking every account offline.
       const bak = `${this.file}.bak`;
-      try { raw = JSON.parse(readFileSync(bak, "utf8")) as FileShape; }
+      try { raw = parseObj(bak); }
       catch { throw new Error(`accounts file ${this.file} is corrupt: ${(err as Error).message}`); }
       try { copyFileSync(this.file, `${this.file}.corrupt-${Date.now()}`); } catch { /* keep the evidence if we can */ }
       console.error(`[accounts] ${this.file} is corrupt (${(err as Error).message}); restored from ${bak}`);
     }
-    if (!raw || typeof raw !== "object") throw new Error(`accounts file ${this.file} is not an object`);
     // One malformed record (hand-edited, half-written by an old version) must never take every other account's sign-in down: repair what can be
     // repaired, set aside what cannot (kept next to the file for forensics) and carry on.
     const rejected: unknown[] = [];
-    for (const a of Object.values(raw.accounts ?? {})) {
+    const rawAccounts = raw.accounts && typeof raw.accounts === "object" && !Array.isArray(raw.accounts) ? raw.accounts : {};
+    for (const a of Object.values(rawAccounts)) {
       try { this.index(repairAccount(a)); }
       catch (err) { rejected.push(a); console.error(`[accounts] skipped an unreadable account record (${(err as Error).message})`); }
     }
     if (rejected.length) { try { writeFileSync(`${this.file}.rejected-${Date.now()}.json`, JSON.stringify(rejected)); } catch { /* best effort */ } }
     const now = Date.now();
-    for (const [k, s] of Object.entries(raw.sessions ?? {})) if (s.exp > now && this.accounts.has(s.accountId)) this.sessions.set(k, s);
-    for (const [k, g] of Object.entries(raw.guests ?? {})) {
-      if (!g?.meta || !(now - g.seen < GUEST_TTL_MS)) continue;
+    const rawSessions = raw.sessions && typeof raw.sessions === "object" && !Array.isArray(raw.sessions) ? raw.sessions : {};
+    for (const [k, s] of Object.entries(rawSessions)) {
+      if (!s || typeof s !== "object" || typeof s.exp !== "number" || typeof s.accountId !== "string") continue;
+      if (s.exp > now && this.accounts.has(s.accountId)) this.sessions.set(k, s);
+    }
+    const rawGuests = raw.guests && typeof raw.guests === "object" && !Array.isArray(raw.guests) ? raw.guests : {};
+    for (const [k, g] of Object.entries(rawGuests)) {
+      if (!g || typeof g !== "object" || !g.meta || typeof g.seen !== "number" || !(now - g.seen < GUEST_TTL_MS)) continue;
       try { this.guests.set(k, { seen: g.seen, meta: repairAccount({ id: "g", username: "g", keyHash: "", passHash: null, createdAt: 0, meta: g.meta }).meta }); }
       catch (err) { console.error(`[accounts] skipped an unreadable guest record (${(err as Error).message})`); }
     }
