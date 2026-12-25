@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS as SERVER_ACHIEVEMENTS, NOTE_BY_ID, type EnemyId, type JournalData as ServerJournal, type ProfileData } from "@stratum/shared";
+import { ACHIEVEMENTS as SERVER_ACHIEVEMENTS, MUTATIONS, NOTE_BY_ID, type EnemyId, type JournalData as ServerJournal, type ProfileData } from "@stratum/shared";
 import { ACH_BY_ID, ACHIEVEMENTS, BEASTS, MINE_LOGS, type BeastEntry } from "./lore";
 
 /**
@@ -10,24 +10,11 @@ import { ACH_BY_ID, ACHIEVEMENTS, BEASTS, MINE_LOGS, type BeastEntry } from "./l
  */
 export interface SeenRec { count: number; first: number; floor: number; kills?: number; /** mutation idxs seen or killed */ muts?: number[]; /** apex kills */ apex?: number }
 
-/**
- * Mutation display table, mirroring the wire ids of enemies.md 3.3 (idx = wire id, append-only). Display copy only: behaviour is
- * server-side. TODO(P1): once shared/evolution `MUTATIONS` is exported, derive this from it.
- */
+/** Mutation display table derived from `shared/evolution.ts` (`MUTATIONS`, idx = wire id). */
 export interface MutationInfo { idx: number; id: string; name: string; arch: EnemyId[]; minFloor: number; blurb: string }
-export const MUTATION_INFO: readonly MutationInfo[] = [
-  { idx: 1, id: "slag", name: "Slag", arch: ["static_husk"], minFloor: 4, blurb: "Ember seams, a furnace crackle. Tougher and slower; barely flinches. Back off and keep moving." },
-  { idx: 2, id: "howler", name: "Howler", arch: ["static_husk", "spiral_hound"], minFloor: 5, blurb: "Throws its head back and shrieks, pulling the nearest walkers to the sound. Stagger it before it finishes." },
-  { idx: 3, id: "lampwise", name: "Lampwise", arch: ["static_husk", "grinning_man"], minFloor: 6, blurb: "Learns your lamp. After two scares it stops flinching from the light and goes around it." },
-  { idx: 4, id: "flanker", name: "Flanker", arch: ["spiral_hound"], minFloor: 4, blurb: "Hounds that split and come at you from two directions. Hold a corridor with one way in." },
-  { idx: 5, id: "sniffer", name: "Sniffer", arch: ["spiral_hound"], minFloor: 5, blurb: "Checks the places you hide. Its growl comes sooner; do not use the same hiding spot twice." },
-  { idx: 6, id: "ashen", name: "Ashen", arch: ["spiral_hound"], minFloor: 8, blurb: "Smoke-dark and fast, always growls first. Fragile if you can land a hit." },
-  { idx: 7, id: "patient", name: "Patient", arch: ["mimic"], minFloor: 4, blurb: "Silent stalker that waits for you to be alone. Stay within sight of the squad." },
-  { idx: 8, id: "ceilingborn", name: "Ceilingborn", arch: ["mimic"], minFloor: 6, blurb: "Crawls the ceiling and drops. Listen for skittering overhead." },
-  { idx: 9, id: "hollow", name: "Hollow", arch: ["grinning_man"], minFloor: 4, blurb: "Freezes while watched, sprints when not. Never turn your back on it." },
-  { idx: 10, id: "gaunt", name: "Gaunt", arch: ["shadow_tall"], minFloor: 5, blurb: "Thin and quick, hunts only the lamp-lit and the standing. Crouch and douse your lamp." },
-  { idx: 11, id: "fluent", name: "Fluent", arch: ["mimic"], minFloor: 7, blurb: "Imitates a squadmate's ping to lure you. Confirm with your squad before you follow a mark." },
-];
+export const MUTATION_INFO: readonly MutationInfo[] = MUTATIONS
+  .filter((m) => m.live && m.idx >= 1)
+  .map((m) => ({ idx: m.idx, id: m.id, name: m.name, arch: [...m.arch], minFloor: m.minFloor, blurb: m.blurb }));
 export const mutationsFor = (arch: EnemyId): MutationInfo[] => MUTATION_INFO.filter((m) => m.arch.includes(arch));
 /** Variant row for a bestiary card: how many of the creature's mutations have been seen, with chalk-tag data ("?" for locked ones). */
 export function variantSummary(arch: EnemyId, seen: readonly number[] | undefined): { found: number; total: number; tags: Array<{ idx: number; label: string; blurb: string; known: boolean }> } {
