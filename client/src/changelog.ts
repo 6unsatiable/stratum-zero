@@ -9,13 +9,14 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         "title": "Changed",
         "items": [
-          "Menus, panels and the pause screen are marked as dialogs for screen readers, and rendering makes less garbage each frame."
+          "Menus, panels, connection screens and the pause screen are marked as dialogs for screen readers, and rendering, effects and the HUD make less garbage each frame."
         ]
       },
       {
         "title": "Fixed",
         "items": [
-          "An old sign-in error no longer shows when the sign-in screen is reopened."
+          "An old sign-in error no longer shows when the sign-in screen is reopened.",
+          "The server now recovers from a damaged accounts file using its backup, instead of failing to start or starting empty."
         ]
       }
     ]

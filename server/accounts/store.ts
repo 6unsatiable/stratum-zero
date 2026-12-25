@@ -191,6 +191,9 @@ export class AccountStore {
     const parseObj = (path: string): FileShape => {
       const parsed = JSON.parse(readFileSync(path, "utf8")) as unknown;
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("root is not an object");
+      // every file the server writes has an accounts object: without one, loading would look empty and the next write would wipe everyone
+      const acc = (parsed as FileShape).accounts;
+      if (!acc || typeof acc !== "object" || Array.isArray(acc)) throw new Error("no accounts object");
       return parsed as FileShape;
     };
     let raw: FileShape;
@@ -201,13 +204,13 @@ export class AccountStore {
       try { raw = parseObj(bak); }
       catch { throw new Error(`accounts file ${this.file} is corrupt: ${(err as Error).message}`); }
       try { copyFileSync(this.file, `${this.file}.corrupt-${Date.now()}`); } catch { /* keep the evidence if we can */ }
+      this.lastBakAt = Date.now(); // never rotate the damaged file over the good .bak
       console.error(`[accounts] ${this.file} is corrupt (${(err as Error).message}); restored from ${bak}`);
     }
     // One malformed record (hand-edited, half-written by an old version) must never take every other account's sign-in down: repair what can be
     // repaired, set aside what cannot (kept next to the file for forensics) and carry on.
     const rejected: unknown[] = [];
-    const rawAccounts = raw.accounts && typeof raw.accounts === "object" && !Array.isArray(raw.accounts) ? raw.accounts : {};
-    for (const a of Object.values(rawAccounts)) {
+    for (const a of Object.values(raw.accounts)) {
       try { this.index(repairAccount(a)); }
       catch (err) { rejected.push(a); console.error(`[accounts] skipped an unreadable account record (${(err as Error).message})`); }
     }

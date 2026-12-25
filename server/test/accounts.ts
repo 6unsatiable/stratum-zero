@@ -3,7 +3,7 @@ import "./seed.js"; // prints the seed + rerun command on failure
  * Accounts test (in-process): register / login / key-login / rate limit / persistence / server-validated purchases / run resume.
  * Run: npm run test:accounts -w server
  */
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -222,6 +222,15 @@ async function main() {
   const recovered = new AccountStore(bakDir, 20);
   ok(recovered.findByName("Survivor")?.id === saved.id, "non-object accounts.json ('null') recovers from accounts.json.bak");
   recovered.close();
+  for (const bad of ["{}", JSON.stringify({ version: 1, accounts: [] })]) {
+    writeFileSync(acctFile, bad);
+    const r = new AccountStore(bakDir, 20);
+    r.create(`Later${bad.length}`, null, `khash${bad.length}`);
+    await r.flush();
+    r.close();
+    ok(!!r.findByName("Survivor") && readFileSync(`${acctFile}.bak`, "utf8").includes("Survivor"), `damaged file ${bad} recovers and leaves the good .bak alone`);
+    copyFileSync(`${acctFile}.bak`, acctFile);
+  }
   writeFileSync(acctFile, JSON.stringify({
     version: 1,
     accounts: {
