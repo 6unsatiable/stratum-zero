@@ -5,10 +5,10 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## Unreleased
+## [0.13.110] - 2026-12-25
 
 ### Fixed
-- **Scares Off hallucination contagion guard** (`server/systems/splitReality.ts`): proximity contagion (`clonePrivate()`) and shaken Reality Check spread no longer clone a teammate's private hallucination or emit a `static_shriek` onto a player with **Scares: Off** (`scarePref === 2`).
+- With jump scares off, a teammate's hallucination no longer spreads to you.
 
 ## [0.13.109] - 2026-12-25
 
