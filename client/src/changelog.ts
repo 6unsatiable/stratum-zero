@@ -3,6 +3,24 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.101",
+    "date": "2026-12-25",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Menus, panels and the pause screen are marked as dialogs for screen readers, and rendering makes less garbage each frame."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "An old sign-in error no longer shows when the sign-in screen is reopened."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.100",
     "date": "2026-12-24",
     "sections": [
