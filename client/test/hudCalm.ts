@@ -11,6 +11,9 @@ class FakeEl {
   parent: FakeEl | null = null;
   attrs: Record<string, string> = {};
   offsetWidth = 10;
+  scrollTop = 0;
+  disabled = false;
+  focused = false;
   classList = {
     add: (...cs: string[]) => { const s = new Set(this.className.split(/\s+/).filter(Boolean)); cs.forEach((c) => s.add(c)); this.className = [...s].join(" "); },
     remove: (...cs: string[]) => { const s = new Set(this.className.split(/\s+/).filter(Boolean)); cs.forEach((c) => s.delete(c)); this.className = [...s].join(" "); },
@@ -29,19 +32,33 @@ class FakeEl {
   get firstChild() { return this.children[0] ?? null; }
   get firstElementChild() { return this.children[0] ?? null; }
   setAttribute(k: string, v: string) { this.attrs[k] = v; if (k === "id") this.id = v; if (k === "class") this.className = v; }
+  getAttribute(k: string) { return this.attrs[k] ?? null; }
+  contains(other: FakeEl | null): boolean {
+    if (!other) return false;
+    if (other === this) return true;
+    return this.children.some((c) => c.contains(other));
+  }
+  focus() { this.focused = true; (globalThis as any).document.activeElement = this; }
   addEventListener() {}
   querySelector(sel: string): FakeEl | null {
     const cls = sel.startsWith(".") ? sel.slice(1).split(/\s+/)[0] : "";
+    const idSel = sel.startsWith("#") ? sel.slice(1) : "";
+    const attrMatches = [...sel.matchAll(/\[([^=\]]+)="([^"]*)"\]/g)];
     for (const c of this.children) {
       if (cls && c.classList.contains(cls)) return c;
+      if (idSel && c.id === idSel) return c;
+      if (attrMatches.length && attrMatches.every(([, k, v]) => c.attrs[k!] === v)) return c;
       if (sel.includes(" i") && c.tagName === "I") return c;
       const deep = c.querySelector(sel);
       if (deep) return deep;
     }
     return null;
   }
-  getContext() { return { clearRect() {}, fillRect() {}, beginPath() {}, arc() {}, fill() {}, stroke() {}, fillStyle: "", strokeStyle: "" }; }
+  querySelectorAll() { return []; }
+  getContext() { return { clearRect() {}, fillRect() {}, beginPath() {}, arc() {}, fill() {}, stroke() {}, moveTo() {}, lineTo() {}, closePath() {}, save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, ellipse() {}, fillStyle: "", strokeStyle: "", lineWidth: 1, globalAlpha: 1, lineCap: "butt", lineJoin: "miter" }; }
+  toDataURL() { return "data:image/png;base64,"; }
 }
+(globalThis as any).Image = class extends FakeEl { src = ""; alt = ""; draggable = false; constructor() { super("img"); } };
 
 const store = new Map<string, string>();
 (globalThis as any).localStorage = {
@@ -167,3 +184,41 @@ hudP.notice("the roof", "warn", 400300);
 assert.equal(hudP.queuedToasts, 3, "at most three waiting");
 hudP.tickToasts(10, 401000);
 assert.equal(hudP.currentToastText, "the roof", "the warning is next");
+
+// TradePanel: bench displays cash balance, and live redraws preserve scroll position + keyboard focus
+const { TradePanel } = await import("../src/ui/tradePanel.js");
+const tp = new TradePanel();
+tp.setWallet(80, 40);
+tp.update({
+  t: "trade_state", open: true, kind: "bench", cash: 120,
+  stock: [
+    { id: "mod:pickaxe:quick_hands", op: "craft", itemId: "pickaxe", label: "Quick Hands", price: 45, soldOut: false, desc: "Faster." },
+    { id: "lamp", op: "repair", label: "Refill headlamp cell", price: 30, soldOut: false, desc: "Back to full." },
+  ],
+});
+assert.ok(tp.el.querySelector(".trade-cash"), "workbench displays cash balance for paid mods and lamp refill");
+const listBefore = tp.el.querySelector(".trade-list") as any;
+listBefore.scrollTop = 72;
+const lampBtn = tp.el.querySelector('[data-line="lamp"]') as any;
+assert.ok(lampBtn, "lamp button rendered");
+lampBtn.focus();
+tp.update({
+  t: "trade_state", open: true, kind: "bench", cash: 90,
+  stock: [
+    { id: "mod:pickaxe:quick_hands", op: "craft", itemId: "pickaxe", label: "Quick Hands", price: 45, soldOut: false, desc: "Faster." },
+    { id: "lamp", op: "repair", label: "Refill headlamp cell", price: 30, soldOut: false, desc: "Back to full." },
+  ],
+});
+assert.equal((tp.el.querySelector(".trade-list") as any).scrollTop, 72, "trade panel preserves scrollTop across redraws");
+assert.equal((document as any).activeElement?.getAttribute?.("data-line"), "lamp", "trade panel restores focus across redraws");
+
+// InventoryPanel: live snapshot redraws preserve keyboard focus on the active slot
+const { InventoryPanel } = await import("../src/ui/inventoryPanel.js");
+const inv = new InventoryPanel();
+inv.open({ hotbar: [{ itemId: "pickaxe", count: 1 }, { itemId: "", count: 0 }], pack: [], packCap: 5, carried: 10, sel: 0 });
+const hot0 = inv.el.querySelector('[data-z="hotbar"][data-i="0"]') as any;
+assert.ok(hot0, "hotbar slot 0 rendered");
+hot0.focus();
+inv.update({ hotbar: [{ itemId: "pickaxe", count: 1 }, { itemId: "", count: 0 }], pack: [], packCap: 5, carried: 25, sel: 0 });
+assert.equal((document as any).activeElement?.getAttribute?.("data-z"), "hotbar", "inventory panel restores focus zone across redraws");
+assert.equal((document as any).activeElement?.getAttribute?.("data-i"), "0", "inventory panel restores focus index across redraws");

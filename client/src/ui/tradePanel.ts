@@ -104,14 +104,23 @@ export class TradePanel {
     if (buys.length) list.append(h("div", { class: "trade-sec" }, kind === "trader" ? "For sale" : kind === "bench" ? "Recipes and service" : "Offerings"), ...buys.map((l) => { this.keyMap.push(l); return row(l); }));
     if (sells.length) list.append(h("div", { class: "trade-sec" }, "Sell relics"), ...sells.map((l) => { this.keyMap.push(l); return row(l); }));
     const prevNote = wasOpen && this.lastKind === kind ? this.el.querySelector(".trade-note")?.textContent ?? "" : "";
+    const prevScroll = wasOpen && this.lastKind === kind ? (this.el.querySelector(".trade-list")?.scrollTop ?? 0) : 0;
+    const active = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+    const focusLine = wasOpen && active && this.el.contains(active) ? (active.getAttribute("data-line") ?? (active.id === "trade-close" ? "#trade-close" : null)) : null;
     this.lastKind = kind;
     clear(this.el);
     this.el.append(h("div", { class: "px trade-box" },
       h("div", { class: "trade-h" }, h("b", null, title), h("button", { class: "btn trade-close", type: "button", id: "trade-close", "aria-label": "Close", on: { click: () => this.onOp("close", "") } }, matchMedia("(pointer:coarse)").matches ? "× Close" : "× Close (E / Esc)")),
       h("div", { class: "trade-sub" }, sub),
-      kind === "bench" ? null : h("div", { class: "trade-cash" }, h("b", null, money(m.cash)), h("span", null, `banked ${money(this.wallet.banked)} + carried ${money(this.wallet.carried)}`)),
+      h("div", { class: "trade-cash" }, h("b", null, money(m.cash)), h("span", null, `banked ${money(this.wallet.banked)} + carried ${money(this.wallet.carried)}`)),
       list,
       h("div", { class: "trade-note" }, m.note ?? prevNote)));
+    if (prevScroll > 0) list.scrollTop = prevScroll;
+    if (focusLine) {
+      const esc = typeof globalThis.CSS?.escape === "function" ? globalThis.CSS.escape(focusLine) : focusLine.replace(/"/g, '\\"');
+      const target = focusLine === "#trade-close" ? this.el.querySelector("#trade-close") : this.el.querySelector(`[data-line="${esc}"]`);
+      if (target && !(target as HTMLButtonElement).disabled) (target as HTMLElement).focus();
+    }
     if (m.note) this.setNote(m.note);
   }
 

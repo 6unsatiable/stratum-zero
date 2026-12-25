@@ -163,6 +163,10 @@ export class InventoryPanel {
       btn(canSplit ? "Drop 1" : "Drop", "inv-drop1", () => { if (this.sel && sel) this.onDrop(this.sel, canSplit ? 1 : undefined); }, !sel, "Drop one (Z)"),
       btn("Drop all", "inv-dropall", () => { if (this.sel && sel) this.onDrop(this.sel); }, !canSplit, "Drop the whole stack (Shift+Z)"),
       btn("Sort", "inv-sort", () => this.onSort(), false, "Merge stacks and group by type"));
+    const active = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+    const focusKey = active && this.el.contains(active)
+      ? (active.getAttribute("data-z") ? `${active.getAttribute("data-z")}:${active.getAttribute("data-i")}` : active.id ? `#${active.id}` : null)
+      : null;
     clear(this.el);
     const left = h("div", { class: "inv-left" }, h("div", { class: "inv-sec" }, "Hotbar"), hot, h("div", { class: "inv-sec" }, `Pack  ${s.pack.length}/${s.packCap} slots`), pack);
     const right = h("div", { class: "inv-right" }, h("div", { class: "inv-info" }, ...info), h("div", { class: "inv-note" }, this.note), act, h("div", { class: "inv-help" }, "I / Esc close  -  Z drop  -  Shift-click split  -  drag to move"));
@@ -170,5 +174,11 @@ export class InventoryPanel {
       h("div", { class: "inv-h" }, h("b", null, "INVENTORY"), h("span", { class: "inv-cap" }, `carried ${money(s.carried)}`),
         h("button", { class: "btn inv-x", type: "button", id: "inv-close", "aria-label": "Close inventory", on: { click: () => this.onClose() } }, matchMedia("(pointer:coarse)").matches ? "X" : "X  (I)")),
       left, right));
+    if (focusKey) {
+      const target = focusKey.startsWith("#")
+        ? this.el.querySelector(focusKey)
+        : (() => { const [z, i] = focusKey.split(":"); return this.el.querySelector(`[data-z="${z}"][data-i="${i}"]`); })();
+      if (target && !(target as HTMLButtonElement).disabled) (target as HTMLElement).focus();
+    }
   }
 }

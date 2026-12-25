@@ -5,6 +5,12 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- The workbench panel now shows your spendable cash balance when buying weapon mods or refilling your headlamp.
+- Trade, workbench, altar, and inventory panels now keep your scroll position and keyboard/controller focus across live updates.
+
 ## [0.13.116] - 2026-12-25
 
 ### Fixed
