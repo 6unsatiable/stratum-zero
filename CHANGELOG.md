@@ -5,10 +5,10 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## Unreleased
+## [0.13.109] - 2026-12-25
 
 ### Fixed
-- **Scares Off private hallucination leaks** (`server/systems/midrun.ts`, `server/systems/director.ts`): players with **Scares: Off** (`scarePref === 2`) no longer receive a private `shadow_tall` hallucination from the Idol Altar ("Offer your nerve") or a private `whisperer` at the end of a whisper storm.
+- With jump scares off, the idol altar and the end of a whisper storm no longer send a creature after you. Low-lucidity hallucinations are unchanged.
 
 ## [0.13.108] - 2026-12-25
 
