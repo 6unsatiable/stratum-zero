@@ -14,6 +14,8 @@ export interface StagePose { crouch: boolean; headlamp: boolean; /** item id hel
 export type StageFocus = "full" | "head" | "torso" | "legs" | "feet";
 export interface StageEntry { id: string; cfg: CharacterConfig; self?: boolean; connected?: boolean }
 
+const STAGE_FOC: Record<StageFocus, readonly [number, number]> = { full: [0.95, 3.1], head: [1.75, 1.7], torso: [1.25, 2.4], legs: [0.65, 2.4], feet: [0.35, 1.6] };
+
 export class HubScene {
   readonly scene = new THREE.Scene();
   private root = new THREE.Group();
@@ -32,6 +34,7 @@ export class HubScene {
   focus: StageFocus = "full";
   zoom = 1;
   private fy = 0.95; private fh = 3.3; private heldApplied = new Map<string, string | null>();
+  private projVec = new THREE.Vector3();
   private lanternMesh: THREE.Mesh;
   private motes: THREE.Points;
   private geos: THREE.BufferGeometry[] = [];
@@ -146,7 +149,7 @@ export class HubScene {
   setEntries(list: StageEntry[]) {
     this.entries = list;
     const ids = new Set(list.map((e) => e.id));
-    for (const [id, v] of [...this.avatars]) if (!ids.has(id)) { v.avatar.dispose(); this.avatars.delete(id); }
+    for (const [id, v] of this.avatars) if (!ids.has(id)) { v.avatar.dispose(); this.avatars.delete(id); this.heldApplied.delete(id); }
     list.forEach((e, i) => {
       const key = JSON.stringify(e.cfg);
       const cur = this.avatars.get(e.id);
@@ -201,7 +204,7 @@ export class HubScene {
     const spacing = n <= 1 ? 0 : 1.25;
     const x = (i - (n - 1) / 2) * spacing;
     const z = n <= 1 ? 0 : -0.35 * Math.abs(i - (n - 1) / 2);
-    const v = new THREE.Vector3(x, -0.12, z).project(camera);
+    const v = this.projVec.set(x, -0.12, z).project(camera);
     if (v.z > 1) return null;
     let px = (v.x * 0.5 + 0.5) * W;
     let py = (-v.y * 0.5 + 0.5) * H;
@@ -217,8 +220,7 @@ export class HubScene {
   private frame(camera: THREE.PerspectiveCamera, W: number, H: number) {
     const r = this.rect ?? { x: 0, y: 0, w: W, h: H };
     const n = Math.max(1, this.entries.length);
-    const FOC: Record<StageFocus, [number, number]> = { full: [0.95, 3.1], head: [1.75, 1.7], torso: [1.25, 2.4], legs: [0.65, 2.4], feet: [0.35, 1.6] };
-    const [ty, th] = this.creatorOn ? FOC[this.focus] : FOC.full;
+    const [ty, th] = this.creatorOn ? STAGE_FOC[this.focus] : STAGE_FOC.full;
     const want = th / (this.creatorOn ? this.zoom : 1);
     // zooming in on head or chest gear must not push the head out of the top of the stage (2.36 = tallest miner + hat on the plinth)
     const aim = this.focus === "head" || this.focus === "torso" ? Math.max(ty, 2.36 - want / 2) : ty;
@@ -228,7 +230,8 @@ export class HubScene {
     this.camDist = 6.2;
     const t = Math.max((needW * H) / (2 * this.camDist * Math.max(80, r.w)), (needH * H) / (2 * this.camDist * Math.max(80, r.h)));
     const fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(t)), 8, 70);
-    if (Math.abs(fov - camera.fov) > 0.05) camera.fov += (fov - camera.fov) * 0.2;
+    let projDirty = false;
+    if (Math.abs(fov - camera.fov) > 0.05) { camera.fov += (fov - camera.fov) * 0.2; projDirty = true; }
     const camY = this.creatorOn ? this.fy + 0.35 : 1.25;
     camera.position.set(0, camY, this.camDist);
     camera.rotation.set(-Math.atan2(camY - (this.creatorOn ? this.fy : 0.95), this.camDist), 0, 0);
@@ -236,13 +239,14 @@ export class HubScene {
     if (Math.abs(cx - this.camCx) > 0.5 || Math.abs(cy - this.camCy) > 0.5 || this.lastW !== W || this.lastH !== H) {
       this.camCx = cx; this.camCy = cy; this.lastW = W; this.lastH = H;
       camera.setViewOffset(W, H, -(cx - W / 2), -(cy - H / 2), W, H);
+      projDirty = true;
     }
-    camera.updateProjectionMatrix();
+    if (projDirty) camera.updateProjectionMatrix();
   }
 
   dispose() {
     for (const v of this.avatars.values()) v.avatar.dispose();
-    this.avatars.clear();
+    this.avatars.clear(); this.heldApplied.clear();
     this.geos.forEach((g) => g.dispose()); this.mats.forEach((m) => m.dispose()); this.texs.forEach((t) => t.dispose());
     this.lantern.dispose(); this.key.dispose(); this.rim.dispose(); this.spot.dispose();
   }

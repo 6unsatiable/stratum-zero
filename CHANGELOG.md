@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- **Hub 3D stage & feedback hot-path cleanup** (`client/src/game/hubScene.ts`, `client/src/fx/feedback.ts`): hoisted per-frame `StageFocus` lookup table and reused `Vector3` in `HubScene.project()`, skipped redundant `camera.updateProjectionMatrix()` calls when FOV and view offset are unchanged, pruned stale `heldApplied` entries on avatar removal/dispose, and cached the `.hud .cross` element in the haptic fallback.
+
 ## [0.13.100] - 2026-12-24
 
 ### Added
