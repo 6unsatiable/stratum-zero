@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## [0.13.104] - 2026-12-25
+
+### Changed
+- Less per-frame work for monsters, teammates, lamp beams and the objective marker.
+
 ## [0.13.103] - 2026-12-25
 
 ### Fixed

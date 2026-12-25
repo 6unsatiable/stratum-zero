@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.104",
+    "date": "2026-12-25",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "Less per-frame work for monsters, teammates, lamp beams and the objective marker."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.103",
     "date": "2026-12-25",
     "sections": [
