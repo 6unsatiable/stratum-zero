@@ -3,6 +3,24 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.108",
+    "date": "2026-12-25",
+    "sections": [
+      {
+        "title": "Changed",
+        "items": [
+          "In a squad, boss finishers from the newer weapons do much less damage, so those boss fights last about as long as before. Solo is unchanged."
+        ]
+      },
+      {
+        "title": "Fixed",
+        "items": [
+          "Gas no longer jolts the screen like a blow or shows its hurt effect twice, and the Memorial Wall keeps the real cause when a downed miner is finished off."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.107",
     "date": "2026-12-25",
     "sections": [

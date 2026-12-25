@@ -5,10 +5,13 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## Unreleased
+## [0.13.108] - 2026-12-25
+
+### Changed
+- In a squad, boss finishers from the newer weapons do much less damage, so those boss fights last about as long as before. Solo is unchanged.
 
 ### Fixed
-- **Toxic gas double-hit feedback & downed death attribution** (`server/systems/floorState.ts`, `server/rooms/GameRoom.ts`, `client/src/fx/feedback.ts`): removed the duplicate `hurt` fx emitted on every toxic gas tick (which doubled screen flash, head jolt, hitstop, and hurt audio), treated `"gas"` hurt ticks as DoT alongside `"bleed"` so gas no longer head-jolts/hitstops every second, and preserved the damage `cause` when `damagePlayer()` finishes off a downed miner.
+- Gas no longer jolts the screen like a blow or shows its hurt effect twice, and the Memorial Wall keeps the real cause when a downed miner is finished off.
 
 ## [0.13.107] - 2026-12-25
 
