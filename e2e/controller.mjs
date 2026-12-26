@@ -170,13 +170,57 @@ try {
   const chalkClosed = await page.evaluate(() => !window.__game?.chalkWheel?.isOpen);
   check("gamepad B closes in-run Chalk Wheel", chalkClosed);
 
-  // 9. The lift panel is up whenever you stand in the elevator: the pad must still move the miner out
+  // 9. The lift panel is up whenever you stand in the elevator: the pad must still move the miner out,
+  // and pressing A (Interact) focuses the lift options so D-pad + A can pick Bank/Push/Extract, while B returns to walking.
   const lift = await page.evaluate(() => {
     const g = window.__game;
-    g.elevData = { open: true, floor: 1, banked: 0, carried: 0, multiplier: 1, final: false }; g.elevAt = performance.now();
+    g.elevData = { open: true, floor: 2, banked: 0, carried: 80, multiplier: 1.5, final: false }; g.elevAt = performance.now();
     return { menuActive: g.shell.menuActive(), pad: g.input.padSource() !== null };
   });
   check("standing in the lift leaves the pad driving the miner", !lift.menuActive && lift.pad, JSON.stringify(lift));
+  await sleep(100); // let a frame render .elev before focusing it
+
+  // Press A (interact) to focus the Freight Elevator panel (without firing a choice on the entry press)
+  await page.evaluate(() => {
+    const g = window.__game;
+    g.__liftChoices = [];
+    const orig = g.elevator.onChoice;
+    g.elevator.onChoice = (c) => { g.__liftChoices.push(c); orig(c); };
+    g.elevAt = performance.now();
+    window.__pressPad(0, 140); // A = interact
+  });
+  await sleep(250);
+  const liftFocused = await page.evaluate(() => {
+    const g = window.__game;
+    g.elevAt = performance.now();
+    const a = document.activeElement;
+    return {
+      menuActive: g.shell.menuActive(),
+      padGated: g.input.padSource() === null,
+      inElev: !!a && !!document.querySelector(".elev:not(.hidden)")?.contains(a),
+      choice: a?.getAttribute?.("data-choice") ?? "",
+      fired: g.__liftChoices.length,
+    };
+  });
+  check("pressing A in the lift focuses elevator options without firing on entry", liftFocused.menuActive && liftFocused.padGated && liftFocused.inElev && liftFocused.fired === 0, JSON.stringify(liftFocused));
+
+  // D-pad down moves to PUSH DEEPER, A activates it
+  await page.evaluate(() => { window.__game.elevAt = performance.now(); window.__pressPad(13, 140); }); // D-pad down
+  await sleep(250);
+  await page.evaluate(() => { window.__game.elevAt = performance.now(); window.__pressPad(0, 140); }); // A = accept
+  await sleep(250);
+  const liftPicked = await page.evaluate(() => window.__game.__liftChoices.slice());
+  check("D-pad + A activates a Freight Elevator option", liftPicked.includes("push"), JSON.stringify(liftPicked));
+
+  // Pressing B returns to walking so the pad player can walk right out of the lift
+  await page.evaluate(() => { window.__game.elevAt = performance.now(); window.__pressPad(1, 140); }); // B = back
+  await sleep(250);
+  const liftReleased = await page.evaluate(() => {
+    const g = window.__game;
+    g.elevAt = performance.now();
+    return { menuActive: g.shell.menuActive(), pad: g.input.padSource() !== null };
+  });
+  check("gamepad B leaves lift focus so the pad walks the miner out", !liftReleased.menuActive && liftReleased.pad, JSON.stringify(liftReleased));
 
   check("no page errors during controller test", true);
 } finally {

@@ -182,6 +182,13 @@ export class Pad {
     }
   }
 
+  /** Treat every menu button that is down now as already seen: it was pressed to open the panel, not to activate inside it. */
+  consumeMenuHeld() {
+    const g = this.pad();
+    if (!g) return;
+    for (let i = 0; i < g.buttons.length; i++) this.menuOnce[i] = this.btn(g, i);
+  }
+
   /** Gameplay frame (called from Input.poll, once per rendered frame). */
   frame(): PadFrame | null {
     const g = this.pickActivePad();

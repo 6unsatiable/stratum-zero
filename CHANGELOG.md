@@ -10,6 +10,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - Arrow keys used to navigate an open in-run panel (inventory, chalk wheel, trade) no longer also move the miner.
 - Controller LB/RB hotbar cycling now wraps to the actual hotbar slot count (3 under the Cramped mutator instead of getting stuck at slot 4).
+- Controller players standing in an open Freight Elevator can now press A (Interact) to pick Bank, Push Deeper, or Extract with D-pad + A, and press B at any time to walk back out.
 
 ## [0.13.119] - 2026-12-26
 

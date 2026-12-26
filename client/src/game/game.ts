@@ -643,12 +643,14 @@ export class Game {
       startTraining: () => { this.forceTutorial = true; this.shell.title.hide(); this.lobby.show(); this.audio.attachUnlock(); this.startRoom(randCode(6, "S"), true); },
       mode: () => this.mode,
       paused: () => this.pause.visible,
-      // Not the elevator panel: it is up whenever you stand in the lift, so gating on it would trap a pad player inside.
-      panelOpen: () => this.inv.isOpen || this.chalkWheel.isOpen || this.tradeOpen || this.cardDraft.open,
+      // Not the bare elevator panel: it is up whenever you stand in the lift, so gating on it would trap a pad player inside.
+      // Pressing A (Interact) on a controller while in the open lift toggles `elevatorFocus`, letting D-pad/A pick Bank/Push/Extract and B return to walking.
+      panelOpen: () => this.inv.isOpen || this.chalkWheel.isOpen || this.tradeOpen || this.cardDraft.open || (this.elevatorFocus && this.elevatorOpen),
       closePanel: () => {
         if (this.chalkWheel.isOpen) { this.chalkWheel.close(); return true; }
         if (this.inv.isOpen) { this.closeInventory(); return true; }
         if (this.tradeOpen) { this.net.trade("close"); return true; }
+        if (this.elevatorFocus) { this.elevatorFocus = false; return true; }
         return false;
       },
       resume: () => this.resume(),
@@ -789,7 +791,7 @@ export class Game {
     this.entities.sync([], [], 0); this.entities.resetFloor(); this.feat.clear(); setDenList([]);
     juice.reset(); this.hud.setTarget(null); this.hud.setBoss(null); this.bossId = ""; this.tradeOpen = false; this.trade.hide(); this.themeId = "";
     this.interpP.clear(); this.interpE.clear(); this.downSince.clear(); this.reviveSince = null;
-    this.lastByArch.clear(); this.snap = null; this.floorSeed = -1; this.elevData = null; this.pings = [];
+    this.lastByArch.clear(); this.snap = null; this.floorSeed = -1; this.elevData = null; this.elevatorFocus = false; this.pings = [];
     for (const a of this.avatars.values()) a.dispose();
     this.avatars.clear(); this.lastFootPos.clear(); this.footAcc.clear();
     this.selfAvatar?.dispose(); this.selfAvatar = null;
@@ -1012,7 +1014,7 @@ export class Game {
     this.entities.sync([], [], 0); this.entities.resetFloor(); // frees pose canvases, mark textures, death ghosts; clears the previous floor's den props
     juice.reset(); resetAtmosphere(); this.hud.setTarget(null); this.hud.setBoss(null); this.bossId = ""; this.tradeOpen = false; this.trade.hide();
     this.interpP.clear(); this.interpE.clear(); this.downSince.clear(); this.reviveSince = null;
-    this.snap = null; this.barricades.clear(); this.pings = []; this.elevData = null;
+    this.snap = null; this.barricades.clear(); this.pings = []; this.elevData = null; this.elevatorFocus = false;
     const level = generateLevel(m.seed, m.floor);
     this.level = level; this.floor = m.floor; this.floorSeed = m.seed; this.hasElevator = m.hasElevator; this.floorFinal = !!m.final; this.needsBreaker = !!m.breaker; this.floorT = 0; this.theme = (() => { const t = THEMES.find((x) => x.id === m.theme); return t ? { fogColor: t.fog } : null; })(); this.objective.reset(); this.guideKeys.clear(); this.fuseGone.clear();
     const biome = (["timber_shafts", "seepage", "sub_basalt", "scribble_core"].includes(m.biome) ? m.biome : biomeForFloor(m.floor)) as Biome;
@@ -1482,6 +1484,7 @@ export class Game {
   }
 
   // ───────────────────────── input / pause ─────────────────────────
+  private elevatorFocus = false;
   private get elevatorOpen() { return !!this.elevData?.open && performance.now() - this.elevAt < 3000 && this.mode === "run"; }
 
   /** A fuse spot inside the item view range with no fuse item on it has been taken (feeds the guide arrow's target choice). */
@@ -1962,8 +1965,14 @@ export class Game {
     }
     if (s.drop && !this.inv.isOpen) this.requestDrop(s.drop, sel, self); // with the inventory open Z drops the selected slot instead (onKey)
     if (s.interact) {
-      this.send({ t: "action", kind: "interact", slot: sel, dir });
-      if (/^(Take|Pick up|Recover) /.test(self?.prompt ?? "")) this.view3d.trigger("use"); // the hand reaches at once; the item goes when the server says
+      if (this.elevatorOpen && this.shell.pad.lastDevice === "gamepad" && (!self?.prompt || self.prompt === "Use the Freight Elevator panel")) {
+        this.elevatorFocus = true;
+        this.shell.pad.consumeMenuHeld();
+        this.shell.nav.focusFirst();
+      } else {
+        this.send({ t: "action", kind: "interact", slot: sel, dir });
+        if (/^(Take|Pick up|Recover) /.test(self?.prompt ?? "")) this.view3d.trigger("use"); // the hand reaches at once; the item goes when the server says
+      }
     }
     if (s.ping) this.sendPing(sel);
     if (s.radio && this.lobbyPlayers.length <= 1 && performance.now() >= this.radioReadyAt) {
@@ -2442,6 +2451,7 @@ export class Game {
 
   private updateElevatorPanel() {
     const lp = this.leaveWarn.pending, armed = lp && (lp.kind === "push" || lp.kind === "extract") ? lp.kind : undefined;
+    if (!this.elevatorOpen) this.elevatorFocus = false;
     this.elevator.update(this.elevatorOpen && this.elevData ? { ...this.elevData, armed } : null);
     this.cardDraft.tick();
     if (this.elevatorOpen && this.elevData) { /* panel keeps pointer lock; B/N/X keys or click after Esc */ }
