@@ -3,6 +3,19 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.123",
+    "date": "2026-12-26",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Holding Enter after banking in the freight elevator no longer pushes deeper or extracts.",
+          "A second bank banner no longer disappears early."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.122",
     "date": "2026-12-26",
     "sections": [
