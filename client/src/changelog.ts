@@ -3,6 +3,20 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.118",
+    "date": "2026-12-26",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Dying while your squad plays on keeps your chalk marks and Last Stand scars for the final run recap.",
+          "A failed sign-in keeps the username you typed.",
+          "Controller focus stays put in the Bestiary and returns when you close the rank track."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.117",
     "date": "2026-12-25",
     "sections": [

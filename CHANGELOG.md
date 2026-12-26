@@ -5,12 +5,12 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## Unreleased
+## [0.13.118] - 2026-12-26
 
 ### Fixed
-- Dying while your squad continues no longer clears your chalk marks or Last Stand scar count before the final run recap.
-- Closing the 60-rank track overlay restores focus to the button that opened it, and detached mutator pickers no longer leak meta listeners across lobby redraws.
-- Sign-in errors no longer wipe the username you typed, Quick Chat toggles `aria-hidden` cleanly when opened/closed, and selecting a creature in the Bestiary keeps focus without rebuilding the list.
+- Dying while your squad plays on keeps your chalk marks and Last Stand scars for the final run recap.
+- A failed sign-in keeps the username you typed.
+- Controller focus stays put in the Bestiary and returns when you close the rank track.
 
 ## [0.13.117] - 2026-12-25
 
