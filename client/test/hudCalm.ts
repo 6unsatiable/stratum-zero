@@ -446,3 +446,29 @@ assert.equal((document as any).activeElement?.getAttribute?.("data-i"), "0", "In
     account.keyLogin = prevKeyLogin;
   }
 }
+
+// Modal.close(): clears modal body so detached panel observers/timers stop immediately on close
+{
+  const { Modal } = await import("../src/ui/overlays.js");
+  (globalThis as any).HTMLElement ??= document.createElement("div").constructor;
+  const modal = new Modal();
+  const child = document.createElement("div");
+  child.id = "modal-body-child";
+  modal.open("Test", child);
+  assert.ok(modal.el.querySelector("#modal-body-child"), "Modal.open mounts content into modal body");
+  modal.close();
+  assert.equal(modal.el.querySelector("#modal-body-child"), null, "Modal.close clears modal body so panel content unmounts immediately");
+}
+
+// logsPanel(): switching mine log entries preserves keyboard/controller focus on the clicked button
+{
+  const { logsPanel } = await import("../src/ui/journalUi.js");
+  const panel = logsPanel();
+  const list = panel.querySelector(".loglist") as any;
+  assert.ok(list && list.children.length >= 2, "logsPanel renders mine log buttons");
+  const second = list.children[1];
+  second.focus();
+  second.listeners?.click?.forEach((fn: () => void) => fn());
+  assert.equal((document as any).activeElement, second, "logsPanel keeps focus on the clicked mine log button");
+  assert.ok(second.classList.contains("on"), "clicked mine log button becomes active");
+}

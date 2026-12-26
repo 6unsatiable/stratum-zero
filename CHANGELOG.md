@@ -5,6 +5,12 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- Closing a modal now unmounts its body immediately so the Bestiary sketch animation stops in the background.
+- Picking a Mine Log entry in the journal keeps keyboard and controller focus on the selected page button.
+
 ## [0.13.127] - 2026-12-26
 
 ### Fixed
