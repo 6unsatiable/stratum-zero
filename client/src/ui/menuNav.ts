@@ -7,7 +7,7 @@ import type { MenuPad } from "../game/gamepad";
  */
 const FOCUSABLE = "button:not(:disabled), input:not([type=hidden]):not(:disabled), select:not(:disabled), [tabindex='0']";
 /** top-most layer wins; the first selector whose element is visible owns the focus */
-const LAYERS = [".sz-confirm:not(.hidden)", ".rt-overlay", ".modal:not(.hidden)", ".auth:not(.hidden)", ".cards:not(.hidden)", ".trade:not(.hidden)", ".invpanel:not(.hidden)", ".elev:not(.hidden)", ".recap:not(.hidden)", ".runend:not(.hidden)", ".pause:not(.hidden)", ".warn-screen:not(.hidden)", ".netscreen:not(.hidden)", ".title:not(.hidden)", ".hub:not(.hidden)"];
+const LAYERS = [".sz-confirm:not(.hidden)", ".rt-overlay", ".modal:not(.hidden)", ".auth:not(.hidden)", ".cards:not(.hidden)", ".trade:not(.hidden)", ".invp:not(.hidden)", ".elev:not(.hidden)", ".recap:not(.hidden)", ".runend:not(.hidden)", ".pause:not(.hidden)", ".warn-screen:not(.hidden)", ".netscreen:not(.hidden)", ".title:not(.hidden)", ".hub:not(.hidden)"];
 
 const PAD_FOCUS_CSS = `
 #ui button:focus-visible, #ui input:focus-visible, #ui select:focus-visible, #ui [tabindex='0']:focus-visible {
@@ -32,6 +32,8 @@ export class MenuNav {
   }
 
   layer(): HTMLElement | null {
+    const chalk = document.querySelector<HTMLElement>(".chalk-wheel.open");
+    if (chalk && chalk.getClientRects().length) return chalk;
     for (const sel of LAYERS) { const el = document.querySelector<HTMLElement>(`#ui ${sel}`); if (el && el.getClientRects().length) return el; }
     return null;
   }
@@ -93,7 +95,8 @@ export class MenuNav {
       }
     }
     if (root && (p.scrollUp || p.scrollDown)) {
-      root.scrollBy?.({ top: p.scrollDown ? 42 : -42, behavior: "auto" });
+      const scroller = root.querySelector<HTMLElement>(".trade-list, .modal-body, .rt-list, .invb, .rbody") ?? root;
+      scroller.scrollBy?.({ top: p.scrollDown ? 42 : -42, behavior: "auto" });
     }
     if (p.accept) {
       const cur = document.activeElement as HTMLElement | null;

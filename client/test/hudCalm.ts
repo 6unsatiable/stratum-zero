@@ -29,6 +29,7 @@ class FakeEl {
       k.parent = this; this.children.push(k);
     }
   }
+  appendChild(c: FakeEl) { this.append(c); return c; }
   remove() { if (this.parent) { this.parent.children = this.parent.children.filter((c) => c !== this); this.parent = null; } }
   removeChild(c: FakeEl) { this.children = this.children.filter((x) => x !== c); c.parent = null; return c; }
   get firstChild() { return this.children[0] ?? null; }
@@ -258,3 +259,28 @@ cw.show();
 assert.equal(cw.el.getAttribute("aria-hidden"), "false", "chat wheel sets aria-hidden=false when shown");
 cw.close();
 assert.equal(cw.el.getAttribute("aria-hidden"), "true", "chat wheel restores aria-hidden=true when closed");
+
+// MenuNav: recognizes InventoryPanel (.invp), ChalkWheel (.chalk-wheel.open), and scrolls inner list on LT/RT
+const { MenuNav } = await import("../src/ui/menuNav.js");
+const origDocQs = (document as any).querySelector;
+let scrolledBy = 0;
+const fakeScroller = { scrollBy: (o: { top: number }) => { scrolledBy += o.top; } };
+const fakeInvp: any = {
+  getClientRects: () => [{ left: 0, top: 0, width: 100, height: 100 }],
+  querySelector: (s: string) => (s.includes(".invb") ? fakeScroller : null),
+  querySelectorAll: () => [],
+};
+const fakeChalk: any = { getClientRects: () => [{ left: 0, top: 0, width: 100, height: 100 }] };
+let chalkOpen = false;
+(document as any).querySelector = (sel: string) => {
+  if (sel === ".chalk-wheel.open") return chalkOpen ? fakeChalk : null;
+  if (sel === "#ui .invp:not(.hidden)") return fakeInvp;
+  return null;
+};
+const nav = new MenuNav(() => true, () => false);
+assert.equal(nav.layer(), fakeInvp, "MenuNav finds open InventoryPanel (.invp)");
+nav.pad({ up: false, down: false, left: false, right: false, accept: false, back: false, tabPrev: false, tabNext: false, scrollUp: false, scrollDown: true });
+assert.equal(scrolledBy, 42, "MenuNav LT/RT scrolls inner scrollable container (.invb)");
+chalkOpen = true;
+assert.equal(nav.layer(), fakeChalk, "MenuNav finds open ChalkWheel (.chalk-wheel.open)");
+(document as any).querySelector = origDocQs;

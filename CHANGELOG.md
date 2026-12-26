@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- Keyboard arrows and controller D-pad/A/B now navigate the Inventory screen (`.invp`) and Chalk Wheel (`.chalk-wheel.open`), and controller LT/RT now scrolls the inner list of trade, modal, rank track, inventory, and recap panels.
+
 ## [0.13.118] - 2026-12-26
 
 ### Fixed
