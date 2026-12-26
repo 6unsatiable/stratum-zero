@@ -3,6 +3,19 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.128",
+    "date": "2026-12-26",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Voice chat no longer stays silent when a teammate joins or turns it on in the lobby, and connects more reliably during a run.",
+          "Closing a panel stops its animations, and Mine Logs keeps controller focus on the page you picked."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.127",
     "date": "2026-12-26",
     "sections": [
