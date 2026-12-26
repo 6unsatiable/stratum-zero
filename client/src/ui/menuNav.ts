@@ -5,7 +5,7 @@ import type { MenuPad } from "../game/gamepad";
  * Enter / A activates, Esc / B closes or goes back. Sliders step with left/right. Gameplay input is never touched:
  * `active()` must return false while the player is actually controlling a miner.
  */
-const FOCUSABLE = "button:not(:disabled), input:not([type=hidden]):not(:disabled), select:not(:disabled), [tabindex='0']";
+const FOCUSABLE = "button:not(:disabled), summary, input:not([type=hidden]):not(:disabled), select:not(:disabled), [tabindex='0']";
 /** top-most layer wins; the first selector whose element is visible owns the focus */
 const LAYERS = [".sz-confirm:not(.hidden)", ".rt-overlay", ".modal:not(.hidden)", ".auth:not(.hidden)", ".cards:not(.hidden)", ".trade:not(.hidden)", ".invp:not(.hidden)", ".elev:not(.hidden)", ".recap:not(.hidden)", ".runend:not(.hidden)", ".pause:not(.hidden)", ".warn-screen:not(.hidden)", ".netscreen:not(.hidden)", ".title:not(.hidden)", ".hub:not(.hidden)"];
 
@@ -32,6 +32,8 @@ export class MenuNav {
   }
 
   layer(): HTMLElement | null {
+    const ending = document.getElementById("ending");
+    if (ending && ending.getClientRects().length) return ending;
     const chalk = document.querySelector<HTMLElement>(".chalk-wheel.open");
     if (chalk && chalk.getClientRects().length) return chalk;
     for (const sel of LAYERS) { const el = document.querySelector<HTMLElement>(`#ui ${sel}`); if (el && el.getClientRects().length) return el; }
@@ -92,8 +94,15 @@ export class MenuNav {
       if (tabs.length > 1) {
         const curIdx = tabs.findIndex((t) => t.classList.contains("on") || t.getAttribute("aria-selected") === "true" || t === document.activeElement);
         const nextIdx = ((curIdx < 0 ? 0 : curIdx) + (p.tabNext ? 1 : -1) + tabs.length) % tabs.length;
-        tabs[nextIdx]?.click();
-        tabs[nextIdx]?.focus({ preventScroll: true });
+        const next = tabs[nextIdx];
+        if (next) {
+          next.focus({ preventScroll: true });
+          next.click();
+          if (!next.isConnected) {
+            const live = [...root.querySelectorAll<HTMLElement>("[role='tab'], .tab")].filter((el) => el.getClientRects().length > 0);
+            (live[nextIdx] ?? live.find((t) => t.classList.contains("on") || t.getAttribute("aria-selected") === "true"))?.focus({ preventScroll: true });
+          }
+        }
       }
     }
     if (root && (p.scrollUp || p.scrollDown)) {
@@ -112,7 +121,8 @@ export class MenuNav {
     const root = this.layer(); if (!root) return;
     const cur = document.activeElement as HTMLElement | null;
     if (cur && root.contains(cur)) return;
-    const pref = root.querySelector<HTMLElement>("[data-autofocus]:not(:disabled)") ?? this.items(root)[0];
+    const list = this.items(root);
+    const pref = list.find((el) => el.hasAttribute("data-autofocus")) ?? list[0];
     pref?.focus({ preventScroll: true });
   }
 }

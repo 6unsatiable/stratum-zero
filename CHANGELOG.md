@@ -5,6 +5,13 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- Pressing D-pad Right or the chat key while Inventory, Trade, Elevator, or another in-run panel is open no longer opens the quick-chat wheel behind the panel.
+- Keyboard arrows and controller D-pad can now focus collapsible Run Setup, More, and Run Breakdown sections (`<summary>`), and LB/RB tab switches keep focus on the new tab.
+- The campaign Ending screen now supports keyboard skip/Escape dismissal, controller navigation, and restores focus on close.
+
 ## [0.13.132] - 2026-12-26
 
 ### Fixed

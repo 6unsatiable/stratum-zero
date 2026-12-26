@@ -171,7 +171,7 @@ export class Shell {
     if (this.host.paused()) { this.host.resume(); return true; }
     return false;
   }
-  private canChat() { return this.host.mode() === "run" && !this.host.paused() && !this.host.modalOpen() && !this.confirm.visible && !this.recap.visible; }
+  private canChat() { return this.host.mode() === "run" && !this.host.paused() && !this.host.modalOpen() && !this.host.panelOpen?.() && !this.confirm.visible && !this.recap.visible; }
 
   // ───────── input ─────────
   private keydown(e: KeyboardEvent) {
@@ -191,7 +191,7 @@ export class Shell {
       if (e.code === "Digit1") { this.tryHaunt("flicker"); e.preventDefault(); return; }
       if (e.code === "Digit2") { this.tryHaunt("knock"); e.preventDefault(); return; }
     }
-    if (e.code === b.chat && !this.wheel.open && !this.recap.visible) { this.chatHeldKey = true; this.wheel.show(); e.preventDefault(); }
+    if (e.code === b.chat && !this.wheel.open && this.canChat()) { this.chatHeldKey = true; this.wheel.show(); e.preventDefault(); }
     else if (e.code === b.scoreboard) { this.sbHeldKey = true; e.preventDefault(); }
   }
   private keyup(e: KeyboardEvent) {
