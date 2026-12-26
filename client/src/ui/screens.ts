@@ -27,6 +27,7 @@ export class Screens {
   private seed = Math.random() * 100;
   private bar = h("i");
   private token = 0;
+  private resolveAnim: (() => void) | null = null;
 
   constructor() {
     this.el.append(this.cv, this.card);
@@ -53,13 +54,18 @@ export class Screens {
 
   private animate(to: number, ms: number): Promise<void> {
     cancelAnimationFrame(this.raf);
+    const prev = this.resolveAnim;
+    this.resolveAnim = null;
+    prev?.();
     const from = this.p, t0 = performance.now(), tok = ++this.token;
     return new Promise((res) => {
+      const done = () => { if (this.resolveAnim === done) this.resolveAnim = null; res(); };
+      this.resolveAnim = done;
       const step = () => {
-        if (tok !== this.token) { res(); return; }
+        if (tok !== this.token) { done(); return; }
         const k = ms <= 0 ? 1 : Math.min(1, (performance.now() - t0) / ms), e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
         this.p = from + (to - from) * e; this.draw();
-        if (k < 1) this.raf = requestAnimationFrame(step); else res();
+        if (k < 1) this.raf = requestAnimationFrame(step); else done();
       };
       step();
     });
@@ -67,11 +73,13 @@ export class Screens {
 
   /** Eat the screen and show the card. Resolves once fully covered. */
   async cover(card: CardContent, ms = 420): Promise<void> {
+    const tok = this.token + 1;
     this.setCard(card);
     this.el.style.pointerEvents = "auto";
     this.el.classList.remove("hidden");
     this.card.classList.add("hidden");
     await this.animate(1, ms);
+    if (this.token !== tok) return;
     this.covered = true; this.coverAt = performance.now();
     this.card.classList.remove("hidden"); this.card.classList.add("in");
   }
@@ -90,10 +98,11 @@ export class Screens {
   setProgress(v: number) { this.bar.style.width = `${Math.round(Math.max(0, Math.min(1, v)) * 12) * (100 / 12)}%`; }
   /** Dither the screen away again. */
   async reveal(ms = 560): Promise<void> {
+    const tok = this.token + 1;
     this.card.classList.remove("in"); this.card.classList.add("hidden");
     this.covered = false; this.el.style.pointerEvents = "none";
     await this.animate(0, ms);
-    if (!this.covered) this.el.classList.add("hidden");
+    if (this.token === tok && !this.covered) this.el.classList.add("hidden");
   }
   /** Quick non-blocking dither wipe between two menus: eat the screen, swap (`mid`), dither it away. */
   async wipe(mid: () => void, outMs = 220, inMs = 320): Promise<void> {
@@ -103,14 +112,17 @@ export class Screens {
     await this.animate(1, outMs);
     if (this.token !== tok) { mid(); return; } // another transition took over: just swap
     mid();
+    const tok2 = this.token + 1;
     await this.animate(0, inMs);
-    if (!this.covered && this.p === 0) this.el.classList.add("hidden");
+    if (this.token === tok2 && !this.covered && this.p === 0) this.el.classList.add("hidden");
   }
 
   /** Convenience: cover, hold at least `holdMs`, then reveal. */
   async blip(card: CardContent, holdMs = 1100) {
     await this.cover(card, 260);
+    const tok = this.token;
     await new Promise((r) => setTimeout(r, holdMs));
+    if (this.token !== tok) return;
     await this.reveal(480);
   }
 }

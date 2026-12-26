@@ -60,7 +60,7 @@ class FakeEl {
     return null;
   }
   querySelectorAll() { return []; }
-  getContext() { return { clearRect() {}, fillRect() {}, beginPath() {}, arc() {}, fill() {}, stroke() {}, moveTo() {}, lineTo() {}, closePath() {}, save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, ellipse() {}, fillStyle: "", strokeStyle: "", lineWidth: 1, globalAlpha: 1, lineCap: "butt", lineJoin: "miter" }; }
+  getContext() { return { clearRect() {}, fillRect() {}, beginPath() {}, arc() {}, fill() {}, stroke() {}, moveTo() {}, lineTo() {}, closePath() {}, save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, ellipse() {}, createImageData(w: number, h: number) { return { data: new Uint8ClampedArray(w * h * 4) }; }, putImageData() {}, fillStyle: "", strokeStyle: "", lineWidth: 1, globalAlpha: 1, lineCap: "butt", lineJoin: "miter" }; }
   toDataURL() { return "data:image/png;base64,"; }
 }
 (globalThis as any).Image = class extends FakeEl { src = ""; alt = ""; draggable = false; constructor() { super("img"); } };
@@ -471,4 +471,39 @@ assert.equal((document as any).activeElement?.getAttribute?.("data-i"), "0", "In
   second.listeners?.click?.forEach((fn: () => void) => fn());
   assert.equal((document as any).activeElement, second, "logsPanel keeps focus on the clicked mine log button");
   assert.ok(second.classList.contains("on"), "clicked mine log button becomes active");
+}
+
+// Screens.cover(): superseded cover cancelled by reveal() does not leave screen covered or card visible
+{
+  const { Screens } = await import("../src/ui/screens.js");
+  const rafs: Array<() => void> = [];
+  const prevRaf = (globalThis as any).requestAnimationFrame;
+  const prevCancel = (globalThis as any).cancelAnimationFrame;
+  (globalThis as any).requestAnimationFrame = (fn: () => void) => { rafs.push(fn); return rafs.length; };
+  (globalThis as any).cancelAnimationFrame = () => {};
+  try {
+    const sc = new Screens();
+    const coverP = sc.cover({ title: "FLOOR 1" }, 400);
+    const revealP = sc.reveal(0);
+    await Promise.all([coverP, revealP]);
+    assert.equal(sc.isCovered, false, "cancelled cover does not leave Screens.isCovered true after reveal");
+    assert.equal(sc.isActive, false, "reveal hides Screens overlay when cover was superseded");
+  } finally {
+    (globalThis as any).requestAnimationFrame = prevRaf;
+    (globalThis as any).cancelAnimationFrame = prevCancel;
+  }
+}
+
+// Confirm: restores previous focus when dismissed and does not focus hidden button on same-frame dismiss
+{
+  const { Confirm } = await import("../src/ui/netUi.js");
+  const trigger = document.createElement("button") as any;
+  trigger.id = "confirm-trigger";
+  trigger.isConnected = true;
+  trigger.focus();
+  const c = new Confirm();
+  const p = c.ask("Abandon?", "Leave the mine?");
+  c.dismiss();
+  assert.equal(await p, false, "Confirm.dismiss resolves false");
+  assert.equal((document as any).activeElement, trigger, "Confirm.dismiss restores focus to triggering button");
 }

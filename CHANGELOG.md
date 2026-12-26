@@ -5,6 +5,13 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- Cancelling a screen transition with an immediate reveal no longer leaves the loading card stuck on screen.
+- Toggling mutators in the lobby keeps keyboard and controller focus on the selected button and ignores key repeat.
+- Dismissing a confirmation dialog returns keyboard and controller focus to the button that opened it.
+
 ## [0.13.128] - 2026-12-26
 
 ### Fixed

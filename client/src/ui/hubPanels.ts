@@ -98,8 +98,13 @@ export function ordersPanel(): HTMLElement | null {
 let pickerOpen = false;
 export function mutatorPicker(onChange?: (ids: string[]) => void): HTMLElement {
   const root = h("div", { class: "mutpick" });
+  root.addEventListener("keydown", (e) => {
+    if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+  });
   let note = "";
   const paint = () => {
+    const active = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+    const focusKey = active && root.contains(active) ? (active.getAttribute("data-mut") ?? (active.classList.contains("mp-head") ? "__head__" : null)) : null;
     clear(root);
     const rank = meta.progress.rank;
     const cat = mutatorCatalog();
@@ -111,15 +116,22 @@ export function mutatorPicker(onChange?: (ids: string[]) => void): HTMLElement {
       h("span", { class: "mp-sum" }, picked.length ? picked.map((id) => cat.find((m) => m.id === id)?.name ?? id).join(" + ") : "none"),
       h("b", { class: `mp-mult${picked.length ? " on" : ""}` }, multText(mult))));
     if (today.length) root.append(h("div", { class: "mp-today" }, "Today: " + today.map((id) => cat.find((m) => m.id === id)?.name ?? unlockName(id)).join(" + ")));
-    if (!pickerOpen) return;
-    const grid = h("div", { class: "mp-grid" });
-    for (const m of cat) grid.append(chip(m, rank));
-    root.append(grid, h("div", { class: "hint mp-note" }, note || `Pick up to ${MAX_PICKED_MUTATORS}. Harder run, bigger cash and xp payout (max x3).`));
+    if (pickerOpen) {
+      const grid = h("div", { class: "mp-grid" });
+      for (const m of cat) grid.append(chip(m, rank));
+      root.append(grid, h("div", { class: "hint mp-note" }, note || `Pick up to ${MAX_PICKED_MUTATORS}. Harder run, bigger cash and xp payout (max x3).`));
+    }
+    if (focusKey) {
+      const target = focusKey === "__head__"
+        ? root.querySelector(".mp-head")
+        : root.querySelector(`[data-mut="${focusKey.replace(/"/g, '\\"')}"]`) ?? root.querySelector(".mp-head");
+      (target as HTMLElement | null)?.focus();
+    }
   };
   const chip = (m: MutatorInfo, rank: number): HTMLElement => {
     const locked = m.unlockRank > rank, on = picked.includes(m.id);
     return h("button", {
-      class: `mp-chip${on ? " on" : ""}${locked ? " locked" : ""}`, type: "button", "aria-pressed": String(on), title: m.desc,
+      class: `mp-chip${on ? " on" : ""}${locked ? " locked" : ""}`, type: "button", "data-mut": m.id, "aria-pressed": String(on), title: m.desc,
       on: { click: () => {
         const r = togglePick(picked, m.id, rank, cat0());
         picked = r.next;

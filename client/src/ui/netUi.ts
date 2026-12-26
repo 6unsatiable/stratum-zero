@@ -68,7 +68,7 @@ export class EndScreen {
         canRetry && !ban ? h("button", { class: "btn primary", id: "retry-btn", type: "button", "data-autofocus": "1", on: { click: () => { this.hide(); this.onRetry?.(); } } }, "Try again") : null,
         h("button", { class: `btn${canRetry && !ban ? "" : " primary"}`, id: "end-back", type: "button", ...(canRetry && !ban ? {} : { "data-autofocus": "1" }), on: { click: () => { this.hide(); this.onBack(); } } }, "Back to menu"))));
     this.el.classList.remove("hidden");
-    requestAnimationFrame(() => (this.el.querySelector("[data-autofocus]") as HTMLElement | null)?.focus());
+    requestAnimationFrame(() => { if (this.visible) (this.el.querySelector("[data-autofocus]") as HTMLElement | null)?.focus(); });
   }
   hide() { this.el.classList.add("hidden"); }
   get visible() { return !this.el.classList.contains("hidden"); }
@@ -78,24 +78,32 @@ export class EndScreen {
 export class Confirm {
   readonly el = h("div", { class: "sz-confirm hidden" });
   private res: ((v: boolean) => void) | null = null;
+  private prevFocus: HTMLElement | null = null;
   constructor() {
     this.el.addEventListener("pointerdown", (e) => { if (e.target === this.el) this.dismiss(); });
     window.addEventListener("keydown", (e) => { if (e.code === "Escape" && this.visible) { this.dismiss(); e.stopPropagation(); } }, true);
   }
   get visible() { return !this.el.classList.contains("hidden"); }
+  private finish(v: boolean) {
+    this.el.classList.add("hidden");
+    const ret = this.prevFocus;
+    this.prevFocus = null;
+    if (ret && ret.isConnected) ret.focus();
+    const r = this.res; this.res = null; r?.(v);
+  }
   ask(title: string, body: string, ok = "Confirm", cancel = "Stay"): Promise<boolean> {
-    this.res?.(false);
+    if (!this.visible) this.prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const prev = this.res; this.res = null; prev?.(false);
     clear(this.el);
-    const done = (v: boolean) => { this.el.classList.add("hidden"); const r = this.res; this.res = null; r?.(v); };
     this.el.append(h("div", { class: "px confirmbox", role: "alertdialog", "aria-modal": "true", "aria-label": title },
-      h("button", { class: "xclose", type: "button", id: "confirm-close", "aria-label": "Close", on: { click: () => done(false) } }, "×"),
+      h("button", { class: "xclose", type: "button", id: "confirm-close", "aria-label": "Close", on: { click: () => this.finish(false) } }, "×"),
       h("div", { class: "rtitle small" }, title), h("p", null, body),
-      h("div", { class: "rbtns" }, h("button", { class: "btn primary", id: "confirm-cancel", type: "button", "data-autofocus": "1", on: { click: () => done(false) } }, cancel), h("button", { class: "btn", id: "confirm-ok", type: "button", on: { click: () => done(true) } }, ok))));
+      h("div", { class: "rbtns" }, h("button", { class: "btn primary", id: "confirm-cancel", type: "button", "data-autofocus": "1", on: { click: () => this.finish(false) } }, cancel), h("button", { class: "btn", id: "confirm-ok", type: "button", on: { click: () => this.finish(true) } }, ok))));
     this.el.classList.remove("hidden");
-    requestAnimationFrame(() => (this.el.querySelector("#confirm-cancel") as HTMLElement | null)?.focus());
+    requestAnimationFrame(() => { if (this.visible) (this.el.querySelector("#confirm-cancel") as HTMLElement | null)?.focus(); });
     return new Promise((r) => { this.res = r; });
   }
-  dismiss() { if (this.visible) { this.el.classList.add("hidden"); const r = this.res; this.res = null; r?.(false); } }
+  dismiss() { if (this.visible) this.finish(false); }
 }
 
 /** Stacked unlock toasts: new creature met, mine log recovered, achievement earned. */
