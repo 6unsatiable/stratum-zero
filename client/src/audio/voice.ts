@@ -9,7 +9,7 @@
 import type { ClientMsg, VoiceSignal } from "@stratum/shared";
 
 interface Peer { stream?: MediaStream;
-  id: string; pc: RTCPeerConnection; polite: boolean; makingOffer: boolean; offerAt: number; pending: RTCIceCandidateInit[]; remoteSet: boolean;
+  id: string; pc: RTCPeerConnection; polite: boolean; makingOffer: boolean; offerAt: number; playRetryAt?: number; pending: RTCIceCandidateInit[]; remoteSet: boolean;
   el?: HTMLAudioElement; src?: MediaStreamAudioSourceNode; filter?: BiquadFilterNode; panner?: PannerNode; gain?: GainNode;
 }
 
@@ -108,8 +108,12 @@ export class ProximityVoice {
     const g = this.peers.get(id)?.gain; if (g) g.gain.value = m ? 0 : 1;
   }
   isPeerMuted(id: string) { return this.mutedPeers.has(id); }
-  /** Peers whose audio is flowing into the mixer (tests, HUD). */
-  connectedPeers(): string[] { return [...this.peers.values()].filter((p) => !!p.panner).map((p) => p.id); }
+  /** Peers whose WebRTC link is connected and whose audio is flowing into the mixer (tests, HUD). */
+  connectedPeers(): string[] {
+    return [...this.peers.values()]
+      .filter((p) => !!p.panner && (p.pc.connectionState === "connected" || p.pc.iceConnectionState === "connected" || p.pc.iceConnectionState === "completed"))
+      .map((p) => p.id);
+  }
 
   /** Per frame: measure the mic (RMS -> 0..1) and, at most 4x/s while speaking, tell the server so shouting is noise. */
   pollLevel(nowMs: number, report: (level: number) => void) {
@@ -142,7 +146,13 @@ export class ProximityVoice {
       } catch { /* retried on the next negotiationneeded */ } finally { p.makingOffer = false; }
     };
     pc.ontrack = (e) => this.attach(p, e.streams[0] ?? new MediaStream([e.track]));
-    pc.onconnectionstatechange = () => { if (pc.connectionState === "connected") this.tellEcho(id); if (pc.connectionState === "failed" || pc.connectionState === "closed") this.drop(id); };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === "connected") {
+        this.tellEcho(id);
+        if (p.el?.paused) void p.el.play().catch(() => {});
+      }
+      if (pc.connectionState === "failed" || pc.connectionState === "closed") this.drop(id);
+    };
     return p;
   }
 
@@ -174,8 +184,19 @@ export class ProximityVoice {
 
   private attach(p: Peer, stream: MediaStream) {
     // an invite-link joiner has no AudioContext until their first tap: keep the stream and let update() wire it then
+    const changed = p.stream !== stream;
     p.stream = stream;
-    const ctx = this.ctx(); if (!ctx || p.panner) return;
+    const ctx = this.ctx(); if (!ctx) return;
+    if (p.panner) {
+      if (!changed) return;
+      // Renegotiation / rollback delivered a fresh stream: re-bind source and pump element so audio never goes silent.
+      try { p.src?.disconnect(); } catch { /* ignore */ }
+      const src = ctx.createMediaStreamSource(stream);
+      src.connect(p.filter!);
+      p.src = src;
+      if (p.el) { p.el.srcObject = stream; void p.el.play().catch(() => {}); }
+      return;
+    }
     // Chromium only pumps a remote stream while it is attached to a media element; the element stays muted, the Web Audio graph does the playing.
     const el = new Audio(); el.srcObject = stream; el.muted = true; void el.play().catch(() => {});
     const src = ctx.createMediaStreamSource(stream), filter = ctx.createBiquadFilter(), panner = ctx.createPanner(), gain = ctx.createGain();
@@ -190,12 +211,15 @@ export class ProximityVoice {
   update(listener: { x: number; z: number; yaw: number; lucidity: number }, peers: Array<{ id: string; x: number; z: number }>) {
     const ctx = this.ctx(); if (!ctx || !this.started) return;
     this.ensureMeter();
-    for (const p of this.peers.values()) if (!p.panner && p.stream) this.attach(p, p.stream);
+    const now = performance.now();
+    for (const p of this.peers.values()) {
+      if (!p.panner && p.stream) this.attach(p, p.stream);
+      if (p.el && p.el.paused && (p.playRetryAt === undefined || now - p.playRetryAt > 500)) { p.playRetryAt = now; void p.el.play().catch(() => {}); }
+    }
     const L = ctx.listener, t = ctx.currentTime;
     const fx = -Math.sin(listener.yaw), fz = -Math.cos(listener.yaw); // yaw 0 faces -Z (matches the rest of the renderer)
     if (L.positionX) { L.positionX.value = listener.x; L.positionY.value = 1.6; L.positionZ.value = listener.z; L.forwardX.value = fx; L.forwardY.value = 0; L.forwardZ.value = fz; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
     // A peer that had not started voice yet drops our offer: while we are still waiting for an answer, re-send it every 3 s (idempotent for the receiver).
-    const now = performance.now();
     for (const p of this.peers.values()) if (p.pc.signalingState === "have-local-offer" && p.pc.localDescription && now - p.offerAt > 3000) { p.offerAt = now; this.send({ t: "voice_signal", to: p.id, data: { kind: "offer", sdp: p.pc.localDescription.sdp } }); }
     const cutoff = lucidityCutoff(listener.lucidity);
     for (const q of peers) {

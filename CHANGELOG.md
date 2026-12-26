@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- Proximity voice chat now waits for the WebRTC connection to establish before reporting a peer as connected, re-binds the audio source if renegotiation delivers a new remote stream, and retries starting the hidden stream-pump element if it starts paused (fixing occasional silent peers).
+
 ## [0.13.126] - 2026-12-26
 
 ### Fixed

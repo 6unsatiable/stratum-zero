@@ -53,4 +53,53 @@ assert.equal(countCampNotes({ c_hub_lamp: 1, c_hub_radio: 1, c_hub_desk: 1 }), 3
   }
 }
 
+// ProximityVoice: connectedPeers waits for ICE/peer connection, attach re-binds replaced streams, update retries paused pump Audio element
+{
+  let srcCount = 0, srcDisconnected = 0, playCalls = 0;
+  const fakeParam = () => ({ value: 0, setTargetAtTime() {} });
+  const fakeCtx = {
+    currentTime: 0,
+    destination: {},
+    listener: { positionX: fakeParam(), positionY: fakeParam(), positionZ: fakeParam(), forwardX: fakeParam(), forwardY: fakeParam(), forwardZ: fakeParam(), upX: fakeParam(), upY: fakeParam(), upZ: fakeParam() },
+    createAnalyser: () => ({ fftSize: 512, connect() {}, disconnect() {} }),
+    createMediaStreamSource: () => { srcCount++; return { connect() {}, disconnect() { srcDisconnected++; } }; },
+    createBiquadFilter: () => ({ type: "", frequency: fakeParam(), Q: fakeParam(), connect() {}, disconnect() {} }),
+    createPanner: () => ({ panningModel: "", distanceModel: "", refDistance: 0, maxDistance: 0, rolloffFactor: 0, positionX: fakeParam(), positionY: fakeParam(), positionZ: fakeParam(), connect() {}, disconnect() {} }),
+    createGain: () => ({ gain: fakeParam(), connect() {}, disconnect() {} }),
+  } as unknown as AudioContext;
+  const prevAudio = (globalThis as any).Audio;
+  (globalThis as any).Audio = class {
+    srcObject: unknown = null;
+    muted = false;
+    paused = true;
+    play() { playCalls++; return Promise.resolve(); }
+  };
+  try {
+    const pv = new ProximityVoice(() => {}, () => fakeCtx);
+    const peer: any = {
+      id: "p2",
+      pc: { connectionState: "connecting", iceConnectionState: "checking", signalingState: "stable", close() {} },
+      polite: false, makingOffer: false, offerAt: 0, pending: [], remoteSet: true,
+    };
+    (pv as any).started = true;
+    (pv as any).peers.set("p2", peer);
+    const s1 = { id: "s1" } as unknown as MediaStream;
+    const s2 = { id: "s2" } as unknown as MediaStream;
+    (pv as any).attach(peer, s1);
+    assert.deepEqual(pv.connectedPeers(), [], "connectedPeers stays empty while ICE/connectionState is still connecting");
+    peer.pc.connectionState = "connected";
+    assert.deepEqual(pv.connectedPeers(), ["p2"], "connectedPeers reports peer once connectionState is connected");
+    (pv as any).attach(peer, s2);
+    assert.equal(srcCount, 2, "attach creates a new MediaStreamAudioSourceNode when remote stream changes");
+    assert.equal(srcDisconnected, 1, "attach disconnects the superseded MediaStreamAudioSourceNode");
+    assert.equal(peer.el.srcObject, s2, "attach updates pump Audio element to the new stream");
+    const playsBefore = playCalls;
+    peer.playRetryAt = undefined;
+    pv.update({ x: 0, z: 0, yaw: 0, lucidity: 100 }, [{ id: "p2", x: 1, z: 0 }]);
+    assert.equal(playCalls, playsBefore + 1, "update() retries play() on a paused remote pump Audio element");
+  } finally {
+    (globalThis as any).Audio = prevAudio;
+  }
+}
+
 console.log("campWings + voice lifecycle tests ok");
