@@ -8,7 +8,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ## Unreleased
 
 ### Fixed
-- Keyboard arrows and controller D-pad/A/B now navigate the Inventory screen (`.invp`) and Chalk Wheel (`.chalk-wheel.open`), and controller LT/RT now scrolls the inner list of trade, modal, rank track, inventory, and recap panels.
+- Keyboard arrows and controller D-pad/A/B now navigate the Inventory screen (`.invp`), Chalk Wheel (`.chalk-wheel.open`), trade, elevator, and card draft panels during a run without driving gameplay with the controller, and controller LT/RT now scrolls the inner list of trade, modal, rank track, inventory, and recap panels.
 
 ## [0.13.118] - 2026-12-26
 

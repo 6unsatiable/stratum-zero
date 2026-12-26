@@ -400,7 +400,10 @@ export class Game {
     });
     this.shell = new Shell(this.shellHost());
     chat.transport = { send: (p) => this.net.sendQuickChat(p.preset) };
-    this.input.padSource = () => this.shell.pad.frame();
+    this.input.padSource = () => {
+      if (this.shell.menuActive()) { this.shell.pad.consumeHeld(); return null; }
+      return this.shell.pad.frame();
+    };
     this.input.padResume = () => this.shell.pad.consumeHeld();
     prefs.subscribe(() => this.applySettings());
     prefs.onScare((sc) => { this.net.setScare(sc as ScarePref); this.applyJoltPrefs(); }); // live: server clamps/rate-limits; the room remembers it for reconnects
@@ -640,6 +643,13 @@ export class Game {
       startTraining: () => { this.forceTutorial = true; this.shell.title.hide(); this.lobby.show(); this.audio.attachUnlock(); this.startRoom(randCode(6, "S"), true); },
       mode: () => this.mode,
       paused: () => this.pause.visible,
+      panelOpen: () => this.inv.isOpen || this.chalkWheel.isOpen || this.tradeOpen || this.elevatorOpen || this.cardDraft.open,
+      closePanel: () => {
+        if (this.chalkWheel.isOpen) { this.chalkWheel.close(); return true; }
+        if (this.inv.isOpen) { this.closeInventory(); return true; }
+        if (this.tradeOpen) { this.net.trade("close"); return true; }
+        return false;
+      },
       resume: () => this.resume(),
       pause: () => this.showPause(),
       send: (m: ClientMsg) => this.net.send(m),
@@ -1536,7 +1546,7 @@ export class Game {
     if (this.inv.isOpen || this.uiBlock || this.tradeOpen || this.trade.noteOpen || this.snap?.self.state !== "alive") return; // never stacked on the trader (its sell lines are slot indices)
     this.inv.open(this.invSnap());
     this.audio.world("pack_open");
-    if (!isMobileDevice) { this.lockWanted = true; this.input.exitPointerLock(); }
+    if (!isMobileDevice) { this.lockWanted = true; this.input.exitPointerLock(); this.shell.focusSoon(); }
   }
   private closeInventory(relock = true) {
     if (!this.inv.isOpen) return;

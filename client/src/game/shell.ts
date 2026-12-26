@@ -57,6 +57,10 @@ export interface ShellHost {
   cycleSpectate(d: number): void;
   /** dead-miner role: nudge the spectated living teammate (server enforces 20 s cooldown) */
   haunt(kind: "flicker" | "knock"): void;
+  /** true when an in-run interactive panel (inventory, chalk wheel, trade, elevator, card draft) is open */
+  panelOpen?(): boolean;
+  /** close the top-most in-run interactive panel (e.g. gamepad B); returns true if one was closed */
+  closePanel?(): boolean;
   pause(): void;
 }
 
@@ -156,13 +160,14 @@ export class Shell {
   // ───────── gating helpers ─────────
   /** true while a menu (not the miner) owns the keyboard */
   menuActive(): boolean {
-    return this.host.mode() !== "run" || this.host.paused() || this.host.modalOpen() || this.recap.visible || this.confirm.visible || this.endScreen.visible || this.reconnect.visible || this.warn.visible || this.title.visible;
+    return this.host.mode() !== "run" || this.host.paused() || this.host.modalOpen() || !!this.host.panelOpen?.() || this.recap.visible || this.confirm.visible || this.endScreen.visible || this.reconnect.visible || this.warn.visible || this.title.visible;
   }
   /** overlays that should stop gameplay input in a run */
   get blocking() { return this.confirm.visible || this.endScreen.visible || this.reconnect.visible || this.recap.visible; } // (a covering transition is handled per frame by the game loop)
   private back(): boolean {
     if (this.confirm.visible) { this.confirm.dismiss(); return true; }
     if (this.host.modalOpen()) { this.host.closeModal(); return true; }
+    if (this.host.closePanel?.()) return true;
     if (this.host.paused()) { this.host.resume(); return true; }
     return false;
   }

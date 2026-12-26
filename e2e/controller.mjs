@@ -1,7 +1,7 @@
 // e2e: Full controller support with a STUBBED navigator.getGamepads().
 // Verifies hot-plug connect, pad-kind glyph detection, menu navigation (D-pad/A/B),
 // focus ring CSS injection, keyboard switch-back, and hot-unplug safety.
-import { chromium, BROWSER_ARGS, startStack, newPage, openGame, check, results, sleep } from "./lib.mjs";
+import { chromium, BROWSER_ARGS, startStack, newPage, openGame, soloRun, check, results, sleep } from "./lib.mjs";
 
 const S = await startStack();
 const browser = await chromium.launch({ headless: true, args: BROWSER_ARGS });
@@ -111,6 +111,56 @@ try {
     return pad.frame()?.interact;
   });
   check("a button held from a menu is not a new press in game", carried === false, String(carried));
+
+  // 8. In-run Inventory & Chalk Wheel: menuActive is true, pad drives MenuNav (not gameplay), B closes panel
+  await page.evaluate(() => window.__disconnectPad());
+  await soloRun(page);
+  await page.evaluate(() => window.__connectPad("Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b12)"));
+  await sleep(150);
+
+  await page.keyboard.press("KeyI");
+  await sleep(180);
+  const invOpen = await page.evaluate(() => ({
+    open: !!window.__game?.inv?.isOpen,
+    menuActive: !!window.__game?.shell?.menuActive?.(),
+    padInGame: window.__game?.input?.padSource?.(),
+  }));
+  check("in-run Inventory sets menuActive and gates gameplay padSource", invOpen.open && invOpen.menuActive && invOpen.padInGame === null, JSON.stringify(invOpen));
+
+  await page.evaluate(() => window.__pressPad(15, 140)); // D-pad right
+  await sleep(250);
+  const invFocus = await page.evaluate(() => {
+    const a = document.activeElement;
+    return !!a && !!document.getElementById("inv-panel")?.contains(a);
+  });
+  check("D-pad navigates inside open in-run Inventory panel", invFocus);
+
+  await page.evaluate(() => window.__pressPad(1, 140)); // B = back
+  await sleep(250);
+  const invClosed = await page.evaluate(() => !window.__game?.inv?.isOpen);
+  check("gamepad B closes in-run Inventory panel", invClosed);
+
+  await page.keyboard.press("KeyK");
+  await sleep(180);
+  const chalkOpen = await page.evaluate(() => ({
+    open: !!window.__game?.chalkWheel?.isOpen,
+    menuActive: !!window.__game?.shell?.menuActive?.(),
+    padInGame: window.__game?.input?.padSource?.(),
+  }));
+  check("in-run Chalk Wheel sets menuActive and gates gameplay padSource", chalkOpen.open && chalkOpen.menuActive && chalkOpen.padInGame === null, JSON.stringify(chalkOpen));
+
+  await page.evaluate(() => window.__pressPad(15, 140)); // D-pad right
+  await sleep(250);
+  const chalkFocus = await page.evaluate(() => {
+    const a = document.activeElement;
+    return !!a && !!document.querySelector(".chalk-wheel.open")?.contains(a);
+  });
+  check("D-pad navigates inside open in-run Chalk Wheel", chalkFocus);
+
+  await page.evaluate(() => window.__pressPad(1, 140)); // B = back
+  await sleep(250);
+  const chalkClosed = await page.evaluate(() => !window.__game?.chalkWheel?.isOpen);
+  check("gamepad B closes in-run Chalk Wheel", chalkClosed);
 
   check("no page errors during controller test", true);
 } finally {
