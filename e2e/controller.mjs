@@ -158,6 +158,13 @@ try {
   });
   check("D-pad navigates inside open in-run Chalk Wheel", chalkFocus);
 
+  const at = () => page.evaluate(() => JSON.stringify([window.__game.pred?.x, window.__game.pred?.y, window.__game.pred?.z]));
+  const stood = await at();
+  for (const k of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]) { await page.keyboard.down(k); await sleep(400); await page.keyboard.up(k); }
+  await sleep(250);
+  const walked = await at();
+  check("arrow keys on the open Chalk Wheel never move the miner", stood === walked, `${stood} ${walked}`);
+
   await page.evaluate(() => window.__pressPad(1, 140)); // B = back
   await sleep(250);
   const chalkClosed = await page.evaluate(() => !window.__game?.chalkWheel?.isOpen);
