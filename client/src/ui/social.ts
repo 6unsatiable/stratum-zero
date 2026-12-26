@@ -138,13 +138,13 @@ export class Social {
   chatPanel(): HTMLElement { this.renderLog(); return this.chatEl; }
   private buildChat(): HTMLElement {
     const presets = h("div", { class: "soc-presets" }, ...QUICK_CHAT.map((t, i) => h("button", { class: "btn", type: "button", on: { click: () => this.sendPreset(i) } }, t)));
-    const send = () => { const t = this.input.value.trim(); if (t) { this.sendText(t); this.input.value = ""; } };
+    const send = () => { const t = this.input.value.trim(); if (t && this.sendText(t)) this.input.value = ""; };
     this.input.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") send(); });
     return h("div", { class: "soc-chat" }, h("span", { class: "k" }, "SQUAD CHAT"), this.log, presets,
       h("div", { class: "soc-in" }, this.input, h("button", { class: "btn small", type: "button", on: { click: send } }, "Send")));
   }
   sendPreset(i: number) { if (this.throttled()) return; this.d.net.send({ t: "chat", preset: i }); }
-  sendText(text: string) { if (this.throttled()) return; this.d.net.send({ t: "chat", text: text.slice(0, CHAT_MAX) }); }
+  sendText(text: string): boolean { if (this.throttled()) return false; this.d.net.send({ t: "chat", text: text.slice(0, CHAT_MAX) }); return true; }
   private throttled() { const n = Date.now(); if (n - this.lastSend < 400) return true; this.lastSend = n; return false; }
 
   isMuted(id: string) { return this.muted.has(id); }

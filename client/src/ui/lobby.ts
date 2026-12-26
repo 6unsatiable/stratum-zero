@@ -268,10 +268,20 @@ export class Lobby {
   private renderBody() {
     const keepScroll = this.body.scrollTop;
     if (this.tab === "play" && !this.room) { this.renderOffline(); this.body.scrollTop = keepScroll; return; }
+    const active = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+    const focusUp = this.tab === "shop" && active && this.body.contains(active) ? active.getAttribute("data-upgrade") : null;
     clear(this.body);
     if (this.tab === "play") this.body.append(this.renderRoom());
     else if (this.tab === "character") { if (this.creator) { this.creator.refresh(); this.body.append(this.creator.el); } else this.loadCreator(); }
-    else this.body.append(this.renderShop());
+    else {
+      this.body.append(this.renderShop());
+      if (focusUp) {
+        const next = this.body.querySelector<HTMLButtonElement>(`[data-upgrade="${focusUp}"]:not(:disabled)`)
+          ?? this.body.querySelector<HTMLButtonElement>(".shop .buy:not(:disabled)")
+          ?? this.tabsEl.querySelector<HTMLButtonElement>(".tab.on");
+        next?.focus({ preventScroll: true });
+      }
+    }
     this.body.scrollTop = keepScroll;
   }
 
@@ -406,7 +416,7 @@ export class Lobby {
           h("div", { class: "up-d" }, u.desc),
           fx && cost !== null ? h("div", { class: "up-fx" }, "Next: " + fx) : null,
           h("button", {
-            class: `btn small buy${can ? " primary" : ""}`, type: "button", disabled: !can,
+            class: `btn small buy${can ? " primary" : ""}`, type: "button", disabled: !can, "data-upgrade": u.id,
             on: { click: () => { void meta.buy(u.id).then((ok) => { if (ok) { this.cb.gesture(); this.creator?.refresh(); } }); } },
           }, cost === null ? "Maxed" : money(cost)));
       }),

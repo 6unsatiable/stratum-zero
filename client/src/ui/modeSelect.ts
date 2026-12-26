@@ -54,10 +54,17 @@ export function modeSelectEl(): HTMLElement {
   const darkRow = h("div", { class: "tiersel" });
   const stopRow = h("div", { class: "tiersel" });
   const stopHead = h("span", { class: "k" }, "ELEVATOR STOP");
+  const root = h("div", { class: "modesel", style: { display: "flex", flexDirection: "column", gap: "6px", alignItems: "center", margin: ".5em 0" } },
+    h("span", { class: "k" }, "RUN MODE"), row, desc, board,
+    h("span", { class: "k" }, "DREAD"), tierRow, tierNote,
+    h("span", { class: "k" }, "DARK RUN"), darkRow, stopHead, stopRow,
+    h("span", { class: "k" }, "CONTRACTS (HAZARD TERMS)"), contractSummary, mutHost);
+  let lastDaily: boolean | null = null;
   const paintDepth = () => {
     darkRow.textContent = ""; stopRow.textContent = "";
     for (let i = 0; i <= DARK_RUN_MAX_LEVEL; i++) darkRow.append(h("button", {
       class: `btn small${i === selectedDarkRun() ? " primary" : ""}`, type: "button", disabled: mode === "daily", "aria-pressed": String(i === selectedDarkRun()),
+      "data-ms": `dark:${i}`,
       title: i ? `Lamp burns out faster, loot worth x${darkRun(i).lootMult}` : "Normal lamp",
       on: { click: () => { dark = i; paint(); } },
     }, i ? `Dark ${i}` : "Off"));
@@ -66,6 +73,7 @@ export function modeSelectEl(): HTMLElement {
     stopHead.style.display = stopRow.style.display = show ? "" : "none";
     if (show) for (const f of stops) stopRow.append(h("button", {
       class: `btn small${f === selectedStartFloor() ? " primary" : ""}`, type: "button", "aria-pressed": String(f === selectedStartFloor()),
+      "data-ms": `stop:${f}`,
       on: { click: () => { stop = f; paint(); } },
     }, `Floor ${f}`));
   };
@@ -79,11 +87,14 @@ export function modeSelectEl(): HTMLElement {
         : "Optional hazard terms increase cash & XP payout.";
   };
   const paint = () => {
+    const active = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+    const focusKey = active && root.contains(active) ? active.getAttribute("data-ms") : null;
     row.textContent = "";
     for (const m of RUN_MODES) {
       const [name] = LABEL[m];
       row.append(h("button", {
         class: `btn small${m === mode ? " primary" : ""}`, type: "button", "aria-pressed": String(m === mode),
+        "data-ms": `mode:${m}`,
         on: { click: () => { mode = m; paint(); } },
       }, name));
     }
@@ -100,21 +111,26 @@ export function modeSelectEl(): HTMLElement {
         const g = tierGate(i, rank, meta.career);
         tierRow.append(h("button", {
           class: `btn small${i === tier ? " primary" : ""}`, type: "button", disabled: !g.ok, "aria-pressed": String(i === tier), title: g.ok ? "" : g.text,
+          "data-ms": `tier:${i}`,
           on: { click: () => { tier = i; paint(); } },
         }, name));
       });
       const firstLocked = TIER_NAMES.findIndex((_, i) => !tierGate(i, rank, meta.career).ok);
       if (firstLocked > 0) tierNote.textContent = `${TIER_NAMES[firstLocked]}: ${tierGate(firstLocked, rank, meta.career).text}`;
     }
-    mutHost.textContent = "";
-    if (mode !== "daily") mutHost.append(mutatorPicker(() => paintContracts()));
+    const isDaily = mode === "daily";
+    if (isDaily !== lastDaily) {
+      lastDaily = isDaily;
+      mutHost.textContent = "";
+      if (!isDaily) mutHost.append(mutatorPicker(() => paintContracts()));
+    }
     paintContracts();
     paintDepth();
+    if (focusKey) {
+      const next = root.querySelector<HTMLButtonElement>(`[data-ms="${focusKey}"]`);
+      if (next && !next.disabled) next.focus({ preventScroll: true });
+    }
   };
   paint();
-  return h("div", { class: "modesel", style: { display: "flex", flexDirection: "column", gap: "6px", alignItems: "center", margin: ".5em 0" } },
-    h("span", { class: "k" }, "RUN MODE"), row, desc, board,
-    h("span", { class: "k" }, "DREAD"), tierRow, tierNote,
-    h("span", { class: "k" }, "DARK RUN"), darkRow, stopHead, stopRow,
-    h("span", { class: "k" }, "CONTRACTS (HAZARD TERMS)"), contractSummary, mutHost);
+  return root;
 }

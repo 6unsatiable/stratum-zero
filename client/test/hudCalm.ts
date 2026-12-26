@@ -5,7 +5,9 @@ class FakeEl {
   tagName: string;
   id = "";
   className = "";
-  textContent = "";
+  private _text = "";
+  get textContent() { return this._text; }
+  set textContent(v: string) { this._text = v; if (v === "") this.children = []; }
   style: Record<string, any> = { setProperty: (k: string, v: string) => { this.style[k] = v; } };
   children: FakeEl[] = [];
   parent: FakeEl | null = null;
@@ -301,3 +303,28 @@ pad.sel = 0;
 fakeButtons[4] = { pressed: true, touched: true, value: 1 }; // LB -> prev
 assert.equal(pad.frame()?.hotbar, 2, "LB from slot 0 wraps to slot 2 when hotbarSlots=3 (Cramped)");
 (navigator as any).getGamepads = origGetPads;
+
+// Social: throttled chat sends return false and keep the typed draft in the input
+const { Social } = await import("../src/ui/social.js");
+const sentMsgs: unknown[] = [];
+const soc = new Social({
+  net: { send: (m: unknown) => sentMsgs.push(m) } as any,
+  getMode: () => "hub",
+  selfId: () => "p1",
+  players: () => [],
+  join: () => {},
+  create: () => {},
+});
+const chatPanel = soc.chatPanel();
+const socIn = chatPanel.querySelector(".soc-in") as any;
+const chatIn = socIn?.children?.[0];
+const sendBtn = socIn?.children?.[1];
+assert.ok(chatIn && sendBtn, "social chat input and send button rendered");
+chatIn.value = "first message";
+sendBtn.listeners?.click?.forEach((fn: () => void) => fn());
+assert.equal(sentMsgs.length, 1, "first chat message sent");
+assert.equal(chatIn.value, "", "input cleared after message is sent");
+chatIn.value = "too fast draft";
+sendBtn.listeners?.click?.forEach((fn: () => void) => fn());
+assert.equal(sentMsgs.length, 1, "second message within 400ms is throttled");
+assert.equal(chatIn.value, "too fast draft", "throttled chat message stays in the input box");
