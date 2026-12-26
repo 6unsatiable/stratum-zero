@@ -3,6 +3,19 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.130",
+    "date": "2026-12-26",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Squad room updates no longer kick you out of the chat box or move your focus.",
+          "Holding Enter in squad chat sends one message."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.129",
     "date": "2026-12-26",
     "sections": [
