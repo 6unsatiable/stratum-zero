@@ -3,6 +3,20 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.121",
+    "date": "2026-12-26",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Surface Camp notes you have found stay found after a reload.",
+          "The character creator keeps keyboard and controller focus when it redraws, and its buttons are disabled while it is locked.",
+          "Voice chat cleans up its microphone handling more thoroughly when turned off."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.120",
     "date": "2026-12-26",
     "sections": [

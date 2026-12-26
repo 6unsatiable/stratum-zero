@@ -5,12 +5,12 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## Unreleased
+## [0.13.121] - 2026-12-26
 
 ### Fixed
-- Surface Camp note discoveries (`Notes X/3` and found highlights) now persist across reloads from saved journal marks.
-- Stopping proximity voice chat while the microphone prompt is still pending no longer leaves the mic active, and toggling voice off cleanly disconnects the mic meter audio nodes.
-- Character creator now preserves keyboard and controller focus across tab/cosmetic/swatch redraws and disables Random, Reset, and Save while locked.
+- Surface Camp notes you have found stay found after a reload.
+- The character creator keeps keyboard and controller focus when it redraws, and its buttons are disabled while it is locked.
+- Voice chat cleans up its microphone handling more thoroughly when turned off.
 
 ## [0.13.120] - 2026-12-26
 
