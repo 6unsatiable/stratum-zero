@@ -146,7 +146,7 @@ export type ClientMsg =
 
 // ───────────── Server -> Client ─────────────
 /** Proximity voice prototype (player opt-in in Settings; STRATUM_VOICE=0 turns the relay off): WebRTC signalling only. The server relays it between two players in one room and never sees audio. */
-export type VoiceSignal = { kind: "bye" } | /** "the mine may borrow my voice" consent, told to each peer (client/src/audio/voiceEcho.ts) */ { kind: "echo"; on: boolean } | { kind: "offer" | "answer"; sdp: string } | { kind: "ice"; candidate: string; sdpMid?: string | null; sdpMLineIndex?: number | null };
+export type VoiceSignal = { kind: "bye"; gen?: number } | /** "the mine may borrow my voice" consent, told to each peer (client/src/audio/voiceEcho.ts) */ { kind: "echo"; on: boolean } | { kind: "offer" | "answer"; sdp: string; gen?: number } | { kind: "ice"; candidate: string; sdpMid?: string | null; sdpMLineIndex?: number | null; gen?: number };
 export type ServerMsg =
   | { t: "joined"; id: string; token: string; roomCode: string; hostId: string }
   | { t: "profile"; cash: number; upgrades: Record<string, number>; character: CharacterConfig | null; hasRunSave: boolean; resumeFloor?: number; resumeMode?: RunMode; username?: string; /** persisted career: stats, achievements, bestiary (accounts only) */ career?: ProfileData; journal?: JournalData;

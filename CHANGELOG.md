@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- Proximity voice chat now tags signalling messages with a per-connection generation id, stops opening a zombie connection on `bye`, serialises incoming signals per peer, suppresses passive-side offer glare, and fully rebuilds a peer that stalls in `new` for more than 6 seconds.
+
 ## [0.13.127] - 2026-12-26
 
 ### Fixed

@@ -97,6 +97,47 @@ assert.equal(countCampNotes({ c_hub_lamp: 1, c_hub_radio: 1, c_hub_desk: 1 }), 3
     peer.playRetryAt = undefined;
     pv.update({ x: 0, z: 0, yaw: 0, lucidity: 100 }, [{ id: "p2", x: 1, z: 0 }]);
     assert.equal(playCalls, playsBefore + 1, "update() retries play() on a paused remote pump Audio element");
+
+    // bye drops peer without spawning a zombie PC; stale answers with old gen are discarded; stalled peer rebuilds with higher gen
+    const prevRTC = (globalThis as any).RTCPeerConnection;
+    let rtcCount = 0;
+    (globalThis as any).RTCPeerConnection = class {
+      id = ++rtcCount;
+      connectionState = "new";
+      iceConnectionState = "new";
+      signalingState = "stable";
+      localDescription: any = null;
+      remoteDescription: any = null;
+      addTrack() {}
+      async setLocalDescription() { this.localDescription = { type: "offer", sdp: `v=0-${this.id}` }; this.signalingState = "have-local-offer"; }
+      async setRemoteDescription(d: any) { this.remoteDescription = d; this.signalingState = d.type === "answer" ? "stable" : "have-remote-offer"; }
+      async addIceCandidate() {}
+      close() { this.connectionState = "closed"; }
+    };
+    try {
+      const msgs: any[] = [];
+      const pv2 = new ProximityVoice((m) => msgs.push(m), () => fakeCtx);
+      (pv2 as any).started = true;
+      (pv2 as any).selfId = "a"; // impolite vs "b"
+      const p = (pv2 as any).open("b", true);
+      p.pc.signalingState = "have-local-offer";
+      p.pc.localDescription = { type: "offer", sdp: "v=0-1" };
+      // Stale answer from an older gen must be ignored (must not transition to stable!)
+      await pv2.onSignal("b", { kind: "answer", sdp: "v=0-stale", gen: p.gen + 99 });
+      assert.equal(p.pc.signalingState, "have-local-offer", "answer with mismatched gen is discarded");
+      // Stalled peer in new/have-local-offer >6s triggers full rebuild (bye + new PC with higher gen)
+      p.openedAt = performance.now() - 7000;
+      const oldGen = p.gen;
+      pv2.update({ x: 0, z: 0, yaw: 0, lucidity: 100 }, []);
+      const rebuilt = (pv2 as any).peers.get("b");
+      assert.ok(rebuilt && rebuilt.gen > oldGen, "stalled peer rebuilds with a strictly higher generation id");
+      assert.ok(msgs.some((m) => m.data?.kind === "bye" && m.data?.gen === oldGen), "rebuild sends bye with the old generation id");
+      // Incoming bye drops the peer cleanly without spawning a zombie PC
+      await pv2.onSignal("b", { kind: "bye", gen: 5 });
+      assert.equal((pv2 as any).peers.has("b"), false, "bye drops peer without opening a zombie PC");
+    } finally {
+      (globalThis as any).RTCPeerConnection = prevRTC;
+    }
   } finally {
     (globalThis as any).Audio = prevAudio;
   }

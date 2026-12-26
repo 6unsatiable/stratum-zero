@@ -165,12 +165,13 @@ export function parseClientMsg(o: unknown): ClientMsg | null {
     case "voice_signal": {
       const d = o.data as Record<string, unknown> | null;
       if (typeof o.to !== "string" || o.to.length > 40 || !d || typeof d !== "object") return null;
-      if (d.kind === "bye") return { t: "voice_signal", to: o.to, data: { kind: "bye" } };
+      const gen = typeof d.gen === "number" && Number.isInteger(d.gen) && d.gen >= 0 && d.gen <= 1e9 ? d.gen : undefined;
+      if (d.kind === "bye") return { t: "voice_signal", to: o.to, data: gen !== undefined ? { kind: "bye", gen } : { kind: "bye" } };
       if (d.kind === "echo") return typeof d.on === "boolean" ? { t: "voice_signal", to: o.to, data: { kind: "echo", on: d.on } } : null;
-      if ((d.kind === "offer" || d.kind === "answer") && typeof d.sdp === "string" && d.sdp.length <= 12000) return { t: "voice_signal", to: o.to, data: { kind: d.kind, sdp: d.sdp } };
+      if ((d.kind === "offer" || d.kind === "answer") && typeof d.sdp === "string" && d.sdp.length <= 12000) return { t: "voice_signal", to: o.to, data: gen !== undefined ? { kind: d.kind, sdp: d.sdp, gen } : { kind: d.kind, sdp: d.sdp } };
       if (d.kind === "ice" && typeof d.candidate === "string" && d.candidate.length <= 600) {
         const mid = typeof d.sdpMid === "string" && d.sdpMid.length <= 40 ? d.sdpMid : null, idx = typeof d.sdpMLineIndex === "number" && Number.isInteger(d.sdpMLineIndex) && d.sdpMLineIndex >= 0 && d.sdpMLineIndex < 16 ? d.sdpMLineIndex : null;
-        return { t: "voice_signal", to: o.to, data: { kind: "ice", candidate: d.candidate, sdpMid: mid, sdpMLineIndex: idx } };
+        return { t: "voice_signal", to: o.to, data: gen !== undefined ? { kind: "ice", candidate: d.candidate, sdpMid: mid, sdpMLineIndex: idx, gen } : { kind: "ice", candidate: d.candidate, sdpMid: mid, sdpMLineIndex: idx } };
       }
       return null;
     }

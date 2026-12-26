@@ -9,7 +9,7 @@
 import type { ClientMsg, VoiceSignal } from "@stratum/shared";
 
 interface Peer { stream?: MediaStream;
-  id: string; pc: RTCPeerConnection; polite: boolean; makingOffer: boolean; offerAt: number; playRetryAt?: number; pending: RTCIceCandidateInit[]; remoteSet: boolean;
+  id: string; pc: RTCPeerConnection; polite: boolean; initiator: boolean; gen: number; remoteGen: number; makingOffer: boolean; offerAt: number; openedAt: number; playRetryAt?: number; pending: Array<{ init: RTCIceCandidateInit; gen?: number }>; remoteSet: boolean;
   el?: HTMLAudioElement; src?: MediaStreamAudioSourceNode; filter?: BiquadFilterNode; panner?: PannerNode; gain?: GainNode;
 }
 
@@ -41,6 +41,9 @@ export class ProximityVoice {
   private meterBuf: Uint8Array<ArrayBuffer> | null = null;
   private lastLevelSent = 0;
   private startGen = 0;
+  private peerGen = 0;
+  private lastRemoteGen = new Map<string, number>();
+  private sigChains = new Map<string, Promise<void>>();
   /** Latest local mic loudness 0..1 (0 while muted). */
   level = 0;
   constructor(private send: (m: ClientMsg) => void, private ctx: () => AudioContext | null) {}
@@ -77,11 +80,12 @@ export class ProximityVoice {
   stop() {
     this.startGen++;
     // tell the others to drop their side, so that turning voice back on negotiates a fresh connection
-    for (const id of this.peers.keys()) this.send({ t: "voice_signal", to: id, data: { kind: "bye" } });
+    for (const [id, p] of this.peers) this.send({ t: "voice_signal", to: id, data: { kind: "bye", gen: p.gen } });
     this.started = false;
     try { this.meterSrc?.disconnect(); this.meter?.disconnect(); } catch { /* ignore */ }
     this.meterSrc = null; this.meter = null; this.meterBuf = null; this.level = 0;
     for (const id of [...this.peers.keys()]) this.drop(id);
+    this.lastRemoteGen.clear();
     this.local?.getTracks().forEach((t) => t.stop());
     this.local = null;
   }
@@ -108,11 +112,13 @@ export class ProximityVoice {
     const g = this.peers.get(id)?.gain; if (g) g.gain.value = m ? 0 : 1;
   }
   isPeerMuted(id: string) { return this.mutedPeers.has(id); }
+  private isPeerConnected(p: Peer): boolean {
+    return !!p.panner && (p.pc.connectionState === "connected" || p.pc.iceConnectionState === "connected" || p.pc.iceConnectionState === "completed");
+  }
+
   /** Peers whose WebRTC link is connected and whose audio is flowing into the mixer (tests, HUD). */
   connectedPeers(): string[] {
-    return [...this.peers.values()]
-      .filter((p) => !!p.panner && (p.pc.connectionState === "connected" || p.pc.iceConnectionState === "connected" || p.pc.iceConnectionState === "completed"))
-      .map((p) => p.id);
+    return [...this.peers.values()].filter((p) => this.isPeerConnected(p)).map((p) => p.id);
   }
 
   /** Per frame: measure the mic (RMS -> 0..1) and, at most 4x/s while speaking, tell the server so shouting is noise. */
@@ -129,57 +135,122 @@ export class ProximityVoice {
   syncPeers(ids: string[]) {
     if (!this.started) return;
     const want = new Set(ids.filter((i) => i !== this.selfId));
-    for (const id of [...this.peers.keys()]) if (!want.has(id)) this.drop(id);
+    for (const id of [...this.peers.keys()]) if (!want.has(id)) { this.drop(id); this.lastRemoteGen.delete(id); }
     for (const id of want) if (!this.peers.has(id)) this.open(id);
   }
 
-  private open(id: string): Peer {
+  private open(id: string, initiator = true): Peer {
     const pc = new RTCPeerConnection(ICE);
-    const p: Peer = { id, pc, polite: this.selfId > id, makingOffer: false, offerAt: 0, pending: [], remoteSet: false };
+    const gen = ++this.peerGen;
+    const p: Peer = { id, pc, polite: this.selfId > id, initiator, gen, remoteGen: 0, makingOffer: false, offerAt: 0, openedAt: performance.now(), pending: [], remoteSet: false };
     this.peers.set(id, p);
     this.local?.getTracks().forEach((t) => pc.addTrack(t, this.local!));
-    pc.onicecandidate = (e) => { if (e.candidate) this.send({ t: "voice_signal", to: id, data: { kind: "ice", candidate: e.candidate.candidate, sdpMid: e.candidate.sdpMid, sdpMLineIndex: e.candidate.sdpMLineIndex } }); };
+    pc.onicecandidate = (e) => {
+      if (this.peers.get(id) !== p) return;
+      if (e.candidate) this.send({ t: "voice_signal", to: id, data: { kind: "ice", candidate: e.candidate.candidate, sdpMid: e.candidate.sdpMid, sdpMLineIndex: e.candidate.sdpMLineIndex, gen: p.gen } });
+    };
     pc.onnegotiationneeded = async () => {
+      if (this.peers.get(id) !== p || (!p.initiator && !p.remoteSet)) return;
       try {
         p.makingOffer = true; await pc.setLocalDescription();
-        if (pc.localDescription) { p.offerAt = performance.now(); this.send({ t: "voice_signal", to: id, data: { kind: "offer", sdp: pc.localDescription.sdp } }); }
-      } catch { /* retried on the next negotiationneeded */ } finally { p.makingOffer = false; }
+        if (this.peers.get(id) === p && pc.localDescription) { p.offerAt = performance.now(); this.send({ t: "voice_signal", to: id, data: { kind: "offer", sdp: pc.localDescription.sdp, gen: p.gen } }); }
+      } catch { /* retried on rebuild */ } finally { p.makingOffer = false; }
     };
-    pc.ontrack = (e) => this.attach(p, e.streams[0] ?? new MediaStream([e.track]));
+    pc.ontrack = (e) => { if (this.peers.get(id) === p) this.attach(p, e.streams[0] ?? new MediaStream([e.track])); };
     pc.onconnectionstatechange = () => {
+      if (this.peers.get(id) !== p) return;
       if (pc.connectionState === "connected") {
         this.tellEcho(id);
         if (p.el?.paused) void p.el.play().catch(() => {});
       }
-      if (pc.connectionState === "failed" || pc.connectionState === "closed") this.drop(id);
+      if (pc.connectionState === "failed") { if (!p.polite) this.rebuild(id); else this.drop(id); }
+      if (pc.connectionState === "closed") this.drop(id);
     };
     return p;
   }
 
-  /** Perfect-negotiation signalling handler (the higher id is the polite peer and yields on an offer collision). */
-  async onSignal(from: string, data: VoiceSignal) {
+  /** Tear down a stalled/failed peer cleanly (notifying the other side with bye) and open a fresh RTCPeerConnection with a new generation id. */
+  private rebuild(id: string) {
+    const cur = this.peers.get(id);
+    if (cur) this.send({ t: "voice_signal", to: id, data: { kind: "bye", gen: cur.gen } });
+    this.drop(id);
+    if (this.started) this.open(id, true);
+  }
+
+  /** Serialised per-peer signalling handler with generation ids so stale offers, answers, and ICE candidates are discarded. */
+  onSignal(from: string, data: VoiceSignal): Promise<void> {
     // consent is remembered even before my own voice is up
-    if (data.kind === "echo") { if (data.on) this.sharers.add(from); else this.sharers.delete(from); this.onEchoChange(); return; }
+    if (data.kind === "echo") { if (data.on) this.sharers.add(from); else this.sharers.delete(from); this.onEchoChange(); return Promise.resolve(); }
+    const prev = this.sigChains.get(from) ?? Promise.resolve();
+    const next = prev.then(() => this.handleSignal(from, data)).catch(() => {});
+    this.sigChains.set(from, next);
+    return next;
+  }
+
+  private async handleSignal(from: string, data: Exclude<VoiceSignal, { kind: "echo" }>) {
     if (!this.started) return;
-    if (data.kind === "bye") { if (this.peers.has(from)) { this.drop(from); this.open(from); } return; }
-    const p = this.peers.get(from) ?? this.open(from);
-    const pc = p.pc;
+    const seenGen = this.lastRemoteGen.get(from) ?? 0;
+    if (data.kind === "bye") {
+      if (data.gen !== undefined && data.gen < seenGen) return;
+      if (data.gen !== undefined) this.lastRemoteGen.set(from, data.gen);
+      // Do NOT open a replacement PC here: the remote peer just stopped voice; when they start again their offer opens a clean passive PC.
+      this.drop(from);
+      return;
+    }
+    if (data.kind === "answer") {
+      const p = this.peers.get(from);
+      if (!p) return;
+      if (data.gen !== undefined && data.gen !== p.gen) return;
+      if (p.pc.signalingState !== "have-local-offer") return;
+      try {
+        await p.pc.setRemoteDescription({ type: "answer", sdp: data.sdp });
+        if (this.peers.get(from) !== p) return;
+        p.remoteSet = true;
+        for (const c of p.pending.splice(0)) await p.pc.addIceCandidate(c.init).catch(() => {});
+      } catch { /* stale or bad answer */ }
+      return;
+    }
+    if (data.kind === "ice") {
+      const p = this.peers.get(from);
+      if (!p) return;
+      if (data.gen !== undefined && (data.gen < seenGen || (p.remoteSet && p.remoteGen > 0 && data.gen !== p.remoteGen))) return;
+      const init: RTCIceCandidateInit = { candidate: data.candidate, sdpMid: data.sdpMid ?? null, sdpMLineIndex: data.sdpMLineIndex ?? null };
+      if (p.remoteSet) await p.pc.addIceCandidate(init).catch(() => {});
+      else p.pending.push({ init, gen: data.gen });
+      return;
+    }
+    // data.kind === "offer"
+    if (data.gen !== undefined) {
+      if (data.gen < seenGen) return;
+      this.lastRemoteGen.set(from, data.gen);
+    }
+    let p = this.peers.get(from);
+    if (p && data.gen !== undefined && p.remoteGen > 0 && data.gen > p.remoteGen) {
+      // Remote peer rebuilt with a higher generation: replace our local peer cleanly.
+      this.drop(from); p = undefined;
+    }
+    if (!p) p = this.open(from, false);
+    const collision = p.makingOffer || p.pc.signalingState !== "stable";
+    if (collision) {
+      if (!p.polite) { p.pending.length = 0; return; }
+      // Polite peer yields cleanly by replacing the colliding PC with a fresh passive PC (avoids rollback track/ICE edge cases).
+      this.drop(from);
+      p = this.open(from, false);
+    }
+    p.remoteGen = data.gen ?? 0;
     try {
-      if (data.kind === "ice") {
-        const init: RTCIceCandidateInit = { candidate: data.candidate, sdpMid: data.sdpMid ?? null, sdpMLineIndex: data.sdpMLineIndex ?? null };
-        if (p.remoteSet) await pc.addIceCandidate(init); else p.pending.push(init);
-        return;
-      }
-      const collision = data.kind === "offer" && (p.makingOffer || pc.signalingState !== "stable");
-      if (collision && !p.polite) return;
-      await pc.setRemoteDescription({ type: data.kind, sdp: data.sdp });
+      await p.pc.setRemoteDescription({ type: "offer", sdp: data.sdp });
+      if (this.peers.get(from) !== p) return;
       p.remoteSet = true;
-      for (const c of p.pending.splice(0)) await pc.addIceCandidate(c).catch(() => {});
-      if (data.kind === "offer") {
-        await pc.setLocalDescription();
-        if (pc.localDescription) this.send({ t: "voice_signal", to: from, data: { kind: "answer", sdp: pc.localDescription.sdp } });
+      for (const c of p.pending.splice(0)) {
+        if (c.gen !== undefined && p.remoteGen > 0 && c.gen !== p.remoteGen) continue;
+        await p.pc.addIceCandidate(c.init).catch(() => {});
       }
-    } catch { /* a bad or stale signal only costs this peer a retry */ }
+      await p.pc.setLocalDescription();
+      if (this.peers.get(from) === p && p.pc.localDescription) {
+        this.send({ t: "voice_signal", to: from, data: { kind: "answer", sdp: p.pc.localDescription.sdp, gen: p.remoteGen || undefined } });
+      }
+    } catch { /* rebuilt on next timeout window if needed */ }
   }
 
   private attach(p: Peer, stream: MediaStream) {
@@ -219,8 +290,17 @@ export class ProximityVoice {
     const L = ctx.listener, t = ctx.currentTime;
     const fx = -Math.sin(listener.yaw), fz = -Math.cos(listener.yaw); // yaw 0 faces -Z (matches the rest of the renderer)
     if (L.positionX) { L.positionX.value = listener.x; L.positionY.value = 1.6; L.positionZ.value = listener.z; L.forwardX.value = fx; L.forwardY.value = 0; L.forwardZ.value = fz; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
-    // A peer that had not started voice yet drops our offer: while we are still waiting for an answer, re-send it every 3 s (idempotent for the receiver).
-    for (const p of this.peers.values()) if (p.pc.signalingState === "have-local-offer" && p.pc.localDescription && now - p.offerAt > 3000) { p.offerAt = now; this.send({ t: "voice_signal", to: p.id, data: { kind: "offer", sdp: p.pc.localDescription.sdp } }); }
+    // Recover peers that stalled in new/have-local-offer/stable: resend offer after 2.5 s, or do a full peer rebuild after 6 s (impolite) / 10 s (polite).
+    for (const p of [...this.peers.values()]) {
+      if (this.isPeerConnected(p)) continue;
+      const age = now - p.openedAt;
+      if ((!p.polite && age > 6000) || (p.polite && age > 10000)) {
+        this.rebuild(p.id);
+      } else if (p.pc.signalingState === "have-local-offer" && p.pc.localDescription && now - p.offerAt > 2500) {
+        p.offerAt = now;
+        this.send({ t: "voice_signal", to: p.id, data: { kind: "offer", sdp: p.pc.localDescription.sdp, gen: p.gen } });
+      }
+    }
     const cutoff = lucidityCutoff(listener.lucidity);
     for (const q of peers) {
       const p = this.peers.get(q.id); if (!p?.panner) continue;
