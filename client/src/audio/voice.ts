@@ -36,9 +36,11 @@ export class ProximityVoice {
   onEchoChange: () => void = () => {};
   /** Per-player mute (local only: you stop hearing them; they are unaffected). */
   private mutedPeers = new Set<string>();
+  private meterSrc: MediaStreamAudioSourceNode | null = null;
   private meter: AnalyserNode | null = null;
   private meterBuf: Uint8Array<ArrayBuffer> | null = null;
   private lastLevelSent = 0;
+  private startGen = 0;
   /** Latest local mic loudness 0..1 (0 while muted). */
   level = 0;
   constructor(private send: (m: ClientMsg) => void, private ctx: () => AudioContext | null) {}
@@ -47,9 +49,13 @@ export class ProximityVoice {
 
   /** Ask for the microphone and open connections to the given players. Must run from a user gesture the first time. */
   async start(selfId: string, peerIds: string[]): Promise<boolean> {
+    const gen = ++this.startGen;
     this.selfId = selfId;
     if (!this.local) {
-      try { this.local = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false }); } catch { return false; }
+      let stream: MediaStream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false }); } catch { return false; }
+      if (gen !== this.startGen) { stream.getTracks().forEach((t) => t.stop()); return false; }
+      this.local = stream;
     }
     this.started = true;
     this.ensureMeter();
@@ -62,13 +68,19 @@ export class ProximityVoice {
   private ensureMeter() {
     const ctx = this.ctx();
     if (!ctx || this.meter || !this.local) return;
-    this.meter = ctx.createAnalyser(); this.meter.fftSize = 512; ctx.createMediaStreamSource(this.local).connect(this.meter); this.meterBuf = new Uint8Array(this.meter.fftSize);
+    this.meter = ctx.createAnalyser(); this.meter.fftSize = 512;
+    this.meterSrc = ctx.createMediaStreamSource(this.local);
+    this.meterSrc.connect(this.meter);
+    this.meterBuf = new Uint8Array(this.meter.fftSize);
   }
 
   stop() {
+    this.startGen++;
     // tell the others to drop their side, so that turning voice back on negotiates a fresh connection
     for (const id of this.peers.keys()) this.send({ t: "voice_signal", to: id, data: { kind: "bye" } });
-    this.started = false; this.meter = null; this.level = 0;
+    this.started = false;
+    try { this.meterSrc?.disconnect(); this.meter?.disconnect(); } catch { /* ignore */ }
+    this.meterSrc = null; this.meter = null; this.meterBuf = null; this.level = 0;
     for (const id of [...this.peers.keys()]) this.drop(id);
     this.local?.getTracks().forEach((t) => t.stop());
     this.local = null;

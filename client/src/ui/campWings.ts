@@ -156,18 +156,28 @@ type FixKey = keyof typeof HUB_SECRETS;
 const fixStep: Record<FixKey, number> = { lamp: 0, radio: 0, desk: 0 };
 const fixFound = new Set<FixKey>();
 
+function isNoteFound(key: FixKey, ach: Record<string, unknown> = journal.data.ach): boolean {
+  return fixFound.has(key) || !!ach[HUB_SECRETS[key].ach];
+}
+
+/** Count discovered Surface Camp notes across both this session and persisted journal achievements. */
+export function countCampNotes(ach: Record<string, unknown> = journal.data.ach): number {
+  return (Object.keys(HUB_SECRETS) as FixKey[]).filter((k) => isNoteFound(k, ach)).length;
+}
+
 /** Surface Camp panel showing how Depot, Infirmary, and Radio grow with career progress + S24 Living Hub fixtures. */
 export function campWingsPanel(): HTMLElement {
   ensureCss();
   const wings = computeCampWings(meta.runStats(), meta.progress.rank);
   const totalLv = wings.reduce((a, w) => a + w.level, 0);
+  const found0 = countCampNotes();
   const logEl = h("div", { class: "hub-fix-log", "aria-live": "polite" },
-    fixFound.size > 0 ? `Surface notes found: ${fixFound.size}/3.` : "Check the board, radio, or desk between shifts.");
-  const countEl = h("small", null, `Tier ${totalLv}/9 · Notes ${fixFound.size}/3`);
+    found0 > 0 ? `Surface notes found: ${found0}/3.` : "Check the board, radio, or desk between shifts.");
+  const countEl = h("small", null, `Tier ${totalLv}/9 · Notes ${found0}/3`);
 
   const mkFix = (key: FixKey, label: string, sub: string) => {
     const btn = h("button", {
-      class: `hub-fix${fixFound.has(key) ? " found" : ""}`,
+      class: `hub-fix${isNoteFound(key) ? " found" : ""}`,
       type: "button",
     }, h("b", null, label), h("span", null, sub));
     btn.addEventListener("click", () => {
@@ -175,11 +185,11 @@ export function campWingsPanel(): HTMLElement {
       const idx = Math.min(def.lines.length - 1, fixStep[key]);
       fixStep[key] = (fixStep[key] + 1) % def.lines.length;
       logEl.textContent = def.lines[idx]!;
-      if (idx === def.lines.length - 1 && !fixFound.has(key)) {
+      if (idx === def.lines.length - 1 && !isNoteFound(key)) {
         fixFound.add(key);
         btn.classList.add("found");
-        countEl.textContent = `Tier ${totalLv}/9 · Notes ${fixFound.size}/3`;
         journal.award(def.ach);
+        countEl.textContent = `Tier ${totalLv}/9 · Notes ${countCampNotes()}/3`;
       }
     });
     return btn;

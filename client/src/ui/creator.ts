@@ -84,7 +84,7 @@ export class Creator {
   get config() { return this.cfg; }
   attachHub(hub: HubScene) { this.hub = hub; this.applyFocus(); }
   setConfig(c: CharacterConfig) { this.cfg = sanitizeCharacterConfig(c, null); this.history = []; this.render(); }
-  setLocked(locked: boolean, msg = "") { if (locked === this.locked && msg === this.lockMsg) return; this.locked = locked; this.lockMsg = msg; this.render(); }
+  setLocked(locked: boolean, msg = "") { if (locked === this.locked && msg === this.lockMsg) return; this.locked = locked; this.lockMsg = msg; if (locked) this.saving = false; this.render(); }
   refresh() { this.cfg = sanitizeCharacterConfig(this.cfg, this.upgrades(), this.achievements()); this.nameIn.textContent = playerName(); this.render(); }
   /** called when the creator tab becomes visible/hidden */
   setActive(on: boolean) { if (!this.hub) return; this.hub.setCreatorMode(on && !this.locked); if (on) this.applyFocus(); else thumbs.cancel(); }
@@ -189,6 +189,7 @@ export class Creator {
     thumbs.request(base as unknown as CharacterConfig, view, 96, (url) => { img.src = url; img.classList.add("ready"); });
     return h("button", {
       class: `cr-tile${cur ? " on" : ""}${locked ? " lk" : ""}`, type: "button", title: locked ? `${name} — ${hint}` : name, "aria-label": name, "aria-pressed": cur ? "true" : "false",
+      "data-cfield": field, "data-cv": String(v),
       on: { click: () => { if (locked) { this.flash(hint); this.onNeedShop?.(); return; } this.setField(field, v); } },
     }, img, h("span", { class: "cr-nm" }, name), locked ? h("span", { class: "cr-lock" }, def?.achId ? "MARK" : "LOCK") : null);
   }
@@ -203,11 +204,11 @@ export class Creator {
   private colorSec(t: Target, compact = true) {
     const T = TARGETS[t], cur = T.get(this.cfg).toLowerCase();
     const isAuto = T.auto && (this.cfg as unknown as Record<string, unknown>)[t] === undefined;
-    const sw = (v: string) => h("button", { class: `swatch${!isAuto && cur === v.toLowerCase() ? " on" : ""}`, type: "button", style: { background: v }, title: v, "aria-label": `${T.label} ${v}`, on: { click: () => { this.setColor(t, v); this.target = t; this.picker.set(v); this.render(); } } });
+    const sw = (v: string) => h("button", { class: `swatch${!isAuto && cur === v.toLowerCase() ? " on" : ""}`, type: "button", style: { background: v }, title: v, "aria-label": `${T.label} ${v}`, "data-ct": t, "data-cv": v, on: { click: () => { this.setColor(t, v); this.target = t; this.picker.set(v); this.render(); } } });
     return h("section", { class: "cr-sec cr-colors" },
       h("div", { class: "cr-h" }, `${T.label} colour`, h("button", { class: "cr-link", type: "button", on: { click: () => { this.target = t; this.render(); } } }, "Custom")),
       h("div", { class: "cr-sw" },
-        T.auto ? h("button", { class: `swatch auto${isAuto ? " on" : ""}`, type: "button", title: "Automatic", "aria-label": `${T.label} automatic`, on: { click: () => { this.setColor(t, undefined); this.render(); } } }, "A") : null,
+        T.auto ? h("button", { class: `swatch auto${isAuto ? " on" : ""}`, type: "button", title: "Automatic", "aria-label": `${T.label} automatic`, "data-ct": t, "data-cv": "auto", on: { click: () => { this.setColor(t, undefined); this.render(); } } }, "A") : null,
         ...T.palette.map(sw)),
       !compact || this.target === t && this.tab !== "colors" ? this.pickerBox(t) : null);
   }
@@ -226,7 +227,7 @@ export class Creator {
       h("div", { class: "cr-h" }, "Starting quirk", h("span", { class: "cr-cur" }, "one per miner")),
       h("div", { class: "traits cr-traits" }, ...TRAITS.map((t) => {
         const lk = traitLocked(t.id);
-        return h("button", { class: `trait${c.trait === t.id ? " on" : ""}${lk ? " lockedtrait" : ""}`, type: "button", "aria-disabled": lk ? "true" : undefined, on: { click: () => this.setField("trait", t.id) } },
+        return h("button", { class: `trait${c.trait === t.id ? " on" : ""}${lk ? " lockedtrait" : ""}`, type: "button", "aria-disabled": lk ? "true" : undefined, "data-ctrait": t.id, on: { click: () => this.setField("trait", t.id) } },
           h("b", null, t.name), h("span", { class: "tb" }, t.blurb), h("span", { class: "pro" }, "+ " + t.pro), h("span", { class: "con" }, "- " + t.con), lk ? h("span", { class: "con" }, "LOCKED: " + traitHint(t.id)) : null);
       })));
   }
@@ -246,7 +247,7 @@ export class Creator {
         const o = meta.data.outfits[i] ?? null;
         const img = h("img", { class: "cr-img", alt: "", draggable: false });
         if (o) thumbs.request(sanitizeCharacterConfig(o, null), "full", 96, (u) => { img.src = u; img.classList.add("ready"); });
-        return h("button", { class: `cr-slot${o ? " full" : ""}${this.saving ? " saving" : ""}`, type: "button", title: o ? (this.saving ? `Overwrite slot ${i + 1}` : `Wear outfit ${i + 1}`) : `Save current look to slot ${i + 1}`, "aria-label": `Outfit slot ${i + 1}`, on: { click: () => this.slotClick(i) } },
+        return h("button", { class: `cr-slot${o ? " full" : ""}${this.saving ? " saving" : ""}`, type: "button", "data-cslot": String(i), title: o ? (this.saving ? `Overwrite slot ${i + 1}` : `Wear outfit ${i + 1}`) : `Save current look to slot ${i + 1}`, "aria-label": `Outfit slot ${i + 1}`, on: { click: () => this.slotClick(i) } },
           o ? img : h("span", { class: "cr-plus" }, "+"), h("span", { class: "cr-n" }, String(i + 1)),
           o ? h("span", { class: "cr-x", title: "Delete outfit", on: { click: (e: Event) => { e.stopPropagation(); meta.setOutfit(i, null); this.render(); } } }, "\u00D7") : null);
       }));
@@ -260,8 +261,21 @@ export class Creator {
   /** whichever element scrolls (the body on roomy screens, the whole creator on compact ones) */
   private scrollEl(): HTMLElement { const b = this.el.querySelector<HTMLElement>(".cr-body"); return b && b.scrollHeight > b.clientHeight + 1 && getComputedStyle(b).overflowY !== "visible" ? b : this.el; }
 
+  private focusKey(): string | null {
+    const a = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+    if (!a || !this.el.contains(a)) return null;
+    if (a.id) return `#${a.id}`;
+    if (a.dataset.cfield && a.dataset.cv) return `.cr-tile[data-cfield="${a.dataset.cfield}"][data-cv="${a.dataset.cv}"]`;
+    if (a.dataset.ct && a.dataset.cv) return `.swatch[data-ct="${a.dataset.ct}"][data-cv="${a.dataset.cv}"]`;
+    if (a.dataset.ctrait) return `.trait[data-ctrait="${a.dataset.ctrait}"]`;
+    if (a.dataset.cslot) return `.cr-slot[data-cslot="${a.dataset.cslot}"]`;
+    if (a.dataset.cact) return `[data-cact="${a.dataset.cact}"]`;
+    return null;
+  }
+
   private render() {
     const keep = this.scrollEl().scrollTop;
+    const focusSel = this.focusKey();
     clear(this.el);
     thumbs.cancel();
     this.el.classList.toggle("locked", this.locked);
@@ -277,10 +291,10 @@ export class Creator {
       h("div", { class: "cr-top" },
         this.nameIn,
         h("div", { class: "cr-acts" },
-          h("button", { class: "btn small", type: "button", disabled: !this.history.length || this.locked, on: { click: () => this.undo() } }, "Undo"),
-          h("button", { class: "btn small", type: "button", on: { click: () => this.randomize() } }, "Random"),
-          h("button", { class: "btn small", type: "button", on: { click: () => this.reset() } }, "Reset"),
-          h("button", { class: `btn small${this.saving ? " armed" : ""}`, type: "button", on: { click: () => { this.saving = !this.saving; this.render(); } } }, this.saving ? "Pick slot" : "Save"))),
+          h("button", { class: "btn small", type: "button", "data-cact": "undo", disabled: !this.history.length || this.locked, on: { click: () => this.undo() } }, "Undo"),
+          h("button", { class: "btn small", type: "button", "data-cact": "random", disabled: this.locked, on: { click: () => this.randomize() } }, "Random"),
+          h("button", { class: "btn small", type: "button", "data-cact": "reset", disabled: this.locked, on: { click: () => this.reset() } }, "Reset"),
+          h("button", { class: `btn small${this.saving ? " armed" : ""}`, type: "button", "data-cact": "save", disabled: this.locked, on: { click: () => { if (this.locked) return; this.saving = !this.saving; this.render(); } } }, this.saving ? "Pick slot" : "Save"))),
       this.slotsRow(),
       ...(this.locked ? [h("div", { class: "cnote" }, this.lockMsg)] : []),
       h("nav", { class: "cr-tabs", role: "tablist" }, ...TABS.map((t) => h("button", { class: `cr-tab${t.id === this.tab ? " on" : ""}`, type: "button", role: "tab", "aria-selected": t.id === this.tab ? "true" : "false", id: `crtab-${t.id}`,
@@ -289,6 +303,11 @@ export class Creator {
     );
     this.scrollEl().scrollTop = keep;
     this.el.querySelector(".cr-tab.on")?.scrollIntoView({ block: "nearest", inline: "center" });
+    if (focusSel) {
+      const target = this.el.querySelector<HTMLButtonElement>(focusSel);
+      const next = target && !target.disabled ? target : this.el.querySelector<HTMLButtonElement>('[data-cact="random"]:not(:disabled)');
+      next?.focus({ preventScroll: true });
+    }
     this.renderStageControls();
   }
 }
