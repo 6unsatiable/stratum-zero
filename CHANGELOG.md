@@ -5,6 +5,12 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- Keyboard arrows and controller D-pad can now focus collapsible Run Setup, More, and Run Breakdown sections (`<summary>`) and navigate the quick-chat wheel.
+- Switching tabs with controller LB/RB keeps focus on the newly selected tab even when the tab bar redraws.
+
 ## [0.13.132] - 2026-12-26
 
 ### Fixed

@@ -605,3 +605,50 @@ assert.equal((document as any).activeElement?.getAttribute?.("data-i"), "0", "In
     (globalThis.navigator as any).getGamepads = prevGetGamepads;
   }
 }
+
+// MenuNav: focuses visible <summary> disclosures, includes quick-chat wheel layer, and preserves focus across LB/RB tab redraws
+{
+  const { MenuNav } = await import("../src/ui/menuNav.js");
+  const prevQ = (document as any).querySelector;
+  const prevGcs = (globalThis as any).getComputedStyle;
+  (globalThis as any).getComputedStyle = () => ({ visibility: "visible" });
+  const fakeLayer = document.createElement("div") as any;
+  fakeLayer.getClientRects = () => [{}];
+  const sum = document.createElement("summary") as any;
+  sum.getClientRects = () => [{}];
+  sum.getBoundingClientRect = () => ({ left: 10, top: 10, width: 100, height: 30 });
+  sum.hasAttribute = (k: string) => k in sum.attrs;
+  const tab1 = document.createElement("button") as any;
+  tab1.id = "t1"; tab1.className = "tab on"; tab1.isConnected = true;
+  tab1.getClientRects = () => [{}];
+  tab1.getBoundingClientRect = () => ({ left: 10, top: 60, width: 80, height: 30 });
+  tab1.hasAttribute = (k: string) => k in tab1.attrs;
+  const tab2 = document.createElement("button") as any;
+  tab2.id = "t2"; tab2.className = "tab"; tab2.isConnected = true;
+  tab2.getClientRects = () => [{}];
+  tab2.getBoundingClientRect = () => ({ left: 100, top: 60, width: 80, height: 30 });
+  tab2.hasAttribute = (k: string) => k in tab2.attrs;
+  const tab2Rebuilt = document.createElement("button") as any;
+  tab2Rebuilt.id = "t2-rebuilt"; tab2Rebuilt.className = "tab on"; tab2Rebuilt.isConnected = true;
+  tab2Rebuilt.getClientRects = () => [{}];
+  let rebuilt = false;
+  tab2.click = () => { rebuilt = true; tab2.isConnected = false; };
+  fakeLayer.append(sum, tab1, tab2);
+  fakeLayer.querySelectorAll = (sel: string) => {
+    if (sel.includes("[role='tab']")) return rebuilt ? [tab1, tab2Rebuilt] : [tab1, tab2];
+    if (sel.includes("summary")) return [sum, tab1, tab2];
+    return [];
+  };
+  (document as any).querySelector = (sel: string) => (sel.includes(".cwheel:not(.hidden)") ? fakeLayer : null);
+  try {
+    const nav = new MenuNav(() => true, () => false);
+    assert.equal(nav.layer(), fakeLayer, "MenuNav recognizes open .cwheel quick-chat layer");
+    nav.focusFirst();
+    assert.equal((document as any).activeElement, sum, "MenuNav.focusFirst can focus <summary> disclosures");
+    nav.pad({ up: false, down: false, left: false, right: false, accept: false, back: false, start: false, tabPrev: false, tabNext: true, scrollUp: false, scrollDown: false });
+    assert.equal((document as any).activeElement, tab2Rebuilt, "MenuNav LB/RB focuses rebuilt tab when click replaces the tab bar");
+  } finally {
+    (document as any).querySelector = prevQ;
+    (globalThis as any).getComputedStyle = prevGcs;
+  }
+}
