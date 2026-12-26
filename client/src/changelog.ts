@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.127",
+    "date": "2026-12-26",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Voice chat now retries a teammate's audio if the browser pauses or replaces it."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.126",
     "date": "2026-12-26",
     "sections": [
