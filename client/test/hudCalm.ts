@@ -655,3 +655,37 @@ assert.equal((document as any).activeElement?.getAttribute?.("data-i"), "0", "In
     (globalThis as any).getComputedStyle = prevGcs;
   }
 }
+
+// revealUnlocks(): ignores repeated Enter keydowns, supports click on close button, and restores prevFocus on finish
+{
+  const { revealUnlocks } = await import("../src/ui/unlockReveal.js");
+  const { UNLOCK_BY_ID } = await import("@stratum/shared");
+  const ids = [...UNLOCK_BY_ID.keys()].slice(0, 2);
+  const docKeys: Array<(e: any) => void> = [];
+  const prevDocAdd = (document as any).addEventListener;
+  const prevDocRem = (document as any).removeEventListener;
+  (window as any).setTimeout ??= setTimeout;
+  (document as any).addEventListener = (ev: string, fn: any) => { if (ev === "keydown") docKeys.push(fn); };
+  (document as any).removeEventListener = (ev: string, fn: any) => {
+    if (ev === "keydown") { const i = docKeys.indexOf(fn); if (i >= 0) docKeys.splice(i, 1); }
+  };
+  try {
+    const trigger = document.createElement("button") as any;
+    trigger.isConnected = true;
+    trigger.focus();
+    const host = document.createElement("div") as any;
+    const hnd = revealUnlocks(ids, { parent: host, stampMs: 60_000 });
+    assert.equal(hnd.done, false, "revealUnlocks active for valid unlock ids");
+    // repeated Enter should not skip through stamps
+    docKeys.forEach((fn) => fn({ key: "Enter", repeat: true, preventDefault() {}, stopPropagation() {} }));
+    assert.equal(hnd.done, false, "revealUnlocks ignores repeated Enter keydowns");
+    const closeBtn = host.querySelector(".urv-close") as any;
+    assert.ok(closeBtn, "revealUnlocks renders .urv-close button");
+    closeBtn.listeners?.click?.forEach((fn: (e: any) => void) => fn({ stopPropagation() {} }));
+    assert.equal(hnd.done, true, "revealUnlocks closes on .urv-close click");
+    assert.equal((document as any).activeElement, trigger, "revealUnlocks restores previous focus on close");
+  } finally {
+    (document as any).addEventListener = prevDocAdd;
+    (document as any).removeEventListener = prevDocRem;
+  }
+}

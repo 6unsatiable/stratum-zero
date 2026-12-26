@@ -32,6 +32,8 @@ export class MenuNav {
   }
 
   layer(): HTMLElement | null {
+    const urv = document.querySelector<HTMLElement>(".urv");
+    if (urv && urv.getClientRects().length) return urv;
     const ending = document.getElementById("ending");
     if (ending && ending.getClientRects().length) return ending;
     const chalk = document.querySelector<HTMLElement>(".chalk-wheel.open");

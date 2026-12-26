@@ -13,8 +13,8 @@ export interface RankToastOpts {
 }
 
 const CSS = `
-.rtoast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 96px);z-index:60;transform:translate(-50%,-14px) scale(.96);opacity:0;pointer-events:auto;cursor:pointer;touch-action:manipulation;min-width:min(78vw,300px);max-width:92vw;padding:10px 18px;text-align:center;font:700 13px/1.25 monospace;letter-spacing:.12em;text-transform:uppercase;background:rgba(10,9,7,.92);border:2px solid #b8902c;color:#ffe49a;box-shadow:0 0 0 2px #000;transition:opacity .18s linear,transform .18s steps(4)}
-.rtoast.on{opacity:1;transform:translate(-50%,0) scale(1)}.rtoast.calm{transition:opacity .25s linear;transform:translate(-50%,0)}
+.rtoast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 96px);z-index:60;transform:translate(-50%,-14px) scale(.96);opacity:0;pointer-events:none;cursor:pointer;touch-action:manipulation;min-width:min(78vw,300px);max-width:92vw;padding:10px 18px;text-align:center;font:700 13px/1.25 monospace;letter-spacing:.12em;text-transform:uppercase;background:rgba(10,9,7,.92);border:2px solid #b8902c;color:#ffe49a;box-shadow:0 0 0 2px #000;transition:opacity .18s linear,transform .18s steps(4)}
+.rtoast.on{opacity:1;transform:translate(-50%,0) scale(1);pointer-events:auto}.rtoast.calm{transition:opacity .25s linear;transform:translate(-50%,0)}
 .rtoast.contract{border-color:#c0a040}.rtoast.info{border-color:#4a6a86;color:#bcd8ee}
 .rtoast b{display:block;font-size:20px;letter-spacing:.18em;color:#fff3c8;text-shadow:2px 2px 0 #000}
 .rtoast small{display:block;margin-top:4px;font-size:11px;opacity:.85;letter-spacing:.08em}

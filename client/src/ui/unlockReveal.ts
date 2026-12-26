@@ -36,8 +36,14 @@ let styled = false;
 export function revealUnlocks(ids: readonly string[], o: UnlockRevealOpts = {}): UnlockRevealHandle {
   const list: UnlockDef[] = [];
   for (const id of ids) { const u = UNLOCK_BY_ID.get(id); if (u) list.push(u); }
+  const prevFocus = typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null;
   let finished = false;
-  const finish = () => { if (finished) return; finished = true; clearTimeout(t); root.remove(); document.removeEventListener("keydown", onKey, true); o.onDone?.(); };
+  const finish = () => {
+    if (finished) return;
+    finished = true; clearTimeout(t); root.remove(); document.removeEventListener("keydown", onKey, true);
+    if (prevFocus && prevFocus.isConnected) prevFocus.focus();
+    o.onDone?.();
+  };
   const root = document.createElement("div"); root.className = "urv";
   root.setAttribute("role", "dialog"); root.setAttribute("aria-modal", "true"); root.setAttribute("aria-label", "Unlocked");
   let t = 0;
@@ -46,11 +52,13 @@ export function revealUnlocks(ids: readonly string[], o: UnlockRevealOpts = {}):
   if (!styled) { styled = true; const st = document.createElement("style"); st.textContent = CSS; document.head.append(st); }
 
   const card = document.createElement("div"), closeBtn = document.createElement("button"), head = document.createElement("h4"), ico = document.createElement("div"), name = document.createElement("b"), desc = document.createElement("p"), hint = document.createElement("small");
-  closeBtn.type = "button"; closeBtn.className = "urv-close"; closeBtn.textContent = "×"; closeBtn.setAttribute("aria-label", "Close");
+  closeBtn.type = "button"; closeBtn.className = "urv-close"; closeBtn.textContent = "×"; closeBtn.setAttribute("aria-label", "Close"); closeBtn.setAttribute("data-autofocus", "1");
   closeBtn.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); finish(); });
+  closeBtn.addEventListener("click", (e) => { e.stopPropagation(); finish(); });
   ico.className = "urv-ico"; head.textContent = "UNLOCKED"; hint.textContent = "tap to continue";
   card.append(closeBtn, head, ico, name, desc, hint); root.append(card);
   (o.parent ?? document.body).append(root);
+  closeBtn.focus();
   let i = -1;
   const stampMs = o.stampMs ?? 1200;
   function advance() {
@@ -65,6 +73,7 @@ export function revealUnlocks(ids: readonly string[], o: UnlockRevealOpts = {}):
     t = window.setTimeout(advance, stampMs + 600);
   }
   const onKey = (e: KeyboardEvent) => {
+    if (e.repeat) return;
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(); }
     else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); advance(); }
   };
