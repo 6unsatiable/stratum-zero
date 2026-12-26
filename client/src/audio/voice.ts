@@ -41,6 +41,7 @@ export class ProximityVoice {
   private meterBuf: Uint8Array<ArrayBuffer> | null = null;
   private lastLevelSent = 0;
   private startGen = 0;
+  private retryTimer: ReturnType<typeof setInterval> | undefined;
   /** Latest local mic loudness 0..1 (0 while muted). */
   level = 0;
   constructor(private send: (m: ClientMsg) => void, private ctx: () => AudioContext | null) {}
@@ -61,7 +62,14 @@ export class ProximityVoice {
     this.ensureMeter();
     this.setMuted(this.muted);
     this.syncPeers(peerIds);
+    if (!this.retryTimer) { this.retryTimer = setInterval(() => this.resendOffers(performance.now()), 1000); (this.retryTimer as unknown as { unref?: () => void }).unref?.(); }
     return true;
+  }
+
+  /** A peer that had not started voice yet drops our offer: while we still wait for an answer, re-send it every 3 s (idempotent for
+   *  the receiver). On a timer, not in update(): that only runs during a run, and teammates also join voice in the lobby. */
+  resendOffers(now: number) {
+    for (const p of this.peers.values()) if (p.pc.signalingState === "have-local-offer" && p.pc.localDescription && now - p.offerAt > 3000) { p.offerAt = now; this.send({ t: "voice_signal", to: p.id, data: { kind: "offer", sdp: p.pc.localDescription.sdp } }); }
   }
 
   /** Mic loudness analyser (never connected to the speakers). An invite-link joiner has no AudioContext until their first tap, so update() retries. */
@@ -76,6 +84,7 @@ export class ProximityVoice {
 
   stop() {
     this.startGen++;
+    clearInterval(this.retryTimer); this.retryTimer = undefined;
     // tell the others to drop their side, so that turning voice back on negotiates a fresh connection
     for (const id of this.peers.keys()) this.send({ t: "voice_signal", to: id, data: { kind: "bye" } });
     this.started = false;
@@ -140,6 +149,9 @@ export class ProximityVoice {
     this.local?.getTracks().forEach((t) => pc.addTrack(t, this.local!));
     pc.onicecandidate = (e) => { if (e.candidate) this.send({ t: "voice_signal", to: id, data: { kind: "ice", candidate: e.candidate.candidate, sdpMid: e.candidate.sdpMid, sdpMLineIndex: e.candidate.sdpMLineIndex } }); };
     pc.onnegotiationneeded = async () => {
+      // Only one side ever offers. When both did, the polite side had to roll its own offer back, and Chromium could then
+      // stop gathering ICE candidates for good: the link sat in "new" and that teammate was silent.
+      if (p.polite) return;
       try {
         p.makingOffer = true; await pc.setLocalDescription();
         if (pc.localDescription) { p.offerAt = performance.now(); this.send({ t: "voice_signal", to: id, data: { kind: "offer", sdp: pc.localDescription.sdp } }); }
@@ -219,8 +231,6 @@ export class ProximityVoice {
     const L = ctx.listener, t = ctx.currentTime;
     const fx = -Math.sin(listener.yaw), fz = -Math.cos(listener.yaw); // yaw 0 faces -Z (matches the rest of the renderer)
     if (L.positionX) { L.positionX.value = listener.x; L.positionY.value = 1.6; L.positionZ.value = listener.z; L.forwardX.value = fx; L.forwardY.value = 0; L.forwardZ.value = fz; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
-    // A peer that had not started voice yet drops our offer: while we are still waiting for an answer, re-send it every 3 s (idempotent for the receiver).
-    for (const p of this.peers.values()) if (p.pc.signalingState === "have-local-offer" && p.pc.localDescription && now - p.offerAt > 3000) { p.offerAt = now; this.send({ t: "voice_signal", to: p.id, data: { kind: "offer", sdp: p.pc.localDescription.sdp } }); }
     const cutoff = lucidityCutoff(listener.lucidity);
     for (const q of peers) {
       const p = this.peers.get(q.id); if (!p?.panner) continue;

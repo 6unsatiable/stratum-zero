@@ -30,6 +30,9 @@ try {
   await B.click("text=Join Room");
   await waitFor(B, "g.roomCode && g.lobbyPlayers.length===2", 15000, "B joined");
   await waitFor(A, "g.lobbyPlayers.length===2", 15000, "A sees B");
+  // Voice must connect in the lobby too: nothing there runs the per-frame update, and only one side of a pair ever offers.
+  for (const pg of [A, B]) await waitFor(pg, "g.voice.connectedPeers().length===1", 25000, "voice in the lobby").catch(() => {});
+  check("voice connects in the lobby, before the run", (await G(A, "g.voice.connectedPeers().length")) === 1 && (await G(B, "g.voice.connectedPeers().length")) === 1);
   await A.waitForSelector("#start-btn:not([disabled])", { timeout: 20000 });
   await A.evaluate(() => document.querySelector("#start-btn")?.click());
   await Promise.all([waitFor(A, "g.mode==='run' && !!g.snap", 30000, "A run"), waitFor(B, "g.mode==='run' && !!g.snap", 30000, "B run")]);
