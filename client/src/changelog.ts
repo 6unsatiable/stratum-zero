@@ -3,6 +3,20 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.133",
+    "date": "2026-12-26",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "The quick-chat wheel no longer opens behind the inventory or other in-run panels.",
+          "The ending dialog works with keyboard and controller, and menus reach collapsible sections.",
+          "Switching tabs with the shoulder buttons keeps focus on the tab."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.132",
     "date": "2026-12-26",
     "sections": [
