@@ -5,10 +5,10 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## Unreleased
+## [0.13.131] - 2026-12-26
 
 ### Fixed
-- Switching away from the game window or opening a menu clears held movement, sprint, crouch, and touch-button states so controls cannot stick.
+- Movement, sprint and touch buttons no longer stick after switching away from the game or opening a menu.
 
 ## [0.13.130] - 2026-12-26
 

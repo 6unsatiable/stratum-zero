@@ -3,6 +3,18 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.131",
+    "date": "2026-12-26",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Movement, sprint and touch buttons no longer stick after switching away from the game or opening a menu."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.130",
     "date": "2026-12-26",
     "sections": [
