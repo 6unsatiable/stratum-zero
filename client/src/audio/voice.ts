@@ -9,7 +9,7 @@
 import type { ClientMsg, VoiceSignal } from "@stratum/shared";
 
 interface Peer { stream?: MediaStream;
-  id: string; pc: RTCPeerConnection; polite: boolean; makingOffer: boolean; offerAt: number; playRetryAt?: number; pending: RTCIceCandidateInit[]; remoteSet: boolean;
+  id: string; pc: RTCPeerConnection; polite: boolean; makingOffer: boolean; offerAt: number; openedAt: number; iceRestartAt: number; playRetryAt?: number; pending: RTCIceCandidateInit[]; remoteSet: boolean;
   el?: HTMLAudioElement; src?: MediaStreamAudioSourceNode; filter?: BiquadFilterNode; panner?: PannerNode; gain?: GainNode;
 }
 
@@ -108,11 +108,13 @@ export class ProximityVoice {
     const g = this.peers.get(id)?.gain; if (g) g.gain.value = m ? 0 : 1;
   }
   isPeerMuted(id: string) { return this.mutedPeers.has(id); }
+  private isPeerConnected(p: Peer): boolean {
+    return !!p.panner && (p.pc.connectionState === "connected" || p.pc.iceConnectionState === "connected" || p.pc.iceConnectionState === "completed");
+  }
+
   /** Peers whose WebRTC link is connected and whose audio is flowing into the mixer (tests, HUD). */
   connectedPeers(): string[] {
-    return [...this.peers.values()]
-      .filter((p) => !!p.panner && (p.pc.connectionState === "connected" || p.pc.iceConnectionState === "connected" || p.pc.iceConnectionState === "completed"))
-      .map((p) => p.id);
+    return [...this.peers.values()].filter((p) => this.isPeerConnected(p)).map((p) => p.id);
   }
 
   /** Per frame: measure the mic (RMS -> 0..1) and, at most 4x/s while speaking, tell the server so shouting is noise. */
@@ -135,7 +137,7 @@ export class ProximityVoice {
 
   private open(id: string): Peer {
     const pc = new RTCPeerConnection(ICE);
-    const p: Peer = { id, pc, polite: this.selfId > id, makingOffer: false, offerAt: 0, pending: [], remoteSet: false };
+    const p: Peer = { id, pc, polite: this.selfId > id, makingOffer: false, offerAt: 0, openedAt: performance.now(), iceRestartAt: 0, pending: [], remoteSet: false };
     this.peers.set(id, p);
     this.local?.getTracks().forEach((t) => pc.addTrack(t, this.local!));
     pc.onicecandidate = (e) => { if (e.candidate) this.send({ t: "voice_signal", to: id, data: { kind: "ice", candidate: e.candidate.candidate, sdpMid: e.candidate.sdpMid, sdpMLineIndex: e.candidate.sdpMLineIndex } }); };
@@ -151,9 +153,24 @@ export class ProximityVoice {
         this.tellEcho(id);
         if (p.el?.paused) void p.el.play().catch(() => {});
       }
-      if (pc.connectionState === "failed" || pc.connectionState === "closed") this.drop(id);
+      if (pc.connectionState === "failed" && !p.polite) { p.iceRestartAt = performance.now(); void this.restartIce(p); }
+      if (pc.connectionState === "closed") this.drop(id);
     };
     return p;
+  }
+
+  /** Trigger a WebRTC ICE restart (impolite peer only, to avoid offer collisions) when a link stalls before connecting or fails. */
+  private async restartIce(p: Peer) {
+    if (p.makingOffer || p.pc.signalingState !== "stable" || this.peers.get(p.id) !== p) return;
+    try {
+      p.makingOffer = true;
+      const offer = await p.pc.createOffer({ iceRestart: true });
+      await p.pc.setLocalDescription(offer);
+      if (p.pc.localDescription) {
+        p.offerAt = performance.now();
+        this.send({ t: "voice_signal", to: p.id, data: { kind: "offer", sdp: p.pc.localDescription.sdp } });
+      }
+    } catch { /* retried on next timeout window */ } finally { p.makingOffer = false; }
   }
 
   /** Perfect-negotiation signalling handler (the higher id is the polite peer and yields on an offer collision). */
@@ -171,7 +188,7 @@ export class ProximityVoice {
         return;
       }
       const collision = data.kind === "offer" && (p.makingOffer || pc.signalingState !== "stable");
-      if (collision && !p.polite) return;
+      if (collision && !p.polite) { p.pending.length = 0; return; }
       await pc.setRemoteDescription({ type: data.kind, sdp: data.sdp });
       p.remoteSet = true;
       for (const c of p.pending.splice(0)) await pc.addIceCandidate(c).catch(() => {});
@@ -220,7 +237,13 @@ export class ProximityVoice {
     const fx = -Math.sin(listener.yaw), fz = -Math.cos(listener.yaw); // yaw 0 faces -Z (matches the rest of the renderer)
     if (L.positionX) { L.positionX.value = listener.x; L.positionY.value = 1.6; L.positionZ.value = listener.z; L.forwardX.value = fx; L.forwardY.value = 0; L.forwardZ.value = fz; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
     // A peer that had not started voice yet drops our offer: while we are still waiting for an answer, re-send it every 3 s (idempotent for the receiver).
-    for (const p of this.peers.values()) if (p.pc.signalingState === "have-local-offer" && p.pc.localDescription && now - p.offerAt > 3000) { p.offerAt = now; this.send({ t: "voice_signal", to: p.id, data: { kind: "offer", sdp: p.pc.localDescription.sdp } }); }
+    for (const p of this.peers.values()) {
+      if (p.pc.signalingState === "have-local-offer" && p.pc.localDescription && now - p.offerAt > 3000) {
+        p.offerAt = now; this.send({ t: "voice_signal", to: p.id, data: { kind: "offer", sdp: p.pc.localDescription.sdp } });
+      } else if (!p.polite && p.pc.signalingState === "stable" && !this.isPeerConnected(p) && now - (p.iceRestartAt || p.openedAt) > 5000) {
+        p.iceRestartAt = now; void this.restartIce(p);
+      }
+    }
     const cutoff = lucidityCutoff(listener.lucidity);
     for (const q of peers) {
       const p = this.peers.get(q.id); if (!p?.panner) continue;

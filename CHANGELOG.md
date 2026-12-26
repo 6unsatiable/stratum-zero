@@ -5,6 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- Proximity voice chat now automatically triggers a WebRTC ICE restart when a peer connection stalls or fails to establish media flow after 5 seconds, and discards stale queued ICE candidates on offer collisions.
+
 ## [0.13.127] - 2026-12-26
 
 ### Fixed

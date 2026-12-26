@@ -97,6 +97,33 @@ assert.equal(countCampNotes({ c_hub_lamp: 1, c_hub_radio: 1, c_hub_desk: 1 }), 3
     peer.playRetryAt = undefined;
     pv.update({ x: 0, z: 0, yaw: 0, lucidity: 100 }, [{ id: "p2", x: 1, z: 0 }]);
     assert.equal(playCalls, playsBefore + 1, "update() retries play() on a paused remote pump Audio element");
+
+    // Stalled ICE recovery: impolite peer stuck in stable+connecting >5s triggers createOffer({ iceRestart: true }) and sends a fresh offer
+    const sentSignals: any[] = [];
+    const pv2 = new ProximityVoice((m) => sentSignals.push(m), () => fakeCtx);
+    let restartOpts: any = null;
+    const stalledPc: any = {
+      connectionState: "connecting", iceConnectionState: "checking", signalingState: "stable",
+      localDescription: null,
+      createOffer: async (opts: any) => { restartOpts = opts; return { type: "offer", sdp: "v=0-ice-restart" }; },
+      setLocalDescription: async (d: any) => { stalledPc.localDescription = d; },
+      close() {},
+    };
+    const stalledPeer: any = {
+      id: "p3", pc: stalledPc, polite: false, makingOffer: false, offerAt: 0,
+      openedAt: performance.now() - 6000, iceRestartAt: 0, pending: [], remoteSet: true,
+    };
+    (pv2 as any).started = true;
+    (pv2 as any).peers.set("p3", stalledPeer);
+    pv2.update({ x: 0, z: 0, yaw: 0, lucidity: 100 }, []);
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(restartOpts, { iceRestart: true }, "stalled impolite peer requests ICE restart offer after 5s");
+    assert.equal(sentSignals.length, 1, "ICE restart sends one fresh offer signal");
+    assert.equal(sentSignals[0]?.data?.sdp, "v=0-ice-restart", "ICE restart signal carries the new offer SDP");
+    // Second update right away must not spam another restart
+    pv2.update({ x: 0, z: 0, yaw: 0, lucidity: 100 }, []);
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(sentSignals.length, 1, "ICE restart is throttled for 5s");
   } finally {
     (globalThis as any).Audio = prevAudio;
   }
