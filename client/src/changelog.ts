@@ -3,6 +3,19 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.132",
+    "date": "2026-12-26",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Keyboard and controller can now pick a line on the quick-chat wheel.",
+          "Pause and Inventory no longer reopen right after you close them with a controller."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.131",
     "date": "2026-12-26",
     "sections": [
