@@ -10,6 +10,8 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - Run setup (mode, Dread tier, Dark Run, elevator stop) and the Surface Supply shop now preserve keyboard and controller focus when buttons update.
 - Squad lobby chat no longer clears your typed message if you press Send while rate-limited.
+- Banking all carried loot at the Freight Elevator now moves controller/keyboard focus to Push Deeper (or Extract on the final floor) instead of dropping focus when Bank disables.
+- Switching tabs in Controls & Rules now keeps keyboard/controller focus on the active tab, and the Gamepad controls table lists Freight Elevator focus/exit controls.
 
 ## [0.13.121] - 2026-12-26
 

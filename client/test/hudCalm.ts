@@ -328,3 +328,27 @@ chatIn.value = "too fast draft";
 sendBtn.listeners?.click?.forEach((fn: () => void) => fn());
 assert.equal(sentMsgs.length, 1, "second message within 400ms is throttled");
 assert.equal(chatIn.value, "too fast draft", "throttled chat message stays in the input box");
+
+// ElevatorPanel: when BANK becomes disabled after banking all loot, focus advances to PUSH (or EXTRACT on final floor)
+(globalThis as any).requestAnimationFrame ??= () => 1;
+(globalThis as any).cancelAnimationFrame ??= () => {};
+ep.update({ open: true, floor: 2, banked: 0, carried: 50, multiplier: 1.5 });
+const bankBtn = ep.el.querySelector('[data-choice="bank"]') as any;
+assert.ok(bankBtn && !bankBtn.disabled, "bank button enabled while carrying loot");
+bankBtn.focus();
+ep.update({ open: true, floor: 2, banked: 75, carried: 0, multiplier: 1.5 });
+assert.equal((document as any).activeElement?.getAttribute?.("data-choice"), "push", "focus moves to Push Deeper when Bank disables after banking");
+ep.update({ open: true, floor: 12, banked: 75, carried: 20, multiplier: 3, final: true });
+const bankFinal = ep.el.querySelector('[data-choice="bank"]') as any;
+bankFinal.focus();
+ep.update({ open: true, floor: 12, banked: 135, carried: 0, multiplier: 3, final: true });
+assert.equal((document as any).activeElement?.getAttribute?.("data-choice"), "extract", "focus moves to Extract on final floor when Bank disables");
+
+// helpPanel: switching tabs keeps keyboard/controller focus on the newly active tab
+const { helpPanel } = await import("../src/ui/helpUi.js");
+const hp = helpPanel("desktop");
+const padTab = hp.querySelector("#help-tab-pad") as any;
+assert.ok(padTab, "help Gamepad tab rendered");
+padTab.focus();
+padTab.listeners?.click?.forEach((fn: () => void) => fn());
+assert.equal((document as any).activeElement?.id, "help-tab-pad", "helpPanel keeps focus on the clicked tab across redraw");

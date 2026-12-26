@@ -19,7 +19,7 @@ export class Modal {
   }
   get isOpen() { return !this.el.classList.contains("hidden"); }
   open(title: string, content: HTMLElement) {
-    this.prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (!this.isOpen) this.prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.el.setAttribute("aria-label", title);
     this.titleEl.textContent = title;
     clear(this.bodyEl);
@@ -134,7 +134,10 @@ export class ElevatorPanel {
         btn("extract", "X", "EXTRACT", `End the run and go home with ${money(extractNow)}.`, "Safe. Ends the run for the whole squad: everyone alive is paid out.", "extract")));
     if (focusChoice) {
       const target = this.el.querySelector(`[data-choice="${focusChoice}"]`) as HTMLButtonElement | null;
-      if (target && !target.disabled) target.focus();
+      const push = this.el.querySelector('[data-choice="push"]') as HTMLButtonElement | null;
+      const extract = this.el.querySelector('[data-choice="extract"]') as HTMLButtonElement | null;
+      const next = target && !target.disabled ? target : push && !push.disabled ? push : extract && !extract.disabled ? extract : null;
+      next?.focus();
     }
     if (delta > 0) {
       if (this.rollRaf) cancelAnimationFrame(this.rollRaf);

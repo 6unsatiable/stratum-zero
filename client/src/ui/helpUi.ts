@@ -63,7 +63,7 @@ export function helpPanel(start?: Tab): HTMLElement {
         ["Headlamp", g("lamp")], ["Hotbar previous or next", `${g("hotbarPrev")} | ${g("hotbarNext")}`],
         ["Ping / Guide arrow", g("ping")], ["Inventory", g("inventory")],
         ["Quick-chat wheel (hold + R stick)", g("chat")], ["Scoreboard (hold)", g("scoreboard")],
-        ["Pause", g("pause")], ["Menus", "D-pad + A / B | LB/RB tabs | LT/RT scroll"],
+        ["Pause", g("pause")], ["Freight Elevator (in lift)", `${g("interact")} focus | B exit`], ["Menus", "D-pad + A / B | LB/RB tabs | LT/RT scroll"],
       ]),
       h("div", { class: "hint" }, `Layout: ${prefs.data.gamepadPreset} (${kind}). Tune sensitivity, dead zone, and presets in Settings > Controls.`));
   };
@@ -84,9 +84,12 @@ export function helpPanel(start?: Tab): HTMLElement {
 
   const defs: Array<[Tab, string, () => HTMLElement]> = [["desktop", "Keyboard", desktop], ["touch", "Touch", touch], ["pad", "Gamepad", pad], ["rules", "Rules", rules]];
   function render() {
+    const active = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+    const hadTabFocus = !!(active && tabs.contains(active));
     clear(tabs); clear(body);
     for (const [id, label] of defs) tabs.append(h("button", { class: `tab${cur === id ? " on" : ""}`, id: `help-tab-${id}`, type: "button", role: "tab", "aria-selected": cur === id ? "true" : "false", ...(cur === id ? { "data-autofocus": "1" } : {}), on: { click: () => { cur = id; render(); } } }, label));
     body.append(defs.find((d) => d[0] === cur)![2]());
+    if (hadTabFocus) (tabs.querySelector(`#help-tab-${cur}`) as HTMLButtonElement | null)?.focus({ preventScroll: true });
   }
   render();
   return h("div", { class: "help sx" }, tabs, body);
