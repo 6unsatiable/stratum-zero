@@ -358,3 +358,37 @@ assert.ok(padTab, "help Gamepad tab rendered");
 padTab.focus();
 padTab.listeners?.click?.forEach((fn: () => void) => fn());
 assert.equal((document as any).activeElement?.id, "help-tab-pad", "helpPanel keeps focus on the clicked tab across redraw");
+
+// TradePanel: when a focused line sells out, focus advances to the next enabled line (or Close), and repeat Enter is ignored
+tp.update({
+  t: "trade_state", open: true, kind: "trader", cash: 100,
+  stock: [
+    { id: "road_flare", op: "buy", label: "Road Flare", price: 20, qty: 1, soldOut: false },
+    { id: "rx_pills", op: "buy", label: "Rx Pills", price: 30, qty: 2, soldOut: false },
+  ],
+});
+const flareBtn = tp.el.querySelector('[data-line="road_flare"]') as any;
+assert.ok(flareBtn, "trade line button rendered");
+flareBtn.focus();
+tp.update({
+  t: "trade_state", open: true, kind: "trader", cash: 80,
+  stock: [
+    { id: "road_flare", op: "buy", label: "Road Flare", price: 20, qty: 0, soldOut: true },
+    { id: "rx_pills", op: "buy", label: "Rx Pills", price: 30, qty: 2, soldOut: false },
+  ],
+});
+assert.equal((document as any).activeElement?.getAttribute?.("data-line"), "rx_pills", "TradePanel advances focus to next enabled line when current sells out");
+let tpRepPrevented = false;
+(tp.el as any).listeners?.keydown?.forEach((fn: (e: any) => void) => fn({ key: "Enter", repeat: true, preventDefault: () => { tpRepPrevented = true; } }));
+assert.equal(tpRepPrevented, true, "TradePanel ignores repeated Enter keydowns");
+
+// InventoryPanel: when focused Drop button disables after dropping the selected item, focus falls back to hotbar slot 0
+inv.open({ hotbar: [{ itemId: "pickaxe", count: 1 }, { itemId: "road_flare", count: 1 }], pack: [], packCap: 5, carried: 0, sel: 0 });
+const hot1 = inv.el.querySelector('[data-z="hotbar"][data-i="1"]') as any;
+hot1.listeners?.click?.forEach((fn: (e: any) => void) => fn({ shiftKey: false }));
+const drop1 = inv.el.querySelector("#inv-drop1") as any;
+assert.ok(drop1 && !drop1.disabled, "inv-drop1 enabled while item is selected");
+drop1.focus();
+inv.update({ hotbar: [{ itemId: "pickaxe", count: 1 }, { itemId: "", count: 0 }], pack: [], packCap: 5, carried: 0, sel: 0 });
+assert.equal((document as any).activeElement?.getAttribute?.("data-z"), "hotbar", "InventoryPanel falls back to hotbar slot when Drop button disables");
+assert.equal((document as any).activeElement?.getAttribute?.("data-i"), "0", "InventoryPanel fallback lands on hotbar slot 0");

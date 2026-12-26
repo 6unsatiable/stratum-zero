@@ -66,6 +66,9 @@ export class InventoryPanel {
 
   constructor() {
     if (!InventoryPanel.styled) { InventoryPanel.styled = true; const st = document.createElement("style"); st.textContent = CSS; document.head.append(st); }
+    this.el.addEventListener("keydown", (e) => {
+      if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+    });
   }
 
   get isOpen() { return !this.el.classList.contains("hidden"); }
@@ -178,7 +181,10 @@ export class InventoryPanel {
       const target = focusKey.startsWith("#")
         ? this.el.querySelector(focusKey)
         : (() => { const [z, i] = focusKey.split(":"); return this.el.querySelector(`[data-z="${z}"][data-i="${i}"]`); })();
-      if (target && !(target as HTMLButtonElement).disabled) (target as HTMLElement).focus();
+      const next = target && !(target as HTMLButtonElement).disabled
+        ? target
+        : (this.el.querySelector('[data-z="hotbar"][data-i="0"]') ?? this.el.querySelector("#inv-sort"));
+      (next as HTMLElement | null)?.focus();
     }
   }
 }

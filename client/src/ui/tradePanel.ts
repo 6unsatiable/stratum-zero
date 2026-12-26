@@ -47,6 +47,9 @@ export class TradePanel {
   private noteOpenedAt = 0;
   constructor() {
     if (!TradePanel.styled) { TradePanel.styled = true; const st = document.createElement("style"); st.textContent = CSS; document.head.append(st); }
+    this.el.addEventListener("keydown", (e) => {
+      if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+    });
     this.noteEl.addEventListener("click", () => this.hideNote());
     window.addEventListener("pointerdown", (e) => {
       if (!this.noteOpen || performance.now() - this.noteOpenedAt < 250) return;
@@ -119,7 +122,10 @@ export class TradePanel {
     if (focusLine) {
       const esc = typeof globalThis.CSS?.escape === "function" ? globalThis.CSS.escape(focusLine) : focusLine.replace(/"/g, '\\"');
       const target = focusLine === "#trade-close" ? this.el.querySelector("#trade-close") : this.el.querySelector(`[data-line="${esc}"]`);
-      if (target && !(target as HTMLButtonElement).disabled) (target as HTMLElement).focus();
+      const next = target && !(target as HTMLButtonElement).disabled
+        ? target
+        : (Array.from(list.children).find((c) => c.classList?.contains("tline") && !(c as HTMLButtonElement).disabled) ?? this.el.querySelector("#trade-close"));
+      (next as HTMLElement | null)?.focus();
     }
     if (m.note) this.setNote(m.note);
   }

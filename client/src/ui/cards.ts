@@ -22,6 +22,9 @@ export class CardDraft {
   get open() { return !this.el.classList.contains("hidden"); }
 
   constructor() {
+    this.el.addEventListener("keydown", (e) => {
+      if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+    });
     window.addEventListener("keydown", (e) => {
       if (!this.open || !this.offer || this.offer.picked || e.repeat) return;
       const i = ["Digit1", "Digit2", "Digit3", "Numpad1", "Numpad2", "Numpad3"].indexOf(e.code) % 3;
