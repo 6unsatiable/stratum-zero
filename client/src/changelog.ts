@@ -3,6 +3,19 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.129",
+    "date": "2026-12-26",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "A loading card can no longer stick on screen when one screen transition interrupts another.",
+          "Controller focus stays put in the mutator picker and returns where it was after a confirm dialog."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.128",
     "date": "2026-12-26",
     "sections": [
