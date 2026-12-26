@@ -3,6 +3,19 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.124",
+    "date": "2026-12-26",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Holding Enter or Space on a trade or Workbench line now acts once instead of buying or crafting again and again.",
+          "Controller focus stays on the trade and inventory panels when the button you used turns off."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.123",
     "date": "2026-12-26",
     "sections": [

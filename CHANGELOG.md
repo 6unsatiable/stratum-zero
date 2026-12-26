@@ -5,10 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## Unreleased
+## [0.13.124] - 2026-12-26
 
 ### Fixed
-- In the trader, workbench, altar, and inventory panels, focus now moves to the next enabled option (or Close / first slot) when the button you just activated sells out or disables, and held Enter/Space key repeat is ignored on trade, inventory, and Dread Card buttons.
+- Holding Enter or Space on a trade or Workbench line now acts once instead of buying or crafting again and again.
+- Controller focus stays on the trade and inventory panels when the button you used turns off.
 
 ## [0.13.123] - 2026-12-26
 
