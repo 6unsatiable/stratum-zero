@@ -213,11 +213,26 @@ export class Input {
   }
   exitPointerLock() { if (document.pointerLockElement) document.exitPointerLock(); }
 
+  private clearHeld() {
+    this.keys.clear();
+    this.primaryDown = false;
+    this.realityDown = false;
+    this.crouchHold = false;
+    this.sprintLatch = false;
+    this.stickVec = [0, 0];
+    this.stickSprint = false;
+    this.stickId = -1;
+    this.lookId = -1;
+    this.hideStick();
+    this.yaw = this.pitch = 0;
+    for (const b of [this.primaryBtn, this.eyeBtn, this.interactBtn, this.lampBtn, this.crouchBtn, this.radioBtn, this.dropBtn]) b?.classList.remove("dn");
+  }
+
   /** Disable gameplay input (menus). Clears held state. */
   setEnabled(on: boolean) {
     if (on && !this.enabled) this.padResume?.();
     this.enabled = on;
-    if (!on) { this.keys.clear(); this.primaryDown = false; this.realityDown = false; this.stickVec = [0, 0]; this.stickId = -1; this.lookId = -1; this.hideStick(); this.yaw = this.pitch = 0; }
+    if (!on) this.clearHeld();
     if (this.root) this.root.style.display = on ? "" : "none";
   }
   /** Show/hide the touch overlay without disabling input. */
@@ -325,6 +340,7 @@ export class Input {
   }
 
   dispose() {
+    clearTimeout(this.radioTimer);
     this.cleanups.forEach((c) => c());
     this.cleanups = [];
     this.root?.remove(); this.styleEl?.remove();
@@ -360,6 +376,8 @@ export class Input {
       if (this.locked && (e.code === "ControlLeft" || e.code.startsWith("Arrow"))) e.preventDefault();
     });
     on("keyup", (e) => { this.keys.delete(e.code); });
+    on("blur", () => { this.clearHeld(); });
+    on("visibilitychange" as keyof WindowEventMap, (() => { if (document.hidden) this.clearHeld(); }) as never, document);
     // Ctrl is hold-to-crouch and Ctrl+W (crouch-walking forward) closes the tab; the page cannot swallow it, but it can ask first.
     on("beforeunload", (e) => { if (this.enabled && (this.keys.has("ControlLeft") || this.keys.has("ControlRight"))) { e.preventDefault(); e.returnValue = ""; } });
     const el = this.element;
@@ -525,12 +543,12 @@ export class Input {
     el.addEventListener("pointerdown", (e) => { id = e.pointerId; x = e.clientX; y = e.clientY; });
     el.addEventListener("pointermove", (e) => { if (e.pointerId !== id || !this.enabled) return; e.preventDefault(); this.lookBy(e.clientX - x, e.clientY - y); x = e.clientX; y = e.clientY; });
     const end = (e: PointerEvent) => { if (e.pointerId === id) id = -1; };
-    el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end); el.addEventListener("lostpointercapture", end);
+    el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end); el.addEventListener("lostpointercapture", end); el.addEventListener("lostpointercapture", end);
   }
   private hold(el: HTMLElement, down: () => void, up?: () => void) {
     el.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); el.setPointerCapture(e.pointerId); el.classList.add("dn"); down(); });
     const end = (e: PointerEvent) => { if (el.classList.contains("dn")) { el.classList.remove("dn"); up?.(); } e.stopPropagation(); };
-    el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
+    el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end); el.addEventListener("lostpointercapture", end);
   }
   private updateStick(x: number, y: number) {
     const R = this.stickR;

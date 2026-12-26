@@ -530,3 +530,42 @@ assert.equal((document as any).activeElement?.getAttribute?.("data-i"), "0", "In
   inp.listeners?.keydown?.forEach((fn: (e: any) => void) => fn({ key: "Enter", repeat: false, stopPropagation: () => {} }));
   assert.equal(sent.length, 1, "Social chat sends once on non-repeat Enter");
 }
+
+// Input: window blur and setEnabled(false) clear held movement/sprint/crouch keys so Alt-Tab or pausing cannot stick movement
+{
+  const { Input } = await import("../src/engine/input.js");
+  const winEv: Record<string, Array<(e: any) => void>> = {};
+  const prevAdd = (window as any).addEventListener;
+  const prevRem = (window as any).removeEventListener;
+  const prevDocAdd = (document as any).addEventListener;
+  const prevDocRem = (document as any).removeEventListener;
+  (window as any).addEventListener = (ev: string, fn: any) => { (winEv[ev] ??= []).push(fn); };
+  (window as any).removeEventListener = (ev: string, fn: any) => {
+    const a = winEv[ev]; if (!a) return; const i = a.indexOf(fn); if (i >= 0) a.splice(i, 1);
+  };
+  (document as any).addEventListener = (ev: string, fn: any) => { (winEv[`doc:${ev}`] ??= []).push(fn); };
+  (document as any).removeEventListener = (ev: string, fn: any) => {
+    const a = winEv[`doc:${ev}`]; if (!a) return; const i = a.indexOf(fn); if (i >= 0) a.splice(i, 1);
+  };
+  try {
+    const inp = new Input({ element: document.createElement("canvas") as any, forceMobile: false });
+    inp.setTuning({ sprintToggle: true });
+    winEv.keydown?.forEach((fn) => fn({ code: "KeyW", repeat: false, defaultPrevented: false, target: {}, preventDefault() {} }));
+    winEv.keydown?.forEach((fn) => fn({ code: "ShiftLeft", repeat: false, defaultPrevented: false, target: {}, preventDefault() {} }));
+    winEv.keydown?.forEach((fn) => fn({ code: "ControlLeft", repeat: false, defaultPrevented: false, target: {}, preventDefault() {} }));
+    let st = inp.poll();
+    assert.equal(st.move[1], 1, "holding W moves forward");
+    assert.equal(st.crouch, true, "holding Ctrl crouches");
+    winEv.blur?.forEach((fn) => fn({}));
+    st = inp.poll();
+    assert.deepEqual(st.move, [0, 0], "window blur clears held movement keys");
+    assert.equal(st.crouch, false, "window blur clears held crouch");
+    assert.equal(st.sprint, false, "window blur clears toggled sprint latch");
+    inp.dispose();
+  } finally {
+    (window as any).addEventListener = prevAdd;
+    (window as any).removeEventListener = prevRem;
+    (document as any).addEventListener = prevDocAdd;
+    (document as any).removeEventListener = prevDocRem;
+  }
+}
