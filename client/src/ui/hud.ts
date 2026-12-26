@@ -537,6 +537,7 @@ export class Hud {
   private cashEls: { c: HTMLElement; b: HTMLElement } | null = null;
   private cashTarget = { c: 0, b: 0 }; private cashShown = { c: 0, b: 0 }; private cashInit = false;
   private bankCard = h("div", { class: "bankcard hidden" });
+  private bankCardTimer = 0;
   private tweenCash(carried: number, banked: number) {
     if (!this.cashEls) {
       const c = h("b", { class: "carried" }, "$0"), b = h("b", { class: "banked" }, "$0");
@@ -601,7 +602,8 @@ export class Hud {
   private showBanked(n: number) {
     this.bankCard.textContent = `BANKED ${money(n)}`;
     this.bankCard.classList.remove("hidden", "go"); void this.bankCard.offsetWidth; this.bankCard.classList.add("go");
-    setTimeout(() => this.bankCard.classList.add("hidden"), 2200);
+    clearTimeout(this.bankCardTimer);
+    this.bankCardTimer = window.setTimeout(() => this.bankCard.classList.add("hidden"), 2200);
   }
 
   private updateRoster(s: HudState) {

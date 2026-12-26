@@ -5,6 +5,12 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- Holding Enter or Space while banking at the Freight Elevator no longer triggers Push Deeper or Extract via key repeat when focus moves.
+- Back-to-back banked loot banners no longer hide early from a previous banner's timer.
+
 ## [0.13.122] - 2026-12-26
 
 ### Fixed

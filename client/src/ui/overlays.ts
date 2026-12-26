@@ -95,6 +95,12 @@ export class ElevatorPanel {
   private rollRaf = 0;
   private ceremonyUntil = 0;
   private lastDelta = 0;
+  constructor() {
+    // Holding Enter/Space on Bank moves focus to Push Deeper/Extract when Bank disables: ignore key repeat so it cannot auto-trigger them.
+    this.el.addEventListener("keydown", (e) => {
+      if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+    });
+  }
   update(d: ElevatorData | null) {
     if (!d || !d.open) {
       this.el.classList.add("hidden"); this.key = ""; this.prevBanked = null;

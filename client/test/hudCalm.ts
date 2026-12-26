@@ -343,6 +343,12 @@ const bankFinal = ep.el.querySelector('[data-choice="bank"]') as any;
 bankFinal.focus();
 ep.update({ open: true, floor: 12, banked: 135, carried: 0, multiplier: 3, final: true });
 assert.equal((document as any).activeElement?.getAttribute?.("data-choice"), "extract", "focus moves to Extract on final floor when Bank disables");
+let repPrevented = false;
+(ep.el as any).listeners?.keydown?.forEach((fn: (e: any) => void) => fn({ key: "Enter", repeat: true, preventDefault: () => { repPrevented = true; } }));
+assert.equal(repPrevented, true, "ElevatorPanel ignores repeated Enter keydowns so held Enter after banking cannot trigger Push/Extract");
+let freshPrevented = false;
+(ep.el as any).listeners?.keydown?.forEach((fn: (e: any) => void) => fn({ key: "Enter", repeat: false, preventDefault: () => { freshPrevented = true; } }));
+assert.equal(freshPrevented, false, "ElevatorPanel allows fresh Enter keydowns");
 
 // helpPanel: switching tabs keeps keyboard/controller focus on the newly active tab
 const { helpPanel } = await import("../src/ui/helpUi.js");
