@@ -419,3 +419,30 @@ assert.equal((document as any).activeElement?.getAttribute?.("data-i"), "0", "In
     (window as any).removeEventListener = prevRem;
   }
 }
+
+// AuthScreen: preserves pasted recovery key across failed key-login submits
+{
+  const { AuthScreen } = await import("../src/ui/auth.js");
+  const { account } = await import("../src/net/account.js");
+  const prevKeyLogin = account.keyLogin.bind(account);
+  account.keyLogin = async () => ({ error: "Invalid key" });
+  try {
+    const auth = new AuthScreen();
+    void auth.show();
+    const tabs = (auth.el.querySelector(".tabs") as any)?.children ?? [];
+    const keyTab = tabs[2];
+    assert.ok(keyTab, "Use key tab rendered");
+    keyTab.listeners?.click?.forEach((fn: () => void) => fn());
+    const keyIn = auth.el.querySelector("#auth-key") as any;
+    assert.ok(keyIn, "auth-key input rendered");
+    keyIn.value = "sz-test-draft-key";
+    keyIn.listeners?.input?.forEach((fn: () => void) => fn());
+    const submitBtn = auth.el.querySelector(".primary") as any;
+    submitBtn.listeners?.click?.forEach((fn: () => void) => fn());
+    await new Promise((r) => setTimeout(r, 10));
+    const keyAfter = auth.el.querySelector("#auth-key") as any;
+    assert.equal(keyAfter?.attrs?.value ?? keyAfter?.value, "sz-test-draft-key", "AuthScreen preserves pasted recovery key after failed login");
+  } finally {
+    account.keyLogin = prevKeyLogin;
+  }
+}

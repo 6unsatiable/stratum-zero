@@ -5,6 +5,12 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- A failed recovery-key sign-in now keeps the key you pasted in the box instead of clearing it, and repeated clicks on Copy in the account-created screen reset cleanly.
+- Stabilised the proximity-voice distance e2e check against fake-mic beep/AGC variance by measuring the post/pre-panner RMS ratio with listener lucidity pinned.
+
 ## [0.13.125] - 2026-12-26
 
 ### Fixed

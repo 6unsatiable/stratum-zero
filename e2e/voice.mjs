@@ -42,22 +42,49 @@ try {
   let peak = 0; for (let i = 0; i < 30; i++) { peak = Math.max(peak, await G(A, "g.voice.level")); await sleep(100); }
   check("local mic level is read (fake tone)", peak > 0.05, String(peak));
   check("voice_level reports reached the socket", sent.A.length > 0, String(sent.A.length));
-  // Sound actually arriving at B, and how it falls off with distance: tap B's per-speaker gain node with an analyser and move A with the test hook.
+  // Sound actually arriving at B, and how it falls off with distance: tap B's pre- and post-panner nodes and move A with the test hook.
   await S.T("enemies", { room: code, clear: 1 });
-  await B.evaluate(() => { const g = window.__game, v = g.voice, p = [...v.peers.values()][0], an = g.audio.ctx.createAnalyser(); an.fftSize = 2048; p.gain.connect(an); window.__tap = an; });
-  const loudness = async () => { let peak = 0; const t0 = Date.now(); while (Date.now() - t0 < 3000) { peak = Math.max(peak, await B.evaluate(() => { const an = window.__tap, buf = new Float32Array(an.fftSize); an.getFloatTimeDomainData(buf); return Math.sqrt(buf.reduce((s, x) => s + x * x, 0) / buf.length); })); await sleep(50); } return peak; };
   const aId = await G(A, "g.selfId"), bId = await G(B, "g.selfId");
+  await S.T("lucidity", { room: code, player: bId, value: 100, pin: 1 });
+  await B.evaluate(() => {
+    const g = window.__game, v = g.voice, p = [...v.peers.values()][0];
+    const an = g.audio.ctx.createAnalyser(); an.fftSize = 2048; p.gain.connect(an);
+    const pre = g.audio.ctx.createAnalyser(); pre.fftSize = 2048; p.filter.connect(pre);
+    window.__tap = an; window.__pre = pre;
+  });
+  const sample = async () => {
+    let peak = 0;
+    const ratios = [];
+    const t0 = Date.now();
+    while (Date.now() - t0 < 3000) {
+      const [pre, post] = await B.evaluate(() => {
+        const rms = (an) => { const buf = new Float32Array(an.fftSize); an.getFloatTimeDomainData(buf); return Math.sqrt(buf.reduce((s, x) => s + x * x, 0) / buf.length); };
+        return [rms(window.__pre), rms(window.__tap)];
+      });
+      peak = Math.max(peak, post);
+      if (pre > 0.01) ratios.push(post / pre);
+      await sleep(50);
+    }
+    ratios.sort((a, b) => a - b);
+    return { peak, gain: ratios.length ? ratios[Math.floor(ratios.length / 2)] : peak };
+  };
   const bob = (await S.T("state", { room: code })).players.find((p) => p.id === bId);
-  const at = async (d) => { await S.T("teleport", { room: code, player: aId, x: bob.x + d, z: bob.z, yaw: 0 }); await sleep(800); return loudness(); };
+  const at = async (d) => {
+    const tx = bob.x + d;
+    await S.T("teleport", { room: code, player: aId, x: tx, z: bob.z, yaw: 0 });
+    await waitFor(B, `(() => { const p = [...g.voice.peers.values()][0]; return p?.panner && Math.abs(p.panner.positionX.value - ${tx}) < 0.5; })()`, 5000, `panner at ${d}m`);
+    await sleep(300);
+    return sample();
+  };
   const near = await at(1), mid = await at(10), far = await at(22);
-  console.log(`    loudness at B: 1 m ${near.toFixed(4)}, 10 m ${mid.toFixed(4)}, 22 m ${far.toFixed(4)}`);
-  check("A's sound arrives at B", near > 0.01, near.toFixed(4));
-  check("voice gets quieter with distance", mid < near * 0.6 && far < mid, `${near.toFixed(4)} > ${mid.toFixed(4)} > ${far.toFixed(4)}`);
+  console.log(`    loudness at B: 1 m ${near.peak.toFixed(4)} (x${near.gain.toFixed(3)}), 10 m ${mid.peak.toFixed(4)} (x${mid.gain.toFixed(3)}), 22 m ${far.peak.toFixed(4)} (x${far.gain.toFixed(3)})`);
+  check("A's sound arrives at B", near.peak > 0.01, near.peak.toFixed(4));
+  check("voice gets quieter with distance", mid.gain < near.gain * 0.6 && far.gain < mid.gain, `x${near.gain.toFixed(3)} > x${mid.gain.toFixed(3)} > x${far.gain.toFixed(3)}`);
   await at(1);
   await B.evaluate(() => document.querySelector("#voice-panel button").click());
   await sleep(300);
-  const hushed = await loudness();
-  check("muting the speaker leaves silence at B", hushed < near * 0.02, hushed.toFixed(5));
+  const hushed = (await sample()).peak;
+  check("muting the speaker leaves silence at B", hushed < near.peak * 0.02, hushed.toFixed(5));
   await B.evaluate(() => document.querySelector("#voice-panel button").click());
   check("per-player mute buttons exist", (await A.locator("#voice-panel button").count()) === 1);
   const gainOf = () => A.evaluate(() => { const g = window.__game; const id = g.lobbyPlayers.find((p) => p.id !== g.selfId).id; return [...g.voice.peers.values()].find((p) => p.id === id).gain.gain.value; });

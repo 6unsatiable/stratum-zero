@@ -15,16 +15,17 @@ export class AuthScreen {
   /** when set, the panel was opened to upgrade an existing guest: the key is sent with /api/register */
   private guestKey = "";
   private draftUser = "";
+  private draftKey = "";
 
   show(guestKey = ""): Promise<AuthOutcome> {
     this.tab = guestKey ? "create" : "login"; this.reveal = null; this.busy = false; this.err = "";
-    this.guestKey = guestKey; this.draftUser = "";
+    this.guestKey = guestKey; this.draftUser = ""; this.draftKey = "";
     this.el.classList.remove("hidden");
     this.render();
     return new Promise((res) => { this.resolve = res; });
   }
 
-  private done(o: AuthOutcome) { this.el.classList.add("hidden"); this.resolve?.(o); this.resolve = null; this.reveal = null; this.guestKey = ""; this.draftUser = ""; }
+  private done(o: AuthOutcome) { this.el.classList.add("hidden"); this.resolve?.(o); this.resolve = null; this.reveal = null; this.guestKey = ""; this.draftUser = ""; this.draftKey = ""; }
 
   private async submit(fn: () => ReturnType<typeof account.login>) {
     if (this.busy) return;
@@ -51,9 +52,11 @@ export class AuthScreen {
     const user = h("input", { class: "inp", type: "text", id: "auth-user", maxLength: 20, placeholder: "Username", autocomplete: "username", spellcheck: false, autocapitalize: "off", value: this.draftUser }) as HTMLInputElement;
     user.addEventListener("input", () => { this.draftUser = user.value; });
     const pass = h("input", { class: "inp", type: "password", id: "auth-pass", maxLength: 128, placeholder: this.tab === "create" ? "Password (optional, 8+ chars)" : "Password", autocomplete: this.tab === "create" ? "new-password" : "current-password" }) as HTMLInputElement;
-    const key = h("input", { class: "inp", type: "text", id: "auth-key", maxLength: 128, placeholder: "sz-...", autocomplete: "off", spellcheck: false, autocapitalize: "off" }) as HTMLInputElement;
+    const key = h("input", { class: "inp", type: "text", id: "auth-key", maxLength: 128, placeholder: "sz-...", autocomplete: "off", spellcheck: false, autocapitalize: "off", value: this.draftKey }) as HTMLInputElement;
+    key.addEventListener("input", () => { this.draftKey = key.value; });
     const go = () => {
       this.draftUser = user.value;
+      this.draftKey = key.value;
       if (this.tab === "login") void this.submit(() => account.login(user.value.trim(), pass.value));
       else if (this.tab === "create") void this.submit(() => account.register(user.value.trim(), pass.value, this.guestKey || undefined));
       else void this.submit(() => account.keyLogin(key.value.trim()));
@@ -83,11 +86,13 @@ export class AuthScreen {
 
   private renderKey(box: HTMLElement, r: { key: string; profile: Profile }) {
     let copyBtn!: HTMLButtonElement;
+    let copyTimer = 0;
     const copy = async () => {
       try { await navigator.clipboard.writeText(r.key); } catch {
         const t = h("textarea", { value: r.key, style: { position: "fixed", opacity: "0" } }); document.body.append(t); t.select(); try { document.execCommand("copy"); } catch { /* ignore */ } t.remove();
       }
-      copyBtn.textContent = "Copied"; setTimeout(() => (copyBtn.textContent = "Copy"), 1200);
+      clearTimeout(copyTimer);
+      copyBtn.textContent = "Copied"; copyTimer = window.setTimeout(() => { copyBtn.textContent = "Copy"; copyTimer = 0; }, 1200);
     };
     const download = () => {
       const blob = new Blob([`STRATUM ZERO account key\nUsername: ${account.username}\nKey: ${r.key}\n\nKeep this file private. Anyone with the key can log in as you.\n`], { type: "text/plain" });
