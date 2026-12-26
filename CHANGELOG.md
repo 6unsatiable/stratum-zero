@@ -5,11 +5,12 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## Unreleased
+## [0.13.125] - 2026-12-26
 
 ### Fixed
-- Leaving Settings or switching tabs while a key rebind is waiting for a key now cancels the capture instead of hijacking the next key press, and Settings and Surface Hub tabs preserve keyboard and controller focus when switching.
-- Holding Enter or Space on a Surface Supply shop upgrade no longer auto-buys the next upgrade via key repeat.
+- Holding Enter or Space on a shop upgrade now buys it once instead of buying level after level.
+- Closing Settings or switching tabs while rebinding a key no longer takes your next key press.
+- Focus stays put when you switch tabs in Settings and the hub.
 
 ## [0.13.124] - 2026-12-26
 

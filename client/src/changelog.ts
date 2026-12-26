@@ -3,6 +3,20 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.125",
+    "date": "2026-12-26",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Holding Enter or Space on a shop upgrade now buys it once instead of buying level after level.",
+          "Closing Settings or switching tabs while rebinding a key no longer takes your next key press.",
+          "Focus stays put when you switch tabs in Settings and the hub."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.124",
     "date": "2026-12-26",
     "sections": [

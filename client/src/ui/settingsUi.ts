@@ -148,7 +148,8 @@ export function settingsPanel(onChange: () => void, opts: { startTab?: TabId } =
         };
         const cancel = () => done();
         const on = (e: KeyboardEvent) => {
-          if (!btn.isConnected) { done(); return; }
+          // closing Settings only hides it, so a capture can outlive the screen: drop it and let the key through
+          if (!btn.isConnected || btn.getClientRects?.().length === 0) { done(); return; }
           e.preventDefault(); e.stopPropagation(); done(e.code === "Escape" ? undefined : e.code);
         };
         cancelCapture = cancel;
