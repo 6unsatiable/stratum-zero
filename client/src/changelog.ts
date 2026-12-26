@@ -3,6 +3,19 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.119",
+    "date": "2026-12-26",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "A controller can now use and close the inventory, chalk wheel and trade panel during a run, and pick cards, without also moving the miner.",
+          "Controller triggers scroll the list inside menus."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.118",
     "date": "2026-12-26",
     "sections": [

@@ -643,7 +643,8 @@ export class Game {
       startTraining: () => { this.forceTutorial = true; this.shell.title.hide(); this.lobby.show(); this.audio.attachUnlock(); this.startRoom(randCode(6, "S"), true); },
       mode: () => this.mode,
       paused: () => this.pause.visible,
-      panelOpen: () => this.inv.isOpen || this.chalkWheel.isOpen || this.tradeOpen || this.elevatorOpen || this.cardDraft.open,
+      // Not the elevator panel: it is up whenever you stand in the lift, so gating on it would trap a pad player inside.
+      panelOpen: () => this.inv.isOpen || this.chalkWheel.isOpen || this.tradeOpen || this.cardDraft.open,
       closePanel: () => {
         if (this.chalkWheel.isOpen) { this.chalkWheel.close(); return true; }
         if (this.inv.isOpen) { this.closeInventory(); return true; }

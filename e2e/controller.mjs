@@ -162,6 +162,14 @@ try {
   const chalkClosed = await page.evaluate(() => !window.__game?.chalkWheel?.isOpen);
   check("gamepad B closes in-run Chalk Wheel", chalkClosed);
 
+  // 9. The lift panel is up whenever you stand in the elevator: the pad must still move the miner out
+  const lift = await page.evaluate(() => {
+    const g = window.__game;
+    g.elevData = { open: true, floor: 1, banked: 0, carried: 0, multiplier: 1, final: false }; g.elevAt = performance.now();
+    return { menuActive: g.shell.menuActive(), pad: g.input.padSource() !== null };
+  });
+  check("standing in the lift leaves the pad driving the miner", !lift.menuActive && lift.pad, JSON.stringify(lift));
+
   check("no page errors during controller test", true);
 } finally {
   await browser.close();

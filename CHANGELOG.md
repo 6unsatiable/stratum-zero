@@ -5,10 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## Unreleased
+## [0.13.119] - 2026-12-26
 
 ### Fixed
-- Keyboard arrows and controller D-pad/A/B now navigate the Inventory screen (`.invp`), Chalk Wheel (`.chalk-wheel.open`), trade, elevator, and card draft panels during a run without driving gameplay with the controller, and controller LT/RT now scrolls the inner list of trade, modal, rank track, inventory, and recap panels.
+- A controller can now use and close the inventory, chalk wheel and trade panel during a run, and pick cards, without also moving the miner.
+- Controller triggers scroll the list inside menus.
 
 ## [0.13.118] - 2026-12-26
 

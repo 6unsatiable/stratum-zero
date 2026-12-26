@@ -57,7 +57,7 @@ export interface ShellHost {
   cycleSpectate(d: number): void;
   /** dead-miner role: nudge the spectated living teammate (server enforces 20 s cooldown) */
   haunt(kind: "flicker" | "knock"): void;
-  /** true when an in-run interactive panel (inventory, chalk wheel, trade, elevator, card draft) is open */
+  /** true when an in-run interactive panel (inventory, chalk wheel, trade, card draft) is open */
   panelOpen?(): boolean;
   /** close the top-most in-run interactive panel (e.g. gamepad B); returns true if one was closed */
   closePanel?(): boolean;
