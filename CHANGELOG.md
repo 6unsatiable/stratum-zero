@@ -5,13 +5,12 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## Unreleased
+## [0.13.122] - 2026-12-26
 
 ### Fixed
-- Run setup (mode, Dread tier, Dark Run, elevator stop) and the Surface Supply shop now preserve keyboard and controller focus when buttons update.
-- Squad lobby chat no longer clears your typed message if you press Send while rate-limited.
-- Banking all carried loot at the Freight Elevator now moves controller/keyboard focus to Push Deeper (or Extract on the final floor) instead of dropping focus when Bank disables.
-- Switching tabs in Controls & Rules now keeps keyboard/controller focus on the active tab, and the Gamepad controls table lists Freight Elevator focus/exit controls.
+- Controller and keyboard focus stays put in run setup, the supply shop, the help tabs, and on the elevator panel after banking.
+- Squad chat keeps your typed message if you send too quickly.
+- The controls help lists the elevator controller buttons.
 
 ## [0.13.121] - 2026-12-26
 

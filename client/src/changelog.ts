@@ -3,6 +3,20 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.122",
+    "date": "2026-12-26",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "Controller and keyboard focus stays put in run setup, the supply shop, the help tabs, and on the elevator panel after banking.",
+          "Squad chat keeps your typed message if you send too quickly.",
+          "The controls help lists the elevator controller buttons."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.121",
     "date": "2026-12-26",
     "sections": [
