@@ -29,6 +29,7 @@ export class Modal {
   close() {
     if (!this.isOpen) return;
     this.el.classList.add("hidden");
+    clear(this.bodyEl);
     const ret = this.prevFocus;
     this.prevFocus = null;
     if (ret && ret.isConnected) ret.focus();

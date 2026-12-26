@@ -32,7 +32,11 @@ function animatedSketch(id: EnemyId, scale: number): { el: HTMLCanvasElement; st
     el.getContext("2d")!.drawImage(c, 0, 0);
   };
   draw();
-  const t = window.setInterval(() => { f++; if (document.body.contains(el)) draw(); }, 190);
+  let mounted = false;
+  const t = window.setInterval(() => {
+    if (document.body.contains(el)) { mounted = true; f++; draw(); }
+    else if (mounted) clearInterval(t);
+  }, 190);
   return { el, stop: () => clearInterval(t) };
 }
 
@@ -179,18 +183,22 @@ export function logsPanel(): HTMLElement {
       return;
     }
     const list = h("div", { class: "loglist" }), page = h("div", { class: "logpage" });
-    const show = () => {
-      clear(list); clear(page);
-      for (const l of MINE_LOGS) {
-        const has = journal.hasLog(l.id);
-        list.append(h("button", { class: `logbtn${l.id === sel ? " on" : ""}${has ? "" : " locked"}`, id: `log-${l.id}`, type: "button", on: { click: () => { sel = l.id; show(); } } },
-          h("span", { class: "k" }, l.day), h("b", null, has ? l.title : "Unrecovered page")));
-      }
+    const btns = new Map<string, HTMLElement>();
+    const showPage = () => {
+      for (const [id, btn] of btns) btn.classList.toggle("on", id === sel);
+      clear(page);
       const l = MINE_LOGS.find((x) => x.id === sel)!;
       if (journal.hasLog(l.id)) page.append(h("div", { class: "lp-t" }, l.title), h("div", { class: "lp-by" }, `${l.by} - ${l.day}`), ...l.lines.map((t) => h("p", null, t)));
       else page.append(h("div", { class: "lp-t" }, "Unrecovered page"), h("p", { class: "dim" }, "Pick up a Redacted Mine Log in the mine to read this page. Each one you bring back opens the next."));
     };
-    show();
+    for (const l of MINE_LOGS) {
+      const has = journal.hasLog(l.id);
+      const btn = h("button", { class: `logbtn${l.id === sel ? " on" : ""}${has ? "" : " locked"}`, id: `log-${l.id}`, type: "button", on: { click: () => { sel = l.id; showPage(); } } },
+        h("span", { class: "k" }, l.day), h("b", null, has ? l.title : "Unrecovered page"));
+      btns.set(l.id, btn);
+      list.append(btn);
+    }
+    showPage();
     body.append(h("div", { class: "bhead" }, `${journal.data.logs.length}/${MINE_LOGS.length} pages recovered`), h("div", { class: "logwrap" }, list, page));
     body.append(loreThreadsSection());
     // wall notes found in the mine (P17): scraps of the crew's last days, plus the warnings that teach
