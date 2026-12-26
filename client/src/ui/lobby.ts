@@ -272,9 +272,34 @@ export class Lobby {
     const keepScroll = this.body.scrollTop;
     if (this.tab === "play" && !this.room) { this.renderOffline(); this.body.scrollTop = keepScroll; return; }
     const active = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
-    const focusUp = this.tab === "shop" && active && this.body.contains(active) ? active.getAttribute("data-upgrade") : null;
+    const inBody = !!(active && this.body.contains(active));
+    const focusUp = this.tab === "shop" && inBody ? active!.getAttribute("data-upgrade") : null;
+    const roomActive = this.tab === "play" && inBody ? active : null;
+    const selStart = roomActive instanceof HTMLInputElement ? roomActive.selectionStart : null;
+    const selEnd = roomActive instanceof HTMLInputElement ? roomActive.selectionEnd : null;
+    const focusId = roomActive?.id || null;
+    const focusKick = roomActive?.getAttribute("data-kick") || null;
+    const focusAttr = roomActive ? (["data-mode", "data-dread", "data-mut"].map((a) => [a, roomActive.getAttribute(a)] as const).find(([, v]) => v) ?? null) : null;
+    const wasMutHead = !!roomActive?.classList.contains("mp-head");
     clear(this.body);
-    if (this.tab === "play") this.body.append(this.renderRoom());
+    if (this.tab === "play") {
+      this.body.append(this.renderRoom());
+      if (roomActive) {
+        if (roomActive.isConnected) {
+          roomActive.focus({ preventScroll: true });
+          if (selStart !== null && roomActive instanceof HTMLInputElement) {
+            try { roomActive.setSelectionRange(selStart, selEnd ?? selStart); } catch { /* non-text input */ }
+          }
+        } else {
+          const esc = (v: string) => v.replace(/"/g, '\\"');
+          const next = (focusId ? this.body.querySelector<HTMLElement>(`#${esc(focusId)}`) : null)
+            ?? (focusKick ? this.body.querySelector<HTMLElement>(`[data-kick="${esc(focusKick)}"]`) ?? this.body.querySelector<HTMLElement>("#start-btn") ?? this.body.querySelector<HTMLElement>("#ready-btn") : null)
+            ?? (focusAttr ? this.body.querySelector<HTMLElement>(`[${focusAttr[0]}="${esc(focusAttr[1]!)}"]`) : null)
+            ?? (wasMutHead ? this.body.querySelector<HTMLElement>(".mp-head") : null);
+          next?.focus({ preventScroll: true });
+        }
+      }
+    }
     else if (this.tab === "character") { if (this.creator) { this.creator.refresh(); this.body.append(this.creator.el); } else this.loadCreator(); }
     else {
       this.body.append(this.renderShop());
@@ -380,14 +405,14 @@ export class Lobby {
       h("div", { class: "roomcode" },
         h("span", { class: "k" }, "ROOM CODE"), h("div", { class: "code-big", id: "room-code" }, r.code),
         h("div", { class: "row" },
-          (cb1 = h("button", { class: "btn small", type: "button", on: { click: () => copy(r.code, cb1) } }, "Copy Code")),
+          (cb1 = h("button", { class: "btn small", id: "copy-code-btn", type: "button", on: { click: () => copy(r.code, cb1) } }, "Copy Code")),
           (cb2 = h("button", { class: "btn small primary", type: "button", id: "invite-btn", on: { click: () => void Social.shareInvite(r.code, cb2) } }, "Invite Friends")))),
       h("div", { class: "plist-h" }, h("span", { class: "k" }, "SQUAD"), h("span", { class: "cnt" }, `${r.players.length}/4`)),
       h("ul", { class: "plist" }, ...r.players.map((p) => h("li", { class: `pl${p.id === r.selfId ? " self" : ""}${p.connected ? "" : " away"}` },
         portrait(p.character, 44),
         h("div", { class: "pn" }, h("b", null, p.name || "Miner"), h("span", null, `${p.id === r.selfId ? "you" : p.connected ? "here" : "reconnecting..."}`)),
         p.id === r.hostId ? h("span", { class: "host" }, "HOST") : h("span", { class: `rdy${p.ready ? "" : " no"}` }, p.ready ? "READY" : "not ready"),
-        isHost && p.id !== r.selfId ? h("button", { class: "btn small kickb", type: "button", title: "Remove from room", on: { click: () => this.cb.kick(p.id) } }, "Kick") : null))),
+        isHost && p.id !== r.selfId ? h("button", { class: "btn small kickb", type: "button", "data-kick": p.id, title: "Remove from room", on: { click: () => this.cb.kick(p.id) } }, "Kick") : null))),
       !isHost && me ? h("button", { class: `btn ${me.ready ? "" : "primary"}`, id: "ready-btn", type: "button", on: { click: () => this.cb.ready(!me.ready) } }, me.ready ? "Not Ready" : "Ready Up") : null,
       meta.grudge ? h("p", { class: "grudge", role: "note" }, `${grudgeTitle(meta.grudge)} is waiting on floor ${meta.grudge.floor}${meta.grudge.pack ? ` with your $${meta.grudge.pack}` : ""}. It took you there.`) : null,
       isHost && meta.resume
@@ -397,11 +422,11 @@ export class Lobby {
         ? h("button", { class: `btn big${meta.resume ? "" : " primary"}`, id: "start-btn", type: "button", on: { click: () => { this.cb.gesture(); this.cb.start(); } } }, r.players.length > 1 ? (waiting ? `Start Descent (${waiting} not ready)` : "Start Descent") : "Start Solo Descent")
         : h("div", { class: "waiting" }, h("span", { class: "spin" }), "Waiting for the host to start..."),
       isHost
-        ? this.runSetup(h("label", { class: "soc-pub" }, h("input", { type: "checkbox", checked: !!r.public, on: { change: (e) => this.cb.setPublic((e.target as HTMLInputElement).checked) } }), "List room in the public browser"))
+        ? this.runSetup(h("label", { class: "soc-pub" }, h("input", { type: "checkbox", id: "room-pub", checked: !!r.public, on: { change: (e) => this.cb.setPublic((e.target as HTMLInputElement).checked) } }), "List room in the public browser"))
         : mutatorChips(r.mutators),
       this.cb.social.chatPanel(),
       this.moreDrawer(rankChip(account.loggedIn)),
-      h("button", { class: "btn small ghost", type: "button", on: { click: () => this.cb.leave() } }, "Leave Room"),
+      h("button", { class: "btn small ghost", id: "leave-room-btn", type: "button", on: { click: () => this.cb.leave() } }, "Leave Room"),
     );
   }
 

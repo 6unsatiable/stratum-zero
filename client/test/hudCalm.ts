@@ -507,3 +507,26 @@ assert.equal((document as any).activeElement?.getAttribute?.("data-i"), "0", "In
   assert.equal(await p, false, "Confirm.dismiss resolves false");
   assert.equal((document as any).activeElement, trigger, "Confirm.dismiss restores focus to triggering button");
 }
+
+// Social: chat input ignores repeated Enter keydowns so holding Enter cannot spam messages
+{
+  const { Social } = await import("../src/ui/social.js");
+  const sent: any[] = [];
+  const soc = new Social({
+    net: { send: (m: any) => sent.push(m) } as any,
+    getMode: () => "hub",
+    selfId: () => "p1",
+    players: () => [],
+    join: () => {},
+    create: () => {},
+  });
+  const chat = soc.chatPanel();
+  const socIn = chat.querySelector(".soc-in") as any;
+  const inp = socIn?.children?.[0];
+  assert.ok(inp, "Social chat input rendered");
+  inp.value = "hold enter";
+  inp.listeners?.keydown?.forEach((fn: (e: any) => void) => fn({ key: "Enter", repeat: true, stopPropagation: () => {} }));
+  assert.equal(sent.length, 0, "Social chat ignores repeated Enter keydowns");
+  inp.listeners?.keydown?.forEach((fn: (e: any) => void) => fn({ key: "Enter", repeat: false, stopPropagation: () => {} }));
+  assert.equal(sent.length, 1, "Social chat sends once on non-repeat Enter");
+}

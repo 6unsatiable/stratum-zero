@@ -114,11 +114,18 @@ export class Social {
     if (open) this.d.join(open.code); else this.d.create(true);
   }
   private renderRooms() {
+    const active = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+    const focusRoom = active && this.roomsEl.contains(active) ? active.getAttribute("data-room") : null;
     clear(this.roomsEl);
     if (!this.rooms.length) { this.roomsEl.append(h("div", { class: "soc-empty" }, "No open public lobbies right now.")); return; }
     for (const r of this.rooms) this.roomsEl.append(h("div", { class: "soc-row" },
       h("span", null, h("b", null, r.code), ` ${r.host || "Miner"}'s squad`), h("span", null, `${r.players}/${r.max} `),
-      h("button", { class: "btn small", type: "button", on: { click: () => this.d.join(r.code) } }, "Join")));
+      h("button", { class: "btn small", type: "button", "data-room": r.code, on: { click: () => this.d.join(r.code) } }, "Join")));
+    if (focusRoom) {
+      const target = this.roomsEl.querySelector<HTMLElement>(`[data-room="${focusRoom.replace(/"/g, '\\"')}"]`)
+        ?? this.roomsEl.querySelector<HTMLElement>("[data-room]");
+      target?.focus();
+    }
   }
   private buildBrowser(): HTMLElement {
     return h("div", { class: "soc-box" },
@@ -139,7 +146,7 @@ export class Social {
   private buildChat(): HTMLElement {
     const presets = h("div", { class: "soc-presets" }, ...QUICK_CHAT.map((t, i) => h("button", { class: "btn", type: "button", on: { click: () => this.sendPreset(i) } }, t)));
     const send = () => { const t = this.input.value.trim(); if (t && this.sendText(t)) this.input.value = ""; };
-    this.input.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") send(); });
+    this.input.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter" && !e.repeat) send(); });
     return h("div", { class: "soc-chat" }, h("span", { class: "k" }, "SQUAD CHAT"), this.log, presets,
       h("div", { class: "soc-in" }, this.input, h("button", { class: "btn small", type: "button", on: { click: send } }, "Send")));
   }

@@ -5,6 +5,12 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- Squad room updates no longer kick focus out of squad chat or room buttons when a teammate joins or toggles Ready.
+- Public room browser refreshes keep focus on the highlighted room, and holding Enter in squad chat no longer repeats messages.
+
 ## [0.13.129] - 2026-12-26
 
 ### Fixed
