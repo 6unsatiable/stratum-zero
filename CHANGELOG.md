@@ -10,6 +10,7 @@ by `scripts/gen-changelog.mjs`; do not edit it by hand.
 ### Fixed
 - Dying while your squad continues no longer clears your chalk marks or Last Stand scar count before the final run recap.
 - Closing the 60-rank track overlay restores focus to the button that opened it, and detached mutator pickers no longer leak meta listeners across lobby redraws.
+- Sign-in errors no longer wipe the username you typed, Quick Chat toggles `aria-hidden` cleanly when opened/closed, and selecting a creature in the Bestiary keeps focus without rebuilding the list.
 
 ## [0.13.117] - 2026-12-25
 

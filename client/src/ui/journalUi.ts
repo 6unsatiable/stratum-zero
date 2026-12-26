@@ -95,16 +95,16 @@ export function bestiaryPanel(): HTMLElement {
         known ? h("div", { class: "lore" }, h("p", { class: "motif" }, b.motif), ...b.lore.map((p) => h("p", null, p)))
           : h("div", { class: "lore sealed" }, "The page is torn out. Survive an encounter and the notes will turn up in your journal.")));
   };
-  const renderList = () => {
-    clear(list);
-    for (const b of BEASTS) {
-      const known = journal.hasSeen(b.id);
-      const btn = h("button", { class: `bcard${b.id === selected ? " on" : ""}${known ? "" : " unknown"}`, id: `beast-${b.id}`, type: "button", on: { click: () => { selected = b.id; renderList(); showDetail(b); } } },
-        (() => { const c = sketch(b.id, 0, 0.42); return c; })(), h("span", { class: "bn" }, b.name), h("em", null, known ? "met" : "unmet"));
-      list.append(btn);
-    }
-  };
-  renderList(); showDetail(BEASTS.find((b) => b.id === selected)!);
+  const buttons = new Map<EnemyId, HTMLElement>();
+  const syncActive = () => { for (const [id, btn] of buttons) btn.classList.toggle("on", id === selected); };
+  for (const b of BEASTS) {
+    const known = journal.hasSeen(b.id);
+    const btn = h("button", { class: `bcard${b.id === selected ? " on" : ""}${known ? "" : " unknown"}`, id: `beast-${b.id}`, type: "button", on: { click: () => { selected = b.id; syncActive(); showDetail(b); } } },
+      (() => { const c = sketch(b.id, 0, 0.42); return c; })(), h("span", { class: "bn" }, b.name), h("em", null, known ? "met" : "unmet"));
+    buttons.set(b.id, btn);
+    list.append(btn);
+  }
+  showDetail(BEASTS.find((b) => b.id === selected)!);
   root.append(h("div", { class: "bhead" }, `${journal.seenCount()}/${BEASTS.length} creatures encountered`), h("div", { class: "bwrap" }, list, detail));
   const obs = new MutationObserver(() => { if (!document.body.contains(root)) { stop?.(); obs.disconnect(); } });
   obs.observe(document.body, { childList: true, subtree: true });

@@ -249,3 +249,12 @@ assert.ok(resetBtn, "reset controller settings button rendered");
 resetBtn.listeners?.click?.forEach((fn: () => void) => fn());
 assert.equal(prefs.data.gamepadSens, DEFAULT_PREFS.gamepadSens, "reset controller settings restores gamepadSens");
 assert.equal(prefs.data.gamepadDeadzone, DEFAULT_PREFS.gamepadDeadzone, "reset controller settings restores gamepadDeadzone");
+
+// ChatWheel: aria-hidden toggles with show()/close()
+const { ChatWheel } = await import("../src/ui/chatWheel.js");
+const cw = new ChatWheel();
+assert.equal(cw.el.getAttribute("aria-hidden"), "true", "chat wheel starts aria-hidden=true");
+cw.show();
+assert.equal(cw.el.getAttribute("aria-hidden"), "false", "chat wheel sets aria-hidden=false when shown");
+cw.close();
+assert.equal(cw.el.getAttribute("aria-hidden"), "true", "chat wheel restores aria-hidden=true when closed");

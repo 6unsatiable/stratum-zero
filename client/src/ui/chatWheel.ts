@@ -27,8 +27,8 @@ export class ChatWheel {
     window.addEventListener("keydown", (e) => { if (e.code === "Escape" && this.open) { this.close(); e.stopPropagation(); } }, true);
   }
 
-  show() { this.open = true; this.vx = this.vy = 0; this.select(-1); this.el.classList.remove("hidden"); }
-  close() { this.open = false; this.el.classList.add("hidden"); this.select(-1); }
+  show() { this.open = true; this.vx = this.vy = 0; this.select(-1); this.el.classList.remove("hidden"); this.el.setAttribute("aria-hidden", "false"); }
+  close() { this.open = false; this.el.classList.add("hidden"); this.el.setAttribute("aria-hidden", "true"); this.select(-1); }
   /** release: send the highlighted phrase (if any) and close */
   commit() { const i = this.sel; this.close(); if (i >= 0) this.onPick(PHRASES[i]!); }
 
