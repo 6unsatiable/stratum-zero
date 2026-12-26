@@ -114,6 +114,7 @@ try {
 
   // 8. In-run Inventory & Chalk Wheel: menuActive is true, pad drives MenuNav (not gameplay), B closes panel
   await page.evaluate(() => window.__disconnectPad());
+  await openGame(page, S.base); // back to a clean hub after the menu steps above
   await soloRun(page);
   await page.evaluate(() => window.__connectPad("Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b12)"));
   await sleep(150);
