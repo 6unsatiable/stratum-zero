@@ -569,3 +569,39 @@ assert.equal((document as any).activeElement?.getAttribute?.("data-i"), "0", "In
     (document as any).removeEventListener = prevDocRem;
   }
 }
+
+// ChatWheel: keyboard/controller click activation picks the phrase and closes the wheel without double-firing
+{
+  const { ChatWheel } = await import("../src/ui/chatWheel.js");
+  const cw = new ChatWheel();
+  const picked: string[] = [];
+  cw.onPick = (p) => picked.push(p.id);
+  cw.show();
+  const firstBtn = cw.el.querySelector(".cbtn") as any;
+  assert.ok(firstBtn, "ChatWheel phrase button rendered");
+  firstBtn.listeners?.click?.forEach((fn: (e: any) => void) => fn({ stopPropagation() {} }));
+  assert.equal(picked.length, 1, "ChatWheel click activates phrase for keyboard/controller users");
+  assert.equal(cw.open, false, "ChatWheel closes after click activation");
+  // a follow-up click while closed must not double-send
+  firstBtn.listeners?.click?.forEach((fn: (e: any) => void) => fn({ stopPropagation() {} }));
+  assert.equal(picked.length, 1, "ChatWheel ignores click while closed");
+}
+
+// Pad.consumeHeld(): suppresses Start/Inventory/LB/RB edge bounce right after closing a menu
+{
+  const { Pad } = await import("../src/game/gamepad.js");
+  const prevGetGamepads = (globalThis.navigator as any).getGamepads;
+  const btns = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }));
+  btns[9] = { pressed: true, value: 1 }; // Start (pause)
+  btns[13] = { pressed: true, value: 1 }; // D-pad down (inventory)
+  (globalThis.navigator as any).getGamepads = () => [{ connected: true, index: 0, id: "Standard", axes: [0, 0, 0, 0], buttons: btns }];
+  try {
+    const pad = new Pad();
+    pad.consumeHeld();
+    const e = pad.edges();
+    assert.equal(e.start, false, "Pad.consumeHeld prevents Start from bouncing pause open on the next frame");
+    assert.equal(e.inventory, false, "Pad.consumeHeld prevents D-pad Down from bouncing inventory open on the next frame");
+  } finally {
+    (globalThis.navigator as any).getGamepads = prevGetGamepads;
+  }
+}

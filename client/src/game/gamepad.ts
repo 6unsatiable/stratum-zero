@@ -178,7 +178,7 @@ export class Pad {
     for (let i = 0; i < g.buttons.length; i++) {
       const d = this.btn(g, i);
       this.lastGame[i] = d;
-      if (i === prefs.data.gamepadMap.primary || i === prefs.data.gamepadMap.reality) this.lastGameEdge[i] = d;
+      this.lastGameEdge[i] = d;
     }
   }
 
@@ -239,7 +239,10 @@ export class Pad {
   /** Shared edges the game itself cares about (pause, scoreboard, chat wheel, inventory, spectate cycling). */
   edges(): GameEdges {
     const g = this.pickActivePad();
-    if (!g) return { start: false, backHeld: false, chatHeld: false, chatStick: [0, 0], spectatePrev: false, spectateNext: false, inventory: false };
+    if (!g) {
+      this.lastGameEdge.fill(false);
+      return { start: false, backHeld: false, chatHeld: false, chatStick: [0, 0], spectatePrev: false, spectateNext: false, inventory: false };
+    }
     const map = prefs.data.gamepadMap;
     const e = (i: number) => {
       const d = this.btn(g, i);
@@ -261,7 +264,11 @@ export class Pad {
   /** Menu navigation (d-pad / left stick = move, A = accept, B = back, LB/RB = tabs, LT/RT = scroll). Repeats while held. */
   menu(): MenuPad | null {
     const g = this.pickActivePad();
-    if (!g) return null;
+    if (!g) {
+      this.lastMenu = {};
+      this.menuOnce = {};
+      return null;
+    }
     const now = performance.now();
     const rep = (i: string, down: boolean) => {
       if (!down) { this.lastMenu[i] = false; return false; }

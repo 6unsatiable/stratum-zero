@@ -17,10 +17,13 @@ export class ChatWheel {
       const a = (i / n) * Math.PI * 2 - Math.PI / 2;
       const b = h("button", { class: "cbtn", type: "button", "data-i": i, id: `chat-${p.id}`, style: { left: `${50 + Math.cos(a) * 38}%`, top: `${50 + Math.sin(a) * 38}%` } }, p.text);
       b.addEventListener("pointerenter", () => this.select(i));
+      b.addEventListener("focus", () => { if (this.open) this.select(i); });
       b.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); this.select(i); this.commit(); });
+      b.addEventListener("click", (e) => { e.stopPropagation(); if (!this.open) return; this.select(i); this.commit(); });
       this.btns.push(b); this.ring.append(b);
     });
     this.label.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); this.close(); });
+    this.label.addEventListener("click", (e) => { e.stopPropagation(); if (this.open) this.close(); });
     this.ring.append(this.label);
     this.el.append(this.ring);
     this.el.addEventListener("pointerdown", (e) => { if (e.target === this.el) this.close(); });
