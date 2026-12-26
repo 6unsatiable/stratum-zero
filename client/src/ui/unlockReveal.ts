@@ -73,7 +73,8 @@ export function revealUnlocks(ids: readonly string[], o: UnlockRevealOpts = {}):
     t = window.setTimeout(advance, stampMs + 600);
   }
   const onKey = (e: KeyboardEvent) => {
-    if (e.repeat) return;
+    // A held key must do nothing, including the browser's own "click the focused close button" on each repeat.
+    if (e.repeat) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); } return; }
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(); }
     else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); advance(); }
   };

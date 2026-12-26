@@ -3,6 +3,19 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.134",
+    "date": "2026-12-26",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "A faded rank-up banner no longer blocks taps behind it.",
+          "Unlock screens work with a controller, and holding Enter no longer skips them."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.133",
     "date": "2026-12-26",
     "sections": [

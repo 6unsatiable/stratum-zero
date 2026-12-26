@@ -5,11 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## Unreleased
+## [0.13.134] - 2026-12-26
 
 ### Fixed
-- Hidden rank-up toasts no longer block clicks or taps in the top-center of the screen after fading out.
-- The unlock reveal overlay now ignores held Enter/Space repeat, supports keyboard/controller close activation, and restores focus on close.
+- A faded rank-up banner no longer blocks taps behind it.
+- Unlock screens work with a controller, and holding Enter no longer skips them.
 
 ## [0.13.133] - 2026-12-26
 

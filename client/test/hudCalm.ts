@@ -677,8 +677,10 @@ assert.equal((document as any).activeElement?.getAttribute?.("data-i"), "0", "In
     const hnd = revealUnlocks(ids, { parent: host, stampMs: 60_000 });
     assert.equal(hnd.done, false, "revealUnlocks active for valid unlock ids");
     // repeated Enter should not skip through stamps
-    docKeys.forEach((fn) => fn({ key: "Enter", repeat: true, preventDefault() {}, stopPropagation() {} }));
+    let prevented = false;
+    docKeys.forEach((fn) => fn({ key: "Enter", repeat: true, preventDefault() { prevented = true; }, stopPropagation() {} }));
     assert.equal(hnd.done, false, "revealUnlocks ignores repeated Enter keydowns");
+    assert.ok(prevented, "a held Enter must not click the focused close button");
     const closeBtn = host.querySelector(".urv-close") as any;
     assert.ok(closeBtn, "revealUnlocks renders .urv-close button");
     closeBtn.listeners?.click?.forEach((fn: (e: any) => void) => fn({ stopPropagation() {} }));
