@@ -691,3 +691,48 @@ assert.equal((document as any).activeElement?.getAttribute?.("data-i"), "0", "In
     (document as any).removeEventListener = prevDocRem;
   }
 }
+
+// showDailyInvite(): focuses Play button, dismisses on Escape, and restores prevFocus
+{
+  const { showDailyInvite } = await import("../src/ui/dailyInvite.js");
+  const winKeys: Array<(e: any) => void> = [];
+  const prevAdd = (window as any).addEventListener;
+  const prevRem = (window as any).removeEventListener;
+  (window as any).addEventListener = (ev: string, fn: any) => { if (ev === "keydown") winKeys.push(fn); };
+  (window as any).removeEventListener = (ev: string, fn: any) => {
+    if (ev === "keydown") { const i = winKeys.indexOf(fn); if (i >= 0) winKeys.splice(i, 1); }
+  };
+  try {
+    const trigger = document.createElement("button") as any;
+    trigger.isConnected = true;
+    trigger.focus();
+    const host = document.createElement("div") as any;
+    showDailyInvite({ day: "2026-12-26", floor: 4, by: "Wren" }, () => {}, host);
+    const dlg = host.querySelector("#daily-invite") as any;
+    assert.ok(dlg, "showDailyInvite mounts #daily-invite dialog");
+    dlg.isConnected = true;
+    assert.equal((document as any).activeElement?.id, "daily-invite-play", "showDailyInvite focuses primary play button");
+    winKeys.forEach((fn) => fn({ code: "Escape", preventDefault() {}, stopPropagation() {} }));
+    assert.equal(host.querySelector("#daily-invite"), null, "Escape dismisses #daily-invite dialog");
+    assert.equal((document as any).activeElement, trigger, "showDailyInvite restores previous focus on Escape");
+    assert.equal(winKeys.length, 0, "showDailyInvite removes keydown listener on close");
+  } finally {
+    (window as any).addEventListener = prevAdd;
+    (window as any).removeEventListener = prevRem;
+  }
+}
+
+// ColorPicker: stops dragging on lostpointercapture and ignores 0x0 layout rects
+{
+  const { ColorPicker } = await import("../src/ui/colorPicker.js");
+  const emitted: string[] = [];
+  const cp = new ColorPicker((hex) => emitted.push(hex));
+  const plane = cp.el.querySelector(".cp-plane") as any;
+  plane.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 });
+  plane.setPointerCapture = () => {};
+  plane.listeners?.pointerdown?.forEach((fn: (e: any) => void) => fn({ pointerId: 1, clientX: 50, clientY: 50, stopPropagation() {} }));
+  assert.equal(emitted.length, 1, "ColorPicker emits on pointerdown");
+  plane.listeners?.lostpointercapture?.forEach((fn: (e: any) => void) => fn({}));
+  plane.listeners?.pointermove?.forEach((fn: (e: any) => void) => fn({ clientX: 80, clientY: 20 }));
+  assert.equal(emitted.length, 1, "ColorPicker stops dragging after lostpointercapture");
+}

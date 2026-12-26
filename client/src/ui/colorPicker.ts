@@ -26,12 +26,14 @@ export class ColorPicker {
     let drag = false;
     const pick = (e: PointerEvent) => {
       const r = this.plane.getBoundingClientRect();
+      if (!r.width || !r.height) return;
       this.hsv[1] = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); this.hsv[2] = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height));
       this.emit();
     };
-    this.plane.addEventListener("pointerdown", (e) => { drag = true; this.plane.setPointerCapture(e.pointerId); pick(e); e.stopPropagation(); });
+    const endDrag = () => { drag = false; };
+    this.plane.addEventListener("pointerdown", (e) => { drag = true; try { this.plane.setPointerCapture(e.pointerId); } catch { /* ignore */ } pick(e); e.stopPropagation(); });
     this.plane.addEventListener("pointermove", (e) => { if (drag) pick(e); });
-    this.plane.addEventListener("pointerup", () => { drag = false; }); this.plane.addEventListener("pointercancel", () => { drag = false; });
+    this.plane.addEventListener("pointerup", endDrag); this.plane.addEventListener("pointercancel", endDrag); this.plane.addEventListener("lostpointercapture", endDrag);
     this.hue.addEventListener("input", () => { this.hsv[0] = Number(this.hue.value); this.emit(); });
     this.hexIn.addEventListener("input", () => {
       let v = this.hexIn.value.trim(); if (!v.startsWith("#")) v = "#" + v;
