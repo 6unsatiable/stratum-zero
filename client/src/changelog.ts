@@ -3,6 +3,20 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.120",
+    "date": "2026-12-26",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "With a controller, press A in the freight elevator to choose Bank, Push Deeper or Extract, and B to walk again.",
+          "Arrow keys on an open in-run panel no longer move the miner.",
+          "LB and RB cycle the three-slot hotbar correctly under Cramped."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.119",
     "date": "2026-12-26",
     "sections": [

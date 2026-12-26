@@ -5,12 +5,12 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## Unreleased
+## [0.13.120] - 2026-12-26
 
 ### Fixed
-- Arrow keys used to navigate an open in-run panel (inventory, chalk wheel, trade) no longer also move the miner.
-- Controller LB/RB hotbar cycling now wraps to the actual hotbar slot count (3 under the Cramped mutator instead of getting stuck at slot 4).
-- Controller players standing in an open Freight Elevator can now press A (Interact) to pick Bank, Push Deeper, or Extract with D-pad + A, and press B at any time to walk back out.
+- With a controller, press A in the freight elevator to choose Bank, Push Deeper or Extract, and B to walk again.
+- Arrow keys on an open in-run panel no longer move the miner.
+- LB and RB cycle the three-slot hotbar correctly under Cramped.
 
 ## [0.13.119] - 2026-12-26
 
