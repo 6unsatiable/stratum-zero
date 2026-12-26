@@ -246,9 +246,12 @@ export class Lobby {
 
   // ───────── rendering ─────────
   private renderTabs() {
+    const active = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+    const hadTabFocus = !!(active && this.tabsEl.contains(active));
     clear(this.tabsEl);
-    const mk = (id: Tab, label: string) => h("button", { class: `tab${this.tab === id ? " on" : ""}`, type: "button", on: { click: () => { this.cb.gesture(); this.setTab(id); } } }, label);
+    const mk = (id: Tab, label: string) => h("button", { class: `tab${this.tab === id ? " on" : ""}`, type: "button", "data-tab": id, on: { click: () => { this.cb.gesture(); this.setTab(id); } } }, label);
     this.tabsEl.append(mk("play", this.room ? "Squad" : "Descend"), mk("character", "Character"), mk("shop", "Shop"));
+    if (hadTabFocus) (this.tabsEl.querySelector(`[data-tab="${this.tab}"]`) as HTMLButtonElement | null)?.focus({ preventScroll: true });
   }
 
   refreshAccount() { if (!this.room) this.creator?.setConfig(meta.data.character); this.renderStash(); this.renderBody(); this.refreshStage(); }
@@ -403,7 +406,7 @@ export class Lobby {
   }
 
   private renderShop() {
-    return h("div", { class: "shop" },
+    const shop = h("div", { class: "shop" },
       h("div", { class: "shop-h" }, h("span", { class: "k" }, "SURFACE SUPPLY"), h("span", { class: "cash" }, money(meta.data.cash))),
       !account.loggedIn ? h("div", { class: "cnote" }, "Guest: cash and upgrades are saved on this device. Create an account to use them anywhere.") : null,
       ...UPGRADES.map((u) => {
@@ -422,5 +425,7 @@ export class Lobby {
       }),
       h("div", { class: "hint" }, "Cash is only earned by extracting at a Freight Elevator. Banked loot survives a wipe."),
     );
+    shop.addEventListener("keydown", (e) => { if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault(); });
+    return shop;
   }
 }

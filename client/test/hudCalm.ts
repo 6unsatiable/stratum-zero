@@ -392,3 +392,30 @@ drop1.focus();
 inv.update({ hotbar: [{ itemId: "pickaxe", count: 1 }, { itemId: "", count: 0 }], pack: [], packCap: 5, carried: 0, sel: 0 });
 assert.equal((document as any).activeElement?.getAttribute?.("data-z"), "hotbar", "InventoryPanel falls back to hotbar slot when Drop button disables");
 assert.equal((document as any).activeElement?.getAttribute?.("data-i"), "0", "InventoryPanel fallback lands on hotbar slot 0");
+
+// Settings: tab switches preserve focus and cancel any in-progress keybind capture
+{
+  const winKeyListeners: Array<(e: any) => void> = [];
+  const prevAdd = (window as any).addEventListener;
+  const prevRem = (window as any).removeEventListener;
+  (window as any).addEventListener = (ev: string, fn: any) => { if (ev === "keydown") winKeyListeners.push(fn); };
+  (window as any).removeEventListener = (ev: string, fn: any) => {
+    if (ev === "keydown") { const i = winKeyListeners.indexOf(fn); if (i >= 0) winKeyListeners.splice(i, 1); }
+  };
+  try {
+    const sp2 = settingsPanel(() => {}, { startTab: "controls" });
+    const bindFwd = sp2.querySelector("#bind-forward") as any;
+    assert.ok(bindFwd, "forward keybind button rendered");
+    bindFwd.listeners?.click?.forEach((fn: () => void) => fn());
+    assert.equal(winKeyListeners.length, 1, "clicking keybind button installs capture listener");
+    const audioTab = sp2.querySelector("#set-tab-audio") as any;
+    assert.ok(audioTab, "Settings Audio tab rendered");
+    audioTab.focus();
+    audioTab.listeners?.click?.forEach((fn: () => void) => fn());
+    assert.equal(winKeyListeners.length, 0, "switching Settings tab cancels in-progress keybind capture");
+    assert.equal((document as any).activeElement?.id, "set-tab-audio", "Settings tab switch preserves focus on the clicked tab");
+  } finally {
+    (window as any).addEventListener = prevAdd;
+    (window as any).removeEventListener = prevRem;
+  }
+}

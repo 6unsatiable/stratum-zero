@@ -132,17 +132,26 @@ export function settingsPanel(onChange: () => void, opts: { startTab?: TabId } =
     h("button", { class: "btn small", id: "reset-hints", type: "button", on: { click: () => { prefs.resetOnboarding(); onChange(); render(); } } }, "Replay training and hints"),
   ];
 
+  let cancelCapture: (() => void) | null = null;
   function bindingsTable(): HTMLElement {
     const t = h("div", { class: "binds" });
     for (const a of ACTIONS) {
       const btn = h("button", { class: "keycap", id: `bind-${a.id}`, type: "button" }, keyLabel(p.bindings[a.id]));
       btn.addEventListener("click", () => {
+        cancelCapture?.();
         btn.textContent = "press a key..."; btn.classList.add("capture"); btn.dataset.capture = "1";
         const done = (code?: string) => {
-          window.removeEventListener("keydown", on, true); delete btn.dataset.capture; btn.classList.remove("capture");
+          window.removeEventListener("keydown", on, true);
+          if (cancelCapture === cancel) cancelCapture = null;
+          delete btn.dataset.capture; btn.classList.remove("capture");
           if (code) { prefs.bind(a.id, code); onChange(); render(); } else btn.textContent = keyLabel(p.bindings[a.id]);
         };
-        const on = (e: KeyboardEvent) => { e.preventDefault(); e.stopPropagation(); done(e.code === "Escape" ? undefined : e.code); };
+        const cancel = () => done();
+        const on = (e: KeyboardEvent) => {
+          if (!btn.isConnected) { done(); return; }
+          e.preventDefault(); e.stopPropagation(); done(e.code === "Escape" ? undefined : e.code);
+        };
+        cancelCapture = cancel;
         window.addEventListener("keydown", on, true);
       });
       t.append(h("div", { class: "brow2" }, h("span", null, a.label), btn));
@@ -153,12 +162,19 @@ export function settingsPanel(onChange: () => void, opts: { startTab?: TabId } =
   const defs: Array<[TabId, string, () => Array<HTMLElement | null>]> = [["graphics", "Graphics", graphics], ["audio", "Audio", audio], ["controls", "Controls", controls], ["access", "Access", access]];
   let cur: TabId = opts.startTab ?? lastTab;
   function render() {
+    cancelCapture?.();
     lastTab = cur;
     const keep = body.scrollTop;
+    const active = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+    const focusId = active && (tabs.contains(active) || body.contains(active)) ? active.id : "";
     clear(tabs); clear(body);
     for (const [id, label] of defs) tabs.append(h("button", { class: `tab${cur === id ? " on" : ""}`, id: `set-tab-${id}`, type: "button", role: "tab", "aria-selected": String(cur === id), ...(cur === id ? { "data-autofocus": "1" } : {}), on: { click: () => { cur = id; render(); body.scrollTop = 0; } } }, label));
     for (const el of defs.find((d) => d[0] === cur)![2]()) if (el) body.append(el);
     body.scrollTop = keep;
+    if (focusId) {
+      const target = (tabs.querySelector(`#${focusId}`) ?? body.querySelector(`#${focusId}`)) as HTMLButtonElement | null;
+      if (target && !target.disabled) target.focus({ preventScroll: true });
+    }
   }
   render();
   void DEFAULT_PREFS;
