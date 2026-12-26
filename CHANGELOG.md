@@ -5,6 +5,12 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
+## Unreleased
+
+### Fixed
+- Arrow keys used to navigate an open in-run panel (inventory, chalk wheel, trade) no longer also move the miner.
+- Controller LB/RB hotbar cycling now wraps to the actual hotbar slot count (3 under the Cramped mutator instead of getting stuck at slot 4).
+
 ## [0.13.119] - 2026-12-26
 
 ### Fixed

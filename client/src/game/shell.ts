@@ -221,6 +221,7 @@ export class Shell {
     }
     this.lastPad.start = e.start;
     this.pad.sel = c.self ? c.self.sel : 0;
+    this.pad.hotbarSlots = c.self ? Math.max(1, c.self.hotbar.length) : 4;
 
     this.tutorial.tick();
     const scare = run && this.scareActive;

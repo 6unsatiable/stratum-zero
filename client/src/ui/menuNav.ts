@@ -48,7 +48,7 @@ export class MenuNav {
     const dir = e.code === "ArrowUp" ? "up" : e.code === "ArrowDown" ? "down" : e.code === "ArrowLeft" ? "left" : e.code === "ArrowRight" ? "right" : null;
     if (!dir || typing || e.ctrlKey || e.altKey) return;
     if ((e.target as HTMLElement | null)?.dataset?.capture) return; // key-rebinding capture
-    if (this.move(dir)) e.preventDefault();
+    if (this.move(dir)) { e.preventDefault(); e.stopImmediatePropagation(); }
   }
 
   /** Move focus (or nudge a slider). Returns true if handled. */

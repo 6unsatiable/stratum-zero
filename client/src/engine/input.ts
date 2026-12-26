@@ -337,7 +337,7 @@ export class Input {
       (target as Window).addEventListener(t, f as EventListener); this.cleanups.push(() => (target as Window).removeEventListener(t, f as EventListener));
     };
     on("keydown", (e) => {
-      if (!this.enabled) return;
+      if (!this.enabled || e.defaultPrevented) return;
       if ((e.target as HTMLElement)?.tagName === "INPUT" || (e.target as HTMLElement)?.tagName === "TEXTAREA") return;
       if (e.repeat) { if (this.locked) e.preventDefault(); return; }
       this.keys.add(e.code);

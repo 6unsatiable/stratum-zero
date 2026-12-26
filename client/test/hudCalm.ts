@@ -284,3 +284,20 @@ assert.equal(scrolledBy, 42, "MenuNav LT/RT scrolls inner scrollable container (
 chalkOpen = true;
 assert.equal(nav.layer(), fakeChalk, "MenuNav finds open ChalkWheel (.chalk-wheel.open)");
 (document as any).querySelector = origDocQs;
+
+// Pad: LB/RB hotbar wrap respects hotbarSlots (e.g. 3 under Cramped mutator)
+const { Pad } = await import("../src/game/gamepad.js");
+const origGetPads = (navigator as any).getGamepads;
+const fakeButtons = Array.from({ length: 16 }, () => ({ pressed: false, touched: false, value: 0 }));
+const fakePad: any = { id: "Xbox Wireless Controller", index: 0, connected: true, axes: [0, 0, 0, 0], buttons: fakeButtons };
+(navigator as any).getGamepads = () => [fakePad];
+const pad = new Pad();
+pad.hotbarSlots = 3;
+pad.sel = 2;
+fakeButtons[5] = { pressed: true, touched: true, value: 1 }; // RB -> next
+assert.equal(pad.frame()?.hotbar, 0, "RB from slot 2 wraps to slot 0 when hotbarSlots=3 (Cramped)");
+fakeButtons[5] = { pressed: false, touched: false, value: 0 };
+pad.sel = 0;
+fakeButtons[4] = { pressed: true, touched: true, value: 1 }; // LB -> prev
+assert.equal(pad.frame()?.hotbar, 2, "LB from slot 0 wraps to slot 2 when hotbarSlots=3 (Cramped)");
+(navigator as any).getGamepads = origGetPads;

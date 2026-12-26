@@ -61,6 +61,7 @@ export interface PadDebugSnapshot {
 export class Pad {
   /** current hotbar selection so LB/RB can step relative to it */
   sel = 0;
+  hotbarSlots = 4;
   private lastGame = new Array<boolean>(17).fill(false);
   private lastMenu: Record<string, boolean> = {};
   private lastMenuAt: Record<string, number> = {};
@@ -204,9 +205,10 @@ export class Pad {
     const lb = edge(map.hotbarPrev), rb = edge(map.hotbarNext);
     const rt = this.btn(g, map.primary), rtEdge = rt && !this.lastGameEdge[map.primary];
     this.lastGameEdge[map.primary] = rt;
+    const n = Math.max(1, this.hotbarSlots || 4);
     let hotbar: number | undefined;
-    if (lb) hotbar = (this.sel + 3) % 4;
-    else if (rb) hotbar = (this.sel + 1) % 4;
+    if (lb) hotbar = (this.sel + n - 1) % n;
+    else if (rb) hotbar = (this.sel + 1) % n;
     const lt = this.btn(g, map.reality), ltEdge = lt && !this.lastGameEdge[map.reality];
     this.lastGameEdge[map.reality] = lt;
     return {
