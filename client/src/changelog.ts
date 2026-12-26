@@ -3,6 +3,19 @@ export interface ChangelogSection { title: string; items: string[] }
 export interface ChangelogRelease { version: string; date: string; sections: ChangelogSection[] }
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    "version": "0.13.135",
+    "date": "2026-12-26",
+    "sections": [
+      {
+        "title": "Fixed",
+        "items": [
+          "The daily invite card closes with Escape or a tap outside it.",
+          "The colour picker no longer stays stuck dragging."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.13.134",
     "date": "2026-12-26",
     "sections": [

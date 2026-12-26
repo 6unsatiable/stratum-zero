@@ -5,11 +5,11 @@ Every push that touches game code bumps `version` in the root `package.json` and
 (enforced by `scripts/check-changelog.mjs` in CI). `client/src/changelog.ts` is generated from this file
 by `scripts/gen-changelog.mjs`; do not edit it by hand.
 
-## Unreleased
+## [0.13.135] - 2026-12-26
 
 ### Fixed
-- The daily challenge invite card now focuses its Play button, dismisses on Escape or backdrop click, and restores focus on close.
-- The character color picker now releases drag state if pointer capture is lost and ignores zero-sized layout rects.
+- The daily invite card closes with Escape or a tap outside it.
+- The colour picker no longer stays stuck dragging.
 
 ## [0.13.134] - 2026-12-26
 
